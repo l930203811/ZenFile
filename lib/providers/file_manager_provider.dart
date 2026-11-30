@@ -6443,8 +6443,32 @@ class FileManagerProvider extends ChangeNotifier {
     final volumes = <StorageVolume>[];
     final seenPaths = <String>{};
 
+    // 华为 EMUI 等 ROM 上 /mnt/sdcard 是内部存储的别名，listSync() 会直接列出
+    // Android / Pictures / .config 等普通子目录。若把它当成 U 盘挂载点展开，
+    // 每个子目录都会被误报成「USB Drive (xxx)」（2026-11-30 用户实测）。
+    // 这里统一拦截已知的内部存储别名及其子路径。
+    const internalStorageAliases = <String>[
+      '/storage/emulated/0',
+      '/storage/emulated',
+      '/mnt/sdcard',
+      '/sdcard',
+      '/storage/sdcard0',
+      '/mnt/user/0/primary',
+      '/data/media/0',
+    ];
+
+    bool isInternalStoragePath(String path) {
+      final normalized = p.normalize(path);
+      for (final alias in internalStorageAliases) {
+        if (normalized == alias || normalized.startsWith('$alias/')) return true;
+      }
+      return false;
+    }
+
     void addVolume(String name, String path, bool isInternal) {
       if (path.isEmpty || seenPaths.contains(path)) return;
+      // 非内部卷若落在内部存储路径下，一律拒绝（防止把普通目录误报为 U 盘）
+      if (!isInternal && isInternalStoragePath(path)) return;
       try {
         final dir = Directory(path);
         if (!dir.existsSync()) return;
@@ -6630,10 +6654,13 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       // 2.5 枚举更多常见 U 盘挂载路径（不同 ROM 挂载点不同）
+      // 注意：'/mnt/sdcard' 是内部存储别名（华为 EMUI 上可直接 listSync 出
+      // Android / Pictures / .config 等子目录），绝不能列在这里，否则 2.5 的
+      // 子目录展开会把它们全部误报成「USB Drive (xxx)」。内部存储由前面单独添加。
       const extraMountPaths = [
         '/mnt/usb_storage', '/mnt/udisk', '/mnt/usb0', '/mnt/usb1',
         '/mnt/usbhost', '/storage/usbdisk', '/storage/usb0', '/storage/usb1',
-        '/mnt/sdcard', '/mnt/extSdCard', '/mnt/extern_sd', '/mnt/usb_storage/USB_DISK0',
+        '/mnt/extSdCard', '/mnt/extern_sd', '/mnt/usb_storage/USB_DISK0',
       ];
       for (final path in extraMountPaths) {
         try {
