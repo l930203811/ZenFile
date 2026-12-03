@@ -279,7 +279,7 @@
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "Contacto: 1@sequel.dpdns.org",
+  "sequeldpdnsorg": "Contacto: 930203811@qq.com",
   "@msged8518d7": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -495,7 +495,7 @@
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "Si tienes sugerencias o encuentras errores, por favor envía tu opinión por correo electrónico a 1@sequel.dpdns.org o al grupo QQ 792408214.",
+  "bug1sequeldpdnsorgqq792408214": "Si tienes sugerencias o encuentras errores, por favor envía tu opinión por correo electrónico a 930203811@qq.com o al grupo QQ 792408214.",
   "@msgd054a84c": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3591,6 +3591,8 @@
   "ui_filter_by_category": "Filtrar por categoría",
   "ui_all_files": "Todos",
   "ui_filter_others": "Otros",
+  "ui_filter_dot_prefixed_title": "Excluir archivos que empiezan por punto (papelera)",
+  "ui_filter_dot_prefixed_desc": "Filtra archivos y carpetas cuyo nombre empieza por un punto (p. ej., papeleras). Desactívalo para ver elementos ocultos como siempre.",
   "ui_remember_filter": "Recordar filtro",
   "msg_remember_filter_desc": "Solo efectivo para esta sesión si está desactivado",
   "ui_app_icon": "Icono de la App",

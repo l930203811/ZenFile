@@ -11,6 +11,7 @@ class PreferencesService {
   static const String _keyThemeMode = 'theme_mode';
   static const String _keyAppLocale = 'app_locale';
   static const String _keyShowHiddenFiles = 'show_hidden_files';
+  static const String _keyExcludeDotPrefixedFiles = 'exclude_dot_prefixed_files';
   static const String _keyAutoOpenCreatedFolder = 'auto_open_created_folder';
   static const String _keyKeepClipboardAfterPaste = 'keep_clipboard_after_paste';
   static const String _keyShowFloatingAddButton = 'show_floating_add_button';
@@ -118,6 +119,17 @@ class PreferencesService {
 
   static Future<void> saveShowHiddenFiles(bool val) async {
     await _prefs?.setBool(_keyShowHiddenFiles, val);
+  }
+
+  /// 独立于「显示隐藏文件」的点开头文件过滤开关，默认开启。
+  /// 开启后浏览页与分类页一律过滤名称以 . 开头的文件/目录（回收站常见来源）；
+  /// 关闭后仍受 showHiddenFiles 控制，用户可照常查看隐藏项。
+  static bool getExcludeDotPrefixedFiles() {
+    return _prefs?.getBool(_keyExcludeDotPrefixedFiles) ?? true;
+  }
+
+  static Future<void> saveExcludeDotPrefixedFiles(bool val) async {
+    await _prefs?.setBool(_keyExcludeDotPrefixedFiles, val);
   }
 
   static bool getAutoOpenCreatedFolder() {

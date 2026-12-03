@@ -303,7 +303,7 @@ class L10nDe extends L10n {
   String get officialWebsite => 'Offizielle Website besuchen';
 
   @override
-  String get sequeldpdnsorg => 'Kontakt: 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => 'Kontakt: 930203811@qq.com';
 
   @override
   String get msged8518d7 => 'E-Mail in Zwischenablage kopiert';
@@ -499,7 +499,7 @@ class L10nDe extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      'Wenn Sie Vorschläge haben oder Fehler finden, geben Sie bitte Feedback per E-Mail an 1@sequel.dpdns.org oder QQ-Gruppe 792408214.';
+      'Wenn Sie Vorschläge haben oder Fehler finden, geben Sie bitte Feedback per E-Mail an 930203811@qq.com oder QQ-Gruppe 792408214.';
 
   @override
   String get msgd054a84c => 'Lange drücken zum Speichern des Bildes';
@@ -3335,6 +3335,14 @@ class L10nDe extends L10n {
 
   @override
   String get ui_filter_others => 'Sonstiges';
+
+  @override
+  String get ui_filter_dot_prefixed_title =>
+      'Punkt-Dateien ausschließen (Papierkorb)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      'Dateien und Ordner mit Namesbeginn mit einem Punkt (z. B. Papierkörbe) herausfiltern. Ausschalten, um versteckte Elemente wie gewohnt zu sehen.';
 
   @override
   String get ui_remember_filter => 'Filter merken';

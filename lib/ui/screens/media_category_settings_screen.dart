@@ -29,11 +29,20 @@ class MediaCategorySettingsScreen extends StatefulWidget {
 class _MediaCategorySettingsScreenState
     extends State<MediaCategorySettingsScreen> {
   late bool _enabled;
+  late bool _excludeDotPrefixedFiles;
 
   @override
   void initState() {
     super.initState();
     _enabled = PreferencesService.getMediaNoiseFilter(_categoryName);
+    _excludeDotPrefixedFiles =
+        PreferencesService.getExcludeDotPrefixedFiles();
+  }
+
+  void _setExcludeDotPrefixedFiles(bool value) {
+    setState(() => _excludeDotPrefixedFiles = value);
+    // 单一全局开关：浏览页与分类页同步，避免两处设置互相矛盾。
+    context.read<FileManagerProvider>().setExcludeDotPrefixedFiles(value);
   }
 
   /// MediaType → MediaProvider 内部使用的类别名称（与 PreferencesService 键一致）。
@@ -333,6 +342,29 @@ class _MediaCategorySettingsScreenState
                 color: theme.colorScheme.primary,
               ),
             ),
+          ),
+          // 与「智能过滤」独立：关掉噪音过滤后仍可排除点开头/回收站文件。
+          SwitchListTile(
+            value: _excludeDotPrefixedFiles,
+            activeColor: theme.colorScheme.primary,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            secondary: Icon(
+              Broken.eye_slash,
+              color: theme.colorScheme.primary,
+              size: 22,
+            ),
+            title: Text(
+              l10n.ui_filter_dot_prefixed_title,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              l10n.ui_filter_dot_prefixed_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+            onChanged: _setExcludeDotPrefixedFiles,
           ),
           Opacity(
             opacity: _enabled ? 1.0 : 0.45,

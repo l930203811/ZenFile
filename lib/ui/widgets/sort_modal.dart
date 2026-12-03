@@ -167,6 +167,35 @@ class SortModal {
                         }).toList(),
                       ),
                       const SizedBox(height: 8),
+                      SwitchListTile(
+                        value: provider.excludeDotPrefixedFiles,
+                        activeColor: theme.colorScheme.primary,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 0),
+                        secondary: Icon(
+                          Broken.eye_slash,
+                          color: theme.colorScheme.primary,
+                          size: 20,
+                        ),
+                        title: Text(
+                          L10n.of(context).ui_filter_dot_prefixed_title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          L10n.of(context).ui_filter_dot_prefixed_desc,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        onChanged: (value) {
+                          provider.setExcludeDotPrefixedFiles(value);
+                          setStateModal(() {});
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

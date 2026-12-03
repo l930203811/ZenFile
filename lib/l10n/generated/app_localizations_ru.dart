@@ -302,7 +302,7 @@ class L10nRu extends L10n {
   String get officialWebsite => 'Посетить официальный сайт';
 
   @override
-  String get sequeldpdnsorg => 'Контакт: 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => 'Контакт: 930203811@qq.com';
 
   @override
   String get msged8518d7 => 'Электронная почта скопирована в буфер обмена';
@@ -499,7 +499,7 @@ class L10nRu extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      'Если у вас есть предложения или вы нашли ошибки, пожалуйста, отправьте отзыв по электронной почте 1@sequel.dpdns.org или в группе QQ 792408214.';
+      'Если у вас есть предложения или вы нашли ошибки, пожалуйста, отправьте отзыв по электронной почте 930203811@qq.com или в группе QQ 792408214.';
 
   @override
   String get msgd054a84c => 'Нажмите и удерживайте для сохранения изображения';
@@ -3338,6 +3338,14 @@ class L10nRu extends L10n {
 
   @override
   String get ui_filter_others => 'Другое';
+
+  @override
+  String get ui_filter_dot_prefixed_title =>
+      'Исключить файлы с точкой в начале (корзина)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      'Фильтрует файлы и папки, имена которых начинаются с точки (например, корзины). Отключите, чтобы видеть скрытые элементы как обычно.';
 
   @override
   String get ui_remember_filter => 'Запомнить фильтр';

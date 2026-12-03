@@ -927,10 +927,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.8.5';
+  static const String _latestChangelogVersion = 'v3.8.6';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v386,
     _v385,
     _v384,
     _v383,
@@ -972,7 +973,41 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.8.5 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.8.6 ────────────────────────────────────────────────
+  static const _Changelog _v386 = _Changelog(
+    version: 'v3.8.6',
+    date: '2026-12-04',
+    zh: [
+      _ChangeSection('✨ 修复', [
+        '修复华为畅享等 EMUI 设备上抽屉页本地存储被误报为多个 USB 存储设备的问题',
+        '修复自动清理缓存选择器在滚轮上向下滑动时弹窗被拖拽收缩的问题',
+        '修复浏览页点按顶栏单/双窗口切换按钮后图标与提示不刷新的问题',
+        '修复分类页「文件夹视图」中仍显示已屏蔽文件夹及其文件的问题',
+        '修复 data 目录快速滑动时文件夹应用图标短暂消失的问题',
+      ]),
+      _ChangeSection('✨ 新增 / 优化', [
+        '新增「排除点开头文件（回收站）」独立开关（默认开启），浏览页「查看与排序」与分类页「类别设置」统一管理；关闭后可照常查看隐藏项',
+        '关于页联系邮箱更新为 930203811@qq.com',
+        '优化了其他一些细节',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ Fixes', [
+        'Fixed local storage being misreported as multiple USB devices in the app drawer on Huawei EMUI devices such as Huawei Enjoy',
+        'Fixed the auto-clean cache picker sheet shrinking when swiping down on the wheel selector',
+        'Fixed the top-bar single/dual window toggle icon and tooltip not updating after tapping on the browse screen',
+        'Fixed blocked folders and their files still showing in the folder view of category screens',
+        'Fixed app icons briefly disappearing on folders while fast-scrolling the data directory',
+      ]),
+      _ChangeSection('✨ New / Improvements', [
+        'Added an independent "Exclude dot-prefixed files (trash)" switch (on by default), managed together in browse "View & Sort" and category settings; turn it off to view hidden items as usual',
+        'Updated the contact email on the About screen to 930203811@qq.com',
+        'Other minor improvements',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.8.5（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v385 = _Changelog(
     version: 'v3.8.5',
     date: '2026-11-29',

@@ -279,7 +279,7 @@
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "Контакт: 1@sequel.dpdns.org",
+  "sequeldpdnsorg": "Контакт: 930203811@qq.com",
   "@msged8518d7": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -495,7 +495,7 @@
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "Если у вас есть предложения или вы нашли ошибки, пожалуйста, отправьте отзыв по электронной почте 1@sequel.dpdns.org или в группе QQ 792408214.",
+  "bug1sequeldpdnsorgqq792408214": "Если у вас есть предложения или вы нашли ошибки, пожалуйста, отправьте отзыв по электронной почте 930203811@qq.com или в группе QQ 792408214.",
   "@msgd054a84c": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3591,6 +3591,8 @@
   "ui_filter_by_category": "Фильтр по категории",
   "ui_all_files": "Все",
   "ui_filter_others": "Другое",
+  "ui_filter_dot_prefixed_title": "Исключить файлы с точкой в начале (корзина)",
+  "ui_filter_dot_prefixed_desc": "Фильтрует файлы и папки, имена которых начинаются с точки (например, корзины). Отключите, чтобы видеть скрытые элементы как обычно.",
   "ui_remember_filter": "Запомнить фильтр",
   "msg_remember_filter_desc": "Действует только для текущего сеанса, если выключено",
   "ui_app_icon": "Значок Приложения",

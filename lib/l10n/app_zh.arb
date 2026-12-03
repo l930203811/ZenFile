@@ -307,7 +307,7 @@
   "@github": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "联系邮箱：1@sequel.dpdns.org",
+  "sequeldpdnsorg": "联系邮箱：930203811@qq.com",
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -523,7 +523,7 @@
   "@msg5c66ffab": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "如果您有任何优化建议或发现Bug，欢迎通过邮箱 1@sequel.dpdns.org 或QQ群 792408214 反馈给我们。",
+  "bug1sequeldpdnsorgqq792408214": "如果您有任何优化建议或发现Bug，欢迎通过邮箱 930203811@qq.com 或QQ群 792408214 反馈给我们。",
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3706,6 +3706,8 @@
   "ui_filter_by_category": "按类别过滤",
   "ui_all_files": "全部",
   "ui_filter_others": "其它",
+  "ui_filter_dot_prefixed_title": "排除点开头文件（回收站）",
+  "ui_filter_dot_prefixed_desc": "过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。",
   "ui_remember_filter": "记住过滤",
   "msg_remember_filter_desc": "关闭后仅本次生效",
   "ui_app_icon": "应用图标",

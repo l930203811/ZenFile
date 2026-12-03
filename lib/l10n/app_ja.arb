@@ -283,7 +283,7 @@
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "連絡先メール：1@sequel.dpdns.org",
+  "sequeldpdnsorg": "連絡先メール：930203811@qq.com",
   "@msged8518d7": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -499,7 +499,7 @@
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "最適化の提案やバグを発見した場合は、メール1@sequel.dpdns.orgまたはQQグループ792408214までご連絡ください。",
+  "bug1sequeldpdnsorgqq792408214": "最適化の提案やバグを発見した場合は、メール930203811@qq.comまたはQQグループ792408214までご連絡ください。",
   "@msgd054a84c": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3595,6 +3595,8 @@
   "ui_filter_by_category": "カテゴリで絞り込み",
   "ui_all_files": "すべて",
   "ui_filter_others": "その他",
+  "ui_filter_dot_prefixed_title": "先頭が . のファイルを除外（ごみ箱）",
+  "ui_filter_dot_prefixed_desc": "名前が . で始まるファイルやフォルダー（ごみ箱など）をフィルターします。オフにすると隠し項目を表示できます。",
   "ui_remember_filter": "フィルターを記憶",
   "msg_remember_filter_desc": "オフの場合は今回のみ有効",
   "ui_app_icon": "アプリアイコン",

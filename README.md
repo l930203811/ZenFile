@@ -87,7 +87,7 @@ Required for full functionality:
 
 - **Telegram:** [https://t.me/+47n76Au6mhg0MDA1](https://t.me/+47n76Au6mhg0MDA1)
 - **QQ Group:** 792408214
-- **Email:** 1@sequel.dpdns.org
+- **Email:** 930203811@qq.com
 - **GitHub:** [https://github.com/l930203811/ZenFile](https://github.com/l930203811/ZenFile)
 
 ---

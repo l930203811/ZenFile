@@ -279,7 +279,7 @@
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "التواصل: 1@sequel.dpdns.org",
+  "sequeldpdnsorg": "التواصل: 930203811@qq.com",
   "@msged8518d7": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -495,7 +495,7 @@
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "إذا كان لديك اقتراحات أو وجدت أخطاء، يرجى إرسال ملاحظات عبر البريد الإلكتروني 1@sequel.dpdns.org أو مجموعة QQ 792408214.",
+  "bug1sequeldpdnsorgqq792408214": "إذا كان لديك اقتراحات أو وجدت أخطاء، يرجى إرسال ملاحظات عبر البريد الإلكتروني 930203811@qq.com أو مجموعة QQ 792408214.",
   "@msgd054a84c": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3591,6 +3591,8 @@
   "ui_filter_by_category": "تصفية حسب الفئة",
   "ui_all_files": "الكل",
   "ui_filter_others": "أخرى",
+  "ui_filter_dot_prefixed_title": "استبعاد الملفات التي تبدأ بنقطة (سلة المحذوفات)",
+  "ui_filter_dot_prefixed_desc": "تصفية الملفات والمجلدات التي تبدأ أسماؤها بنقطة (مثل سلات المحذوفات). أوقف الخيار لعرض العناصر المخفية كما في السابق.",
   "ui_remember_filter": "تذكر الفلتر",
   "msg_remember_filter_desc": "فعال لهذه الجلسة فقط عند الإيقاف",
   "ui_app_icon": "أيقونة التطبيق",

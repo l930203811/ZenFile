@@ -1865,6 +1865,9 @@ class _MediaDefaultOpsGroupScreenState extends State<_MediaDefaultOpsGroupScreen
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      // 禁用下拉关闭：否则在滚轮上向下滑时，drag 会穿透到弹窗把它拽收缩。
+      // 仍可通过点击弹窗外部 / 返回键关闭。
+      enableDrag: false,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         return SafeArea(
@@ -1946,6 +1949,9 @@ class _MediaDefaultOpsGroupScreenState extends State<_MediaDefaultOpsGroupScreen
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      // 禁用下拉关闭：否则在滚轮上向下滑时，drag 会穿透到弹窗把它拽收缩。
+      // 仍可通过点击弹窗外部 / 返回键关闭。
+      enableDrag: false,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         return StatefulBuilder(

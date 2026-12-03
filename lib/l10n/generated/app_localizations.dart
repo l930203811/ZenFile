@@ -625,7 +625,7 @@ abstract class L10n {
   /// ui\screens\about_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'联系邮箱：1@sequel.dpdns.org'**
+  /// **'联系邮箱：930203811@qq.com'**
   String get sequeldpdnsorg;
 
   /// ui\screens\about_screen.dart
@@ -949,7 +949,7 @@ abstract class L10n {
   /// ui\screens\about_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'如果您有任何优化建议或发现Bug，欢迎通过邮箱 1@sequel.dpdns.org 或QQ群 792408214 反馈给我们。'**
+  /// **'如果您有任何优化建议或发现Bug，欢迎通过邮箱 930203811@qq.com 或QQ群 792408214 反馈给我们。'**
   String get bug1sequeldpdnsorgqq792408214;
 
   /// ui\screens\about_screen.dart
@@ -6039,6 +6039,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'其它'**
   String get ui_filter_others;
+
+  /// No description provided for @ui_filter_dot_prefixed_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除点开头文件（回收站）'**
+  String get ui_filter_dot_prefixed_title;
+
+  /// No description provided for @ui_filter_dot_prefixed_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。'**
+  String get ui_filter_dot_prefixed_desc;
 
   /// No description provided for @ui_remember_filter.
   ///

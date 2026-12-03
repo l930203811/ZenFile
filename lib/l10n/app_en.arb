@@ -283,7 +283,7 @@
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "Contact: 1@sequel.dpdns.org",
+  "sequeldpdnsorg": "Contact: 930203811@qq.com",
   "@msged8518d7": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -499,7 +499,7 @@
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "If you have any suggestions or find bugs, please feedback via email 1@sequel.dpdns.org or QQ group 792408214.",
+  "bug1sequeldpdnsorgqq792408214": "If you have any suggestions or find bugs, please feedback via email 930203811@qq.com or QQ group 792408214.",
   "@msgd054a84c": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3598,6 +3598,8 @@
   "ui_filter_by_category": "Filter by Category",
   "ui_all_files": "All",
   "ui_filter_others": "Others",
+  "ui_filter_dot_prefixed_title": "Exclude dot-prefixed files (trash)",
+  "ui_filter_dot_prefixed_desc": "Filter files and folders whose names start with a dot (e.g. recycle bins). Turn off to view hidden items as usual.",
   "ui_remember_filter": "Remember filter",
   "msg_remember_filter_desc": "Effective only for this session when off",
   "ui_app_icon": "App Icon",

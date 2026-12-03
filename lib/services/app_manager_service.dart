@@ -23,14 +23,37 @@ class AppManagerService {
     }
   }
 
-  static Future<Uint8List?> getAppIcon(String packageName) async {
+  /// 包名 → 图标 Future / 字节。必须按包名 memoize（2026-12-03 修复）：
+  /// 列表项里的 FutureBuilder 每次 build 都会重新调用 getAppIcon，快速滚动时
+  /// future 实例不断变化 → FutureBuilder 把 snapshot 打回 waiting，明明拿到过
+  /// 图标也退回默认文件夹图标；停下滚动才恢复。复用同一 Future 后
+  /// `oldWidget.future == widget.future`，快照保持不变，原生调用也只发一次。
+  static final Map<String, Future<Uint8List?>> _appIconFutures = {};
+  static final Map<String, Uint8List?> _appIconBytes = {};
+
+  /// 同一包名的图标请求全进程复用同一个 Future 实例。
+  static Future<Uint8List?> getAppIcon(String packageName) {
+    return _appIconFutures.putIfAbsent(
+      packageName,
+      () => _fetchAppIcon(packageName),
+    );
+  }
+
+  /// 已完成的图标字节，供 FutureBuilder.initialData 同步填充，避免新进视口的
+  /// 列表项首帧空白（Future 已在其它项完成时，本项不该再空一帧）。
+  static Uint8List? peekAppIcon(String packageName) =>
+      _appIconBytes[packageName];
+
+  static Future<Uint8List?> _fetchAppIcon(String packageName) async {
     try {
       final Uint8List? iconBytes = await _channel.invokeMethod<Uint8List>(
         'getAppIcon',
         {'packageName': packageName},
       );
+      _appIconBytes[packageName] = iconBytes;
       return iconBytes;
     } catch (e) {
+      _appIconBytes[packageName] = null;
       return null;
     }
   }

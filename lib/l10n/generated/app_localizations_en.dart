@@ -297,7 +297,7 @@ class L10nEn extends L10n {
   String get officialWebsite => 'Visit the Official Website';
 
   @override
-  String get sequeldpdnsorg => 'Contact: 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => 'Contact: 930203811@qq.com';
 
   @override
   String get msged8518d7 => 'Email copied to clipboard';
@@ -489,7 +489,7 @@ class L10nEn extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      'If you have any suggestions or find bugs, please feedback via email 1@sequel.dpdns.org or QQ group 792408214.';
+      'If you have any suggestions or find bugs, please feedback via email 930203811@qq.com or QQ group 792408214.';
 
   @override
   String get msgd054a84c => 'Long press to save image';
@@ -3287,6 +3287,14 @@ class L10nEn extends L10n {
 
   @override
   String get ui_filter_others => 'Others';
+
+  @override
+  String get ui_filter_dot_prefixed_title =>
+      'Exclude dot-prefixed files (trash)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      'Filter files and folders whose names start with a dot (e.g. recycle bins). Turn off to view hidden items as usual.';
 
   @override
   String get ui_remember_filter => 'Remember filter';

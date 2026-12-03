@@ -291,7 +291,7 @@ class L10nZh extends L10n {
   String get officialWebsite => '访问官方网站';
 
   @override
-  String get sequeldpdnsorg => '联系邮箱：1@sequel.dpdns.org';
+  String get sequeldpdnsorg => '联系邮箱：930203811@qq.com';
 
   @override
   String get msged8518d7 => '邮箱已复制到剪贴板';
@@ -454,7 +454,7 @@ class L10nZh extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      '如果您有任何优化建议或发现Bug，欢迎通过邮箱 1@sequel.dpdns.org 或QQ群 792408214 反馈给我们。';
+      '如果您有任何优化建议或发现Bug，欢迎通过邮箱 930203811@qq.com 或QQ群 792408214 反馈给我们。';
 
   @override
   String get msgd054a84c => '长按保存图片';
@@ -3170,6 +3170,13 @@ class L10nZh extends L10n {
 
   @override
   String get ui_filter_others => '其它';
+
+  @override
+  String get ui_filter_dot_prefixed_title => '排除点开头文件（回收站）';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      '过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。';
 
   @override
   String get ui_remember_filter => '记住过滤';
@@ -9089,7 +9096,7 @@ class L10nZhTw extends L10nZh {
   String get officialWebsite => '造訪官方網站';
 
   @override
-  String get sequeldpdnsorg => '聯絡郵箱：1@sequel.dpdns.org';
+  String get sequeldpdnsorg => '聯絡郵箱：930203811@qq.com';
 
   @override
   String get msged8518d7 => '郵箱已複製到剪貼簿';
@@ -9252,7 +9259,7 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      '如果您有任何最佳化建議或發現Bug，歡迎透過郵箱 1@sequel.dpdns.org 或QQ群 792408214 反饋給我們。';
+      '如果您有任何最佳化建議或發現Bug，歡迎透過郵箱 930203811@qq.com 或QQ群 792408214 反饋給我們。';
 
   @override
   String get msgd054a84c => '長按儲存圖片';
@@ -11959,6 +11966,13 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_filter_others => '其它';
+
+  @override
+  String get ui_filter_dot_prefixed_title => '排除開頭為 . 的檔案（資源回收筒）';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      '過濾名稱以 . 開頭的檔案與資料夾（資源回收筒常見來源）；關閉後可照常查看隱藏項目。';
 
   @override
   String get ui_remember_filter => '記住過濾';

@@ -292,7 +292,7 @@ class L10nJa extends L10n {
   String get officialWebsite => '公式ウェブサイト';
 
   @override
-  String get sequeldpdnsorg => '連絡先メール：1@sequel.dpdns.org';
+  String get sequeldpdnsorg => '連絡先メール：930203811@qq.com';
 
   @override
   String get msged8518d7 => 'メールアドレスをクリップボードにコピーしました';
@@ -456,7 +456,7 @@ class L10nJa extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      '最適化の提案やバグを発見した場合は、メール1@sequel.dpdns.orgまたはQQグループ792408214までご連絡ください。';
+      '最適化の提案やバグを発見した場合は、メール930203811@qq.comまたはQQグループ792408214までご連絡ください。';
 
   @override
   String get msgd054a84c => '長押しで画像を保存';
@@ -3186,6 +3186,13 @@ class L10nJa extends L10n {
 
   @override
   String get ui_filter_others => 'その他';
+
+  @override
+  String get ui_filter_dot_prefixed_title => '先頭が . のファイルを除外（ごみ箱）';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      '名前が . で始まるファイルやフォルダー（ごみ箱など）をフィルターします。オフにすると隠し項目を表示できます。';
 
   @override
   String get ui_remember_filter => 'フィルターを記憶';

@@ -1289,33 +1289,38 @@ class _HomeScreenState extends State<HomeScreen>
                         // 排序 / 主题 / 设置）全是这套「断线描边」风格，换成 Material 的
                         // outlined 图标笔触偏实、圆角也不一样，一眼能看出是外来户。
                         // 单/双窗统一用 Broken.stop 圆角方框（无中间竖线），仅靠数字区分。
-                        IconButton(
-                          // 单/双窗口：在圆角方框底子上叠一个数字徽标——单窗显「2」、
-                          // 双窗显「1」，表示点按后将切换到的目标模式。纯图形在 24dp 下
-                          // 几乎分不出差别，数字一眼可辨，且不破坏顶栏的断线描边风格。
-                          icon: _SplitWindowBadge(
-                            isDual: context
-                                .read<FileManagerProvider>()
-                                .enableSplitScreen,
-                            color: theme.colorScheme.primary,
-                            background:
-                                theme.appBarTheme.backgroundColor ??
-                                theme.colorScheme.surface,
-                          ),
-                          tooltip:
+                        //
+                        // ⚠️ 这里必须用 Selector 单独订阅 enableSplitScreen（2026-12-03 修复）：
+                        // 本方法由 ListenableBuilder 的 builder 闭包调用，HomeScreen 自己的
+                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态；
+                        // 之前的 context.read 只取值不订阅，导致浏览页点按后图标/tooltip
+                        // 不变（只有分类页碰巧伴随整页重建才刷新）。Selector 让这一个
+                        // 按钮在分屏状态变化时单独重建，不牵连顶栏和 4 个 tab。
+                        Selector<FileManagerProvider, bool>(
+                          selector: (_, fm) => fm.enableSplitScreen,
+                          builder: (context, isDual, _) => IconButton(
+                            // 单/双窗口：在圆角方框底子上叠一个数字徽标——单窗显「2」、
+                            // 双窗显「1」，表示点按后将切换到的目标模式。纯图形在 24dp 下
+                            // 几乎分不出差别，数字一眼可辨，且不破坏顶栏的断线描边风格。
+                            icon: _SplitWindowBadge(
+                              isDual: isDual,
+                              color: theme.colorScheme.primary,
+                              background:
+                                  theme.appBarTheme.backgroundColor ??
+                                  theme.colorScheme.surface,
+                            ),
+                            tooltip: isDual
+                                ? L10n.of(context).ui_single_window
+                                : L10n.of(context).ui_dual_window,
+                            onPressed: () {
+                              // 切换单/双窗口前先跳到文件浏览页，方便用户直接看到布局
+                              // 变化（参考排序按钮：_switchTab(1) 切到浏览页）。
+                              _switchTab(1);
                               context
                                   .read<FileManagerProvider>()
-                                  .enableSplitScreen
-                              ? L10n.of(context).ui_single_window
-                              : L10n.of(context).ui_dual_window,
-                          onPressed: () {
-                            // 切换单/双窗口前先跳到文件浏览页，方便用户直接看到布局
-                            // 变化（参考排序按钮：_switchTab(1) 切到浏览页）。
-                            _switchTab(1);
-                            context
-                                .read<FileManagerProvider>()
-                                .toggleSplitScreen();
-                          },
+                                  .toggleSplitScreen();
+                            },
+                          ),
                         ),
                       ],
                     ),

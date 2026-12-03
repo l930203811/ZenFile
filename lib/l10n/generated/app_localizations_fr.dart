@@ -302,7 +302,7 @@ class L10nFr extends L10n {
   String get officialWebsite => 'Visiter le site officiel';
 
   @override
-  String get sequeldpdnsorg => 'Contact : 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => 'Contact : 930203811@qq.com';
 
   @override
   String get msged8518d7 => 'E-mail copié dans le presse-papiers';
@@ -499,7 +499,7 @@ class L10nFr extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      'Si vous avez des suggestions ou trouvez des bugs, merci de nous faire part de vos retours par e-mail à 1@sequel.dpdns.org ou via le groupe QQ 792408214.';
+      'Si vous avez des suggestions ou trouvez des bugs, merci de nous faire part de vos retours par e-mail à 930203811@qq.com ou via le groupe QQ 792408214.';
 
   @override
   String get msgd054a84c => 'Appui long pour sauvegarder l\'image';
@@ -3355,6 +3355,14 @@ class L10nFr extends L10n {
 
   @override
   String get ui_filter_others => 'Autres';
+
+  @override
+  String get ui_filter_dot_prefixed_title =>
+      'Exclure les fichiers commençant par un point (corbeille)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      'Filtre les fichiers et dossiers dont le nom commence par un point (ex. corbeilles). Désactivez pour afficher les éléments masqués comme d\'habitude.';
 
   @override
   String get ui_remember_filter => 'Mémoriser le filtre';

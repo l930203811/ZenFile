@@ -291,7 +291,7 @@ class L10nKo extends L10n {
   String get officialWebsite => '공식 웹사이트';
 
   @override
-  String get sequeldpdnsorg => '연락처: 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => '연락처: 930203811@qq.com';
 
   @override
   String get msged8518d7 => '이메일이 클립보드에 복사되었습니다';
@@ -456,7 +456,7 @@ class L10nKo extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      '제안이나 버그가 있으시면 이메일 1@sequel.dpdns.org 또는 QQ 그룹 792408214로 피드백해 주세요.';
+      '제안이나 버그가 있으시면 이메일 930203811@qq.com 또는 QQ 그룹 792408214로 피드백해 주세요.';
 
   @override
   String get msgd054a84c => '길게 눌러 이미지 저장';
@@ -3186,6 +3186,13 @@ class L10nKo extends L10n {
 
   @override
   String get ui_filter_others => '기타';
+
+  @override
+  String get ui_filter_dot_prefixed_title => '점으로 시작하는 파일 제외(휴지통)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      '이름이 . 로 시작하는 파일과 폴더(예: 휴지통)를 필터링합니다. 끄면 숨김 항목을 평소처럼 볼 수 있습니다.';
 
   @override
   String get ui_remember_filter => '필터 기억';

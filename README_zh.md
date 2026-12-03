@@ -88,7 +88,7 @@
 
 - **Telegram 频道**: [https://t.me/+47n76Au6mhg0MDA1](https://t.me/+47n76Au6mhg0MDA1)
 - **QQ 群**: 792408214
-- **邮箱**: 1@sequel.dpdns.org
+- **邮箱**: 930203811@qq.com
 - **GitHub**: [https://github.com/l930203811/ZenFile](https://github.com/l930203811/ZenFile)
 
 ---

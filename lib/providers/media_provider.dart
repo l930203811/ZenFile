@@ -1291,6 +1291,7 @@ class MediaProvider extends ChangeNotifier {
     _customCategoryPaths = PreferencesService.getCustomCategoryPaths();
     _excludedDefaultPaths = PreferencesService.getExcludedDefaultPaths();
     _excludedFolders = PreferencesService.getExcludedFolders();
+    _excludeDotPrefixedFiles = PreferencesService.getExcludeDotPrefixedFiles();
     _customCategoryLabels = PreferencesService.getCustomCategoryLabels();
     _instance = this;
   }
@@ -1367,6 +1368,10 @@ class MediaProvider extends ChangeNotifier {
   Map<String, List<String>> get excludedDefaultPaths => _excludedDefaultPaths;
   Map<String, List<String>> _excludedFolders = {};
   Map<String, List<String>> get excludedFolders => _excludedFolders;
+  /// 独立于「显示隐藏文件」的点开头过滤开关（默认开启）。
+  /// 只影响分类页列表/文件夹视图；浏览页由 FileManagerProvider 同名开关控制。
+  bool _excludeDotPrefixedFiles = true;
+  bool get excludeDotPrefixedFiles => _excludeDotPrefixedFiles;
   Map<String, String> _customCategoryLabels = {};
   Map<String, String> get customCategoryLabels => _customCategoryLabels;
   List<FileItemModel> _recentFiles = [];
@@ -1417,20 +1422,21 @@ class MediaProvider extends ChangeNotifier {
   /// 本地与远程文件夹在此保持各自独立的 key（本地用真实路径、远程用 remote://...），
   /// 分类页再按 [_ScopeFilter]（remote:// 前缀）分别显示，避免互相吸收导致远程文件夹/文件消失。
   void _rebuildFolderGroups() {
+    // ⚠️ 必须从「已过滤的分类 getter」分组，不能直接吃 _images/_videos/_audios 原表
+    // （2026-12-03 修复）：分类页「全部项目」走 images/videos/audios/getter，
+    // 已按 excludedDefaultPaths + excludedFolders 剔除；但旧版文件夹视图按原表分组，
+    // 导致类别设置里屏蔽的文件夹/文件在「文件夹」视图里依旧出现。
+    // getter 自带缓存 stamp（含 excluded），屏蔽列表变化后分组会同步重建。
     _imageFolders = _mergeFolderMaps([
-      _groupByParentDir(_images),
-      _groupByParentDir(_customImages),
+      _groupByParentDir(images.cast<FileSystemEntity>()),
     ]);
     _videoFolders = _mergeFolderMaps([
-      _groupByParentDir(_videos),
-      _groupByParentDir(_customVideos),
+      _groupByParentDir(videos.cast<FileSystemEntity>()),
     ]);
-    _audioFolders = _groupAudiosByParentDir(_audios);
-    // 把 _screenshots / _customScreenshots 的分组并入图片文件夹（screenshots 没有独立 folder tabs，
-    // 但在文件列表中本就会和普通图片一起出现，保持一致性）。
+    _audioFolders = _groupAudiosByParentDir(audios);
+    // 截图没有独立 folder tabs，并入图片文件夹；同样走 getter 以应用屏蔽规则。
     final screenshotsFolders = _mergeFolderMaps([
-      _groupByParentDir(_screenshots),
-      _groupByParentDir(_customScreenshots),
+      _groupByParentDir(screenshots.cast<FileSystemEntity>()),
     ]);
     _imageFolders = _mergeFolderMaps([_imageFolders, screenshotsFolders]);
   }
@@ -1656,6 +1662,23 @@ class MediaProvider extends ChangeNotifier {
     return false;
   }
 
+  /// 点开头文件/目录判定：路径任意一段以 . 开头即视为隐藏项（回收站常见形态）。
+  static bool isDotPrefixedPath(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    return normalized.split('/').any((segment) => segment.startsWith('.'));
+  }
+
+  bool _passesDotFilter(String path) =>
+      !_excludeDotPrefixedFiles || !isDotPrefixedPath(path);
+
+  /// 由 FileManagerProvider 的统一开关调用：只刷新分类页自己，不重复写偏好。
+  void applyDotFilterPreference(bool value) {
+    if (_excludeDotPrefixedFiles == value) return;
+    _excludeDotPrefixedFiles = value;
+    _rebuildFolderGroups();
+    notifyListeners();
+  }
+
   /// 媒体去重：按路径去重，避免自定义目录与文件系统全扫结果重复。
   List<dynamic> _dedupeMediaByPath(List<dynamic> raw) {
     final seen = <String>{};
@@ -1687,6 +1710,7 @@ class MediaProvider extends ChangeNotifier {
       if (path != null && _isPathExcluded(path, excluded)) {
         return false;
       }
+      if (path != null && !_passesDotFilter(path)) return false;
       return true;
     }).toList();
     // 修复：此前 _dedupeMediaByPath 的返回值被丢弃，同路径文件
@@ -1711,6 +1735,7 @@ class MediaProvider extends ChangeNotifier {
       if (path != null && _isPathExcluded(path, excluded)) {
         return false;
       }
+      if (path != null && !_passesDotFilter(path)) return false;
       return true;
     }).toList();
     final list = _dedupeMediaByPath(raw);
@@ -1730,6 +1755,7 @@ class MediaProvider extends ChangeNotifier {
     final list = _stripDeletedAudios(_audios).where((song) {
       final path = song.data;
       if (_isPathExcluded(path, excluded)) return false;
+      if (!_passesDotFilter(path)) return false;
       // 0 字节空音频兜底（后台 stat 判定，见 _emptyAudioPaths 与
       // _pruneAudiosInIsolate）：不用 SongModel.size——MediaStore 未提供
       // `_size` 时它恒为 0，据此过滤会误删全部音频。
@@ -1787,6 +1813,7 @@ class MediaProvider extends ChangeNotifier {
       final isCustom = docPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
+      if (!_passesDotFilter(file.path)) return false;
       if (_isNonMediaEmptyFiltered(file.path, '文档', _kMinDocBytes))
         return false;
       return true;
@@ -1805,6 +1832,7 @@ class MediaProvider extends ChangeNotifier {
       final isCustom = archPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
+      if (!_passesDotFilter(file.path)) return false;
       if (_isNonMediaEmptyFiltered(file.path, '压缩包', _kMinArchiveBytes))
         return false;
       return true;
@@ -1819,6 +1847,7 @@ class MediaProvider extends ChangeNotifier {
     ];
     final list = _downloads.where((file) {
       if (_isPathExcluded(file.path, excluded)) return false;
+      if (!_passesDotFilter(file.path)) return false;
       if (_isNonMediaEmptyFiltered(file.path, '下载', _kMinDownloadBytes))
         return false;
       return true;
@@ -1837,6 +1866,7 @@ class MediaProvider extends ChangeNotifier {
       final isCustom = apkPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
+      if (!_passesDotFilter(file.path)) return false;
       if (_isNonMediaEmptyFiltered(file.path, '安装包', _kMinApkBytes))
         return false;
       return true;
@@ -1862,6 +1892,7 @@ class MediaProvider extends ChangeNotifier {
       if (path != null && _isPathExcluded(path, excluded)) {
         return false;
       }
+      if (path != null && !_passesDotFilter(path)) return false;
       return true;
     }).toList();
     // 修复：截图「实际 1 张显示 2 张同路径」——系统索引截图相册与
@@ -1972,6 +2003,7 @@ class MediaProvider extends ChangeNotifier {
         identityHashCode(a),
         identityHashCode(b),
         Object.hashAll(excluded),
+        _excludeDotPrefixedFiles,
         (sortOrder ?? _sortOrder).index,
         a.length,
         b.length,
@@ -2459,7 +2491,7 @@ class MediaProvider extends ChangeNotifier {
       if (songs.isNotEmpty) {
         // 缓存恢复同样要过滤本会话已删除的路径，否则从缓存"复活"刚删的音频。
         _audios = _stripDeletedAudios(songs);
-        _audioFolders = _groupAudiosByParentDir(_audios);
+        _audioFolders = _groupAudiosByParentDir(audios);
         _fsCategorySizes['音频'] = _calcAudioSize(_audios);
         // 对齐内存计数：本次会话的「上次保存数量」即磁盘缓存数量，使
         // _saveAudioCache 的骤减保护跨进程生效——恢复全量后若某次保存
@@ -4332,7 +4364,7 @@ class MediaProvider extends ChangeNotifier {
           _fsCategorySizes['音频'] = audioSize;
           // 紧跟 _audios 重建音频文件夹分组，确保分类页「文件夹」视图与全部项目
           // 始终同源（避免 _audios 已就绪但 _audioFolders 仍为空导致文件夹视图空白）。
-          _audioFolders = _groupAudiosByParentDir(_audios);
+          _audioFolders = _groupAudiosByParentDir(audios);
           final emptyData = songs.where((s) => s.data.isEmpty).length;
           debugPrint(
             '[ZenFile] system index: audios=${songs.length}, '
@@ -4361,7 +4393,7 @@ class MediaProvider extends ChangeNotifier {
           }
           if (added > 0) {
             _fsCategorySizes['音频'] = _calcAudioSize(_audios);
-            _audioFolders = _groupAudiosByParentDir(_audios);
+            _audioFolders = _groupAudiosByParentDir(audios);
             await _saveAudioCache(_audios);
           }
           debugPrint(
@@ -5610,7 +5642,7 @@ class MediaProvider extends ChangeNotifier {
     _customVideos.removeWhere((e) => set.contains(e.path));
     _customScreenshots.removeWhere((e) => set.contains(e.path));
     _audios.removeWhere((e) => set.contains(e.data));
-    _audioFolders = _groupAudiosByParentDir(_audios);
+    _audioFolders = _groupAudiosByParentDir(audios);
     _documents.removeWhere((e) => set.contains(e.path));
     _archives.removeWhere((e) => set.contains(e.path));
     _downloads.removeWhere((e) => set.contains(e.path));

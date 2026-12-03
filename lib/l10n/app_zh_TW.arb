@@ -293,7 +293,7 @@
   "@github": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "sequeldpdnsorg": "聯絡郵箱：1@sequel.dpdns.org",
+  "sequeldpdnsorg": "聯絡郵箱：930203811@qq.com",
   "@sequeldpdnsorg": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -509,7 +509,7 @@
   "@msg5c66ffab": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "bug1sequeldpdnsorgqq792408214": "如果您有任何最佳化建議或發現Bug，歡迎透過郵箱 1@sequel.dpdns.org 或QQ群 792408214 反饋給我們。",
+  "bug1sequeldpdnsorgqq792408214": "如果您有任何最佳化建議或發現Bug，歡迎透過郵箱 930203811@qq.com 或QQ群 792408214 反饋給我們。",
   "@bug1sequeldpdnsorgqq792408214": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -3662,6 +3662,8 @@
   "ui_filter_by_category": "按類別過濾",
   "ui_all_files": "全部",
   "ui_filter_others": "其它",
+  "ui_filter_dot_prefixed_title": "排除開頭為 . 的檔案（資源回收筒）",
+  "ui_filter_dot_prefixed_desc": "過濾名稱以 . 開頭的檔案與資料夾（資源回收筒常見來源）；關閉後可照常查看隱藏項目。",
   "ui_remember_filter": "記住過濾",
   "msg_remember_filter_desc": "關閉後僅本次生效",
   "ui_app_icon": "應用圖示",

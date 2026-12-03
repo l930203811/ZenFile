@@ -150,13 +150,16 @@ class FolderItem extends StatelessWidget {
                               // folder.name 传给原生 PackageManager 查不到包。
                               final packageName = p.basename(cleanFolderPath);
                               return FutureBuilder<Uint8List?>(
+                                // 复用同一 Future + 同步 initialData：快速滚动时图标
+                                // 不再被打回默认文件夹图标（见 AppManagerService 注释）。
+                                initialData: AppManagerService.peekAppIcon(
+                                  packageName,
+                                ),
                                 future: AppManagerService.getAppIcon(
                                   packageName,
                                 ),
                                 builder: (context, snapshot) {
-                                  if (snapshot.connectionState ==
-                                          ConnectionState.done &&
-                                      snapshot.data != null) {
+                                  if (snapshot.data != null) {
                                     return Center(
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(10),

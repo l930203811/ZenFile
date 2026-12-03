@@ -374,7 +374,7 @@ class AboutZenFileScreen extends StatelessWidget {
                     icon: Icons.email_rounded,
                     label: L10n.of(context).sequeldpdnsorg,
                     onTap: () {
-                      Clipboard.setData(const ClipboardData(text: '1@sequel.dpdns.org'));
+                      Clipboard.setData(const ClipboardData(text: '930203811@qq.com'));
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(L10n.of(context).emailCopied),

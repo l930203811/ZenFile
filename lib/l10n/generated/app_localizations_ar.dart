@@ -295,7 +295,7 @@ class L10nAr extends L10n {
   String get officialWebsite => 'زيارة الموقع الرسمي';
 
   @override
-  String get sequeldpdnsorg => 'التواصل: 1@sequel.dpdns.org';
+  String get sequeldpdnsorg => 'التواصل: 930203811@qq.com';
 
   @override
   String get msged8518d7 => 'تم نسخ البريد الإلكتروني إلى الحافظة';
@@ -486,7 +486,7 @@ class L10nAr extends L10n {
 
   @override
   String get bug1sequeldpdnsorgqq792408214 =>
-      'إذا كان لديك اقتراحات أو وجدت أخطاء، يرجى إرسال ملاحظات عبر البريد الإلكتروني 1@sequel.dpdns.org أو مجموعة QQ 792408214.';
+      'إذا كان لديك اقتراحات أو وجدت أخطاء، يرجى إرسال ملاحظات عبر البريد الإلكتروني 930203811@qq.com أو مجموعة QQ 792408214.';
 
   @override
   String get msgd054a84c => 'اضغط مطولاً لحفظ الصورة';
@@ -3282,6 +3282,14 @@ class L10nAr extends L10n {
 
   @override
   String get ui_filter_others => 'أخرى';
+
+  @override
+  String get ui_filter_dot_prefixed_title =>
+      'استبعاد الملفات التي تبدأ بنقطة (سلة المحذوفات)';
+
+  @override
+  String get ui_filter_dot_prefixed_desc =>
+      'تصفية الملفات والمجلدات التي تبدأ أسماؤها بنقطة (مثل سلات المحذوفات). أوقف الخيار لعرض العناصر المخفية كما في السابق.';
 
   @override
   String get ui_remember_filter => 'تذكر الفلتر';

@@ -374,6 +374,7 @@ class FileManagerProvider extends ChangeNotifier {
     _iconScale = PreferencesService.getIconScale();
     _itemPaddingMultiplier = PreferencesService.getItemPaddingMultiplier();
     _showHiddenFiles = PreferencesService.getShowHiddenFiles();
+    _excludeDotPrefixedFiles = PreferencesService.getExcludeDotPrefixedFiles();
     _autoOpenCreatedFolder = PreferencesService.getAutoOpenCreatedFolder();
     _showFloatingAddButton = PreferencesService.getShowFloatingAddButton();
     _showRemoteCloudBadge = PreferencesService.getShowRemoteCloudBadge();
@@ -1169,6 +1170,28 @@ class FileManagerProvider extends ChangeNotifier {
 
   bool _showHiddenFiles = false;
   bool get showHiddenFiles => _showHiddenFiles;
+
+  /// 独立于「显示隐藏文件」的点开头过滤开关（默认开启）。
+  /// 开启后即使 showHiddenFiles 被打开，浏览页也不显示 . 开头的文件/目录
+  /// （回收站常见来源）；关闭后恢复原来的隐藏文件行为。
+  bool _excludeDotPrefixedFiles = true;
+  bool get excludeDotPrefixedFiles => _excludeDotPrefixedFiles;
+  int _excludeDotVersion = 0;
+
+  void setExcludeDotPrefixedFiles(bool value) {
+    if (_excludeDotPrefixedFiles == value) return;
+    _excludeDotPrefixedFiles = value;
+    _excludeDotVersion++;
+    PreferencesService.saveExcludeDotPrefixedFiles(value);
+    // 分类页与浏览页共用同一个开关，避免两处设置互相矛盾。
+    MediaProvider.instance?.applyDotFilterPreference(value);
+    notifyListeners();
+  }
+
+  static bool isDotPrefixedPath(String path) {
+    final normalized = stripRestrictedVariantMarkers(path).replaceAll('\\', '/');
+    return normalized.split('/').any((segment) => segment.startsWith('.'));
+  }
 
   bool _autoOpenCreatedFolder = true;
   bool get autoOpenCreatedFolder => _autoOpenCreatedFolder;
@@ -5594,15 +5617,20 @@ class FileManagerProvider extends ChangeNotifier {
 
   List<FileItemModel> get currentFiles {
     final items = activeTab.currentFiles;
-    if (_categoryFilter.isEmpty) return items;
+    if (_categoryFilter.isEmpty && !_excludeDotPrefixedFiles) return items;
+    final version = Object.hash(_categoryFilterVersion, _excludeDotVersion);
     if (identical(_filteredFilesCacheSource, items) &&
-        _filteredFilesCacheVersion == _categoryFilterVersion &&
+        _filteredFilesCacheVersion == version &&
         _filteredFilesCacheResult != null) {
       return _filteredFilesCacheResult!;
     }
-    final result = items.where((f) => matchesAnyCategory(_categoryFilter, f)).toList();
+    final result = items.where((f) {
+      if (matchesAnyCategory(_categoryFilter, f) == false) return false;
+      if (_excludeDotPrefixedFiles && isDotPrefixedPath(f.path)) return false;
+      return true;
+    }).toList();
     _filteredFilesCacheSource = items;
-    _filteredFilesCacheVersion = _categoryFilterVersion;
+    _filteredFilesCacheVersion = version;
     _filteredFilesCacheResult = result;
     return result;
   }
@@ -5618,16 +5646,18 @@ class FileManagerProvider extends ChangeNotifier {
 
   List<FileItemModel> getDisplayFilesForTab(FolderTab tab) {
     final items = tab.currentFiles;
-    if (_categoryFilter.isEmpty) return items;
+    if (_categoryFilter.isEmpty && !_excludeDotPrefixedFiles) return items;
+    final version = Object.hash(_categoryFilterVersion, _excludeDotVersion);
     final cached = _displayFilesCache[tab.id];
-    if (cached != null &&
-        identical(cached.$1, items) &&
-        cached.$2 == _categoryFilterVersion) {
+    if (cached != null && identical(cached.$1, items) && cached.$2 == version) {
       return cached.$3;
     }
-    final result =
-        items.where((f) => matchesAnyCategory(_categoryFilter, f)).toList();
-    _displayFilesCache[tab.id] = (items, _categoryFilterVersion, result);
+    final result = items.where((f) {
+      if (matchesAnyCategory(_categoryFilter, f) == false) return false;
+      if (_excludeDotPrefixedFiles && isDotPrefixedPath(f.path)) return false;
+      return true;
+    }).toList();
+    _displayFilesCache[tab.id] = (items, version, result);
     return result;
   }
   String get currentPath => activeTab.currentPath;
