@@ -2478,6 +2478,7 @@ String _getAppIconLabel(BuildContext context, String option) {
 
 String _getFontFamilyLabel(BuildContext context, String option) {
   switch (option) {
+    case 'system': return L10n.of(context).ui_follow_system_font;
     case 'nothing': return L10n.of(context).msgc540e940;
     case 'outfit': return L10n.of(context).msg00ea5776;
     case 'jetbrains': return L10n.of(context).msg7bdbfaa5;
@@ -2508,7 +2509,7 @@ void _showDefaultHomeDialog(BuildContext context, FileManagerProvider fileManage
               ),
             ),
             const SizedBox(height: 20),
-            Text(L10n.of(context).msga432d127, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca')),
+            Text(L10n.of(context).msga432d127, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(L10n.of(context).msgfe76ae54, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
             const SizedBox(height: 20),
@@ -2688,7 +2689,7 @@ void _showSwipeModeDialog(BuildContext context, FileManagerProvider fileManager)
               ),
             ),
             const SizedBox(height: 20),
-            Text(L10n.of(context).msgd48a082d, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca')),
+            Text(L10n.of(context).msgd48a082d, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(L10n.of(context).msg4439669d, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.5))),
             const SizedBox(height: 20),
@@ -3818,6 +3819,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
       final current = fileManager.fontFamilyOption;
       final hasCustomFont = fileManager.customFontPath != null;
       final options = [
+        {'key': 'system', 'name': L10n.of(context).ui_follow_system_font, 'desc': L10n.of(context).ui_follow_system_font_desc},
         {'key': 'default', 'name': L10n.of(context).msgc2f5e9e4, 'desc': L10n.of(context).msg375c9eb8},
         {'key': 'nothing', 'name': L10n.of(context).msgc540e940, 'desc': L10n.of(context).msg817e321b},
         {'key': 'outfit', 'name': L10n.of(context).msg00ea5776, 'desc': L10n.of(context).msg3c2a24cc},
@@ -3846,12 +3848,12 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                   const SizedBox(height: 16),
                   Text(
                     L10n.of(context).msg5228b59f,
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     L10n.of(context).zenfile5,
-                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13, fontFamily: 'LexendDeca'),
+                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13),
                   ),
                   const SizedBox(height: 16),
                   ...options.map((opt) {
@@ -3864,7 +3866,6 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                         style: TextStyle(
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                           color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                          fontFamily: 'LexendDeca',
                         ),
                       ),
                       subtitle: Text(
@@ -3872,7 +3873,6 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                          fontFamily: 'LexendDeca',
                         ),
                       ),
                       trailing: isSelected
@@ -3891,7 +3891,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                     icon: const Icon(Broken.document_upload, size: 20),
                     label: Text(
                       hasCustomFont ? L10n.of(context).msg7372efa5 : L10n.of(context).ui_import_custom_font,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
@@ -3948,7 +3948,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                     const SizedBox(height: 8),
                     TextButton.icon(
                       icon: const Icon(Broken.trash, size: 18, color: Colors.redAccent),
-                      label: Text(L10n.of(context).msgcf42dedc, style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca')),
+                      label: Text(L10n.of(context).msgcf42dedc, style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
                       onPressed: () async {
                         Navigator.pop(ctx);
                         await fileManager.setCustomFontPath(null);

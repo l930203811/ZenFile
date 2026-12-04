@@ -3432,6 +3432,13 @@ class L10nRu extends L10n {
   String get ui_follow_system => 'Авто (следовать системе)';
 
   @override
+  String get ui_follow_system_font => 'Использовать системный шрифт';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'Использует шрифт, который сейчас отображает система, включая выбранный в настройках или теме системы.';
+
+  @override
   String get ui_hide_nav_labels => 'Скрыть подписи навигации';
 
   @override

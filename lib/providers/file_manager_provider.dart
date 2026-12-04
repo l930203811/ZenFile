@@ -35,6 +35,7 @@ import '../core/utils.dart';
 import '../core/restricted_path_variant.dart';
 import '../core/file_name_validation.dart';
 import '../services/preferences_service.dart';
+import '../services/system_font_service.dart';
 import '../services/app_manager_service.dart';
 import '../services/category_sync_service.dart';
 import '../models/custom_shortcut_model.dart';
@@ -495,6 +496,18 @@ class FileManagerProvider extends ChangeNotifier {
         await refreshAllBrowserTabs();
       } catch (_) {}
     };
+
+    // 首帧后异步注册字体资源（fire-and-forget，不 await）：
+    // - 跟随系统：注册系统主题字体 + 固定出厂 CJK fallback；
+    // - 应用字体：只注册 CJK fallback，避免中文回退到 vivo 主题字体。
+    // 加载完 notifyListeners 触发主题重建；失败则保持 false 并回退原有行为。
+    Future<void>.microtask(() async {
+      if (_fontFamilyOption == 'system') {
+        await _loadSystemThemeFont();
+      } else {
+        await _loadFallbackFont();
+      }
+    });
   }
 
   /// 进度条点击「后台」后是否处于最小化状态。为 true 时，对应页面（浏览页双窗口
@@ -792,6 +805,45 @@ class FileManagerProvider extends ChangeNotifier {
     _fontFamilyOption = val;
     PreferencesService.saveFontFamily(val);
     notifyListeners();
+    // 选中「跟随系统字体」时按需加载系统主题字体；
+    // 选应用字体时仍需加载 CJK fallback，确保中文不被系统主题字体接管。
+    if (val == 'system') {
+      _loadSystemThemeFont();
+    } else {
+      _loadFallbackFont();
+    }
+  }
+
+  /// 系统主题字体是否已成功注册为 FontLoader family。
+  /// 主题构建据此决定 fontFamily 用 'SystemThemeFont' 还是 null（系统默认）。
+  bool _systemFontReady = SystemFontService.isLoaded;
+  bool get systemFontReady => _systemFontReady;
+
+  /// 固定出厂 CJK fallback 是否已注册。非系统字体用它覆盖中文，
+  /// 防止 vivo 等 ROM 把 sans-serif 替换为主题字体后中文仍跟着主题变。
+  bool _cjkFallbackReady = SystemFontService.isFallbackLoaded;
+  bool get cjkFallbackReady => _cjkFallbackReady;
+
+  Future<void> _loadSystemThemeFont() async {
+    final ok = await SystemFontService.ensureLoaded();
+    var changed = false;
+    if (ok != _systemFontReady) {
+      _systemFontReady = ok;
+      changed = true;
+    }
+    if (SystemFontService.isFallbackLoaded != _cjkFallbackReady) {
+      _cjkFallbackReady = SystemFontService.isFallbackLoaded;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  Future<void> _loadFallbackFont() async {
+    final ok = await SystemFontService.ensureFallbackLoaded();
+    if (ok != _cjkFallbackReady) {
+      _cjkFallbackReady = ok;
+      notifyListeners();
+    }
   }
 
   String? _customFontPath;
@@ -1177,6 +1229,19 @@ class FileManagerProvider extends ChangeNotifier {
   bool _excludeDotPrefixedFiles = true;
   bool get excludeDotPrefixedFiles => _excludeDotPrefixedFiles;
   int _excludeDotVersion = 0;
+
+  /// 底部导航槽位配置版本号：选择/关闭/恢复默认槽位入口后 +1。
+  /// 槽位配置存在 PreferencesService（磁盘）而非 provider 字段，HomeScreen 与
+  /// 底栏都用细粒度 select 订阅，普通 notifyListeners() 不会触发它们重建。
+  /// 底栏据此单独订阅，避免整页 watch 全量 provider 的性能回归。
+  int _bottomTabSlotsVersion = 0;
+  int get bottomTabSlotsVersion => _bottomTabSlotsVersion;
+
+  /// 槽位配置已落盘，通知底栏重建（拿到最新的槽位可见性/入口配置）。
+  void refreshBottomTabSlots() {
+    _bottomTabSlotsVersion++;
+    notifyListeners();
+  }
 
   void setExcludeDotPrefixedFiles(bool value) {
     if (_excludeDotPrefixedFiles == value) return;

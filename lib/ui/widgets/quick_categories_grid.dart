@@ -399,6 +399,10 @@ class QuickCategoriesGrid extends StatefulWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      // 内层已有 DraggableScrollableSheet 负责拖拽调高度；外层模态拖拽再开
+      // 会和内层列表滚动抢手势，下拉到顶时会被识别为「关闭弹窗」。
+      // 关闭外层拖拽后，内层拖拽仍可用，滚动到底/到顶也不会误关。
+      enableDrag: false,
       backgroundColor: theme.scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -2856,8 +2860,8 @@ class _CustomizeCategoriesSheetState extends State<_CustomizeCategoriesSheet> {
                               minimumSize: const Size.fromHeight(46),
                               foregroundColor: theme.colorScheme.primary,
                               side: BorderSide(
-                                color: theme.colorScheme.primary.withValues(alpha: 
-                                  0.5,
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.5,
                                 ),
                               ),
                               shape: RoundedRectangleBorder(
@@ -3160,10 +3164,12 @@ class BottomTabSlotRow extends StatelessWidget {
               // 选择具体页面 = 重新开启该槽位。
               await PreferencesService.saveBottomTabSlotEnabled(slot, true);
             }
-            // 触发 HomeScreen 重建：底部 tab 栏即时刷新为新入口 / 槽位数
-            // （HomeScreen watch FileManagerProvider，MediaProvider 不触发其重建）
+            // 底栏即时刷新：HomeScreen 与底栏都用细粒度 select，普通
+            // notifyListeners() 不覆盖槽位配置；必须用专用版本号通知底栏
+            // 重读磁盘上的槽位可见性/入口（同时 BottomTabSlotRow 全量 watch
+            // 也会刷新本页那一行）。
             if (context.mounted) {
-              context.read<FileManagerProvider>().notifyListeners();
+              context.read<FileManagerProvider>().refreshBottomTabSlots();
             }
           },
           child: Padding(

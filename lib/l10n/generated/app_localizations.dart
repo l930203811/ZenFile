@@ -6196,6 +6196,18 @@ abstract class L10n {
   /// **'自动（跟随系统）'**
   String get ui_follow_system;
 
+  /// No description provided for @ui_follow_system_font.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统字体'**
+  String get ui_follow_system_font;
+
+  /// No description provided for @ui_follow_system_font_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用系统当前显示的字体，包括在系统设置或主题中选择的字体。'**
+  String get ui_follow_system_font_desc;
+
   /// No description provided for @ui_hide_nav_labels.
   ///
   /// In zh, this message translates to:

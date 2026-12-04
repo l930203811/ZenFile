@@ -248,9 +248,21 @@ class _WakeOnLanScreenState extends State<WakeOnLanScreen> {
       appBar: AppBar(
         title: Text(l10n.wol_title),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showDeviceSheet(),
-        child: const Icon(Broken.add),
+      floatingActionButton: Padding(
+        // 本页常经「壳内导航」打开：HomeScreen 用 extendBody=true，常驻底栏
+        // （分类/文件/连接/最近）悬浮在内容之上，并把 padding.bottom 抬升了
+        // 一个底栏高度；但 FAB 的定位只按 viewPadding（系统手势区）贴底，
+        // 不知道上方还有底栏 ⇒ 加号按钮藏到栏后面。两者之差正是底栏占用，
+        // 补给 FAB 即可露在栏上方；底栏隐藏时差值为 0，不额外抬高。
+        padding: EdgeInsets.only(
+          bottom: (MediaQuery.paddingOf(context).bottom -
+                  MediaQuery.viewPaddingOf(context).bottom)
+              .clamp(0.0, double.infinity),
+        ),
+        child: FloatingActionButton(
+          onPressed: () => _showDeviceSheet(),
+          child: const Icon(Broken.add),
+        ),
       ),
       body: _devices.isEmpty
           ? Center(

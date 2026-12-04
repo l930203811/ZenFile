@@ -3634,6 +3634,8 @@
   "ui_invalid_file_type": "Ungültiger Dateityp",
   "ui_language": "Sprache",
   "ui_follow_system": "Automatisch (System folgen)",
+  "ui_follow_system_font": "Systemschriftart verwenden",
+  "ui_follow_system_font_desc": "Verwendet die vom System aktuell angezeigte Schriftart, einschließlich einer in den Systemeinstellungen oder im Design ausgewählten Schriftart.",
   "ui_hide_nav_labels": "Navigationsbeschriftungen ausblenden",
   "ui_reset_default_viewers": "Standard-Betrachter zurücksetzen",
   "ui_trailing_info_when_hidden": "Nachfolgende Informationen wenn Menü versteckt",

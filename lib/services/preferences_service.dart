@@ -12,6 +12,9 @@ class PreferencesService {
   static const String _keyAppLocale = 'app_locale';
   static const String _keyShowHiddenFiles = 'show_hidden_files';
   static const String _keyExcludeDotPrefixedFiles = 'exclude_dot_prefixed_files';
+  // 剪切板胶囊悬浮位置：{scope: {dx,dy}}，scope = single / pane0 / pane1。
+  // 坐标是相对所属窗口区域左上角的「中心点」局部坐标，窗口尺寸变化后 clamp 即可。
+  static const String _keyClipboardFabPositions = 'clipboard_fab_positions';
   static const String _keyAutoOpenCreatedFolder = 'auto_open_created_folder';
   static const String _keyKeepClipboardAfterPaste = 'keep_clipboard_after_paste';
   static const String _keyShowFloatingAddButton = 'show_floating_add_button';
@@ -55,6 +58,7 @@ class PreferencesService {
     // 启动时顺手清掉老版本残留的数据。
     await _prefs?.remove(_keyQuickTransferKnownPeers);
     await _applyUiNavBarMigration();
+    await _applyFontFamilyOptionMigration();
     // 预载 Google Drive token（secure storage → 内存缓存），使同步 getter 可用
     await _ensureGdriveTokensLoaded();
   }
@@ -130,6 +134,43 @@ class PreferencesService {
 
   static Future<void> saveExcludeDotPrefixedFiles(bool val) async {
     await _prefs?.setBool(_keyExcludeDotPrefixedFiles, val);
+  }
+
+  /// 读取某个 scope 的剪切板悬浮按钮位置（相对所属窗口区域左上角的中心点局部坐标）。
+  /// 未悬浮过返回 null。
+  static Offset? getClipboardFabPosition(String scope) {
+    final raw = _prefs?.getString(_keyClipboardFabPositions);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final value = decoded[scope] as Map<String, dynamic>?;
+      if (value == null) return null;
+      return Offset(
+        (value['dx'] as num).toDouble(),
+        (value['dy'] as num).toDouble(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 保存某个 scope 的剪切板悬浮按钮位置；传 null 表示复位到顶部横条原位。
+  static Future<void> saveClipboardFabPosition(String scope, Offset? pos) async {
+    final raw = _prefs?.getString(_keyClipboardFabPositions);
+    Map<String, dynamic> decoded = {};
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        decoded = jsonDecode(raw) as Map<String, dynamic>;
+      } catch (_) {
+        decoded = {};
+      }
+    }
+    if (pos == null) {
+      decoded.remove(scope);
+    } else {
+      decoded[scope] = {'dx': pos.dx, 'dy': pos.dy};
+    }
+    await _prefs?.setString(_keyClipboardFabPositions, jsonEncode(decoded));
   }
 
   static bool getAutoOpenCreatedFolder() {
@@ -490,6 +531,10 @@ class PreferencesService {
 
   static const String _keyAccentColor = 'accent_color';
   static const String _keyFontFamily = 'font_family';
+  /// 「应用排版/字体」升级为单选项后，首次启动统一把默认值迁移到「跟随系统字体」。
+  /// 旧版本保存的 `font_family=default` 只是历史默认，不代表用户主动选过应用字体。
+  static const String _keyFontFamilyOptionVersion = 'font_family_option_version';
+  static const int kFontFamilyOptionVersion = 1;
 
   static String getAccentColor() {
     return _prefs?.getString(_keyAccentColor) ?? 'blue';
@@ -499,12 +544,37 @@ class PreferencesService {
     await _prefs?.setString(_keyAccentColor, val);
   }
 
+  /// 一次性迁移：旧安装的 `font_family` 由历史默认值写成 'default'，
+  /// 升级到本版本后必须默认选中「跟随系统字体」，不能让用户误以为自己选过。
+  /// 迁移只做一次；之后用户手动选择的字体不会被覆盖。
+  static Future<void> _applyFontFamilyOptionMigration() async {
+    final seen = _prefs?.getInt(_keyFontFamilyOptionVersion) ?? 0;
+    if (seen >= kFontFamilyOptionVersion) return;
+    await _prefs?.setString(_keyFontFamily, 'system');
+    // 旧独立开关已废弃，清掉避免后续版本再次误读。
+    await _prefs?.remove(_keyFollowSystemFont);
+    await _prefs?.setInt(_keyFontFamilyOptionVersion, kFontFamilyOptionVersion);
+  }
+
   static String getFontFamily() {
-    return _prefs?.getString(_keyFontFamily) ?? 'default';
+    return _prefs?.getString(_keyFontFamily) ?? 'system';
   }
 
   static Future<void> saveFontFamily(String val) async {
     await _prefs?.setString(_keyFontFamily, val);
+    await _prefs?.setInt(_keyFontFamilyOptionVersion, kFontFamilyOptionVersion);
+  }
+
+  /// 是否跟随系统字体（默认开启）：开启时不套用任何应用内字体，全部走系统默认，
+  /// 解决「中文跟随系统、英文跟随应用」的割裂现象；关闭后才用 getFontFamily 的选择。
+  static const String _keyFollowSystemFont = 'follow_system_font';
+
+  static bool getFollowSystemFont() {
+    return _prefs?.getBool(_keyFollowSystemFont) ?? true;
+  }
+
+  static Future<void> saveFollowSystemFont(bool val) async {
+    await _prefs?.setBool(_keyFollowSystemFont, val);
   }
 
   static Color getSeedColor(String name) {

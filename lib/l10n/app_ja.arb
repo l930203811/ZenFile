@@ -3641,6 +3641,8 @@
   "ui_invalid_file_type": "無効なファイルタイプ",
   "ui_language": "言語",
   "ui_follow_system": "自動（システムに従う）",
+  "ui_follow_system_font": "システムフォントに従う",
+  "ui_follow_system_font_desc": "システムが現在表示しているフォントを使用します。システム設定やテーマで選択したフォントも含まれます。",
   "ui_hide_nav_labels": "ナビゲーションバーのラベルを隠す",
   "ui_reset_default_viewers": "デフォルトファイルビューアをリセット",
   "ui_trailing_info_when_hidden": "三点メニュー無効時の末尾情報",

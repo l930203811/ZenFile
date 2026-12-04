@@ -341,7 +341,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                   Text(
                     L10n.of(ctx).msgdf434415,
                     style: const TextStyle(
-                      fontFamily: 'LexendDeca',
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
@@ -557,7 +556,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 Text(
                   l10n.ui_test_success,
                   style: const TextStyle(
-                    fontFamily: 'LexendDeca',
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
@@ -596,7 +594,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 Text(
                   l10n.ui_test_failed,
                   style: const TextStyle(
-                    fontFamily: 'LexendDeca',
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
@@ -853,7 +850,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'LexendDeca',
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1002,7 +998,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              fontFamily: 'LexendDeca',
             ),
           ),
           const SizedBox(height: 6),
@@ -1129,7 +1124,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                       style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'LexendDeca',
                       ),
                     ),
                     if (subtitle != null) ...[
@@ -1194,7 +1188,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'LexendDeca',
                       ),
                     ),
                     Text(
@@ -1707,7 +1700,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
-              fontFamily: 'LexendDeca',
             ),
           ),
           const SizedBox(height: 8),

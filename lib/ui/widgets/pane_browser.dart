@@ -28,6 +28,7 @@ import 'drag_drop_handler.dart';
 import 'archive_type_icon.dart';
 import 'file_type_icon.dart';
 import 'clipboard_menu_sheet.dart';
+import 'clipboard_fab.dart';
 import 'unknown_file_icon.dart';
 import 'restricted_folder_banner.dart';
 import 'file_operation_progress_dialog.dart';
@@ -65,6 +66,9 @@ class PaneBrowser extends StatefulWidget {
 
 class _PaneBrowserState extends State<PaneBrowser> {
   final ScrollController _scrollController = ScrollController();
+  // 本 pane 的悬浮边界：指向本 PaneBrowser 根节点 RenderBox。
+  // 双窗口各占屏幕一半，clamp 到它即可保证按钮无法越过中缝进入另一窗口。
+  final GlobalKey _clipboardBoundaryKey = GlobalKey();
 
   @override
   void initState() {
@@ -871,6 +875,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     }
 
     return GestureDetector(
+      key: _clipboardBoundaryKey,
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _activatePane(provider),
       child: AnimatedContainer(
@@ -1074,66 +1079,17 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             ),
                           ),
                           // 顶层：剪贴板摘要（右对齐，临时显示，可覆盖计数，不被挤压）
+                          // 长按可拖动悬浮，但严格 clamp 在本 pane 区域内，
+                          // 不会越过中缝进入另一窗口（scope 按 paneIndex 隔离）。
                           if (provider.hasClipboard)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: GestureDetector(
-                                onTap: () => _showClipboardMenu(provider),
-                                child: Container(
-                                  height: 22,
-                                  margin: const EdgeInsets.only(left: 8),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(11),
-                                    // 接近实色的背景，覆盖到文件计数时不透出下层文字
-                                    color: provider.isCut
-                                        ? Colors.orange.withValues(alpha: 0.92)
-                                        : theme.colorScheme.primary.withValues(
-                                            alpha: 0.92,
-                                          ),
-                                    border: Border.all(
-                                      color: provider.isCut
-                                          ? Colors.orange
-                                          : theme.colorScheme.primary,
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        provider.isCut
-                                            ? Broken.scissor
-                                            : Broken.clipboard,
-                                        size: 11,
-                                        color: provider.isCut
-                                            ? Colors.white
-                                            : theme.colorScheme.onPrimary,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 80,
-                                        ),
-                                        child: Text(
-                                          _clipboardLabel(provider, context),
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: provider.isCut
-                                                ? Colors.white
-                                                : theme.colorScheme.onPrimary,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            FloatingClipboardChip(
+                              scope: widget.paneIndex == 0 ? 'pane0' : 'pane1',
+                              boundaryKey: _clipboardBoundaryKey,
+                              label: _clipboardLabel(provider, context),
+                              isCut: provider.isCut,
+                              maxLabelWidth: 80,
+                              margin: const EdgeInsets.only(left: 8),
+                              onTap: () => _showClipboardMenu(provider),
                             ),
                         ],
                       ),
@@ -2041,13 +1997,21 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                   ),
                                   const SizedBox(width: 3),
                                 ],
-                                Text(
-                                  FileUtils.formatBytesCompact(file.size, 1),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.textTheme.bodySmall?.color
-                                        ?.withValues(alpha: 0.55),
-                                    fontSize: 9,
-                                    letterSpacing: -0.2,
+                                // 双窗口窄面板下「日期 + 文件大小」会顶到右上角
+                                // 三点菜单：给大小加弹性收缩与省略号，避免文字
+                                // 溢出预留的 20px 与按钮重叠。
+                                Flexible(
+                                  fit: FlexFit.loose,
+                                  child: Text(
+                                    FileUtils.formatBytesCompact(file.size, 1),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.textTheme.bodySmall?.color
+                                          ?.withValues(alpha: 0.55),
+                                      fontSize: 9,
+                                      letterSpacing: -0.2,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 // 安装包：在大小后面追加「已安装 / 未安装」标识

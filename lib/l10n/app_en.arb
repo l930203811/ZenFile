@@ -3644,6 +3644,8 @@
   "ui_invalid_file_type": "Invalid File Type",
   "ui_language": "Language",
   "ui_follow_system": "Auto (Follow System)",
+  "ui_follow_system_font": "Follow System Font",
+  "ui_follow_system_font_desc": "Use the font currently shown by the system, including one selected in system settings or the theme.",
   "ui_hide_nav_labels": "Hide Nav Bar Labels",
   "ui_reset_default_viewers": "Reset Default File Viewers",
   "ui_trailing_info_when_hidden": "Trailing Info When Menu Hidden",

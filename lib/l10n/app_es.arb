@@ -3637,6 +3637,8 @@
   "ui_invalid_file_type": "Tipo de Archivo Inválido",
   "ui_language": "Idioma",
   "ui_follow_system": "Automático (seguir el sistema)",
+  "ui_follow_system_font": "Seguir la fuente del sistema",
+  "ui_follow_system_font_desc": "Usa la fuente que muestra actualmente el sistema, incluida la seleccionada en los ajustes o el tema del sistema.",
   "ui_hide_nav_labels": "Ocultar etiquetas de navegación",
   "ui_reset_default_viewers": "Restablecer Visores de Archivos Predeterminados",
   "ui_trailing_info_when_hidden": "Información Final Cuando el Menú Está Oculto",

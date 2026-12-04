@@ -3449,6 +3449,13 @@ class L10nFr extends L10n {
   String get ui_follow_system => 'Automatique (suivre le système)';
 
   @override
+  String get ui_follow_system_font => 'Suivre la police du système';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'Utilise la police actuellement affichée par le système, y compris celle choisie dans les paramètres ou le thème du système.';
+
+  @override
   String get ui_hide_nav_labels => 'Masquer les étiquettes de navigation';
 
   @override

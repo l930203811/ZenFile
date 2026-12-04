@@ -1,27 +1,32 @@
 import 'package:flutter/material.dart';
+import '../services/system_font_service.dart';
 
 /// 给 [base] 文本主题整体套用本地字体族（Outfit / JetBrains Mono / Montserrat）。
 ///
 /// 此前这三款字体经 google_fonts **运行时联网下载**，弱网首次启动会阻塞或
 /// 闪烁；现改为 pubspec 声明的本地 assets（见 pubspec.yaml fonts 段），
 /// 字重文件（400/500/600/700）已按需打包。
-TextTheme _localFontTextTheme(TextTheme base, String fontFamily) {
+TextTheme _localFontTextTheme(
+  TextTheme base,
+  String fontFamily, {
+  List<String>? fontFamilyFallback,
+}) {
   return base.copyWith(
-    displayLarge: base.displayLarge?.copyWith(fontFamily: fontFamily),
-    displayMedium: base.displayMedium?.copyWith(fontFamily: fontFamily),
-    displaySmall: base.displaySmall?.copyWith(fontFamily: fontFamily),
-    headlineLarge: base.headlineLarge?.copyWith(fontFamily: fontFamily),
-    headlineMedium: base.headlineMedium?.copyWith(fontFamily: fontFamily),
-    headlineSmall: base.headlineSmall?.copyWith(fontFamily: fontFamily),
-    titleLarge: base.titleLarge?.copyWith(fontFamily: fontFamily),
-    titleMedium: base.titleMedium?.copyWith(fontFamily: fontFamily),
-    titleSmall: base.titleSmall?.copyWith(fontFamily: fontFamily),
-    bodyLarge: base.bodyLarge?.copyWith(fontFamily: fontFamily),
-    bodyMedium: base.bodyMedium?.copyWith(fontFamily: fontFamily),
-    bodySmall: base.bodySmall?.copyWith(fontFamily: fontFamily),
-    labelLarge: base.labelLarge?.copyWith(fontFamily: fontFamily),
-    labelMedium: base.labelMedium?.copyWith(fontFamily: fontFamily),
-    labelSmall: base.labelSmall?.copyWith(fontFamily: fontFamily),
+    displayLarge: base.displayLarge?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    displayMedium: base.displayMedium?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    displaySmall: base.displaySmall?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    headlineLarge: base.headlineLarge?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    headlineMedium: base.headlineMedium?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    headlineSmall: base.headlineSmall?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    titleLarge: base.titleLarge?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    titleMedium: base.titleMedium?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    titleSmall: base.titleSmall?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    bodyLarge: base.bodyLarge?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    bodyMedium: base.bodyMedium?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    bodySmall: base.bodySmall?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    labelLarge: base.labelLarge?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    labelMedium: base.labelMedium?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
+    labelSmall: base.labelSmall?.copyWith(fontFamily: fontFamily, fontFamilyFallback: fontFamilyFallback),
   );
 }
 
@@ -33,7 +38,7 @@ class AppTheme {
     bool pitchBlack = false,
     Color? seed,
     ColorScheme? customScheme,
-    String fontFamily = 'default',
+    String fontFamily = 'system',
   }) {
     final rawColor = seed ?? seedColor;
     final brightness = light ? Brightness.light : Brightness.dark;
@@ -82,10 +87,22 @@ class AppTheme {
     // Map font keys to actual font families/themes
     TextTheme? textTheme;
     String? effectiveFontFamily;
+    final isSystemFont = fontFamily == 'system';
+    // 应用内字体普遍没有中文字形；用固定的出厂 CJK 字体兜底，
+    // 避免 vivo 这类 ROM 把 sans-serif 替换成主题字体后，中文仍跟随主题。
+    final List<String>? appFontFallback = SystemFontService.isFallbackLoaded
+        ? const [SystemFontService.fallbackFontFamily]
+        : null;
 
     final baseTextTheme = ThemeData(brightness: brightness).textTheme;
 
     switch (fontFamily) {
+      // 跟随系统字体：指向 SystemFontService 注册的「系统当前字体」（含系统主题字体）。
+      // 尚未加载成功时 effectiveFontFamily 为 null → 走系统默认字体，不崩。
+      case 'system':
+        effectiveFontFamily = SystemFontService.isLoaded ? SystemFontService.fontFamily : null;
+        textTheme = null;
+        break;
       case 'nothing':
         effectiveFontFamily = 'NType82';
         textTheme = const TextTheme(
@@ -104,26 +121,28 @@ class AppTheme {
           labelLarge: TextStyle(fontFamily: 'NType82', fontWeight: FontWeight.bold),
           labelMedium: TextStyle(fontFamily: 'NType82'),
           labelSmall: TextStyle(fontFamily: 'NType82'),
-        );
+        ).apply(fontFamilyFallback: appFontFallback);
         break;
       case 'outfit':
         effectiveFontFamily = 'Outfit';
-        textTheme = _localFontTextTheme(baseTextTheme, 'Outfit');
+        textTheme = _localFontTextTheme(baseTextTheme, 'Outfit', fontFamilyFallback: appFontFallback);
         break;
       case 'jetbrains':
         effectiveFontFamily = 'JetBrains Mono';
-        textTheme = _localFontTextTheme(baseTextTheme, 'JetBrains Mono');
+        textTheme = _localFontTextTheme(baseTextTheme, 'JetBrains Mono', fontFamilyFallback: appFontFallback);
         break;
       case 'montserrat':
         effectiveFontFamily = 'Montserrat';
-        textTheme = _localFontTextTheme(baseTextTheme, 'Montserrat');
+        textTheme = _localFontTextTheme(baseTextTheme, 'Montserrat', fontFamilyFallback: appFontFallback);
         break;
       case 'custom':
         effectiveFontFamily = 'CustomFont';
+        textTheme = _localFontTextTheme(baseTextTheme, 'CustomFont', fontFamilyFallback: appFontFallback);
         break;
       case 'default':
       default:
         effectiveFontFamily = 'LexendDeca';
+        textTheme = _localFontTextTheme(baseTextTheme, 'LexendDeca', fontFamilyFallback: appFontFallback);
         break;
     }
 
@@ -133,7 +152,9 @@ class AppTheme {
       colorScheme: colorScheme,
       fontFamily: effectiveFontFamily,
       textTheme: textTheme,
-      fontFamilyFallback: const ['sans-serif', 'Roboto'],
+      // 跟随系统字体时不要追加任何回退链，保持纯净的系统字体渲染；
+      // 应用字体则统一使用固定出厂 CJK fallback，避开系统主题字体。
+      fontFamilyFallback: isSystemFont ? null : appFontFallback,
       scaffoldBackgroundColor: pitchBlackColor ?? (light ? lightPageBackground(colorScheme) : null),
       splashColor: Colors.transparent,
       highlightColor: light ? Colors.black.withAlpha(20) : Colors.white.withAlpha(pitchBlackColor == null ? 10 : 25),
@@ -155,6 +176,7 @@ class AppTheme {
           fontSize: 20,
           fontWeight: FontWeight.w600,
           fontFamily: effectiveFontFamily,
+          fontFamilyFallback: isSystemFont ? null : appFontFallback,
         ),
       ),
       secondaryHeaderColor: light ? const Color.fromARGB(200, 240, 240, 240) : const Color.fromARGB(222, 10, 10, 10),

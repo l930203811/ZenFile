@@ -3374,6 +3374,13 @@ class L10nAr extends L10n {
   String get ui_follow_system => 'تلقائي (اتباع النظام)';
 
   @override
+  String get ui_follow_system_font => 'اتبع خط النظام';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'يستخدم الخط الذي يعرضه النظام حاليًا، بما في ذلك الخط المحدد في إعدادات النظام أو السمة.';
+
+  @override
   String get ui_hide_nav_labels => 'إخفاء تسميات شريط التنقل';
 
   @override

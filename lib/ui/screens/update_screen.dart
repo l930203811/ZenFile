@@ -474,7 +474,6 @@ class _UpdateScreenState extends State<UpdateScreen> {
             style: TextStyle(
               fontSize: 13,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              fontFamily: 'LexendDeca',
             ),
           ),
           const SizedBox(height: 4),
@@ -927,10 +926,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.8.6';
+  static const String _latestChangelogVersion = 'v3.8.7';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v387,
     _v386,
     _v385,
     _v384,
@@ -973,7 +973,39 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.8.6 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.8.7 ────────────────────────────────────────────────
+  static const _Changelog _v387 = _Changelog(
+    version: 'v3.8.7',
+    date: '2026-12-04',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '「应用排版/字体」新增「跟随系统字体」选项并设为默认，界面字体随系统字体设置变化；选择其它应用字体时中文固定使用出厂字体，避免被系统主题字体影响',
+        '剪切板按钮支持长按拖动悬浮到任意位置，松手即固定；双窗口下按钮只能在所属窗口区域内移动，重启应用后仍保留位置',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复剪切板按钮拖走后窗口顶部文件夹/文件数量行消失、留下空白区域的问题',
+        '修复双窗口窄面板下文件大小与右侧三点菜单重叠的问题',
+        '修复局域网唤醒页右下角加号按钮被底部导航栏遮挡的问题',
+        '修复自定义快捷方式、播放队列、批量重命名预览等弹窗向下滑动时偶尔无法滚动并直接关闭的问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Added a "Follow system font" option (now the default) under App Layout / Font, so the interface font follows your system font setting; when another app font is selected, Chinese text now uses a fixed stock font instead of being overridden by the system theme font',
+        'The clipboard button can now be long-pressed and dragged to float anywhere, staying where you drop it; in dual-window mode it is confined to its own pane, and its position is remembered after restarting the app',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the folder/file count row at the top of a pane disappearing and leaving a blank area after dragging away the clipboard button',
+        'Fixed file size overlapping the three-dot menu in narrow dual-window panes',
+        'Fixed the add button on the Wake-on-LAN screen being covered by the bottom navigation bar',
+        'Fixed sheets such as custom shortcuts, playback queue and batch-rename preview occasionally failing to scroll down and closing instead',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.8.6（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v386 = _Changelog(
     version: 'v3.8.6',
     date: '2026-12-04',
@@ -2658,7 +2690,6 @@ class _UpdateScreenState extends State<UpdateScreen> {
               color: theme.colorScheme.primary,
               fontSize: 13,
               fontWeight: FontWeight.bold,
-              fontFamily: 'LexendDeca',
             ),
           ),
         ),

@@ -73,6 +73,10 @@ class ZenFileBottomNavBar extends StatelessWidget {
     // tab 都走 itemBuilder，一处判断全覆盖。）
     final hideNavLabels =
         context.select<FileManagerProvider, bool>((p) => p.hideNavLabels);
+    // 底栏槽位（可见性 / 入口配置）存在磁盘里、不在 provider 字段中；
+    // 选择或关闭槽位后只发一个专用版本号。这里必须订阅它，否则 HomeScreen
+    // 与底栏的细粒度 select 都不覆盖槽位变化，导航栏不会即时刷新。
+    context.select<FileManagerProvider, int>((p) => p.bottomTabSlotsVersion);
     final slot0 = _resolveTabSlot(
       context,
       0,

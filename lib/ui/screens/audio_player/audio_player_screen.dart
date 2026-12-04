@@ -1068,6 +1068,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      // 内层 DraggableScrollableSheet 已负责拖拽；外层模态拖拽会和队列列表
+      // 滚动抢手势，下拉到顶时可能直接关闭面板。
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (context) => DraggableScrollableSheet(
         initialChildSize: 0.65,
@@ -1078,6 +1081,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           currentIndex: _currentIndex,
           onSelectSong: _selectTrack,
           accentColor: accentColor,
+          scrollController: controller,
         ),
       ),
     );

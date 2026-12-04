@@ -3261,6 +3261,12 @@ class L10nZh extends L10n {
   String get ui_follow_system => '自动（跟随系统）';
 
   @override
+  String get ui_follow_system_font => '跟随系统字体';
+
+  @override
+  String get ui_follow_system_font_desc => '使用系统当前显示的字体，包括在系统设置或主题中选择的字体。';
+
+  @override
   String get ui_hide_nav_labels => '隐藏导航栏标签';
 
   @override
@@ -12055,6 +12061,12 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_follow_system => '自動（跟隨系統）';
+
+  @override
+  String get ui_follow_system_font => '跟隨系統字體';
+
+  @override
+  String get ui_follow_system_font_desc => '使用系統目前顯示的字體，包括在系統設定或主題中選擇的字體。';
 
   @override
   String get ui_hide_nav_labels => '隱藏導覽列標籤';

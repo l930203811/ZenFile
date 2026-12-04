@@ -9,12 +9,17 @@ class AudioQueueSheet extends StatelessWidget {
   final ValueChanged<int> onSelectSong;
   final Color accentColor;
 
+  /// 来自外层 DraggableScrollableSheet：必须交给唯一的滚动视图，
+  /// 否则面板拖拽与队列滚动各抢各的手势，下拉到顶时会拖面板而不是滚列表。
+  final ScrollController? scrollController;
+
   const AudioQueueSheet({
     super.key,
     required this.songs,
     required this.currentIndex,
     required this.onSelectSong,
     required this.accentColor,
+    this.scrollController,
   });
 
   @override
@@ -64,6 +69,7 @@ class AudioQueueSheet extends StatelessWidget {
           const Divider(),
           Expanded(
             child: ListView.builder(
+              controller: scrollController,
               physics: const BouncingScrollPhysics(),
               itemCount: songs.length,
               itemBuilder: (context, index) {

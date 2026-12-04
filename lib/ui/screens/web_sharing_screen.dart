@@ -249,7 +249,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                 Expanded(
                   child: Text(
                     L10n.of(context).msg2904d894,
-                    style: const TextStyle(fontFamily: 'LexendDeca', fontSize: 14),
+                    style: const TextStyle(fontSize: 14),
                   ),
                 ),
               ],
@@ -349,7 +349,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                 Text(
                   L10n.of(context).msg22b03c02,
                   style: TextStyle(
-                    fontFamily: 'LexendDeca',
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.primary,
@@ -593,7 +592,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
       children: [
         Text(
           L10n.of(context).ui_http_local_share_server,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
@@ -646,7 +645,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary,
-                      fontFamily: 'LexendDeca',
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -891,7 +889,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
       children: [
         Text(
           L10n.of(context).msg2c146598,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
@@ -944,7 +942,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                       fontSize: 15.5,
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary,
-                      fontFamily: 'LexendDeca',
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -1002,7 +999,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
           // Dynamic Active Speedometer Counter Clients
           Text(
             L10n.of(context).msgb77e4adf,
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
 

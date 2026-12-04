@@ -82,7 +82,6 @@ class _NavBarSettingsSheetBody extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      fontFamily: 'LexendDeca',
                     ),
                   ),
                   const SizedBox(height: 12),

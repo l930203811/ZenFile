@@ -3430,6 +3430,13 @@ class L10nDe extends L10n {
   String get ui_follow_system => 'Automatisch (System folgen)';
 
   @override
+  String get ui_follow_system_font => 'Systemschriftart verwenden';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'Verwendet die vom System aktuell angezeigte Schriftart, einschließlich einer in den Systemeinstellungen oder im Design ausgewählten Schriftart.';
+
+  @override
   String get ui_hide_nav_labels => 'Navigationsbeschriftungen ausblenden';
 
   @override

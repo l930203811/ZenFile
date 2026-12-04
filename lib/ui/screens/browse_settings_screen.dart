@@ -273,12 +273,12 @@ void toggleMultiTabsWithScope(BuildContext context, FileManagerProvider fileMana
                   const SizedBox(height: 16),
                   Text(
                     L10n.of(context).ui_multi_tab_scope_title,
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     L10n.of(context).ui_multi_tab_scope_subtitle,
-                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13, fontFamily: 'LexendDeca'),
+                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13),
                   ),
                   const SizedBox(height: 16),
                   ...options.map((opt) {
@@ -296,12 +296,11 @@ void toggleMultiTabsWithScope(BuildContext context, FileManagerProvider fileMana
                         style: TextStyle(
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                           color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                          fontFamily: 'LexendDeca',
                         ),
                       ),
                       subtitle: Text(
                         desc,
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.5), fontFamily: 'LexendDeca'),
+                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
                       ),
                       trailing: isSelected
                           ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary)

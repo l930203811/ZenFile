@@ -255,11 +255,18 @@ class FileItem extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 8),
                               ],
-                              Text(
-                                FileUtils.formatBytes(file.size, 2),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.textTheme.bodySmall?.color
-                                      ?.withValues(alpha: 0.6),
+                              // 双窗口窄面板下日期(Expanded) + 文件大小会挤到
+                              // 右上角三点菜单上；给大小加弹性收缩与省略号，
+                              // 避免文字溢出预留区与菜单重叠。
+                              Flexible(
+                                child: Text(
+                                  FileUtils.formatBytes(file.size, 2),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.textTheme.bodySmall?.color
+                                        ?.withValues(alpha: 0.6),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ],

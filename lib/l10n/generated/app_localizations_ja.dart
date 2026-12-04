@@ -3277,6 +3277,13 @@ class L10nJa extends L10n {
   String get ui_follow_system => '自動（システムに従う）';
 
   @override
+  String get ui_follow_system_font => 'システムフォントに従う';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'システムが現在表示しているフォントを使用します。システム設定やテーマで選択したフォントも含まれます。';
+
+  @override
   String get ui_hide_nav_labels => 'ナビゲーションバーのラベルを隠す';
 
   @override

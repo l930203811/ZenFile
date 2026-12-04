@@ -3752,6 +3752,8 @@
   "ui_invalid_file_type": "无效的文件类型",
   "ui_language": "语言",
   "ui_follow_system": "自动（跟随系统）",
+  "ui_follow_system_font": "跟随系统字体",
+  "ui_follow_system_font_desc": "使用系统当前显示的字体，包括在系统设置或主题中选择的字体。",
   "ui_hide_nav_labels": "隐藏导航栏标签",
   "ui_reset_default_viewers": "重置默认文件查看器",
   "ui_trailing_info_when_hidden": "三点禁用尾部信息",

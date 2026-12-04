@@ -3451,6 +3451,13 @@ class L10nEs extends L10n {
   String get ui_follow_system => 'Automático (seguir el sistema)';
 
   @override
+  String get ui_follow_system_font => 'Seguir la fuente del sistema';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      'Usa la fuente que muestra actualmente el sistema, incluida la seleccionada en los ajustes o el tema del sistema.';
+
+  @override
   String get ui_hide_nav_labels => 'Ocultar etiquetas de navegación';
 
   @override

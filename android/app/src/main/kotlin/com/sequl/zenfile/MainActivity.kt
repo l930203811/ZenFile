@@ -720,6 +720,8 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 读取系统当前字体（含系统主题字体）路径，供「跟随系统字体」选项用 FontLoader 注册。
+        SystemFontBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
         storageEventChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL)
         SystemFilePickerBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)
         ShareIntentBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)

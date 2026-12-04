@@ -3277,6 +3277,13 @@ class L10nKo extends L10n {
   String get ui_follow_system => '자동 (시스템 따르기)';
 
   @override
+  String get ui_follow_system_font => '시스템 글꼴 사용';
+
+  @override
+  String get ui_follow_system_font_desc =>
+      '시스템이 현재 표시하는 글꼴을 사용합니다. 시스템 설정이나 테마에서 선택한 글꼴도 포함됩니다.';
+
+  @override
   String get ui_hide_nav_labels => '내비게이션 바 레이블 숨기기';
 
   @override

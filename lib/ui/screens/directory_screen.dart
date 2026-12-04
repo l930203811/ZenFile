@@ -40,6 +40,7 @@ import '../../core/theme.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import '../widgets/crypt_progress_dialog.dart';
 import '../widgets/clipboard_menu_sheet.dart';
+import '../widgets/clipboard_fab.dart';
 import '../widgets/cut_destination_sheet.dart';
 import '../widgets/favorites_sheet.dart';
 import '../widgets/liquid_glass_panel.dart' show kLiquidGlassBlurSigma;
@@ -113,6 +114,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   final TextEditingController _pathEditController = TextEditingController();
   final FocusNode _pathFocusNode = FocusNode();
   final GlobalKey<EditableTextState> _pathTextFieldKey = GlobalKey<EditableTextState>();
+  // 单窗口剪切板胶囊悬浮边界：指向文件列表内容区（见 build 中 Expanded 的 key）。
+  final GlobalKey _clipboardBoundaryKey = GlobalKey();
   bool _isEditingPath = false;
   // 浏览操作栏是否可见（列表滚动方向驱动自动折叠/展开）
   bool _browseBarVisible = true;
@@ -1447,7 +1450,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
-                              fontFamily: 'LexendDeca',
                             ),
                           ),
                           IconButton(
@@ -1685,6 +1687,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
                   ),
                 Expanded(
+                  // 单窗口剪切板胶囊的悬浮边界：覆盖整个列表内容区，
+                  // 长按拖动时 clamp 在这里面，不会飘到顶部固定区/底部操作栏。
+                  key: _clipboardBoundaryKey,
                   child: DragTarget<DragPayload>(
                     onWillAccept: (data) {
                       if (data == null || data.paths.isEmpty) return false;
@@ -1848,56 +1853,17 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                 ),
                                               ),
                                               // 顶层：剪贴板摘要（右对齐，临时显示，覆盖计数，不随滚动消失）
+                                              // 长按可拖动悬浮到列表任意位置；双窗口下由 PaneBrowser
+                                              // 各自持有按钮并 clamp 在自身区域内。
                                               if (provider.hasClipboard)
-                                                Align(
-                                                  alignment: Alignment.centerRight,
-                                                  child: GestureDetector(
-                                                    onTap: () => _showClipboardMenuSheet(context, provider),
-                                                    child: Container(
-                                                      height: 22,
-                                                      padding: const EdgeInsets.symmetric(horizontal: 7),
-                                                      decoration: BoxDecoration(
-                                                        borderRadius: BorderRadius.circular(11),
-                                                        color: provider.isCut
-                                                            ? Colors.orange.withValues(alpha: 0.92)
-                                                            : theme.colorScheme.primary.withValues(alpha: 0.92),
-                                                        border: Border.all(
-                                                          color: provider.isCut
-                                                              ? Colors.orange
-                                                              : theme.colorScheme.primary,
-                                                          width: 0.5,
-                                                        ),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize: MainAxisSize.min,
-                                                        children: [
-                                                          Icon(
-                                                            provider.isCut ? Broken.scissor : Broken.clipboard,
-                                                            size: 11,
-                                                            color: provider.isCut
-                                                                ? Colors.white
-                                                                : theme.colorScheme.onPrimary,
-                                                          ),
-                                                          const SizedBox(width: 3),
-                                                          ConstrainedBox(
-                                                            constraints: const BoxConstraints(maxWidth: 120),
-                                                            child: Text(
-                                                              _clipboardLabel(provider),
-                                                              style: TextStyle(
-                                                                fontSize: 10,
-                                                                fontWeight: FontWeight.bold,
-                                                                color: provider.isCut
-                                                                    ? Colors.white
-                                                                    : theme.colorScheme.onPrimary,
-                                                              ),
-                                                              maxLines: 1,
-                                                              overflow: TextOverflow.ellipsis,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
+                                                FloatingClipboardChip(
+                                                  scope: 'single',
+                                                  boundaryKey: _clipboardBoundaryKey,
+                                                  label: _clipboardLabel(provider),
+                                                  isCut: provider.isCut,
+                                                  maxLabelWidth: 120,
+                                                  visible: widget.isActive,
+                                                  onTap: () => _showClipboardMenuSheet(context, provider),
                                                 ),
                                             ],
                                           ),

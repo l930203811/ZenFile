@@ -3637,6 +3637,8 @@
   "ui_invalid_file_type": "Type de fichier invalide",
   "ui_language": "Langue",
   "ui_follow_system": "Automatique (suivre le système)",
+  "ui_follow_system_font": "Suivre la police du système",
+  "ui_follow_system_font_desc": "Utilise la police actuellement affichée par le système, y compris celle choisie dans les paramètres ou le thème du système.",
   "ui_hide_nav_labels": "Masquer les étiquettes de navigation",
   "ui_reset_default_viewers": "Réinitialiser les visionneurs par défaut",
   "ui_trailing_info_when_hidden": "Info en fin de ligne quand le menu est masqué",

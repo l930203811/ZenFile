@@ -2097,6 +2097,8 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       ({
         String accent,
         String font,
+        bool systemFontReady,
+        bool cjkFallbackReady,
         bool amoled,
         bool hideNavBar,
         bool disableLeftBack,
@@ -2105,6 +2107,8 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       selector: (_, fm) => (
         accent: fm.accentColorOption,
         font: fm.fontFamilyOption,
+        systemFontReady: fm.systemFontReady,
+        cjkFallbackReady: fm.cjkFallbackReady,
         amoled: fm.amoledMode,
         hideNavBar: fm.hideNavigationBar,
         disableLeftBack: fm.disableLeftBackGesture,
@@ -2132,7 +2136,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
             // ==/hashCode（逐字段比较），同样的动态取色算出来的 hashCode 相同，
             // 不会每次都判为「变了」。
             final themeKey =
-                '${sel.font}|${sel.amoled}|${baseSeedColor.toString()}'
+                '${sel.font}|${sel.systemFontReady}|${sel.cjkFallbackReady}|${sel.amoled}|${baseSeedColor.toString()}'
                 '|${activeLightScheme?.hashCode ?? -1}'
                 '|${activeDarkScheme?.hashCode ?? -1}';
             if (_themeCacheKey != themeKey) {

@@ -1527,7 +1527,12 @@ class _HomeScreenState extends State<HomeScreen>
       // 选择具体页面 = 重新开启该槽位。
       await PreferencesService.saveBottomTabSlotEnabled(slot, true);
     }
-    if (mounted) setState(() {});
+    // setState 只重建 HomeScreen；底栏是 StatelessWidget 且 select 不含槽位
+    // 配置，必须额外发专用版本号让底栏也重建（拿到最新槽位可见性/入口）。
+    if (mounted) {
+      context.read<FileManagerProvider>().refreshBottomTabSlots();
+      setState(() {});
+    }
   }
 
   /// 分类页（快捷操作页）：分类网格 + 自定义快捷方式，顶部/底部由 HomeScreen 统一提供。
