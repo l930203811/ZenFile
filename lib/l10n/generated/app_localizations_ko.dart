@@ -7026,6 +7026,87 @@ class L10nKo extends L10n {
   String get vault_config_password => '비밀번호 설정';
 
   @override
+  String get transfer_mode_title => '파일 순차 전송';
+
+  @override
+  String get transfer_mode_desc =>
+      '사용 시 파일을 하나씩 순서대로 업로드하며 완료되는 대로 서버에 즉시 저장합니다. 연결이 끊겨도 완료된 파일은 손실되지 않습니다(모바일 데이터 / VPN 터널에 적합). 비활성화 시 동시 전송으로 최대 속도를 냅니다';
+
+  @override
+  String get remote_download_progress => '로컬 캐시에 다운로드 중';
+
+  @override
+  String get dual_host_title => '듀얼 라우트(원격 접속)';
+
+  @override
+  String get dual_host_desc =>
+      '기본 주소는 로컬 네트워크(LAN)로 직접 연결됩니다. 1.2초 안에 연결되지 않으면 ZenFile이 아래 대체 주소로 자동 전환합니다';
+
+  @override
+  String get dual_host_fallback_host => '대체 원격 주소(예: Tailscale IP)';
+
+  @override
+  String get dual_host_fallback_port => '대체 포트';
+
+  @override
+  String get dual_host_use_proxy => '대체 주소에 SOCKS5 프록시 사용';
+
+  @override
+  String get dual_host_route_indicator => '라우트 상태 표시기 표시';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      '초록 집 = LAN 직접, 파란 터널 = SOCKS5, 노란 동기화 = 탐색 중';
+
+  @override
+  String get dual_host_vpn_indicator => '시스템 VPN 활성 시 VPN 배지 표시';
+
+  @override
+  String get dual_host_vpn_indicator_desc => '연결 아이콘 왼쪽 위의 컴팩트한 VPN 배지';
+
+  @override
+  String get dual_host_ping_interval => 'NAS 탐색 간격';
+
+  @override
+  String get dual_host_seconds => '초';
+
+  @override
+  String get remote_shortcut_pin_title => '홈 화면에 추가';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return '\"$name\" 바로가기 생성 요청을 홈 화면에 보냈습니다';
+  }
+
+  @override
+  String get remote_intent_dialog_title => '자동화 Intent(MacroDroid)';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. \"Intent 보내기\" 동작 사용:\n• 대상: Activity\n• 패키지/클래스: 비워 둠\n• Extras — 유형 \"문자열\":';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. 또는 \"URL 열기\" 사용:';
+
+  @override
+  String get remote_intent_label_action => 'Action(동작)';
+
+  @override
+  String get remote_intent_label_conn_id => 'Extra 1: connection_id(이름 또는 ID)';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2: remote_path(대상 폴더 경로)';
+
+  @override
+  String get remote_intent_label_uri => 'URI 링크';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return '$name을(를) 열지 못했습니다: $error';
+  }
+
+  @override
   String get cl211_features => '새 기능';
 
   @override

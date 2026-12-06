@@ -6901,6 +6901,86 @@ class L10nZh extends L10n {
   String get vault_config_password => '密码配置';
 
   @override
+  String get transfer_mode_title => '单文件顺序传输';
+
+  @override
+  String get transfer_mode_desc =>
+      '开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快';
+
+  @override
+  String get remote_download_progress => '正在下载到本地缓存';
+
+  @override
+  String get dual_host_title => '双路由（远程访问）';
+
+  @override
+  String get dual_host_desc =>
+      '主地址在局域网内直连（不经过代理）；若 1.2 秒内不可达，ZenFile 自动切换到下方备用地址';
+
+  @override
+  String get dual_host_fallback_host => '备用远程地址（如 Tailscale IP）';
+
+  @override
+  String get dual_host_fallback_port => '备用端口';
+
+  @override
+  String get dual_host_use_proxy => '备用地址使用 SOCKS5 代理';
+
+  @override
+  String get dual_host_route_indicator => '显示路由状态指示器';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      '绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中';
+
+  @override
+  String get dual_host_vpn_indicator => '系统 VPN 激活时显示 VPN 徽标';
+
+  @override
+  String get dual_host_vpn_indicator_desc => '连接图标左上角的紧凑 VPN 徽标';
+
+  @override
+  String get dual_host_ping_interval => 'NAS 探测间隔';
+
+  @override
+  String get dual_host_seconds => '秒';
+
+  @override
+  String get remote_shortcut_pin_title => '添加到主屏幕';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return '已向主屏幕发送「$name」的快捷方式创建请求';
+  }
+
+  @override
+  String get remote_intent_dialog_title => '自动化 Intent（MacroDroid）';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. 使用「发送 Intent」动作：\n• 目标：Activity\n• 包名和类名：留空\n• 附加数据（Extras）— 类型选「字符串」：';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. 或通过「打开网址 / URL」：';
+
+  @override
+  String get remote_intent_label_action => 'Action（动作）';
+
+  @override
+  String get remote_intent_label_conn_id => 'Extra 1：connection_id（名称或 ID）';
+
+  @override
+  String get remote_intent_label_remote_path => 'Extra 2：remote_path（目标文件夹路径）';
+
+  @override
+  String get remote_intent_label_uri => 'URI 链接';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return '无法打开 $name：$error';
+  }
+
+  @override
   String get cl211_features => '新增功能';
 
   @override
@@ -15681,6 +15761,86 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get vault_config_password => '密碼配置';
+
+  @override
+  String get transfer_mode_title => '單檔案順序傳輸';
+
+  @override
+  String get transfer_mode_desc =>
+      '開啟後多個檔案逐個順序上傳，每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）；關閉為多檔案並行，峰值速度更快';
+
+  @override
+  String get remote_download_progress => '正在下載到本機快取';
+
+  @override
+  String get dual_host_title => '雙路由（遠端存取）';
+
+  @override
+  String get dual_host_desc =>
+      '主位址在區域網路內直連（不經代理）；若 1.2 秒內不可達，ZenFile 自動切換到下方備用位址';
+
+  @override
+  String get dual_host_fallback_host => '備用遠端位址（如 Tailscale IP）';
+
+  @override
+  String get dual_host_fallback_port => '備用連接埠';
+
+  @override
+  String get dual_host_use_proxy => '備用位址使用 SOCKS5 代理';
+
+  @override
+  String get dual_host_route_indicator => '顯示路由狀態指示器';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      '綠色房子 = 區網直連，藍色隧道 = SOCKS5，黃色轉動 = 探測中';
+
+  @override
+  String get dual_host_vpn_indicator => '系統 VPN 作用中時顯示 VPN 徽章';
+
+  @override
+  String get dual_host_vpn_indicator_desc => '連線圖示左上角的緊湊 VPN 徽章';
+
+  @override
+  String get dual_host_ping_interval => 'NAS 探測間隔';
+
+  @override
+  String get dual_host_seconds => '秒';
+
+  @override
+  String get remote_shortcut_pin_title => '新增到主畫面';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return '已向主畫面發送「$name」的捷徑建立請求';
+  }
+
+  @override
+  String get remote_intent_dialog_title => '自動化 Intent（MacroDroid）';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. 使用「傳送 Intent」動作：\n• 目標：Activity\n• 套件與類別：留空\n• 附加資料（Extras）— 類型選「字串」：';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. 或透過「開啟網址 / URL」：';
+
+  @override
+  String get remote_intent_label_action => 'Action（動作）';
+
+  @override
+  String get remote_intent_label_conn_id => 'Extra 1：connection_id（名稱或 ID）';
+
+  @override
+  String get remote_intent_label_remote_path => 'Extra 2：remote_path（目標資料夾路徑）';
+
+  @override
+  String get remote_intent_label_uri => 'URI 連結';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return '無法開啟 $name：$error';
+  }
 
   @override
   String get cl211_features => '新增功能';

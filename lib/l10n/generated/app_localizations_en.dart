@@ -7238,6 +7238,91 @@ class L10nEn extends L10n {
   String get vault_config_password => 'Password Configuration';
 
   @override
+  String get transfer_mode_title => 'Sequential file transfer';
+
+  @override
+  String get transfer_mode_desc =>
+      'When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed';
+
+  @override
+  String get remote_download_progress => 'Downloading to local cache';
+
+  @override
+  String get dual_host_title => 'Dual route (remote access)';
+
+  @override
+  String get dual_host_desc =>
+      'The primary address connects directly over the local network (LAN). If it is unreachable within 1.2 s, ZenFile switches to the fallback address below.';
+
+  @override
+  String get dual_host_fallback_host =>
+      'Fallback remote address (e.g. Tailscale IP)';
+
+  @override
+  String get dual_host_fallback_port => 'Fallback port';
+
+  @override
+  String get dual_host_use_proxy => 'Use SOCKS5 proxy for the fallback address';
+
+  @override
+  String get dual_host_route_indicator => 'Show route status indicator';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      'Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing';
+
+  @override
+  String get dual_host_vpn_indicator =>
+      'Show VPN badge when a system VPN is active';
+
+  @override
+  String get dual_host_vpn_indicator_desc =>
+      'Compact VPN badge at the top-left of the connection icon';
+
+  @override
+  String get dual_host_ping_interval => 'NAS probe interval';
+
+  @override
+  String get dual_host_seconds => 's';
+
+  @override
+  String get remote_shortcut_pin_title => 'Add to home screen';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return 'Shortcut request for \"$name\" sent to the home screen';
+  }
+
+  @override
+  String get remote_intent_dialog_title => 'Automation Intent (MacroDroid)';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. Use a “Send Intent” action:\n• Target: Activity\n• Package and class: leave empty\n• Extras — type “String”:';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. Or via “Open URL”:';
+
+  @override
+  String get remote_intent_label_action => 'Action';
+
+  @override
+  String get remote_intent_label_conn_id =>
+      'Extra 1: connection_id (name or ID)';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2: remote_path (target folder path)';
+
+  @override
+  String get remote_intent_label_uri => 'URI link';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return 'Failed to open $name: $error';
+  }
+
+  @override
   String get cl211_features => 'New';
 
   @override

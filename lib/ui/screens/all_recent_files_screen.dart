@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
@@ -32,6 +33,11 @@ class AllRecentFilesScreen extends StatefulWidget {
 class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
   List<FileItemModel> _recentFiles = [];
   bool _isLoading = true;
+
+  /// 全量扫描是否仍在后台 isolate 中进行（列表底部显示「加载中」小尾巴）。
+  bool _backgroundScanning = false;
+  Isolate? _scanIsolate;
+  ReceivePort? _scanPort;
 
   /// 缓存的 Provider 引用（监听注册成功后才赋值）。
   ///
@@ -96,35 +102,129 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
   void dispose() {
     // 用缓存引用注销（dispose 时 context 已失效，context.read 会抛 NPE）。
     // 未注册成功时为 null，removeListener 自然跳过。
+    _cancelBackgroundScan();
     _fileManagerProvider?.removeListener(_onProviderChanged);
     super.dispose();
   }
 
-  Future<void> _loadRecentFiles() async {
-    try {
-      final items = await _scanRecentFiles();
-      if (mounted) {
-        setState(() {
-          _recentFiles = items;
-          _isLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
+  /// 终止后台全量扫描（重进页面 / 刷新 / 离开页面时调用）。
+  void _cancelBackgroundScan() {
+    _scanIsolate?.kill(priority: Isolate.immediate);
+    _scanIsolate = null;
+    _scanPort?.close();
+    _scanPort = null;
+    _backgroundScanning = false;
   }
 
-  Future<List<FileItemModel>> _scanRecentFiles() async {
-    final list = <FileSystemEntity>[];
+  /// 渐进式加载（Issue #83 用户反馈：Mi 9T 上打开「最近文件」要数分钟，像卡死）。
+  ///
+  /// * **第一阶段（快速批次）**：直接复用 MediaProvider 已扫好的分类清单
+  ///   （下载/文档/压缩包/安装包/音频），分块 stat 后立即上屏 —— 用户马上
+  ///   看到与「最近」最相关的内容；
+  /// * **第二阶段（后台全量）**：完整扫描放到独立 isolate 中执行，按批次
+  ///   流式回传结果，每批到达即合并刷新列表 —— 旧实现把「全量枚举 + 全量
+  ///   stat」都跑在主 isolate 且一次性 await 到底，老设备上数分钟白屏。
+  Future<void> _loadRecentFiles() async {
+    _cancelBackgroundScan();
+    if (!mounted) return;
+    setState(() => _isLoading = _recentFiles.isEmpty);
+
+    // —— 第一阶段：分类清单快速批次 ——
+    try {
+      final quick = await _scanQuickBatch();
+      if (mounted && quick.isNotEmpty) {
+        setState(() {
+          _recentFiles = quick;
+          _isLoading = false;
+          _backgroundScanning = true;
+        });
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+
+    // —— 第二阶段：全量扫描（isolate 内，流式批次回传）——
+    await _startFullScanInBackground();
+  }
+
+  /// 第一阶段：从 MediaProvider 分类清单构建快速批次（仅文件，分块 stat）。
+  Future<List<FileItemModel>> _scanQuickBatch() async {
+    final mediaProvider = context.read<MediaProvider>();
+    final paths = <String>[];
+    void addPath(String path) {
+      if (path.isNotEmpty && !p.basename(path).startsWith('.')) {
+        paths.add(path);
+      }
+    }
+
+    for (final e in mediaProvider.downloads) {
+      addPath(e.path);
+    }
+    for (final e in mediaProvider.documents) {
+      addPath(e.path);
+    }
+    for (final e in mediaProvider.archives) {
+      addPath(e.path);
+    }
+    for (final e in mediaProvider.apks) {
+      addPath(e.path);
+    }
+    for (final song in mediaProvider.audios) {
+      addPath(song.data);
+    }
+
     final seen = <String>{};
+    final unique = <String>[];
+    for (final path in paths) {
+      if (seen.add(path)) unique.add(path);
+    }
 
-    final rootDir = Directory('/storage/emulated/0');
-    if (await rootDir.exists()) {
-      try {
-        final List<String> pathsToScan = [];
+    final items = <FileItemModel>[];
+    const chunkSize = 64;
+    for (var i = 0; i < unique.length; i += chunkSize) {
+      final end = (i + chunkSize).clamp(0, unique.length);
+      for (final path in unique.sublist(i, end)) {
+        try {
+          final f = File(path);
+          final stat = await f.stat();
+          items.add(FileItemModel(
+            entity: f,
+            name: p.basename(path),
+            path: path,
+            isDirectory: false,
+            size: stat.size,
+            modified: stat.modified,
+          ));
+        } catch (_) {}
+      }
+      // 分块让出事件循环，避免几千次 stat 把 UI 线程饿死。
+      await Future<void>.delayed(Duration.zero);
+    }
 
+    items.sort((a, b) => b.modified.compareTo(a.modified));
+    return items;
+  }
+
+  /// 第二阶段：全量扫描放到独立 isolate，按批次流式回传。
+  ///
+  /// 待扫路径（根目录一级列表）在主 isolate 计算 —— 一次 `list()` 很轻；
+  /// 枚举展开、隐藏过滤、逐文件 stat 全部在 isolate 内执行。
+  Future<void> _startFullScanInBackground() async {
+    final mediaProvider = context.read<MediaProvider>();
+
+    // 各分类清单里的文件路径一并交给 isolate 去重（与旧实现语义一致）。
+    final extraPaths = <String>[
+      ...mediaProvider.downloads.map((e) => e.path),
+      ...mediaProvider.documents.map((e) => e.path),
+      ...mediaProvider.archives.map((e) => e.path),
+      ...mediaProvider.apks.map((e) => e.path),
+      ...mediaProvider.audios.map((s) => s.data).where((d) => d.isNotEmpty),
+    ];
+
+    final pathsToScan = <String>[];
+    try {
+      final rootDir = Directory('/storage/emulated/0');
+      if (await rootDir.exists()) {
         final rootEntities = await rootDir.list(recursive: false).toList();
         for (final entity in rootEntities) {
           if (entity is Directory) {
@@ -134,118 +234,60 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
             }
           }
         }
-
         pathsToScan.addAll([
           '/storage/emulated/0/Android/media',
           '/storage/emulated/0/Download',
           '/storage/emulated/0/Documents',
         ]);
-
-        await Future.wait(
-          pathsToScan.map((path) async {
-            final dir = Directory(path);
-            if (await dir.exists()) {
-              try {
-                final entities = await dir.list(recursive: false).toList();
-                for (final entity in entities) {
-                  if (!seen.contains(entity.path)) {
-                    seen.add(entity.path);
-                    list.add(entity);
-                  }
-                  if (entity is Directory &&
-                      !p.basename(entity.path).startsWith('.')) {
-                    try {
-                      final subEntities = await entity
-                          .list(recursive: false)
-                          .toList();
-                      for (final sub in subEntities) {
-                        if (!seen.contains(sub.path)) {
-                          seen.add(sub.path);
-                          list.add(sub);
-                        }
-                      }
-                    } catch (_) {}
-                  }
-                }
-              } catch (_) {}
-            }
-          }),
-        );
-      } catch (_) {}
-    }
-
-    final mediaProvider = context.read<MediaProvider>();
-
-    void addFromMediaList(List<FileSystemEntity> mediaList) {
-      for (final entity in mediaList) {
-        if (!seen.contains(entity.path)) {
-          seen.add(entity.path);
-          list.add(entity);
-        }
       }
-    }
+    } catch (_) {}
 
-    addFromMediaList(mediaProvider.downloads);
-    addFromMediaList(mediaProvider.documents);
-    addFromMediaList(mediaProvider.archives);
-    addFromMediaList(mediaProvider.apks);
-
-    for (final song in mediaProvider.audios) {
-      final path = song.data;
-      if (!seen.contains(path)) {
-        seen.add(path);
-        try {
-          final f = File(path);
-          if (await f.exists()) list.add(f);
-        } catch (_) {}
+    final port = ReceivePort();
+    try {
+      final isolate = await Isolate.spawn(_recentFullScanIsolateEntry, {
+        'send': port.sendPort,
+        'paths': pathsToScan,
+        'extra': extraPaths,
+      });
+      _scanIsolate = isolate;
+      _scanPort = port;
+    } catch (_) {
+      port.close();
+      if (mounted) {
+        setState(() => _backgroundScanning = false);
       }
+      return;
     }
 
-    final filteredList = <FileSystemEntity>[];
-    for (final entity in list) {
-      if (entity is Directory) {
-        bool hasNestedChild = false;
-        for (final other in list) {
-          if (other.path != entity.path &&
-              p.isWithin(entity.path, other.path)) {
-            hasNestedChild = true;
-            break;
-          }
-        }
-        if (hasNestedChild) {
-          continue;
-        }
+    await for (final msg in port) {
+      if (!mounted) break;
+      if (msg == null) {
+        // 全量扫描完成
+        setState(() => _backgroundScanning = false);
+        break;
       }
-      filteredList.add(entity);
+      final batch = (msg as List).cast<FileItemModel>();
+      final byPath = <String, FileItemModel>{
+        for (final f in _recentFiles) f.path: f,
+      };
+      for (final f in batch) {
+        byPath[f.path] = f;
+      }
+      final merged = byPath.values.toList()
+        ..sort((a, b) => b.modified.compareTo(a.modified));
+      setState(() {
+        _recentFiles = merged;
+        _isLoading = false;
+      });
     }
 
-    final items = <FileItemModel>[];
-    await Future.wait(
-      filteredList.map((f) async {
-        try {
-          final isDir = f is Directory;
-          if (isDir) return;
-
-          final name = p.basename(f.path);
-          if (name.startsWith('.')) return;
-
-          final stat = await f.stat();
-          items.add(
-            FileItemModel(
-              entity: f,
-              name: name,
-              path: f.path,
-              isDirectory: false,
-              size: stat.size,
-              modified: stat.modified,
-            ),
-          );
-        } catch (_) {}
-      }),
-    );
-
-    items.sort((a, b) => b.modified.compareTo(a.modified));
-    return items;
+    _scanPort?.close();
+    _scanPort = null;
+    _scanIsolate = null;
+    // isolate 异常中断时兜底关掉「加载中」尾巴。
+    if (mounted && _backgroundScanning) {
+      setState(() => _backgroundScanning = false);
+    }
   }
 
   void _toggleSelection(String path) {
@@ -632,8 +674,22 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                 top: 8,
                 bottom: MediaQuery.paddingOf(context).bottom + 24,
               ),
-              itemCount: _recentFiles.length,
+              itemCount:
+                  _recentFiles.length + (_backgroundScanning ? 1 : 0),
               itemBuilder: (context, index) {
+                if (index >= _recentFiles.length) {
+                  // 后台全量扫描进行中：列表尾部「加载中」小尾巴。
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
                 final item = _recentFiles[index];
                 final isItemSelected = _selectedPaths.contains(item.path);
 
@@ -678,4 +734,77 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
             ),
     );
   }
+}
+
+/// 全量「最近文件」扫描的 isolate 入口（渐进式加载第二阶段）。
+///
+/// 枚举语义与旧的主 isolate 实现逐条对齐：
+/// * 遍历每个待扫目录的**直接子项**，并对**非隐藏子目录再展开一层**；
+/// * 目录本身不进结果（旧实现最终也只保留文件条目）；
+/// * 文件名以点开头（隐藏文件）一律剔除。
+///
+/// 结果按批（每 200 个）经 [SendPort] 流式回传，最后发送 `null` 表示完成。
+@pragma('vm:entry-point')
+void _recentFullScanIsolateEntry(Map<String, Object?> msg) async {
+  final sendPort = msg['send'] as SendPort;
+  final pathsToScan = (msg['paths'] as List).cast<String>();
+  final extraPaths = (msg['extra'] as List).cast<String>();
+
+  try {
+    final seen = <String>{};
+    final files = <String>[];
+
+    for (final path in pathsToScan) {
+      try {
+        final dir = Directory(path);
+        if (!await dir.exists()) continue;
+        final entities = await dir.list(recursive: false).toList();
+        for (final entity in entities) {
+          if (!seen.add(entity.path)) continue;
+          if (entity is Directory) {
+            if (p.basename(entity.path).startsWith('.')) continue;
+            try {
+              final sub = await entity.list(recursive: false).toList();
+              for (final s in sub) {
+                if (seen.add(s.path) && s is File) files.add(s.path);
+              }
+            } catch (_) {}
+          } else if (entity is File) {
+            files.add(entity.path);
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final path in extraPaths) {
+      if (path.isEmpty) continue;
+      if (seen.add(path)) files.add(path);
+    }
+
+    var batch = <FileItemModel>[];
+    for (final path in files) {
+      final name = p.basename(path);
+      if (name.startsWith('.')) continue;
+      try {
+        final f = File(path);
+        final stat = await f.stat();
+        if (stat.type == FileSystemEntityType.notFound) continue;
+        batch.add(FileItemModel(
+          entity: f,
+          name: name,
+          path: path,
+          isDirectory: false,
+          size: stat.size,
+          modified: stat.modified,
+        ));
+      } catch (_) {}
+      if (batch.length >= 200) {
+        sendPort.send(batch);
+        batch = <FileItemModel>[];
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    if (batch.isNotEmpty) sendPort.send(batch);
+  } catch (_) {}
+  sendPort.send(null);
 }

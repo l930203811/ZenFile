@@ -7505,6 +7505,109 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "transfer_mode_title": "单文件顺序传输",
+  "@transfer_mode_title": {
+    "description": "issue 83 feedback: transfer_mode_title"
+  },
+  "transfer_mode_desc": "开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快",
+  "@transfer_mode_desc": {
+    "description": "issue 83 feedback: transfer_mode_desc"
+  },
+  "remote_download_progress": "正在下载到本地缓存",
+  "@remote_download_progress": {
+    "description": "issue 83 feedback: remote_download_progress"
+  },
+  "dual_host_title": "双路由（远程访问）",
+  "@dual_host_title": {
+    "description": "issue 83 dual route: dual_host_title"
+  },
+  "dual_host_desc": "主地址在局域网内直连（不经过代理）；若 1.2 秒内不可达，ZenFile 自动切换到下方备用地址",
+  "@dual_host_desc": {
+    "description": "issue 83 dual route: dual_host_desc"
+  },
+  "dual_host_fallback_host": "备用远程地址（如 Tailscale IP）",
+  "@dual_host_fallback_host": {
+    "description": "issue 83 dual route: dual_host_fallback_host"
+  },
+  "dual_host_fallback_port": "备用端口",
+  "@dual_host_fallback_port": {
+    "description": "issue 83 dual route: dual_host_fallback_port"
+  },
+  "dual_host_use_proxy": "备用地址使用 SOCKS5 代理",
+  "@dual_host_use_proxy": {
+    "description": "issue 83 dual route: dual_host_use_proxy"
+  },
+  "dual_host_route_indicator": "显示路由状态指示器",
+  "@dual_host_route_indicator": {
+    "description": "issue 83 dual route: dual_host_route_indicator"
+  },
+  "dual_host_route_indicator_desc": "绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中",
+  "@dual_host_route_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_route_indicator_desc"
+  },
+  "dual_host_vpn_indicator": "系统 VPN 激活时显示 VPN 徽标",
+  "@dual_host_vpn_indicator": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator"
+  },
+  "dual_host_vpn_indicator_desc": "连接图标左上角的紧凑 VPN 徽标",
+  "@dual_host_vpn_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator_desc"
+  },
+  "dual_host_ping_interval": "NAS 探测间隔",
+  "@dual_host_ping_interval": {
+    "description": "issue 83 dual route: dual_host_ping_interval"
+  },
+  "dual_host_seconds": "秒",
+  "@dual_host_seconds": {
+    "description": "issue 83 dual route: dual_host_seconds"
+  },
+  "remote_shortcut_pin_title": "添加到主屏幕",
+  "@remote_shortcut_pin_title": {
+    "description": "issue 83 dual route: remote_shortcut_pin_title"
+  },
+  "remote_shortcut_pin_sent": "已向主屏幕发送「{name}」的快捷方式创建请求",
+  "@remote_shortcut_pin_sent": {
+    "description": "issue 83 dual route: remote_shortcut_pin_sent",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "remote_intent_dialog_title": "自动化 Intent（MacroDroid）",
+  "@remote_intent_dialog_title": {
+    "description": "issue 83 dual route: remote_intent_dialog_title"
+  },
+  "remote_intent_dialog_body_intent": "1. 使用「发送 Intent」动作：\n• 目标：Activity\n• 包名和类名：留空\n• 附加数据（Extras）— 类型选「字符串」：",
+  "@remote_intent_dialog_body_intent": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_intent"
+  },
+  "remote_intent_dialog_body_url": "2. 或通过「打开网址 / URL」：",
+  "@remote_intent_dialog_body_url": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_url"
+  },
+  "remote_intent_label_action": "Action（动作）",
+  "@remote_intent_label_action": {
+    "description": "issue 83 dual route: remote_intent_label_action"
+  },
+  "remote_intent_label_conn_id": "Extra 1：connection_id（名称或 ID）",
+  "@remote_intent_label_conn_id": {
+    "description": "issue 83 dual route: remote_intent_label_conn_id"
+  },
+  "remote_intent_label_remote_path": "Extra 2：remote_path（目标文件夹路径）",
+  "@remote_intent_label_remote_path": {
+    "description": "issue 83 dual route: remote_intent_label_remote_path"
+  },
+  "remote_intent_label_uri": "URI 链接",
+  "@remote_intent_label_uri": {
+    "description": "issue 83 dual route: remote_intent_label_uri"
+  },
+  "remote_shortcut_open_failed": "无法打开 {name}：{error}",
+  "@remote_shortcut_open_failed": {
+    "description": "issue 83 dual route: remote_shortcut_open_failed",
+    "placeholders": {
+      "name": {"type": "String"},
+      "error": {"type": "String"}
+    }
+  },
   "cl211_features": "新增功能",
   "@cl211_features": {
     "description": "changelog 2.1.1: cl211_features"

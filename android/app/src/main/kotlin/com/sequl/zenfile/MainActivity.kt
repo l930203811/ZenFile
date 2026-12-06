@@ -468,6 +468,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         SystemFilePickerBridge.onLaunchIntent(this, intent, notifyDart = true)
+        RemoteShortcutBridge.onLaunchIntent(intent, notifyDart = true)
         // 分享目标（SEND / VIEW）：后台复用时主动推给 Dart，见 ShareIntentBridge.kt。
         ShareIntentBridge.onLaunchIntent(intent, notifyDart = true)
     }
@@ -725,6 +726,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         storageEventChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL)
         SystemFilePickerBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)
         ShareIntentBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)
+        RemoteShortcutBridge.registerChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        RemoteShortcutBridge.onLaunchIntent(intent, notifyDart = false)
         BuglyBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)
         // HEIC/HEIF 安全解码（issue #61）：绕开 engine 的 AndroidImageGenerator，
         // 否则 Java 解码异常会让 engine 在 FML_CHECK 处直接 SIGABRT。
@@ -805,6 +808,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        NativeTransferHelper.register(this, flutterEngine)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, rawResult ->
             val result = rawResult.replyOnce()
             when (call.method) {
@@ -1429,6 +1434,25 @@ class MainActivity : AudioServiceFragmentActivity() {
                         } catch (e: Exception) {
                             runOnUiThread { result.error("ICON_ERROR", e.message, null) }
                         }
+                    }
+                }
+                "isVpnActive" -> {
+                    try {
+                        val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                        var active = false
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                            val networks = cm.allNetworks
+                            for (net in networks) {
+                                val caps = cm.getNetworkCapabilities(net)
+                                if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+                                    active = true
+                                    break
+                                }
+                            }
+                        }
+                        result.success(active)
+                    } catch (e: Exception) {
+                        result.success(false)
                     }
                 }
                 "generateMediaThumbnail" -> {

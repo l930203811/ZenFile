@@ -7313,6 +7313,95 @@ class L10nRu extends L10n {
   String get vault_config_password => 'Настройка пароля';
 
   @override
+  String get transfer_mode_title => 'Последовательная передача';
+
+  @override
+  String get transfer_mode_desc =>
+      'При включении файлы передаются по одному, и каждый сразу сохраняется на сервере; при обрыве связи уже переданные файлы не теряются (удобно для мобильного интернета / VPN-туннелей). Выключено — параллельная передача для максимальной скорости';
+
+  @override
+  String get remote_download_progress => 'Загрузка в локальный кэш';
+
+  @override
+  String get dual_host_title => 'Двойной маршрут (Удаленный доступ)';
+
+  @override
+  String get dual_host_desc =>
+      'Основной адрес подключается напрямую по локальной сети (LAN). Если он недоступен в течение 1.2 сек, ZenFile переключится на резервный адрес ниже.';
+
+  @override
+  String get dual_host_fallback_host =>
+      'Резервный удалённый адрес (например, IP Tailscale)';
+
+  @override
+  String get dual_host_fallback_port => 'Резервный порт';
+
+  @override
+  String get dual_host_use_proxy =>
+      'Использовать SOCKS5-прокси для резервного адреса';
+
+  @override
+  String get dual_host_route_indicator =>
+      'Показывать индикатор состояния маршрута';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      'Зелёный домик (LAN), синий туннель (SOCKS5), жёлтый поиск (нет связи)';
+
+  @override
+  String get dual_host_vpn_indicator =>
+      'Показывать значок VPN при активном системном VPN';
+
+  @override
+  String get dual_host_vpn_indicator_desc =>
+      'Компактная плашка VPN слева вверху от иконки подключения';
+
+  @override
+  String get dual_host_ping_interval => 'Интервал проверки NAS';
+
+  @override
+  String get dual_host_seconds => 'сек';
+
+  @override
+  String get remote_shortcut_pin_title => 'Ярлык на рабочий стол';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return 'Запрос на создание ярлыка «$name» отправлен на рабочий стол';
+  }
+
+  @override
+  String get remote_intent_dialog_title =>
+      'Интент для автоматизации (MacroDroid)';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. Действие «Отправить интент» (Send Intent):\n• Цель: Действие (Activity)\n• Пакет и Класс: оставить пустыми\n• Дополнения (Extras) — тип «Строковая»:';
+
+  @override
+  String get remote_intent_dialog_body_url =>
+      '2. Или через «Открыть веб-сайт / URL»:';
+
+  @override
+  String get remote_intent_label_action => 'Action (Действие)';
+
+  @override
+  String get remote_intent_label_conn_id =>
+      'Extra 1: connection_id (имя или ID)';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2: remote_path (путь к папке)';
+
+  @override
+  String get remote_intent_label_uri => 'URI-ссылка';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return 'Не удалось открыть $name: $error';
+  }
+
+  @override
   String get cl211_features => 'Новое';
 
   @override

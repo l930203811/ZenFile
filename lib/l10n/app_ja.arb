@@ -7158,6 +7158,109 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "dual_host_title": "デュアルルート（リモートアクセス）",
+  "@dual_host_title": {
+    "description": "issue 83 dual route: dual_host_title"
+  },
+  "dual_host_desc": "プライマリアドレスはローカルネットワーク（LAN）で直接接続します。1.2 秒以内に到達できない場合、ZenFile は下記のフォールバックアドレスへ自動的に切り替えます",
+  "@dual_host_desc": {
+    "description": "issue 83 dual route: dual_host_desc"
+  },
+  "dual_host_fallback_host": "フォールバックリモートアドレス（例：Tailscale IP）",
+  "@dual_host_fallback_host": {
+    "description": "issue 83 dual route: dual_host_fallback_host"
+  },
+  "dual_host_fallback_port": "フォールバックポート",
+  "@dual_host_fallback_port": {
+    "description": "issue 83 dual route: dual_host_fallback_port"
+  },
+  "dual_host_use_proxy": "フォールバックアドレスに SOCKS5 プロキシを使用",
+  "@dual_host_use_proxy": {
+    "description": "issue 83 dual route: dual_host_use_proxy"
+  },
+  "dual_host_route_indicator": "ルート状態インジケーターを表示",
+  "@dual_host_route_indicator": {
+    "description": "issue 83 dual route: dual_host_route_indicator"
+  },
+  "dual_host_route_indicator_desc": "緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中",
+  "@dual_host_route_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_route_indicator_desc"
+  },
+  "dual_host_vpn_indicator": "システム VPN 有効時に VPN バッジを表示",
+  "@dual_host_vpn_indicator": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator"
+  },
+  "dual_host_vpn_indicator_desc": "接続アイコン左上のコンパクトな VPN バッジ",
+  "@dual_host_vpn_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator_desc"
+  },
+  "dual_host_ping_interval": "NAS 探索間隔",
+  "@dual_host_ping_interval": {
+    "description": "issue 83 dual route: dual_host_ping_interval"
+  },
+  "dual_host_seconds": "秒",
+  "@dual_host_seconds": {
+    "description": "issue 83 dual route: dual_host_seconds"
+  },
+  "remote_shortcut_pin_title": "ホーム画面に追加",
+  "@remote_shortcut_pin_title": {
+    "description": "issue 83 dual route: remote_shortcut_pin_title"
+  },
+  "remote_shortcut_pin_sent": "「{name}」のショートカット作成リクエストをホーム画面に送信しました",
+  "@remote_shortcut_pin_sent": {
+    "description": "issue 83 dual route: remote_shortcut_pin_sent",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "remote_intent_dialog_title": "自動化 Intent（MacroDroid）",
+  "@remote_intent_dialog_title": {
+    "description": "issue 83 dual route: remote_intent_dialog_title"
+  },
+  "remote_intent_dialog_body_intent": "1.「Intent を送信」アクションを使用：\n• ターゲット：Activity\n• パッケージとクラス：空のまま\n• Extras — タイプ「文字列」：",
+  "@remote_intent_dialog_body_intent": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_intent"
+  },
+  "remote_intent_dialog_body_url": "2. または「URL を開く」から：",
+  "@remote_intent_dialog_body_url": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_url"
+  },
+  "remote_intent_label_action": "Action（アクション）",
+  "@remote_intent_label_action": {
+    "description": "issue 83 dual route: remote_intent_label_action"
+  },
+  "remote_intent_label_conn_id": "Extra 1：connection_id（名前または ID）",
+  "@remote_intent_label_conn_id": {
+    "description": "issue 83 dual route: remote_intent_label_conn_id"
+  },
+  "remote_intent_label_remote_path": "Extra 2：remote_path（対象フォルダーのパス）",
+  "@remote_intent_label_remote_path": {
+    "description": "issue 83 dual route: remote_intent_label_remote_path"
+  },
+  "remote_intent_label_uri": "URI リンク",
+  "@remote_intent_label_uri": {
+    "description": "issue 83 dual route: remote_intent_label_uri"
+  },
+  "remote_shortcut_open_failed": "{name} を開けませんでした：{error}",
+  "@remote_shortcut_open_failed": {
+    "description": "issue 83 dual route: remote_shortcut_open_failed",
+    "placeholders": {
+      "name": {"type": "String"},
+      "error": {"type": "String"}
+    }
+  },
+  "transfer_mode_title": "逐次転送（1ファイルずつ）",
+  "@transfer_mode_title": {
+    "description": "issue 83 feedback: transfer_mode_title"
+  },
+  "transfer_mode_desc": "有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します",
+  "@transfer_mode_desc": {
+    "description": "issue 83 feedback: transfer_mode_desc"
+  },
+  "remote_download_progress": "ローカルキャッシュへダウンロード中",
+  "@remote_download_progress": {
+    "description": "issue 83 feedback: remote_download_progress"
+  },
   "cl211_features": "新機能",
   "@cl211_features": {
     "description": "changelog 2.1.1: cl211_features"

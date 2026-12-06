@@ -9546,6 +9546,11 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
+      // 冲突处理与高亮目标（提前声明：剪切目录原子 rename 成功路径也需写入高亮）
+      ConflictResult? cachedResolution;
+      final Set<String> skippedPaths = {};
+      final List<String> finalTopLevelDestPaths = [];
+
       for (final srcPath in _clipboardPaths) {
         var type = FileSystemEntity.typeSync(srcPath);
         final isSameFolder = p.dirname(srcPath) == currentPath;
@@ -9607,6 +9612,25 @@ class FileManagerProvider extends ChangeNotifier {
             topDestPath = _getCopyUniquePath(topDestPath, true);
           }
 
+          // 剪切目录优先整目录原子 rename（同卷瞬时完成、数据零风险）：
+          // 旧链路「枚举子树→逐文件搬移→删源」在子树枚举失败/不完整时会
+          // 静默删源，造成「目标空目录 + 原文件夹被删」的数据丢失；且大
+          // 目录枚举+逐文件搬移极慢。目标无同名条目时 rename 必然可行，
+          // 跨卷（EXDEV）等失败才回退下方 copy+delete 链路。
+          if (_isCut &&
+              FileSystemEntity.typeSync(topDestPath) ==
+                  FileSystemEntityType.notFound) {
+            try {
+              await dir.rename(topDestPath);
+              finalTopLevelDestPaths.add(topDestPath);
+              continue;
+            } catch (renameErr) {
+              debugPrint(
+                  'Dir atomic rename failed, fallback to copy+delete: '
+                  '$renameErr');
+            }
+          }
+
           itemsToProcess.add({
             'source': dir,
             'destPath': topDestPath,
@@ -9622,29 +9646,45 @@ class FileManagerProvider extends ChangeNotifier {
               () => totalBytes, (v) => totalBytes = v,
             );
           } else {
+            // 整树枚举 + 逐文件 lengthSync 移到 isolate 执行：大目录下这段
+            // 同步代码曾阻塞 UI 线程 5s+ 触发 ANR（issue #62）。
+            List<List<Object?>>? entries;
+            Object? enumErr;
             try {
-              // 整树枚举 + 逐文件 lengthSync 移到 isolate 执行：大目录下这段
-              // 同步代码曾阻塞 UI 线程 5s+ 触发 ANR（issue #62）。
-              // 失败时静默放弃（与原 try/catch 语义一致，不影响后续流程）。
-              final entries = await Isolate.run(
+              entries = await Isolate.run(
                 () => _enumerateDirSubtreeIsolate(srcPath, false),
               );
               if (_isOperationCancelled) throw Exception('Cancelled');
-              for (final entry in entries) {
-                final entityPath = entry[0] as String;
-                final isDir = entry[1] as bool;
-                final size = entry[2] as int;
-                final relPath = p.relative(entityPath, from: srcPath);
-                final destPath = p.join(topDestPath, relPath);
-                itemsToProcess.add({
-                  'source': isDir ? Directory(entityPath) : File(entityPath),
-                  'destPath': destPath,
-                  'size': size,
-                  'isDir': isDir,
-                });
-                if (!isDir) totalBytes += size;
-              }
-            } catch (_) {}
+            } catch (e) {
+              enumErr = e;
+              entries = null;
+            }
+            // 剪切防护：枚举失败（isolate 异常）或「枚举结果为空但源目录
+            // 实际非空」（walk 内 listSync 被拒返回空列表）时，子树不完整，
+            // 继续执行会以「目标空目录 + 删除源目录」收场 = 数据丢失。
+            // 直接终止整个粘贴：不搬移、不删源、不清剪贴板，用户可重试。
+            final bool subtreeIncomplete = entries == null ||
+                (entries.isEmpty && _dirHasChildrenSync(srcPath));
+            if (subtreeIncomplete) {
+              debugPrint('Dir subtree enumerate incomplete '
+                  '($srcPath): $enumErr');
+              throw Exception(
+                  'Directory enumerate failed, cut aborted to protect data');
+            }
+            for (final entry in entries) {
+              final entityPath = entry[0] as String;
+              final isDir = entry[1] as bool;
+              final size = entry[2] as int;
+              final relPath = p.relative(entityPath, from: srcPath);
+              final destPath = p.join(topDestPath, relPath);
+              itemsToProcess.add({
+                'source': isDir ? Directory(entityPath) : File(entityPath),
+                'destPath': destPath,
+                'size': size,
+                'isDir': isDir,
+              });
+              if (!isDir) totalBytes += size;
+            }
           }
         }
       }
@@ -9664,10 +9704,6 @@ class FileManagerProvider extends ChangeNotifier {
         totalBytes: totalBytes > 0 ? totalBytes : 1,
         bytesProcessed: 0,
       );
-
-      ConflictResult? cachedResolution;
-      final Set<String> skippedPaths = {};
-      final List<String> finalTopLevelDestPaths = [];
 
       // 3. Process items sequentially
       for (int i = 0; i < itemsToProcess.length; i++) {
@@ -10003,6 +10039,18 @@ class FileManagerProvider extends ChangeNotifier {
 
     } catch (e) {
       debugPrint('Error pasting file: $e');
+      // 用户可见的失败反馈：此前只 debugPrint，剪切/复制失败时 UI 无任何
+      // 提示（用户无从得知操作未完成）。取消操作保持静默。
+      final isCancelled = e.toString().contains('Cancelled');
+      if (!isCancelled && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).e1(e)),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } finally {
       progressNotifier.value = null;
       activeTab.isLoading = false;
@@ -12015,8 +12063,9 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 多文件粘贴的有界并发度。仅作用于 client.supportsConcurrentUpload 为 true
-  /// 的协议（WebDAV / OpenList 本机代理）：把「本地→服务器→网盘」的等待在多个
-  /// 文件间重叠，避免上一个文件传完网盘、本地→服务器带宽空闲时才开始下一个。
+  /// 的协议（WebDAV / OpenList 本机代理）且未开启「单文件顺序传输」设置：
+  /// 把「本地→服务器→网盘」的等待在多个文件间重叠，避免上一个文件传完网盘、
+  /// 本地→服务器带宽空闲时才开始下一个。
   /// 取 4 是在「充分重叠」与「不压垮手机 / OpenList 本机代理」之间的折中。
   static const int _kMaxConcurrentUploads = 4;
 
@@ -12081,8 +12130,12 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 有界并发上传：把 [jobs] 中的文件以最多 [_kMaxConcurrentUploads] 个同时
-  /// 上传到 [client]。仅当 client.supportsConcurrentUpload 为 true 时并发，
-  /// 否则逐个字 await（旧行为，保证 SFTP / FTP / SMB 等单连接协议安全）。
+  /// 上传到 [client]。仅当 client.supportsConcurrentUpload 为 true 且用户未
+  /// 开启「单文件顺序传输」时并发；以下任一情况逐个 await（旧行为，保证
+  /// SFTP / FTP / SMB 等单连接协议安全）：
+  /// * 单连接协议（不支持并发上传）；
+  /// * 设置里开启了「稳定（单文件顺序）」传输模式 —— 每个文件传完立即落盘
+  ///   到服务器，网络中断时已完成的文件不丢失（峰值速度让位于稳定性）。
   ///
   /// [onFileProgress] 与 _pasteLocalToRemote 里的 emitProgress 对接，由
   /// [_UploadProgressTracker] 聚合多文件并发下的进度。受限源暂存文件在 finally
@@ -12121,8 +12174,11 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    if (!client.supportsConcurrentUpload) {
-      // 单连接协议：严格串行，行为与旧版完全一致。
+    if (!client.supportsConcurrentUpload ||
+        PreferencesService.getTransferSequentialMode()) {
+      // 单连接协议，或用户选择了「稳定（单文件顺序）」模式：严格串行。
+      // 顺序模式下每个文件 uploadFile 返回即代表服务器已落盘确认，
+      // 中断时已完成文件的进度与数据均保留（Issue #83 用户反馈场景）。
       for (final j in jobs) {
         if (_isOperationCancelled) throw Exception('Cancelled');
         await runOne(j);
@@ -12803,6 +12859,16 @@ class FileManagerProvider extends ChangeNotifier {
     if (!_isRestrictedAndroidPath(path)) return false;
     try {
       return FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// 轻量探测目录第一层是否有任何条目（用于子树枚举结果的合理性校验）。
+  /// 第一层 listSync 本身失败时保守返回 true（视为有内容 ⇒ 枚举不完整）。
+  bool _dirHasChildrenSync(String path) {
+    try {
+      return Directory(path).listSync(followLinks: false).isNotEmpty;
     } catch (_) {
       return true;
     }
@@ -14554,11 +14620,18 @@ class FileManagerProvider extends ChangeNotifier {
   /// 「文件存在 + 非空 + 大小与远程一致（若可获取）」，不一致则删除重试一次；
   /// 仍失败抛出明确异常——绝不再把坏文件交给系统安装器/压缩包查看器（会导致解析出错）。
   /// [client] 已连接的远程客户端；[remotePath] 远程路径；[fileName] 缓存文件名。
+  /// 下载远程文件到本地缓存并校验完整性（供打开 / 安装远程文件使用）。
+  ///
+  /// 传入 [progressContext] 时弹出一个可取消的下载进度弹窗（文件名 + 百分比
+  /// / 已下载字节 + 取消按钮）。此前打开远程 .apk（100~200 MB，尤其移动网络
+  /// / VPN 下）全程无任何提示，用户会误以为点击没生效（Issue #83 反馈）。
+  /// 小文件弹窗一闪而过，属可接受代价；取消后删除半截缓存并抛出 Cancelled。
   Future<String> _downloadRemoteFileVerified(
     RemoteClient client,
     String remotePath,
-    String fileName,
-  ) async {
+    String fileName, {
+    BuildContext? progressContext,
+  }) async {
     final cacheDir = Directory('/storage/emulated/0/ZenFile');
     if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
     final cachePath = p.join(cacheDir.path, fileName);
@@ -14577,27 +14650,118 @@ class FileManagerProvider extends ChangeNotifier {
       remoteSize = null;
     }
 
-    for (int attempt = 0; attempt < 2; attempt++) {
-      try {
-        await client.downloadFile(remotePath, cachePath, (progress) {});
-      } catch (e) {
-        debugPrint('远程文件下载失败(尝试${attempt + 1}): $e');
-      }
-      final f = File(cachePath);
-      if (await f.exists()) {
-        final sz = await f.length();
-        final ok = sz > 0 && (remoteSize == null || remoteSize <= 0 || sz == remoteSize);
-        if (ok) return cachePath;
-      }
-      // 校验失败：删除后重试
-      try {
-        await File(cachePath).delete();
-      } catch (_) {}
+    // —— 进度弹窗（可取消）——
+    ValueNotifier<double>? progressNotifier;
+    ValueNotifier<int>? bytesNotifier;
+    ProgressDialogHandle? dialogHandle;
+    var downloadCancelled = false;
+    if (progressContext != null && progressContext.mounted) {
+      progressNotifier = ValueNotifier<double>(-1); // -1 = 总大小未知（不定态）
+      bytesNotifier = ValueNotifier<int>(0);
+      dialogHandle = ProgressDialogHandle();
+      showDialog(
+        context: progressContext,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          dialogHandle!.attach(dialogContext);
+          final l10n = L10n.of(dialogContext);
+          return PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: Text(l10n.remote_download_progress),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    fileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  ValueListenableBuilder<double>(
+                    valueListenable: progressNotifier!,
+                    builder: (_, prog, __) => LinearProgressIndicator(
+                      value: prog < 0 ? null : prog.clamp(0.0, 1.0),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ValueListenableBuilder<int>(
+                    valueListenable: bytesNotifier!,
+                    builder: (_, bytes, __) => Text(
+                      progressNotifier!.value >= 0
+                          ? '${(progressNotifier!.value * 100).toStringAsFixed(1)}%  ·  '
+                              '${FileUtils.formatBytes(bytes, 1)}'
+                          : FileUtils.formatBytes(bytes, 1),
+                      style: Theme.of(dialogContext).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    downloadCancelled = true;
+                    client.cancel();
+                  },
+                  child: Text(l10n.ui_cancel),
+                ),
+              ],
+            ),
+          );
+        },
+      );
     }
 
-    final finalSize = File(cachePath).existsSync() ? await File(cachePath).length() : 0;
-    throw Exception('远程文件下载不完整（本地 ${finalSize} 字节'
-        '${remoteSize != null && remoteSize! > 0 ? ' / 远程 $remoteSize 字节' : ''}），无法打开');
+    void closeDialog() {
+      // 先关弹窗（builder 不再监听），再 dispose 通知器，避免「dispose 后仍被监听」。
+      dialogHandle?.close();
+      dialogHandle = null;
+      progressNotifier?.dispose();
+      bytesNotifier?.dispose();
+      progressNotifier = null;
+      bytesNotifier = null;
+    }
+
+    try {
+      for (int attempt = 0; attempt < 2; attempt++) {
+        try {
+          await client.downloadFile(remotePath, cachePath, (progress) {
+            progressNotifier?.value = progress;
+            if (remoteSize != null && remoteSize > 0) {
+              bytesNotifier?.value = (progress * remoteSize).round();
+            }
+          });
+        } catch (e) {
+          debugPrint('远程文件下载失败(尝试${attempt + 1}): $e');
+        }
+        if (downloadCancelled) {
+          // 用户取消：清理半截缓存并中止（不再重试）。
+          try {
+            await File(cachePath).delete();
+          } catch (_) {}
+          throw Exception('Cancelled');
+        }
+        final f = File(cachePath);
+        if (await f.exists()) {
+          final sz = await f.length();
+          bytesNotifier?.value = sz;
+          final ok = sz > 0 && (remoteSize == null || remoteSize <= 0 || sz == remoteSize);
+          if (ok) return cachePath;
+        }
+        // 校验失败：删除后重试
+        try {
+          await File(cachePath).delete();
+        } catch (_) {}
+      }
+
+      final finalSize = File(cachePath).existsSync() ? await File(cachePath).length() : 0;
+      throw Exception('远程文件下载不完整（本地 ${finalSize} 字节'
+          '${remoteSize != null && remoteSize > 0 ? ' / 远程 $remoteSize 字节' : ''}），无法打开');
+    } finally {
+      closeDialog();
+    }
   }
 
   /// [packageName]：非空 = 直接用「始终」记住的默认应用打开（应用内自主记忆，
@@ -15619,6 +15783,7 @@ class FileManagerProvider extends ChangeNotifier {
               remoteClient,
               remotePath,
               fileName,
+              progressContext: context,
             );
             targetPath = localPath;
             await remoteClient.disconnect();
@@ -15816,6 +15981,7 @@ class FileManagerProvider extends ChangeNotifier {
                 remoteClient,
                 path,
                 fileName,
+                progressContext: context,
               );
               if (context.mounted) {
                 final mime = fileMime.isEmpty ? '*/*' : fileMime;
@@ -15894,6 +16060,7 @@ class FileManagerProvider extends ChangeNotifier {
               remoteClient,
               path,
               fileName,
+              progressContext: context,
             );
             if (context.mounted) {
               await _openBuiltInByType(context, localPath, builtInType);

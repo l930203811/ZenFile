@@ -71,6 +71,18 @@
               />
 
 
+            <!-- Remote connection shortcut intent -->
+            <intent-filter>
+                <action android:name="com.sequl.zenfile.OPEN_REMOTE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zenfile" android:host="open_remote" />
+            </intent-filter>
+
             <!-- PDF viewer intent -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

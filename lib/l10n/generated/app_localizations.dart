@@ -12934,6 +12934,150 @@ abstract class L10n {
   /// **'密码配置'**
   String get vault_config_password;
 
+  /// issue 83 feedback: transfer_mode_title
+  ///
+  /// In zh, this message translates to:
+  /// **'单文件顺序传输'**
+  String get transfer_mode_title;
+
+  /// issue 83 feedback: transfer_mode_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快'**
+  String get transfer_mode_desc;
+
+  /// issue 83 feedback: remote_download_progress
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载到本地缓存'**
+  String get remote_download_progress;
+
+  /// issue 83 dual route: dual_host_title
+  ///
+  /// In zh, this message translates to:
+  /// **'双路由（远程访问）'**
+  String get dual_host_title;
+
+  /// issue 83 dual route: dual_host_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'主地址在局域网内直连（不经过代理）；若 1.2 秒内不可达，ZenFile 自动切换到下方备用地址'**
+  String get dual_host_desc;
+
+  /// issue 83 dual route: dual_host_fallback_host
+  ///
+  /// In zh, this message translates to:
+  /// **'备用远程地址（如 Tailscale IP）'**
+  String get dual_host_fallback_host;
+
+  /// issue 83 dual route: dual_host_fallback_port
+  ///
+  /// In zh, this message translates to:
+  /// **'备用端口'**
+  String get dual_host_fallback_port;
+
+  /// issue 83 dual route: dual_host_use_proxy
+  ///
+  /// In zh, this message translates to:
+  /// **'备用地址使用 SOCKS5 代理'**
+  String get dual_host_use_proxy;
+
+  /// issue 83 dual route: dual_host_route_indicator
+  ///
+  /// In zh, this message translates to:
+  /// **'显示路由状态指示器'**
+  String get dual_host_route_indicator;
+
+  /// issue 83 dual route: dual_host_route_indicator_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中'**
+  String get dual_host_route_indicator_desc;
+
+  /// issue 83 dual route: dual_host_vpn_indicator
+  ///
+  /// In zh, this message translates to:
+  /// **'系统 VPN 激活时显示 VPN 徽标'**
+  String get dual_host_vpn_indicator;
+
+  /// issue 83 dual route: dual_host_vpn_indicator_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'连接图标左上角的紧凑 VPN 徽标'**
+  String get dual_host_vpn_indicator_desc;
+
+  /// issue 83 dual route: dual_host_ping_interval
+  ///
+  /// In zh, this message translates to:
+  /// **'NAS 探测间隔'**
+  String get dual_host_ping_interval;
+
+  /// issue 83 dual route: dual_host_seconds
+  ///
+  /// In zh, this message translates to:
+  /// **'秒'**
+  String get dual_host_seconds;
+
+  /// issue 83 dual route: remote_shortcut_pin_title
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到主屏幕'**
+  String get remote_shortcut_pin_title;
+
+  /// issue 83 dual route: remote_shortcut_pin_sent
+  ///
+  /// In zh, this message translates to:
+  /// **'已向主屏幕发送「{name}」的快捷方式创建请求'**
+  String remote_shortcut_pin_sent(String name);
+
+  /// issue 83 dual route: remote_intent_dialog_title
+  ///
+  /// In zh, this message translates to:
+  /// **'自动化 Intent（MacroDroid）'**
+  String get remote_intent_dialog_title;
+
+  /// issue 83 dual route: remote_intent_dialog_body_intent
+  ///
+  /// In zh, this message translates to:
+  /// **'1. 使用「发送 Intent」动作：\n• 目标：Activity\n• 包名和类名：留空\n• 附加数据（Extras）— 类型选「字符串」：'**
+  String get remote_intent_dialog_body_intent;
+
+  /// issue 83 dual route: remote_intent_dialog_body_url
+  ///
+  /// In zh, this message translates to:
+  /// **'2. 或通过「打开网址 / URL」：'**
+  String get remote_intent_dialog_body_url;
+
+  /// issue 83 dual route: remote_intent_label_action
+  ///
+  /// In zh, this message translates to:
+  /// **'Action（动作）'**
+  String get remote_intent_label_action;
+
+  /// issue 83 dual route: remote_intent_label_conn_id
+  ///
+  /// In zh, this message translates to:
+  /// **'Extra 1：connection_id（名称或 ID）'**
+  String get remote_intent_label_conn_id;
+
+  /// issue 83 dual route: remote_intent_label_remote_path
+  ///
+  /// In zh, this message translates to:
+  /// **'Extra 2：remote_path（目标文件夹路径）'**
+  String get remote_intent_label_remote_path;
+
+  /// issue 83 dual route: remote_intent_label_uri
+  ///
+  /// In zh, this message translates to:
+  /// **'URI 链接'**
+  String get remote_intent_label_uri;
+
+  /// issue 83 dual route: remote_shortcut_open_failed
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开 {name}：{error}'**
+  String remote_shortcut_open_failed(String name, String error);
+
   /// changelog 2.1.1: cl211_features
   ///
   /// In zh, this message translates to:

@@ -76,6 +76,14 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   bool _obscureProxyPassword = true;
 
   bool get _proxyEnabled => _proxyType == 'socks5';
+  bool _dualHostEnabled = false;
+  final _fallbackHostController = TextEditingController();
+  final _fallbackPortController = TextEditingController();
+  bool _fallbackUseProxy = true;
+  bool _showRouteIndicator = true;
+  bool _showVpnIndicator = true;
+  int _routePingIntervalSec = 5;
+  static const List<int> _pingIntervals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60];
 
   // SMB 共享名扫描状态
   bool _isScanningLan = false;
@@ -122,6 +130,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       _proxyPortController.text = existing.proxyPort?.toString() ?? '';
       _proxyUsernameController.text = existing.proxyUsername ?? '';
       _proxyPasswordController.text = existing.proxyPassword ?? '';
+      _dualHostEnabled = existing.hasDualHost;
+      _fallbackHostController.text = existing.fallbackHost ?? '';
+      _fallbackPortController.text = existing.fallbackPort?.toString() ?? '';
+      _fallbackUseProxy = existing.fallbackUseProxy;
+      _showRouteIndicator = existing.showRouteIndicator;
+      _showVpnIndicator = existing.showVpnIndicator;
+      _routePingIntervalSec = _pingIntervals.contains(existing.routePingIntervalSec) ? existing.routePingIntervalSec : 5;
       if (existing.type == 'WebDav') {
         _webdavProtocol = existing.protocol;
       }
@@ -157,6 +172,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     _proxyPortController.dispose();
     _proxyUsernameController.dispose();
     _proxyPasswordController.dispose();
+    _fallbackHostController.dispose();
+    _fallbackPortController.dispose();
     super.dispose();
   }
 
@@ -696,6 +713,12 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       sshKeyPath: _sshKeyPath,
       sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty ? null : _sshKeyPasswordController.text,
       authMethod: authMethod,
+      fallbackHost: _dualHostEnabled && _fallbackHostController.text.trim().isNotEmpty ? _fallbackHostController.text.trim() : null,
+      fallbackPort: _dualHostEnabled ? (int.tryParse(_fallbackPortController.text.trim()) ?? port) : null,
+      fallbackUseProxy: _fallbackUseProxy,
+      showRouteIndicator: _showRouteIndicator,
+      showVpnIndicator: _showVpnIndicator,
+      routePingIntervalSec: _routePingIntervalSec,
       proxyType: _proxyEnabled ? 'socks5' : null,
       proxyHost: _proxyEnabled && _proxyHostController.text.trim().isNotEmpty
           ? _proxyHostController.text.trim()
@@ -1327,6 +1350,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
           // 逐连接 SOCKS5 代理（issue #83）
           const SizedBox(height: 20),
+          _buildDualHostSection(theme),
+          const SizedBox(height: 16),
           _buildProxySection(theme),
 
           const SizedBox(height: 8),
@@ -2299,5 +2324,181 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       _portController.text = portStr.isNotEmpty ? portStr : (protocol == 'https' ? '443' : '80');
       _pathController.text = path.isNotEmpty ? path : '/';
     });
+  }
+  /// 双路由（远程访问）配置区（issue #83）：主 = 本地 LAN 直连，备 = 远程
+  /// 地址 + 可选 SOCKS5。开启后由 SmartFallbackRemoteClient 自动 failover。
+  Widget _buildDualHostSection(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _dualHostEnabled
+              ? theme.colorScheme.primary.withValues(alpha: 0.35)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.alt_route_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  L10n.of(context).dual_host_title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Switch(
+                value: _dualHostEnabled,
+                onChanged: (v) => setState(() {
+                  _dualHostEnabled = v;
+                  // 开启时默认让备用端口跟随主端口（常见：内外网同端口）。
+                  if (v && _fallbackPortController.text.isEmpty) {
+                    _fallbackPortController.text = _portController.text;
+                  }
+                }),
+              ),
+            ],
+          ),
+          Text(
+            L10n.of(context).dual_host_desc,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+          if (_dualHostEnabled) ...[
+            const SizedBox(height: 12),
+            _buildTextField(
+              controller: _fallbackHostController,
+              label: L10n.of(context).dual_host_fallback_host,
+              hint: '100.103.126.82',
+              icon: Broken.cloud,
+            ),
+            const SizedBox(height: 10),
+            _buildTextField(
+              controller: _fallbackPortController,
+              label: L10n.of(context).dual_host_fallback_port,
+              hint: '5005',
+              icon: Broken.hashtag,
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _fallbackUseProxy,
+              onChanged: (v) => setState(() => _fallbackUseProxy = v ?? true),
+              title: Text(
+                L10n.of(context).dual_host_use_proxy,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _showRouteIndicator,
+              onChanged: (v) => setState(() => _showRouteIndicator = v),
+              title: Text(
+                L10n.of(context).dual_host_route_indicator,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                L10n.of(context).dual_host_route_indicator_desc,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _showVpnIndicator,
+              onChanged: (v) => setState(() => _showVpnIndicator = v),
+              title: Text(
+                L10n.of(context).dual_host_vpn_indicator,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                L10n.of(context).dual_host_vpn_indicator_desc,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+            if (_showRouteIndicator || _showVpnIndicator) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${L10n.of(context).dual_host_ping_interval}: '
+                          '$_routePingIntervalSec ${L10n.of(context).dual_host_seconds}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  DropdownButton<int>(
+                    value: _routePingIntervalSec,
+                    isDense: true,
+                    underline: const SizedBox.shrink(),
+                    items: _pingIntervals
+                        .map(
+                          (sec) => DropdownMenuItem<int>(
+                            value: sec,
+                            child: Text(
+                              '$sec ${L10n.of(context).dual_host_seconds}',
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _routePingIntervalSec = v);
+                    },
+                  ),
+                ],
+              ),
+              Slider(
+                value: _pingIntervals.indexOf(_routePingIntervalSec).toDouble(),
+                min: 0,
+                max: (_pingIntervals.length - 1).toDouble(),
+                divisions: _pingIntervals.length - 1,
+                label: '$_routePingIntervalSec '
+                    '${L10n.of(context).dual_host_seconds}',
+                onChanged: (val) {
+                  final idx = val.round().clamp(0, _pingIntervals.length - 1);
+                  setState(() => _routePingIntervalSec = _pingIntervals[idx]);
+                },
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
   }
 }

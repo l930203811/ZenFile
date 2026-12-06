@@ -7220,6 +7220,109 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "dual_host_title": "Dual route (remote access)",
+  "@dual_host_title": {
+    "description": "issue 83 dual route: dual_host_title"
+  },
+  "dual_host_desc": "The primary address connects directly over the local network (LAN). If it is unreachable within 1.2 s, ZenFile switches to the fallback address below.",
+  "@dual_host_desc": {
+    "description": "issue 83 dual route: dual_host_desc"
+  },
+  "dual_host_fallback_host": "Fallback remote address (e.g. Tailscale IP)",
+  "@dual_host_fallback_host": {
+    "description": "issue 83 dual route: dual_host_fallback_host"
+  },
+  "dual_host_fallback_port": "Fallback port",
+  "@dual_host_fallback_port": {
+    "description": "issue 83 dual route: dual_host_fallback_port"
+  },
+  "dual_host_use_proxy": "Use SOCKS5 proxy for the fallback address",
+  "@dual_host_use_proxy": {
+    "description": "issue 83 dual route: dual_host_use_proxy"
+  },
+  "dual_host_route_indicator": "Show route status indicator",
+  "@dual_host_route_indicator": {
+    "description": "issue 83 dual route: dual_host_route_indicator"
+  },
+  "dual_host_route_indicator_desc": "Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing",
+  "@dual_host_route_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_route_indicator_desc"
+  },
+  "dual_host_vpn_indicator": "Show VPN badge when a system VPN is active",
+  "@dual_host_vpn_indicator": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator"
+  },
+  "dual_host_vpn_indicator_desc": "Compact VPN badge at the top-left of the connection icon",
+  "@dual_host_vpn_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator_desc"
+  },
+  "dual_host_ping_interval": "NAS probe interval",
+  "@dual_host_ping_interval": {
+    "description": "issue 83 dual route: dual_host_ping_interval"
+  },
+  "dual_host_seconds": "s",
+  "@dual_host_seconds": {
+    "description": "issue 83 dual route: dual_host_seconds"
+  },
+  "remote_shortcut_pin_title": "Add to home screen",
+  "@remote_shortcut_pin_title": {
+    "description": "issue 83 dual route: remote_shortcut_pin_title"
+  },
+  "remote_shortcut_pin_sent": "Shortcut request for \"{name}\" sent to the home screen",
+  "@remote_shortcut_pin_sent": {
+    "description": "issue 83 dual route: remote_shortcut_pin_sent",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "remote_intent_dialog_title": "Automation Intent (MacroDroid)",
+  "@remote_intent_dialog_title": {
+    "description": "issue 83 dual route: remote_intent_dialog_title"
+  },
+  "remote_intent_dialog_body_intent": "1. Use a “Send Intent” action:\n• Target: Activity\n• Package and class: leave empty\n• Extras — type “String”:",
+  "@remote_intent_dialog_body_intent": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_intent"
+  },
+  "remote_intent_dialog_body_url": "2. Or via “Open URL”:",
+  "@remote_intent_dialog_body_url": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_url"
+  },
+  "remote_intent_label_action": "Action",
+  "@remote_intent_label_action": {
+    "description": "issue 83 dual route: remote_intent_label_action"
+  },
+  "remote_intent_label_conn_id": "Extra 1: connection_id (name or ID)",
+  "@remote_intent_label_conn_id": {
+    "description": "issue 83 dual route: remote_intent_label_conn_id"
+  },
+  "remote_intent_label_remote_path": "Extra 2: remote_path (target folder path)",
+  "@remote_intent_label_remote_path": {
+    "description": "issue 83 dual route: remote_intent_label_remote_path"
+  },
+  "remote_intent_label_uri": "URI link",
+  "@remote_intent_label_uri": {
+    "description": "issue 83 dual route: remote_intent_label_uri"
+  },
+  "remote_shortcut_open_failed": "Failed to open {name}: {error}",
+  "@remote_shortcut_open_failed": {
+    "description": "issue 83 dual route: remote_shortcut_open_failed",
+    "placeholders": {
+      "name": {"type": "String"},
+      "error": {"type": "String"}
+    }
+  },
+  "transfer_mode_title": "Sequential file transfer",
+  "@transfer_mode_title": {
+    "description": "issue 83 feedback: transfer_mode_title"
+  },
+  "transfer_mode_desc": "When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed",
+  "@transfer_mode_desc": {
+    "description": "issue 83 feedback: transfer_mode_desc"
+  },
+  "remote_download_progress": "Downloading to local cache",
+  "@remote_download_progress": {
+    "description": "issue 83 feedback: remote_download_progress"
+  },
   "cl211_features": "New",
   "@cl211_features": {
     "description": "changelog 2.1.1: cl211_features"

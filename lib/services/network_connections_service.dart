@@ -5,6 +5,7 @@ import '../models/network_connection_model.dart';
 import 'remote/remote_client.dart';
 import 'remote/ftp_client.dart';
 import 'remote/sftp_client.dart';
+import 'remote/smart_fallback_client.dart';
 import 'remote/webdav_client.dart';
 import 'remote/lan_client.dart';
 import 'remote/saf_client.dart';
@@ -317,6 +318,52 @@ class NetworkConnectionsService {
   static RemoteClient buildRemoteClient(NetworkConnectionModel conn) {
     final fake = builderForTest;
     if (fake != null) return fake(conn);
+
+    // ── 双路由（issue #83）：主 = 本地 LAN 直连（恒绕过代理），备 = fallback
+    // 地址 + 可选 SOCKS5。SmartFallbackRemoteClient 在任意文件操作上透明
+    // failover，DualHostRouteTracker 探测 LAN 恢复后自动切回主路。
+    if (conn.hasDualHost) {
+      final primaryConn = NetworkConnectionModel(
+        id: conn.id,
+        name: conn.name,
+        type: conn.type,
+        host: conn.host,
+        port: conn.port,
+        username: conn.username,
+        password: conn.password,
+        rootPath: conn.rootPath,
+        protocol: conn.protocol,
+        sshKeyPath: conn.sshKeyPath,
+        sshKeyPassword: conn.sshKeyPassword,
+        authMethod: conn.authMethod,
+        proxyType: 'none',
+      );
+      final secondaryConn = NetworkConnectionModel(
+        id: conn.id,
+        name: conn.name,
+        type: conn.type,
+        host: conn.fallbackHost!,
+        port: conn.fallbackPort!,
+        username: conn.username,
+        password: conn.password,
+        rootPath: conn.rootPath,
+        protocol: conn.protocol,
+        sshKeyPath: conn.sshKeyPath,
+        sshKeyPassword: conn.sshKeyPassword,
+        authMethod: conn.authMethod,
+        proxyType: conn.fallbackUseProxy ? conn.proxyType : 'none',
+        proxyHost: conn.proxyHost,
+        proxyPort: conn.proxyPort,
+        proxyUsername: conn.proxyUsername,
+        proxyPassword: conn.proxyPassword,
+      );
+      return SmartFallbackRemoteClient(
+        conn: conn,
+        primaryClient: buildRemoteClient(primaryConn),
+        secondaryClient: buildRemoteClient(secondaryConn),
+      );
+    }
+
     // 一律走 detectRemoteProtocolKind（包含匹配）而非 `conn.type == 'XXX'`：
     // type 可能是本地化标签，精确比较在换语言 / 编辑老连接时会失配并抛
     // ArgumentError('Unsupported connection type')，表现为整条连接打不开。

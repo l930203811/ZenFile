@@ -7151,6 +7151,109 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "dual_host_title": "Dual-Route (Remote-Zugriff)",
+  "@dual_host_title": {
+    "description": "issue 83 dual route: dual_host_title"
+  },
+  "dual_host_desc": "Die primäre Adresse verbindet sich direkt über das lokale Netzwerk (LAN). Ist sie innerhalb von 1,2 s nicht erreichbar, wechselt ZenFile automatisch zur unten angegebenen Ausweichadresse",
+  "@dual_host_desc": {
+    "description": "issue 83 dual route: dual_host_desc"
+  },
+  "dual_host_fallback_host": "Ausweich-Remote-Adresse (z. B. Tailscale-IP)",
+  "@dual_host_fallback_host": {
+    "description": "issue 83 dual route: dual_host_fallback_host"
+  },
+  "dual_host_fallback_port": "Ausweich-Port",
+  "@dual_host_fallback_port": {
+    "description": "issue 83 dual route: dual_host_fallback_port"
+  },
+  "dual_host_use_proxy": "SOCKS5-Proxy für die Ausweichadresse verwenden",
+  "@dual_host_use_proxy": {
+    "description": "issue 83 dual route: dual_host_use_proxy"
+  },
+  "dual_host_route_indicator": "Routenstatus-Indikator anzeigen",
+  "@dual_host_route_indicator": {
+    "description": "issue 83 dual route: dual_host_route_indicator"
+  },
+  "dual_host_route_indicator_desc": "Grünes Haus = LAN direkt, blauer Tunnel = SOCKS5, gelbe Synchronisation = wird geprüft",
+  "@dual_host_route_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_route_indicator_desc"
+  },
+  "dual_host_vpn_indicator": "VPN-Abzeichen anzeigen, wenn ein System-VPN aktiv ist",
+  "@dual_host_vpn_indicator": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator"
+  },
+  "dual_host_vpn_indicator_desc": "Kompaktes VPN-Abzeichen oben links am Verbindungssymbol",
+  "@dual_host_vpn_indicator_desc": {
+    "description": "issue 83 dual route: dual_host_vpn_indicator_desc"
+  },
+  "dual_host_ping_interval": "NAS-Prüfintervall",
+  "@dual_host_ping_interval": {
+    "description": "issue 83 dual route: dual_host_ping_interval"
+  },
+  "dual_host_seconds": "s",
+  "@dual_host_seconds": {
+    "description": "issue 83 dual route: dual_host_seconds"
+  },
+  "remote_shortcut_pin_title": "Zum Startbildschirm hinzufügen",
+  "@remote_shortcut_pin_title": {
+    "description": "issue 83 dual route: remote_shortcut_pin_title"
+  },
+  "remote_shortcut_pin_sent": "Shortcut-Anfrage für „{name}“ wurde an den Startbildschirm gesendet",
+  "@remote_shortcut_pin_sent": {
+    "description": "issue 83 dual route: remote_shortcut_pin_sent",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "remote_intent_dialog_title": "Automation-Intent (MacroDroid)",
+  "@remote_intent_dialog_title": {
+    "description": "issue 83 dual route: remote_intent_dialog_title"
+  },
+  "remote_intent_dialog_body_intent": "1. Aktion „Intent senden“ verwenden:\n• Ziel: Activity\n• Paket und Klasse: leer lassen\n• Extras — Typ „String“:",
+  "@remote_intent_dialog_body_intent": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_intent"
+  },
+  "remote_intent_dialog_body_url": "2. Oder über „URL öffnen“:",
+  "@remote_intent_dialog_body_url": {
+    "description": "issue 83 dual route: remote_intent_dialog_body_url"
+  },
+  "remote_intent_label_action": "Action (Aktion)",
+  "@remote_intent_label_action": {
+    "description": "issue 83 dual route: remote_intent_label_action"
+  },
+  "remote_intent_label_conn_id": "Extra 1: connection_id (Name oder ID)",
+  "@remote_intent_label_conn_id": {
+    "description": "issue 83 dual route: remote_intent_label_conn_id"
+  },
+  "remote_intent_label_remote_path": "Extra 2: remote_path (Zielordner-Pfad)",
+  "@remote_intent_label_remote_path": {
+    "description": "issue 83 dual route: remote_intent_label_remote_path"
+  },
+  "remote_intent_label_uri": "URI-Link",
+  "@remote_intent_label_uri": {
+    "description": "issue 83 dual route: remote_intent_label_uri"
+  },
+  "remote_shortcut_open_failed": "{name} konnte nicht geöffnet werden: {error}",
+  "@remote_shortcut_open_failed": {
+    "description": "issue 83 dual route: remote_shortcut_open_failed",
+    "placeholders": {
+      "name": {"type": "String"},
+      "error": {"type": "String"}
+    }
+  },
+  "transfer_mode_title": "Sequenzielle Übertragung",
+  "@transfer_mode_title": {
+    "description": "issue 83 feedback: transfer_mode_title"
+  },
+  "transfer_mode_desc": "Bei Aktivierung werden Dateien nacheinander hochgeladen und jede sofort auf dem Server gespeichert. Bei einem Verbindungsabbruch bleiben bereits übertragene Dateien erhalten (ideal für mobile Daten / VPN-Tunnel). Bei Deaktivierung: parallele Übertragung für maximale Geschwindigkeit",
+  "@transfer_mode_desc": {
+    "description": "issue 83 feedback: transfer_mode_desc"
+  },
+  "remote_download_progress": "Wird in lokalen Cache heruntergeladen",
+  "@remote_download_progress": {
+    "description": "issue 83 feedback: remote_download_progress"
+  },
   "cl211_features": "Neu",
   "@cl211_features": {
     "description": "changelog 2.1.1: cl211_features"

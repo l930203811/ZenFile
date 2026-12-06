@@ -51,13 +51,22 @@ class FileOperationProgressDialog extends StatelessWidget {
             progress.totalFiles,
           );
 
+          // 内圈只在「能提供独立信息」时渲染：当前文件占整批字节 ≥80% 时
+          // （含单文件操作），「当前文件进度」与「整体进度」数学上必然几乎
+          // 重合（单文件=恒等；一大带小时差值 < 数度环角，肉眼不可分），
+          // 此时画两个一样的环只会被当成 bug —— 直接隐藏内圈，外圈即唯一
+          // 真实指标。多文件体积均衡时内圈照常显示，且与外圈明显不同。
+          final bool innerRedundant = progress.currentFileTotal > 0 &&
+              progress.totalBytes > 0 &&
+              progress.currentFileTotal * 5 >= progress.totalBytes * 4;
+
           return ProgressRingShell(
             overall: progress.percentage,
             // 内圈=当前文件字节进度；total 为 0（非字节操作）时显示空环。
-            inner: progress.currentFileTotal > 0
+            inner: progress.currentFileTotal > 0 && !innerRedundant
                 ? (progress.currentFileBytes / progress.currentFileTotal)
                     .clamp(0.0, 1.0)
-                : 0.0,
+                : null,
             children: [
               // 顶部后台按钮（文字）
               SizedBox(

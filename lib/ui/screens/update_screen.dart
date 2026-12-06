@@ -926,10 +926,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.8.7';
+  static const String _latestChangelogVersion = 'v3.8.8';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v388,
     _v387,
     _v386,
     _v385,
@@ -973,7 +974,41 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.8.7 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.8.8 ────────────────────────────────────────────────
+  static const _Changelog _v388 = _Changelog(
+    version: 'v3.8.8',
+    date: '2026-12-06',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '网络连接新增「双路由」：可为同一连接配置备用地址（可走 SOCKS5 代理），远程访问不通时自动切换备用线路，回到本地网络后自动切回直连；底部导航栏连接图标显示当前线路角标（直连 / 隧道 / 切换中）与系统 VPN 提示',
+        '连接支持「添加到主屏幕」桌面快捷方式，并开放自动化 Intent（zenfile:// 深链），可在 MacroDroid / Tasker 等工具中一键打开指定连接与目录',
+        '新增「单文件顺序传输」开关（设置 → 通用设置）：多文件上传改为逐个完成、逐个确认，弱网或隧道中断时已传完的文件不会丢失',
+        '「最近文件」页改为渐进式加载：先立即展示已扫描到的文件，全量扫描移至后台进行，大容量存储下不再长时间等待',
+        '「特别鸣谢」新增两位用户（Luke040189、吧唧你一口）',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复双窗口「剪切到另一窗口」整个文件夹时可能失败、且源文件夹被误删的问题：同存储卷时改为原目录直接改名瞬间完成，子目录读取失败时终止操作并明确提示，不再删除源文件',
+        '打开 / 安装远程 APK 等大文件时新增可取消的下载进度条（显示百分比与已下载字节），缓存完成前不再「点了没反应」',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Dual-route connections: configure a fallback address (optionally via a SOCKS5 proxy) for the same connection — it switches to the fallback automatically when the primary is unreachable and back to the LAN route once you are home; the bottom-bar connection icon shows a route badge (direct / tunnel / switching) plus a system-VPN hint',
+        'Connections now support "Add to Home screen" shortcuts and an automation Intent (zenfile:// deep link) for one-tap access to a specific connection and folder from MacroDroid / Tasker',
+        'Added a "Sequential transfer" switch (Settings → General): multi-file uploads complete one by one with per-file confirmation, so files already uploaded survive weak-network or VPN-tunnel drops',
+        'The Recent files screen now loads progressively: scanned files appear immediately while the full scan continues in the background, no more long waits on large storage',
+        'Two new names added to Special Thanks (Luke040189, 吧唧你一口)',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed cutting a whole folder to the other pane in dual-window mode possibly failing and deleting the source folder: folders on the same volume are now moved by an instant rename, and the operation aborts with a clear message instead of deleting the source when a subfolder cannot be read',
+        'Added a cancellable download progress bar (percentage and bytes downloaded) when opening or installing remote APKs and other large files, instead of "tapped and nothing happened"',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.8.7（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v387 = _Changelog(
     version: 'v3.8.7',
     date: '2026-12-04',

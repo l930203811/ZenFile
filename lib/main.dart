@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'services/remote/smart_fallback_client.dart';
 // dynamic_color 2.x 的 DynamicColorBuilder 回调返回 material_ui 的 ColorScheme（M3 Expressive 生态），
 // 本应用仍使用经典 Flutter Material，需转换为 Flutter ColorScheme 后再交给 AppTheme。
 // 映射角色与 dynamic_color 1.x 的 CorePalette→ColorScheme 官方转换逐项一致，视觉效果不变。
@@ -1988,9 +1989,33 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     // ShareIntentBridge 是 Android 专属通道：桌面端直接跳过，
     // 避免 getPendingUris 抛 MissingPluginException 成未处理异步错误。
     if (!Platform.isAndroid) return;
+    unawaited(_checkPendingRemoteShortcut());
     final info = await ShareIntentService.getPendingUris();
     if (info == null || !mounted) return;
     await _dispatchShareIntent(info.uris);
+  }
+
+  Future<void> _checkPendingRemoteShortcut() async {
+    if (!Platform.isAndroid || _hasPermission != true || !mounted) return;
+    try {
+      const ch = MethodChannel('com.sequl.zenfile/remote_shortcut');
+      ch.setMethodCallHandler((call) async {
+        if (call.method == 'onOpenRemoteShortcut' && call.arguments is Map) {
+          await _handleRemoteShortcutPayload(Map<String, dynamic>.from(call.arguments as Map));
+        }
+      });
+      final pending = await ch.invokeMethod<Map<dynamic, dynamic>>('getPendingRemoteShortcut');
+      if (pending != null) {
+        await ch.invokeMethod('consumePendingRemoteShortcut');
+        await _handleRemoteShortcutPayload(Map<String, dynamic>.from(pending));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _handleRemoteShortcutPayload(Map<String, dynamic> payload) async {
+    final map = <String, String>{};
+    payload.forEach((k, v) { if (v != null) map[k.toString()] = v.toString(); });
+    if (map.isNotEmpty) RemoteShortcutGate.publish(map);
   }
 
   /// 原生 onNewIntent 主动推送的分享请求（ZenFile 仍在后台、Activity 实例存活时）。

@@ -1,3 +1,4 @@
+import '../../services/remote/smart_fallback_client.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
@@ -155,6 +156,10 @@ class _HomeScreenState extends State<HomeScreen>
     // 由首页用**自己的 context** 处理 —— 这样 Navigator / provider / 切 tab
     // 通道都在，冷启动也不会「只停在分类页」。
     ShareIntentGate.pending.addListener(_onPendingShareIntent);
+    RemoteShortcutGate.pending.addListener(_onPendingRemoteShortcut);
+    if (RemoteShortcutGate.pending.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onPendingRemoteShortcut());
+    }
     if (ShareIntentGate.pending.value != null) {
       // 冷启动：闸门在首页挂载前就置位了（权限闸门 / 应用锁之后才轮到首页），
       // 挂载完成后立刻消费，用户不用再触发任何操作。
@@ -193,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen>
           '[ZenFile] HomeScreen postFrame: calling fileManager.init()',
         );
         await fileManager.init();
+        _fileManagerReady = true;
         debugPrint('[ZenFile] HomeScreen postFrame: init() done');
         // ⚠️ 桌面端没有存储权限闸门：loadMedia 必须无条件执行（媒体/文档等
         // 分类数据全靠它触发的文件系统扫描）。Android 保持原语义——仅有
@@ -243,6 +249,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
     HomeScreen.pendingTabSwitch.removeListener(_onPendingTabSwitch);
     ShareIntentGate.pending.removeListener(_onPendingShareIntent);
+    RemoteShortcutGate.pending.removeListener(_onPendingRemoteShortcut);
     _fmRef?.settingsSearchRequestNotifier.removeListener(
       _onSettingsSearchRequested,
     );
@@ -353,6 +360,83 @@ class _HomeScreenState extends State<HomeScreen>
     final uri = ShareIntentGate.take();
     if (uri == null || !mounted) return;
     unawaited(IntentHandlerService.handleIncomingIntent(context, uri));
+  }
+
+  bool _fileManagerReady = false;
+
+  void _onPendingRemoteShortcut() {
+    final payload = RemoteShortcutGate.take();
+    if (payload == null || !mounted) return;
+    unawaited(_executeRemoteShortcut(payload));
+  }
+
+  Future<void> _executeRemoteShortcut(Map<String, String> payload) async {
+    final query = (payload['connectionId'] ?? '').trim();
+    if (query.isEmpty || !mounted) return;
+    final customPath = (payload['remotePath'] ?? '').trim();
+
+    await NetworkConnectionsService.init();
+    final all = NetworkConnectionsService.getConnections();
+    final conn = all.where((c) => c.id == query).firstOrNull ??
+        all.where((c) => c.name.trim().toLowerCase() == query.toLowerCase()).firstOrNull;
+    if (conn == null || !mounted) return;
+
+    int waited = 0;
+    while (!_fileManagerReady && waited < 4000 && mounted) {
+      await Future.delayed(const Duration(milliseconds: 50));
+      waited += 50;
+    }
+    if (!mounted) return;
+
+    final normalizedPath = customPath.isNotEmpty
+        ? (customPath.startsWith('/') ? customPath : '/$customPath')
+        : '';
+
+    final targetConn = normalizedPath.isNotEmpty
+        ? NetworkConnectionModel(
+            id: conn.id,
+            name: conn.name,
+            type: conn.type,
+            host: conn.host,
+            port: conn.port,
+            username: conn.username,
+            password: conn.password,
+            rootPath: normalizedPath,
+            protocol: conn.protocol,
+            sshKeyPath: conn.sshKeyPath,
+            sshKeyPassword: conn.sshKeyPassword,
+            authMethod: conn.authMethod,
+            proxyType: conn.proxyType,
+            proxyHost: conn.proxyHost,
+            proxyPort: conn.proxyPort,
+            proxyUsername: conn.proxyUsername,
+            proxyPassword: conn.proxyPassword,
+            fallbackHost: conn.fallbackHost,
+            fallbackPort: conn.fallbackPort,
+            fallbackUseProxy: conn.fallbackUseProxy,
+            showRouteIndicator: conn.showRouteIndicator,
+            routePingIntervalSec: conn.routePingIntervalSec,
+            showVpnIndicator: conn.showVpnIndicator,
+          )
+        : conn;
+
+    final client = NetworkConnectionsService.buildRemoteClient(targetConn);
+    try {
+      await client.connect();
+      if (!mounted) return;
+      await context.read<FileManagerProvider>().openRemoteTab(client, targetConn);
+      if (mounted) _switchTab(1);
+    } catch (e) {
+      try { await client.disconnect(); } catch (_) {}
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context)
+                .remote_shortcut_open_failed(conn.name, e.toString())),
+          ),
+        );
+      }
+    }
   }
 
   /// 全局搜索「在设置中搜索」：切到设置页并把查询词交给它过滤显示。

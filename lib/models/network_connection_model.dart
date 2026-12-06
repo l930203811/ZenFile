@@ -26,6 +26,19 @@ class NetworkConnectionModel {
   final String? proxyUsername;
   final String? proxyPassword;
 
+  // ── 双路由 / 智能回退（issue #83）──
+  // 一条连接存两个端点：主 = 本地局域网直连（恒绕过代理，内网带宽优先），
+  // 备 = 远程地址（Tailscale 100.x 等，可走连接自身的 SOCKS5 代理）。
+  // 打开存储时先短超时探测主地址，可达走直连、不可达无缝切备用；
+  // 回家后每次打开连接都会重新探测，自动切回快的 LAN 路（Option B 方案）。
+  // fallbackHost == null 表示未启用双路由（普通单端点连接）。
+  final String? fallbackHost;
+  final int? fallbackPort;
+  final bool fallbackUseProxy;
+  final bool showRouteIndicator;
+  final bool showVpnIndicator;
+  final int routePingIntervalSec;
+
   NetworkConnectionModel({
     required this.id,
     required this.name,
@@ -44,6 +57,12 @@ class NetworkConnectionModel {
     this.proxyPort,
     this.proxyUsername,
     this.proxyPassword,
+    this.fallbackHost,
+    this.fallbackPort,
+    this.fallbackUseProxy = true,
+    this.showRouteIndicator = true,
+    this.showVpnIndicator = true,
+    this.routePingIntervalSec = 5,
   });
 
   /// 是否配置了可用的 SOCKS5 代理（类型正确且主机/端口齐全）。
@@ -54,6 +73,13 @@ class NetworkConnectionModel {
       proxyHost!.isNotEmpty &&
       proxyPort != null &&
       proxyPort! > 0;
+
+  /// 是否配置了双路由（备用远程地址 + 端口齐全）。
+  bool get hasDualHost =>
+      fallbackHost != null &&
+      fallbackHost!.trim().isNotEmpty &&
+      fallbackPort != null &&
+      fallbackPort! > 0;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -73,6 +99,12 @@ class NetworkConnectionModel {
         'proxyPort': proxyPort,
         'proxyUsername': proxyUsername,
         'proxyPassword': proxyPassword,
+        'fallbackHost': fallbackHost,
+        'fallbackPort': fallbackPort,
+        'fallbackUseProxy': fallbackUseProxy,
+        'showRouteIndicator': showRouteIndicator,
+        'showVpnIndicator': showVpnIndicator,
+        'routePingIntervalSec': routePingIntervalSec,
       };
 
   factory NetworkConnectionModel.fromJson(Map<String, dynamic> json) =>
@@ -94,5 +126,11 @@ class NetworkConnectionModel {
         proxyPort: json['proxyPort'] as int?,
         proxyUsername: json['proxyUsername'] as String?,
         proxyPassword: json['proxyPassword'] as String?,
+        fallbackHost: json['fallbackHost'] as String?,
+        fallbackPort: json['fallbackPort'] as int?,
+        fallbackUseProxy: (json['fallbackUseProxy'] as bool?) ?? true,
+        showRouteIndicator: (json['showRouteIndicator'] as bool?) ?? true,
+        showVpnIndicator: (json['showVpnIndicator'] as bool?) ?? true,
+        routePingIntervalSec: (json['routePingIntervalSec'] as int?) ?? 5,
       );
 }

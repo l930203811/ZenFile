@@ -7221,6 +7221,91 @@ class L10nAr extends L10n {
   String get vault_config_password => 'إعداد كلمة المرور';
 
   @override
+  String get transfer_mode_title => 'نقل تسلسلي للملفات';
+
+  @override
+  String get transfer_mode_desc =>
+      'عند التفعيل يتم رفع الملفات واحدا تلو الآخر ويُحفظ كل ملف على الخادم فور اكتماله؛ إذا انقطع الاتصال تبقى الملفات المكتملة محفوظة (مناسب للبيانات الخلوية / أنفاق VPN). عند الإيقاف: رفع متزامن لأقصى سرعة';
+
+  @override
+  String get remote_download_progress =>
+      'جارٍ التنزيل إلى ذاكرة التخزين المؤقت المحلية';
+
+  @override
+  String get dual_host_title => 'مسار مزدوج (وصول عن بُعد)';
+
+  @override
+  String get dual_host_desc =>
+      'يتصل العنوان الأساسي مباشرة عبر الشبكة المحلية (LAN). إذا لم يكن متاحا خلال 1.2 ثانية، ينتقل ZenFile تلقائيا إلى العنوان الاحتياطي أدناه';
+
+  @override
+  String get dual_host_fallback_host =>
+      'العنوان البعيد الاحتياطي (مثل IP Tailscale)';
+
+  @override
+  String get dual_host_fallback_port => 'المنفذ الاحتياطي';
+
+  @override
+  String get dual_host_use_proxy => 'استخدام بروكسي SOCKS5 للعنوان الاحتياطي';
+
+  @override
+  String get dual_host_route_indicator => 'إظهار مؤشر حالة المسار';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      'منزل أخضر = LAN مباشر، نفق أزرق = SOCKS5، مزامنة صفراء = جارٍ الفحص';
+
+  @override
+  String get dual_host_vpn_indicator => 'إظهار شارة VPN عند نشاط VPN نظامي';
+
+  @override
+  String get dual_host_vpn_indicator_desc =>
+      'شارة VPN مدمجة أعلى يسار أيقونة الاتصال';
+
+  @override
+  String get dual_host_ping_interval => 'فاصل فحص NAS';
+
+  @override
+  String get dual_host_seconds => 'ث';
+
+  @override
+  String get remote_shortcut_pin_title => 'إضافة إلى الشاشة الرئيسية';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return 'تم إرسال طلب إنشاء اختصار لـ \"$name\" إلى الشاشة الرئيسية';
+  }
+
+  @override
+  String get remote_intent_dialog_title => 'Intent للأتمتة (MacroDroid)';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. استخدم إجراء \"إرسال Intent\":\n• الهدف: Activity\n• الحزمة والفئة: اتركهما فارغين\n• البيانات الإضافية (Extras) — النوع \"سلسلة\":';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. أو عبر \"فتح URL\":';
+
+  @override
+  String get remote_intent_label_action => 'الإجراء (Action)';
+
+  @override
+  String get remote_intent_label_conn_id =>
+      'Extra 1: connection_id (الاسم أو المعرّف)';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2: remote_path (مسار المجلد الهدف)';
+
+  @override
+  String get remote_intent_label_uri => 'رابط URI';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return 'تعذر فتح $name: $error';
+  }
+
+  @override
   String get cl211_features => 'جديد';
 
   @override

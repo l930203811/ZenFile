@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/icon_fonts/broken_icons.dart';
+import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/preferences_service.dart';
 import '../../services/network_connections_service.dart';
+import '../../services/remote/smart_fallback_client.dart';
 import 'liquid_bottom_bar.dart';
 import 'quick_categories_grid.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
@@ -197,12 +201,17 @@ class ZenFileBottomNavBar extends StatelessWidget {
               : (i) => onSlotLongPress!(tabData[i][4] as int),
           itemBuilder: (context, i, selected) {
             final tab = tabData[i];
+            // 双路由远程连接槽位：第 6 位携带连接模型，给图标挂路由 / VPN 角标。
+            final dualConn = tab.length > 5
+                ? tab[5] as NetworkConnectionModel
+                : null;
             return _buildTabItem(
               context,
               tab[0] as IconData,
               tab[1] as String,
               selected: selected,
               showLabel: !hideNavLabels,
+              dualConn: dualConn,
             );
           },
         ),
@@ -262,7 +271,16 @@ class ZenFileBottomNavBar extends StatelessWidget {
       for (final conn in NetworkConnectionsService.getConnections()) {
         if (conn.id == key) {
           // isCustomEntry=true → 点击走 onOpenSlotEntry，宿主负责打开远程 tab
-          return [Broken.cloud, conn.name, -1, true, slot];
+          // 第 6 位：双路由连接追加模型（issue #83），itemBuilder 据此挂
+          // 路由 / VPN 状态角标；普通单端点连接不含该位。
+          return [
+            Broken.cloud,
+            conn.name,
+            -1,
+            true,
+            slot,
+            if (conn.hasDualHost) conn,
+          ];
         }
       }
       return [defaultIcon, defaultLabel, defaultIndex, false, slot];
@@ -301,20 +319,31 @@ class ZenFileBottomNavBar extends StatelessWidget {
   /// [showLabel] 为 false（「隐藏导航栏标签」开启）时只渲染图标：
   /// 底栏总高固定（kLiquidBarHeight）且每个槽位内容由 Center 垂直居中，
   /// 去掉文字后图标自动居中，布局不会塌陷。
+  ///
+  /// [dualConn] 非空 = 双路由远程连接（issue #83）：图标外层包
+  /// [_DualHostStatusIcon] 显示路由（🟢直连 / 🔵隧道 / 🟡探测中脉冲）与
+  /// 系统 VPN 角标。
   Widget _buildTabItem(
     BuildContext context,
     IconData icon,
     String label, {
     required bool selected,
     bool showLabel = true,
+    NetworkConnectionModel? dualConn,
   }) {
     final theme = Theme.of(context);
     final idleColor = theme.colorScheme.onSurface.withValues(alpha: 0.55);
-    final iconWidget = Icon(
+    Widget iconWidget = Icon(
       icon,
       size: 21,
       color: selected ? theme.colorScheme.primary : idleColor,
     );
+    if (dualConn != null) {
+      iconWidget = _DualHostStatusIcon(
+        baseIcon: iconWidget,
+        connection: dualConn,
+      );
+    }
     if (!showLabel) return iconWidget;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -334,6 +363,204 @@ class ZenFileBottomNavBar extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
       ],
+    );
+  }
+}
+
+/// 双路由连接的图标角标（issue #83）：
+/// * 🟢 右下角绿色小圆点 = 主路（本地 LAN 直连）；
+/// * 🔵 右下角靛蓝小圆点 = 备路（fallback 地址 / SOCKS5 隧道）；
+/// * 🟡 探测中 = 连续两轮探测都失败后的脉冲呼吸（避免重载时误闪）；
+/// * 左上角 `VPN` 小徽标 = 系统报告存在活动 VPN（ConnectivityManager
+///   TRANSPORT_VPN），与当前 NAS 路由无关，仅提醒大流量传输前注意限速。
+///
+/// 轮询间隔取连接配置（默认 5s，1-60s 可调）；应用退后台暂停、两个开关都关
+/// 时彻底停止计时器；被全屏路由覆盖时跳过当次探测。
+class _DualHostStatusIcon extends StatefulWidget {
+  final Widget baseIcon;
+  final NetworkConnectionModel connection;
+
+  const _DualHostStatusIcon({
+    required this.baseIcon,
+    required this.connection,
+  });
+
+  @override
+  State<_DualHostStatusIcon> createState() => _DualHostStatusIconState();
+}
+
+class _DualHostStatusIconState extends State<_DualHostStatusIcon>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _pulseController;
+  Timer? _recheckTimer;
+  int _activeIntervalSec = -1;
+  bool _isForeground = true;
+
+  NetworkConnectionModel _latestConn() {
+    return NetworkConnectionsService.getConnections()
+            .where((c) => c.id == widget.connection.id)
+            .firstOrNull ??
+        widget.connection;
+  }
+
+  void _syncTimer() {
+    final conn = _latestConn();
+    if (!conn.hasDualHost ||
+        (!conn.showRouteIndicator && !conn.showVpnIndicator) ||
+        !_isForeground) {
+      _recheckTimer?.cancel();
+      _recheckTimer = null;
+      _activeIntervalSec = -1;
+      return;
+    }
+    final sec = conn.routePingIntervalSec.clamp(1, 60);
+    if (_recheckTimer != null && _activeIntervalSec == sec) return;
+    _recheckTimer?.cancel();
+    _activeIntervalSec = sec;
+    _recheckTimer = Timer.periodic(Duration(seconds: sec), (_) {
+      if (!mounted || !_isForeground) return;
+      // 被其他全屏路由盖住时跳过本次探测，省电省流量。
+      final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+      if (!isCurrentRoute) return;
+      final c = _latestConn();
+      if (!c.showRouteIndicator && !c.showVpnIndicator) {
+        _syncTimer();
+        return;
+      }
+      DualHostRouteTracker.probeOnStartup(c);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+      lowerBound: 0.35,
+      upperBound: 1.0,
+    )..repeat(reverse: true);
+
+    final c = _latestConn();
+    if (c.showRouteIndicator) {
+      DualHostRouteTracker.probeOnStartup(c);
+    } else if (c.showVpnIndicator) {
+      DualHostRouteTracker.refreshVpnStatus();
+    }
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DualHostStatusIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    if (_isForeground && mounted) {
+      final c = _latestConn();
+      if (c.showRouteIndicator) {
+        DualHostRouteTracker.probeOnStartup(c);
+      } else if (c.showVpnIndicator) {
+        DualHostRouteTracker.refreshVpnStatus();
+      }
+    }
+    _syncTimer();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _recheckTimer?.cancel();
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _latestConn();
+
+    return ValueListenableBuilder<DualHostRouteState>(
+      valueListenable: DualHostRouteTracker.notifierFor(c.id),
+      builder: (context, state, child) {
+        final isProbing = state == DualHostRouteState.probing;
+        final isLan = state == DualHostRouteState.directLan;
+
+        final badgeColor = isProbing
+            ? const Color(0xFFF59E0B)
+            : (isLan ? const Color(0xFF22C55E) : const Color(0xFF6366F1));
+        final badgeIcon = isProbing
+            ? Icons.sync_rounded
+            : (isLan ? Icons.home_rounded : Icons.vpn_lock_rounded);
+
+        final badge = Container(
+          padding: const EdgeInsets.all(1.5),
+          decoration: BoxDecoration(
+            color: badgeColor,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              width: 1.2,
+            ),
+          ),
+          child: Icon(badgeIcon, size: 9, color: Colors.white),
+        );
+
+        return ValueListenableBuilder<bool>(
+          valueListenable: DualHostRouteTracker.vpnActiveNotifier,
+          builder: (context, isVpn, _) {
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 5, bottom: 2),
+                  child: widget.baseIcon,
+                ),
+                if (c.showVpnIndicator && isVpn)
+                  Positioned(
+                    left: -7,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2.5,
+                        vertical: 0.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0EA5E9),
+                        borderRadius: BorderRadius.circular(3.5),
+                        border: Border.all(
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                          width: 1.0,
+                        ),
+                      ),
+                      child: const Text(
+                        'VPN',
+                        style: TextStyle(
+                          fontSize: 6.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 1.05,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (c.showRouteIndicator)
+                  Positioned(
+                    right: -6,
+                    bottom: -3,
+                    child: isProbing
+                        ? FadeTransition(opacity: _pulseController, child: badge)
+                        : badge,
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

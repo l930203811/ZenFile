@@ -216,6 +216,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final keepApkVis = _shouldShow(L10n.of(context).vt_keep_apk, apkGroupTitle);
     final securityScanVis = _shouldShow(L10n.of(context).vt_settings_title, apkGroupTitle);
     final apkOpenModeVis = _shouldShow(L10n.of(context).apk_open_mode_title, apkGroupTitle);
+    final transferModeVis = _shouldShow(L10n.of(context).transfer_mode_title, L10n.of(context).transfer_mode_desc);
 
     final accentColorVis = _shouldShow(L10n.of(context).msg1b9633fe, _getAccentColorLabel(context, fileManager.accentColorOption));
     final folderIconVis = _shouldShow(L10n.of(context).msg64db4c2d, _getFolderIconLabel(context, fileManager.folderIconOption));
@@ -242,6 +243,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       keepApkVis,
       securityScanVis,
       apkOpenModeVis,
+      transferModeVis,
     ];
 
     // —— 分类页设置：主屏幕自定义 ——
@@ -755,6 +757,30 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         onTap: () {
                           PreferencesService.saveApkOpenMode(
                             PreferencesService.getApkOpenMode() == 'chooser' ? 'builtin' : 'chooser',
+                          );
+                          setState(() {});
+                        },
+                      ),
+                    if (transferModeVis)
+                      SettingsTile(
+                        icon: Icons.swap_vert_rounded,
+                        title: L10n.of(context).transfer_mode_title,
+                        subtitle: L10n.of(context).transfer_mode_desc,
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: PreferencesService.getTransferSequentialMode(),
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (val) {
+                              PreferencesService.saveTransferSequentialMode(val);
+                              setState(() {});
+                            },
+                          ),
+                        ),
+                        trailingInteractive: true,
+                        onTap: () {
+                          PreferencesService.saveTransferSequentialMode(
+                            !PreferencesService.getTransferSequentialMode(),
                           );
                           setState(() {});
                         },

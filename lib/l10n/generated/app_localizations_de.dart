@@ -7318,6 +7318,93 @@ class L10nDe extends L10n {
   String get vault_config_password => 'Passwortkonfiguration';
 
   @override
+  String get transfer_mode_title => 'Sequenzielle Übertragung';
+
+  @override
+  String get transfer_mode_desc =>
+      'Bei Aktivierung werden Dateien nacheinander hochgeladen und jede sofort auf dem Server gespeichert. Bei einem Verbindungsabbruch bleiben bereits übertragene Dateien erhalten (ideal für mobile Daten / VPN-Tunnel). Bei Deaktivierung: parallele Übertragung für maximale Geschwindigkeit';
+
+  @override
+  String get remote_download_progress =>
+      'Wird in lokalen Cache heruntergeladen';
+
+  @override
+  String get dual_host_title => 'Dual-Route (Remote-Zugriff)';
+
+  @override
+  String get dual_host_desc =>
+      'Die primäre Adresse verbindet sich direkt über das lokale Netzwerk (LAN). Ist sie innerhalb von 1,2 s nicht erreichbar, wechselt ZenFile automatisch zur unten angegebenen Ausweichadresse';
+
+  @override
+  String get dual_host_fallback_host =>
+      'Ausweich-Remote-Adresse (z. B. Tailscale-IP)';
+
+  @override
+  String get dual_host_fallback_port => 'Ausweich-Port';
+
+  @override
+  String get dual_host_use_proxy =>
+      'SOCKS5-Proxy für die Ausweichadresse verwenden';
+
+  @override
+  String get dual_host_route_indicator => 'Routenstatus-Indikator anzeigen';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      'Grünes Haus = LAN direkt, blauer Tunnel = SOCKS5, gelbe Synchronisation = wird geprüft';
+
+  @override
+  String get dual_host_vpn_indicator =>
+      'VPN-Abzeichen anzeigen, wenn ein System-VPN aktiv ist';
+
+  @override
+  String get dual_host_vpn_indicator_desc =>
+      'Kompaktes VPN-Abzeichen oben links am Verbindungssymbol';
+
+  @override
+  String get dual_host_ping_interval => 'NAS-Prüfintervall';
+
+  @override
+  String get dual_host_seconds => 's';
+
+  @override
+  String get remote_shortcut_pin_title => 'Zum Startbildschirm hinzufügen';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return 'Shortcut-Anfrage für „$name“ wurde an den Startbildschirm gesendet';
+  }
+
+  @override
+  String get remote_intent_dialog_title => 'Automation-Intent (MacroDroid)';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1. Aktion „Intent senden“ verwenden:\n• Ziel: Activity\n• Paket und Klasse: leer lassen\n• Extras — Typ „String“:';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. Oder über „URL öffnen“:';
+
+  @override
+  String get remote_intent_label_action => 'Action (Aktion)';
+
+  @override
+  String get remote_intent_label_conn_id =>
+      'Extra 1: connection_id (Name oder ID)';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2: remote_path (Zielordner-Pfad)';
+
+  @override
+  String get remote_intent_label_uri => 'URI-Link';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return '$name konnte nicht geöffnet werden: $error';
+  }
+
+  @override
   String get cl211_features => 'Neu';
 
   @override

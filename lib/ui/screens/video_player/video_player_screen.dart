@@ -400,16 +400,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         // 音频输出（AO 候选链 + 音频会话 id）配置：必须在 open 之前完成，
         // mpv 只在初始化音频输出链时读这些选项；档位语义见服务内注释。
         //
-        // ⚠️ 视频页**强制 OpenSL ES**，绝不跟随用户档位（含默认 auto/audiotrack）：
-        // ao_audiotrack 的 JNI 方法缓存是 libmpv 全进程 static + 引用计数，
-        // 「后台音乐（audiotrack）+ 视频页 Player 反复进出」会让计数归零时清空缓存，
-        // 而另一条 audiotrack 线程还活着 ⇒ `CallIntMethod` 拿到已删除的 mid
-        // ⇒ ART abort（SIGABRT，tombstone 实锤 "JNI DETECTED ERROR: mid == null"）。
-        // 视频走 opensles 后 audiotrack 缓存只归音乐侧，时序串行安全。
-        // 代价：RootlessJamesDSP 类音效软件在视频页不生效（opensles 无法广播会话号）。
+        // ⚠️ 档位动态决策（见 `_resolveVideoAoMode`，issue #102）：
+        // 后台音乐（audiotrack）存活时强制 OpenSL ES —— 规避 ao_audiotrack
+        // 共享 JNI 缓存的 refcount 竞态（2026-09-28 tombstone
+        // "JNI DETECTED ERROR: mid == null"）；否则跟随用户档位
+        // （默认 Auto = audiotrack 优先）。Android 14+ 部分新机型
+        // opensles 建链成功却静音，`opensles,audiotrack` 候选链无法自救
+        // （mpv 视 opensles「成功」就不回退），audiotrack 优先才能出声。
+        // 代价：后台音乐播放中看视频时，音效软件（RootlessJamesDSP 类）
+        // 在视频页不生效（opensles 无法广播会话号）。
         await MpvAudioOutputService.configureBeforeOpen(
           player,
-          mode: MpvAoMode.openSlEs,
+          mode: _resolveVideoAoMode(),
           tag: 'video',
         );
         await platform.setProperty('network-timeout', '60');
@@ -1523,6 +1525,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  /// 视频页 AO 档位决策（issue #102：相机自录视频在部分新机型上静音）。
+  ///
+  /// ## 为什么要动态决策，而不是永远强制 OpenSL ES
+  ///
+  /// Android 14 起 OpenSL ES 被官方弃用（官方建议迁移 AAudio），部分新机型的
+  /// `ao_opensles` **初始化成功却不出声**（issue #102 现场：Infinix Hot 60i，
+  /// XOS 15.1 / Android 15 / Helio G81）。mpv 视其为「建链成功」，
+  /// **不会**回退到候选链第二位的 audiotrack ⇒ 画面正常、全程静音；
+  /// 同机音乐页走 `audiotrack,opensles`（[MpvAoMode.auto]）所以正常，
+  /// 其他播放器（ExoPlayer/VLC，AudioTrack）同文件有声。
+  ///
+  /// ## 为什么后台音乐存活时仍要强制 OpenSL ES
+  ///
+  /// `ao_audiotrack` 的 JNI 方法缓存是 libmpv 全进程 static + 引用计数：
+  /// 后台音乐（audiotrack）+ 视频页 Player 反复进出（每次建/毁一个
+  /// audiotrack AO）会在计数归零清缓存时另一条 audiotrack 线程还活着
+  /// ⇒ `CallIntMethod` 拿到已删除的 mid ⇒ ART abort（SIGABRT，tombstone
+  /// 实锤 "JNI DETECTED ERROR: mid == null"）。所以后台还在放音乐
+  /// （音乐侧占用 audiotrack）时，视频页维持 OpenSL ES —— 此时若设备
+  /// 恰好 opensles 静音，属于已知取舍（比崩溃便宜）。
+  ///
+  /// 无后台音乐 ⇒ 跟随用户档位（默认 Auto = audiotrack 优先）。附带收益：
+  /// 音效类应用的会话广播（contentType=MOVIE）在视频页重新变得可用。
+  MpvAoMode _resolveVideoAoMode() {
+    final handler = getAudioHandler();
+    if (handler.hasActivePlayer && !handler.videoSession) {
+      return MpvAoMode.openSlEs;
+    }
+    return PreferencesService.getAudioOutputMode();
+  }
+
   void _initListeners() {
     // 幂等：`_switchHwdec()` 重建 player 后会再次调用本方法，必须先摘掉旧订阅。
     _cancelPlayerSubs();
@@ -1964,11 +1997,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (platform is NativePlayer) {
         // 切换解码方式后同样要重设音频输出选项 —— 这里会重建 Player，
         // 新 Player 的 AO 还没初始化，是补设的唯一时机。
-        // ⚠️ 与 video-init 同理强制 OpenSL ES（ao_audiotrack 共享 JNI 缓存竞态，
-        // 详见 init 路径注释），不跟随用户档位。
+        // ⚠️ 与 video-init 同口径走 `_resolveVideoAoMode()` 动态决策
+        // （后台音乐存活 ⇒ 强制 OpenSL ES 防 JNI 缓存竞态；否则用户档位，
+        // 修复 issue #102 新机型 opensles 静音），详见 init 路径注释。
         await MpvAudioOutputService.configureBeforeOpen(
           player,
-          mode: MpvAoMode.openSlEs,
+          mode: _resolveVideoAoMode(),
           tag: 'video-switch',
         );
         await platform.setProperty('network-timeout', '60');

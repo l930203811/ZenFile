@@ -1,4 +1,5 @@
 import 'package:auto_size_text/auto_size_text.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
@@ -9,6 +10,7 @@ import '../screens/wake_on_lan_screen.dart';
 import '../screens/vault_lock_screen.dart';
 import '../screens/ftp_server_screen.dart';
 import '../../services/network_connections_service.dart';
+import '../../services/remote/smart_fallback_client.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../screens/network_category_screen.dart';
 import '../../models/network_connection_model.dart';
@@ -675,6 +677,38 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                       ),
                     );
                     setState(() {});
+                  },
+                ),
+                ListTile(
+                  leading: Icon(Icons.add_to_home_screen_rounded, color: theme.colorScheme.secondary),
+                  title: Text(L10n.of(context).remote_shortcut_pin_title),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      const ch = MethodChannel('com.sequl.zenfile/remote_shortcut');
+                      final ok = await ch.invokeMethod<bool>('createPinnedShortcut', {
+                        'connectionId': conn.id,
+                        'title': conn.name,
+                        'remotePath': conn.rootPath,
+                      });
+                      if (context.mounted && ok == true) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(L10n.of(context)
+                                .remote_shortcut_pin_sent(conn.name)),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    } catch (_) {}
+                  },
+                ),
+                ListTile(
+                  leading: Icon(Icons.bolt_rounded, color: theme.colorScheme.primary),
+                  title: Text(L10n.of(context).remote_intent_dialog_title),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showRemoteIntentHelpDialog(context, conn);
                   },
                 ),
                 ListTile(

@@ -7024,6 +7024,87 @@ class L10nJa extends L10n {
   String get vault_config_password => 'パスワード設定';
 
   @override
+  String get transfer_mode_title => '逐次転送（1ファイルずつ）';
+
+  @override
+  String get transfer_mode_desc =>
+      '有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します';
+
+  @override
+  String get remote_download_progress => 'ローカルキャッシュへダウンロード中';
+
+  @override
+  String get dual_host_title => 'デュアルルート（リモートアクセス）';
+
+  @override
+  String get dual_host_desc =>
+      'プライマリアドレスはローカルネットワーク（LAN）で直接接続します。1.2 秒以内に到達できない場合、ZenFile は下記のフォールバックアドレスへ自動的に切り替えます';
+
+  @override
+  String get dual_host_fallback_host => 'フォールバックリモートアドレス（例：Tailscale IP）';
+
+  @override
+  String get dual_host_fallback_port => 'フォールバックポート';
+
+  @override
+  String get dual_host_use_proxy => 'フォールバックアドレスに SOCKS5 プロキシを使用';
+
+  @override
+  String get dual_host_route_indicator => 'ルート状態インジケーターを表示';
+
+  @override
+  String get dual_host_route_indicator_desc =>
+      '緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中';
+
+  @override
+  String get dual_host_vpn_indicator => 'システム VPN 有効時に VPN バッジを表示';
+
+  @override
+  String get dual_host_vpn_indicator_desc => '接続アイコン左上のコンパクトな VPN バッジ';
+
+  @override
+  String get dual_host_ping_interval => 'NAS 探索間隔';
+
+  @override
+  String get dual_host_seconds => '秒';
+
+  @override
+  String get remote_shortcut_pin_title => 'ホーム画面に追加';
+
+  @override
+  String remote_shortcut_pin_sent(String name) {
+    return '「$name」のショートカット作成リクエストをホーム画面に送信しました';
+  }
+
+  @override
+  String get remote_intent_dialog_title => '自動化 Intent（MacroDroid）';
+
+  @override
+  String get remote_intent_dialog_body_intent =>
+      '1.「Intent を送信」アクションを使用：\n• ターゲット：Activity\n• パッケージとクラス：空のまま\n• Extras — タイプ「文字列」：';
+
+  @override
+  String get remote_intent_dialog_body_url => '2. または「URL を開く」から：';
+
+  @override
+  String get remote_intent_label_action => 'Action（アクション）';
+
+  @override
+  String get remote_intent_label_conn_id => 'Extra 1：connection_id（名前または ID）';
+
+  @override
+  String get remote_intent_label_remote_path =>
+      'Extra 2：remote_path（対象フォルダーのパス）';
+
+  @override
+  String get remote_intent_label_uri => 'URI リンク';
+
+  @override
+  String remote_shortcut_open_failed(String name, String error) {
+    return '$name を開けませんでした：$error';
+  }
+
+  @override
   String get cl211_features => '新機能';
 
   @override
