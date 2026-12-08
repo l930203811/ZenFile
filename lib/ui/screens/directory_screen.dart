@@ -9,6 +9,7 @@ import '../../models/file_filter_type.dart';
 import '../../models/file_item_model.dart';
 import '../../models/drag_payload.dart';
 import '../widgets/file_item.dart';
+import '../widgets/fast_scroll_thumb.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
 import '../widgets/folder_grid_item.dart';
@@ -46,7 +47,6 @@ import '../widgets/favorites_sheet.dart';
 import '../widgets/liquid_glass_panel.dart' show kLiquidGlassBlurSigma;
 import '../widgets/liquid_bottom_bar.dart'
     show kLiquidNavTopGap, LiquidBarSurface;
-
 
 class DirectoryScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -91,7 +91,9 @@ class DirectoryScreen extends StatefulWidget {
   /// 4-tab 底栏不在本页的 widget 树里（它属于 HomeScreen 外层 Scaffold 的
   /// `bottomNavigationBar`），拿不到本页的 `setState`，只能通过这个静态通道同步：
   /// 操作栏折叠后若底栏顶角仍是方角，就会露出一只「平顶胶囊」悬在列表下方。
-  static final ValueNotifier<bool> browseBarExpanded = ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> browseBarExpanded = ValueNotifier<bool>(
+    true,
+  );
 
   /// 浏览页文件列表**正在滚动**（issue #42 性能降级开关）。
   ///
@@ -113,7 +115,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   final ScrollController _tabScrollController = ScrollController();
   final TextEditingController _pathEditController = TextEditingController();
   final FocusNode _pathFocusNode = FocusNode();
-  final GlobalKey<EditableTextState> _pathTextFieldKey = GlobalKey<EditableTextState>();
+  final GlobalKey<EditableTextState> _pathTextFieldKey =
+      GlobalKey<EditableTextState>();
   // 单窗口剪切板胶囊悬浮边界：指向文件列表内容区（见 build 中 Expanded 的 key）。
   final GlobalKey _clipboardBoundaryKey = GlobalKey();
   bool _isEditingPath = false;
@@ -176,7 +179,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     });
   }
 
-  /// 提交路径跳转：读取输入框路径并导航
+  /// 提交路径跳转：读取输入框路径并导航。
+  /// 若路径指向具体文件（如从文件属性复制的完整地址，含文件名），
+  /// 则跳转到其所在目录并滚动定位 + 高亮该文件（复用「查看文件所在位置」的
+  /// showFileInLocation 机制，与分类页行为一致）。
   void _submitPathNavigation(FileManagerProvider provider) {
     final path = _pathEditController.text.trim();
     if (path.isEmpty) return;
@@ -185,7 +191,21 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       _isEditingPath = false;
     });
     provider.setPathEditing(false);
-    provider.loadDirectory(path);
+    // 仅本地路径做「文件级跳转」判断：远程路径（remote://）与不存在的路径
+    // 保持原有目录导航行为（loadDirectory 自行处理报错）。
+    var isFile = false;
+    if (!path.startsWith('remote://')) {
+      try {
+        isFile = FileSystemEntity.typeSync(path) == FileSystemEntityType.file;
+      } catch (_) {
+        isFile = false;
+      }
+    }
+    if (isFile) {
+      provider.showFileInLocation(path);
+    } else {
+      provider.loadDirectory(path);
+    }
   }
 
   /// 编辑态长按路径栏：全选整个路径地址并弹出系统级操作菜单（复制 / 剪切 / 删除 / 粘贴）。
@@ -193,7 +213,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   void _selectAllPath() {
     FocusScope.of(context).requestFocus(_pathFocusNode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pathTextFieldKey.currentState?.selectAll(SelectionChangedCause.longPress);
+      _pathTextFieldKey.currentState?.selectAll(
+        SelectionChangedCause.longPress,
+      );
     });
   }
 
@@ -201,7 +223,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   ///
   /// 用 Row + 负边距实现层叠，避免旧实现里手动计算 Stack Positioned 宽度时
   /// 在部分字体/路径组合下出现段丢失或整栏空白的问题。
-  Widget _buildPathBreadcrumb(BuildContext context, FileManagerProvider provider) {
+  Widget _buildPathBreadcrumb(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     final theme = Theme.of(context);
     final currentPath = provider.currentPath;
     // 面包屑标签与对应「可导航路径」成对出现。
@@ -223,8 +248,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       // 冲突期间 currentPath 可能是密文物理路径（plainNameClash 直达），
       // labels 用解密后的虚拟路径显示；targets 仍由 currentPath 计算
       // （导航必须走物理路径，虚拟路径会被同名明文目录短路劫持）。
-      displayPath:
-          provider.activeTab.isRemote ? null : provider.cryptDisplayPath(currentPath),
+      displayPath: provider.activeTab.isRemote
+          ? null
+          : provider.cryptDisplayPath(currentPath),
     );
     final labels = bc.labels;
     final targets = bc.targets;
@@ -253,37 +279,39 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         controller: _breadcrumbController,
         scrollDirection: Axis.horizontal,
         child: Padding(
-        // 为最右项的右箭头凸出留出空间，避免被 ScrollView 裁剪。
-        padding: const EdgeInsets.only(right: overlap),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: List.generate(labels.length, (index) {
-            final isFirst = index == 0;
-            final isLast = index == labels.length - 1;
-            final targetPath = targets[index];
-            // 负边距的合法等价物：Container 的负 margin 触发 `margin.isNonNegative`
-            // 断言（debug 红屏；Android release 被剥离所以从未暴露）。_OverlapLeft
-            // 让子项按自然宽度布局与绘制、本盒只占 child.width - shift，Row 中后续
-            // 兄弟整体左移，实现与负 margin 完全一致的视觉重叠与命中区域。
-            return _OverlapLeft(
-              shift: isFirst ? 0 : overlap,
-              child: GestureDetector(
-                onTap: () {
-                  if (targetPath != currentPath) provider.loadDirectory(targetPath);
-                },
-                child: _buildBreadcrumbItem(
-                  context, theme,
-                  label: labels[index],
-                  isFirst: isFirst,
-                  isActive: isLast,
+          // 为最右项的右箭头凸出留出空间，避免被 ScrollView 裁剪。
+          padding: const EdgeInsets.only(right: overlap),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: List.generate(labels.length, (index) {
+              final isFirst = index == 0;
+              final isLast = index == labels.length - 1;
+              final targetPath = targets[index];
+              // 负边距的合法等价物：Container 的负 margin 触发 `margin.isNonNegative`
+              // 断言（debug 红屏；Android release 被剥离所以从未暴露）。_OverlapLeft
+              // 让子项按自然宽度布局与绘制、本盒只占 child.width - shift，Row 中后续
+              // 兄弟整体左移，实现与负 margin 完全一致的视觉重叠与命中区域。
+              return _OverlapLeft(
+                shift: isFirst ? 0 : overlap,
+                child: GestureDetector(
+                  onTap: () {
+                    if (targetPath != currentPath)
+                      provider.loadDirectory(targetPath);
+                  },
+                  child: _buildBreadcrumbItem(
+                    context,
+                    theme,
+                    label: labels[index],
+                    isFirst: isFirst,
+                    isActive: isLast,
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
-    ),
     );
   }
 
@@ -331,7 +359,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           alignment: Alignment.center,
           child: Text(
             label,
-            style: TextStyle(fontSize: 11, fontWeight: fontWeight, color: textColor),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: fontWeight,
+              color: textColor,
+            ),
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
           ),
@@ -340,8 +372,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     );
   }
 
-/// 构建顶部固定区域（标签页 + 路径面包屑）
-  Widget _buildFixedTopArea(BuildContext context, FileManagerProvider provider) {
+  /// 构建顶部固定区域（标签页 + 路径面包屑）
+  Widget _buildFixedTopArea(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     final theme = Theme.of(context);
     // 标签页栏是否显示由「启用多标签页」开关及其适用范围共同决定：
     // 单窗口下看是否允许单窗口多标签，双窗口下看是否允许双窗口多标签。
@@ -359,7 +394,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hasTabs)
-          DirectoryTabBar(provider: provider, scrollController: _tabScrollController),
+          DirectoryTabBar(
+            provider: provider,
+            scrollController: _tabScrollController,
+          ),
         if (hasAddressBar)
           Padding(
             padding: const EdgeInsets.only(left: 4, right: 4),
@@ -374,14 +412,22 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       height: 22,
                       width: 22,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.10,
+                        ),
                         borderRadius: BorderRadius.circular(4),
                         border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.25,
+                          ),
                           width: 1,
                         ),
                       ),
-                      child: Icon(Broken.arrow_down_2, size: 14, color: theme.colorScheme.primary),
+                      child: Icon(
+                        Broken.arrow_down_2,
+                        size: 14,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -403,16 +449,22 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               focusNode: _pathFocusNode,
                               controller: _pathEditController,
                               enableInteractiveSelection: true,
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                               decoration: InputDecoration(
                                 isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                ),
                                 border: InputBorder.none,
                                 hintText: L10n.of(context).go_to_path,
                               ),
                               textInputAction: TextInputAction.go,
                               autocorrect: false,
-                              onSubmitted: (_) => _submitPathNavigation(provider),
+                              onSubmitted: (_) =>
+                                  _submitPathNavigation(provider),
                             )
                           : _buildPathBreadcrumb(context, provider),
                     ),
@@ -426,14 +478,22 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         width: 22,
                         margin: const EdgeInsets.only(left: 8),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.10,
+                          ),
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.25,
+                            ),
                             width: 1,
                           ),
                         ),
-                        child: Icon(Broken.arrow_right_3, size: 14, color: theme.colorScheme.primary),
+                        child: Icon(
+                          Broken.arrow_right_3,
+                          size: 14,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                 ],
@@ -453,7 +513,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   /// 与 MT / NP 管理器在文件浏览页底部操作栏上滑弹书签的做法一致。
   ///
   /// 折叠态（高度 0）没有热区：列表往回拖一下操作栏会自动展开，属预期。
-  Widget _buildCollapsibleBrowseActionBar(BuildContext context, FileManagerProvider provider) {
+  Widget _buildCollapsibleBrowseActionBar(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     return GestureDetector(
       // translucent：不拦截子级命中测试，栏内 5 个按钮仍可正常点按。
       behavior: HitTestBehavior.translucent,
@@ -519,7 +582,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     }
     // 同方向累计位移（换方向即清零），避免手指微动/弹性回弹导致来回折叠。
     final sameDir =
-        (delta > 0 && _browseBarDragAccum > 0) || (delta < 0 && _browseBarDragAccum < 0);
+        (delta > 0 && _browseBarDragAccum > 0) ||
+        (delta < 0 && _browseBarDragAccum < 0);
     _browseBarDragAccum = sameDir ? _browseBarDragAccum + delta : delta;
 
     // 顶/底两端一律展开。到底部也展开的原因：到底后不可能再向下滚，
@@ -556,7 +620,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   ///
   /// 底色走 [LiquidBarSurface] —— 与 4-tab 共用同一份配方（深色纯黑、浅色主题色
   /// 混白），拼接处两段颜色逐位相同，深色模式下不会出现「上面一块灰玻璃」。
-  Widget _buildBrowseActionBar(BuildContext context, FileManagerProvider provider) {
+  Widget _buildBrowseActionBar(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     final theme = Theme.of(context);
     final attached = widget.navBarAttached;
     return Padding(
@@ -596,41 +663,128 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 IconButton(
                   icon: Icon(
                     Broken.arrow_left_2,
-                    color: provider.canGoBack ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    color: provider.canGoBack
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   tooltip: L10n.of(context).ui_nav_back,
-                  onPressed: provider.canGoBack ? () => _goBack(provider) : null,
+                  onPressed: provider.canGoBack
+                      ? () => _goBack(provider)
+                      : null,
                 ),
                 // 前进
                 IconButton(
                   icon: Icon(
                     Broken.arrow_right_3,
-                    color: provider.canGoForward ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    color: provider.canGoForward
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   tooltip: L10n.of(context).ui_nav_forward,
-                  onPressed: provider.canGoForward ? () => _goForward(provider) : null,
+                  onPressed: provider.canGoForward
+                      ? () => _goForward(provider)
+                      : null,
                 ),
                 // 新建（复刻 AppBar 右上角的 PopupMenuButton）
                 PopupMenuButton<String>(
-                  icon: Icon(Broken.add_square, size: 26, color: theme.colorScheme.primary),
+                  icon: Icon(
+                    Broken.add_square,
+                    size: 26,
+                    color: theme.colorScheme.primary,
+                  ),
                   tooltip: L10n.of(context).ui_new,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   position: PopupMenuPosition.under,
                   elevation: 8,
-                  onSelected: (val) => _handleMenuAction(context, val, provider),
+                  onSelected: (val) =>
+                      _handleMenuAction(context, val, provider),
                   // 远程加密目录：只暴露该场景支持的操作（加密上传 / 新建文件夹）。
                   // 「新建文件」「压缩包」「新建收藏」依赖本地写入或本地路径解析，
                   // 在 cryptremote:// 虚拟路径下不可用，故隐藏。
                   itemBuilder: (context) => provider.activeTab.isCryptRemote
                       ? [
-                          PopupMenuItem(value: 'encrypt_upload', child: Row(children: [Icon(Icons.upload_outlined, size: 20), SizedBox(width: 12), Text(L10n.of(context).crypt_remote_upload, style: TextStyle(fontWeight: FontWeight.w600))])),
-                          PopupMenuItem(value: 'folder', child: Row(children: [Icon(Broken.folder, size: 20), SizedBox(width: 12), Text(L10n.of(context).msgf3a485df, style: TextStyle(fontWeight: FontWeight.w600))])),
+                          PopupMenuItem(
+                            value: 'encrypt_upload',
+                            child: Row(
+                              children: [
+                                Icon(Icons.upload_outlined, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).crypt_remote_upload,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'folder',
+                            child: Row(
+                              children: [
+                                Icon(Broken.folder, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).msgf3a485df,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
                         ]
                       : [
-                          PopupMenuItem(value: 'file', child: Row(children: [Icon(Broken.document, size: 20), SizedBox(width: 12), Text(L10n.of(context).msge48a7157, style: TextStyle(fontWeight: FontWeight.w600))])),
-                          PopupMenuItem(value: 'folder', child: Row(children: [Icon(Broken.folder, size: 20), SizedBox(width: 12), Text(L10n.of(context).msgf3a485df, style: TextStyle(fontWeight: FontWeight.w600))])),
-                          PopupMenuItem(value: 'archive', child: Row(children: [Icon(Broken.archive, size: 20), SizedBox(width: 12), Text(L10n.of(context).msg68ac91eb, style: TextStyle(fontWeight: FontWeight.w600))])),
-                          PopupMenuItem(value: 'favorite', child: Row(children: [Icon(Broken.folder_favorite, size: 20), SizedBox(width: 12), Text(L10n.of(context).ui_new_favorite, style: TextStyle(fontWeight: FontWeight.w600))])),
+                          PopupMenuItem(
+                            value: 'file',
+                            child: Row(
+                              children: [
+                                Icon(Broken.document, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).msge48a7157,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'folder',
+                            child: Row(
+                              children: [
+                                Icon(Broken.folder, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).msgf3a485df,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'archive',
+                            child: Row(
+                              children: [
+                                Icon(Broken.archive, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).msg68ac91eb,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'favorite',
+                            child: Row(
+                              children: [
+                                Icon(Broken.folder_favorite, size: 20),
+                                SizedBox(width: 12),
+                                Text(
+                                  L10n.of(context).ui_new_favorite,
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                 ),
                 // 互换左右窗口：入口从双窗口中缝的悬浮按钮迁移到这里。
@@ -651,7 +805,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 IconButton(
                   icon: Icon(
                     Broken.arrow_up_1,
-                    color: provider.canGoUp ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    color: provider.canGoUp
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   tooltip: L10n.of(context).ui_go_up,
                   onPressed: provider.canGoUp ? () => _goUp(provider) : null,
@@ -665,17 +821,23 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   }
 
   String _clipboardLabel(FileManagerProvider provider) {
-    final prefix = provider.isCut ? L10n.of(context).ui_cut : L10n.of(context).ui_copy;
+    final prefix = provider.isCut
+        ? L10n.of(context).ui_cut
+        : L10n.of(context).ui_copy;
     if (provider.isRemoteClipboard) {
       final items = provider.remoteClipboardItems;
       if (items.isEmpty) return prefix;
       final name = p.basename(items.first.path);
-      return items.length > 1 ? '$prefix: $name +${items.length - 1}' : '$prefix: $name';
+      return items.length > 1
+          ? '$prefix: $name +${items.length - 1}'
+          : '$prefix: $name';
     }
     final paths = provider.clipboardPaths;
     if (paths.isEmpty) return prefix;
     final name = p.basename(paths.first);
-    return paths.length > 1 ? '$prefix: $name +${paths.length - 1}' : '$prefix: $name';
+    return paths.length > 1
+        ? '$prefix: $name +${paths.length - 1}'
+        : '$prefix: $name';
   }
 
   /// 打开剪贴板面板（单窗口）。
@@ -683,7 +845,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   /// UI、按钮语义（清除 / 粘贴 / 粘贴并清除）与条目图标全部统一在
   /// [showClipboardMenuSheet] 里，这里只负责把「粘贴到当前页」这件事交出去，
   /// 避免单窗口与双窗口两份实现再次漂移。
-  void _showClipboardMenuSheet(BuildContext context, FileManagerProvider provider) {
+  void _showClipboardMenuSheet(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     showClipboardMenuSheet(
       context,
       provider: provider,
@@ -768,6 +933,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       if (provider.isSelectionMode) provider.clearSelection();
       _goUp(provider);
     }
+
     if (isGrid) {
       return FolderGridItem(
         folder: folder,
@@ -798,7 +964,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     // 由 provider 层的 zip 重写链路处理；其余动作（archive/encrypt/...）仍拦截，
     // 避免 UI 对虚拟路径做真实文件系统/加密操作。
     if (path.startsWith('zip://') &&
-        !const ['extract', 'copy', 'cut', 'delete', 'rename'].contains(action)) {
+        !const [
+          'extract',
+          'copy',
+          'cut',
+          'delete',
+          'rename',
+        ].contains(action)) {
       return;
     }
     switch (action) {
@@ -845,12 +1017,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         // ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L10n.of(context).msge5212c58)));
         break;
       case 'rename':
-        final isMulti = provider.selectedPaths.isNotEmpty && provider.selectedPaths.contains(path);
+        final isMulti =
+            provider.selectedPaths.isNotEmpty &&
+            provider.selectedPaths.contains(path);
         if (isMulti && provider.selectedPaths.length > 1) {
           await BatchRenameDialog.show(context, provider);
         } else {
           // zip:// 条目（目录带尾斜杠）用虚拟路径感知的显示名，p.basename 会拿到空串
-          final currentName = FileUtils.zipEntryDisplayName(path) ?? p.posix.basename(path);
+          final currentName =
+              FileUtils.zipEntryDisplayName(path) ?? p.posix.basename(path);
           final newName = await FileActionDialogs.showRenameDialog(
             context,
             currentName: currentName,
@@ -876,8 +1051,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         }
         break;
       case 'delete':
-        final isMulti = provider.selectedPaths.isNotEmpty && provider.selectedPaths.contains(path);
-        final (confirm, toTrash) = await FileActionDialogs.showDeleteConfirmDialog(
+        final isMulti =
+            provider.selectedPaths.isNotEmpty &&
+            provider.selectedPaths.contains(path);
+        final (
+          confirm,
+          toTrash,
+        ) = await FileActionDialogs.showDeleteConfirmDialog(
           context,
           content: isMulti
               ? L10n.of(context).count1(provider.selectedPaths.length)
@@ -888,8 +1068,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           // 远程 / 加密远程标签页里的条目是纯服务器路径（无 remote:// 前缀，
           // 路径自动判定不了），按当前标签页状态显式传入：这些删除不经过
           // 回收站，弹窗「移入回收站」勾选框灰色禁用。
-          recycleBinSupported: !(provider.activeTab.isRemote ||
-              provider.activeTab.isCryptRemote),
+          recycleBinSupported:
+              !(provider.activeTab.isRemote ||
+                  provider.activeTab.isCryptRemote),
         );
         if (confirm) {
           try {
@@ -901,14 +1082,19 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(L10n.of(context).msg_delete_failed(e)), behavior: SnackBarBehavior.floating),
+                SnackBar(
+                  content: Text(L10n.of(context).msg_delete_failed(e)),
+                  behavior: SnackBarBehavior.floating,
+                ),
               );
             }
           }
         }
         break;
       case 'share':
-        final paths = (provider.selectedPaths.isNotEmpty && provider.selectedPaths.contains(path))
+        final paths =
+            (provider.selectedPaths.isNotEmpty &&
+                provider.selectedPaths.contains(path))
             ? provider.selectedPaths.toList()
             : [path];
         await FolderShareService.sharePaths(context, paths);
@@ -925,10 +1111,21 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         if (!context.mounted) return;
         if (groupResult == null) break; // 用户取消
         final group = groupResult.isEmpty ? null : groupResult;
-        provider.addFavorite(path, name, isDir, isRemote: isRemote, connectionId: connectionId, group: group);
+        provider.addFavorite(
+          path,
+          name,
+          isDir,
+          isRemote: isRemote,
+          connectionId: connectionId,
+          group: group,
+        );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(L10n.of(context).msg_favorited(name)), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)),
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorited(name)),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+            ),
           );
         }
         break;
@@ -1045,7 +1242,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   }
 
   /// 处理加密操作
-  Future<void> _handleEncrypt(BuildContext context, FileManagerProvider provider, String path) async {
+  Future<void> _handleEncrypt(
+    BuildContext context,
+    FileManagerProvider provider,
+    String path,
+  ) async {
     // 加密是「保护方向」操作，不过保险箱会话闸门（闸门只守明文出口：解密/预览/导出）。
     // 主密码检查必须保留——那是真正执行加密的钥匙（首次使用会引导设置）。
     if (!await _ensureMasterPassword(context)) return;
@@ -1059,7 +1260,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       barrierDismissible: false,
       builder: (_) => ValueListenableBuilder<CryptProgressData?>(
         valueListenable: ctl.notifier,
-        builder: (_, v, __) => CryptProgressDialog(message: L10n.of(context).vault_encrypting, progress: v),
+        builder: (_, v, __) => CryptProgressDialog(
+          message: L10n.of(context).vault_encrypting,
+          progress: v,
+        ),
       ),
     );
 
@@ -1090,7 +1294,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).vault_encrypt_failed(e.toString()))),
+          SnackBar(
+            content: Text(L10n.of(context).vault_encrypt_failed(e.toString())),
+          ),
         );
       }
     } finally {
@@ -1099,7 +1305,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   }
 
   /// 处理解密操作
-  Future<void> _handleDecrypt(BuildContext context, FileManagerProvider provider, String path) async {
+  Future<void> _handleDecrypt(
+    BuildContext context,
+    FileManagerProvider provider,
+    String path,
+  ) async {
     // 需求5：解密同样先过保险箱会话闸门
     if (!await requireVaultSessionUnlock(context)) return;
     if (!await _ensureMasterPassword(context)) return;
@@ -1110,7 +1320,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       barrierDismissible: false,
       builder: (_) => ValueListenableBuilder<CryptProgressData?>(
         valueListenable: ctl.notifier,
-        builder: (_, v, __) => CryptProgressDialog(message: L10n.of(context).vault_decrypting, progress: v),
+        builder: (_, v, __) => CryptProgressDialog(
+          message: L10n.of(context).vault_decrypting,
+          progress: v,
+        ),
       ),
     );
 
@@ -1133,7 +1346,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).vault_decrypt_failed(e.toString()))),
+          SnackBar(
+            content: Text(L10n.of(context).vault_decrypt_failed(e.toString())),
+          ),
         );
       }
     } finally {
@@ -1147,7 +1362,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     FileManagerProvider provider,
     List<String> virtualPaths,
   ) async {
-    await BulkCryptActions.decryptRemoteInPlace(context, provider, virtualPaths);
+    await BulkCryptActions.decryptRemoteInPlace(
+      context,
+      provider,
+      virtualPaths,
+    );
   }
 
   /// 远程：把选中的明文条目**原地**加密（下载→加密→回写→删原明文）
@@ -1169,7 +1388,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     final reason = provider.lastCreateError ?? '';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${L10n.of(context).msg5fa802be}${reason.isNotEmpty ? ': $reason' : ''}'),
+        content: Text(
+          '${L10n.of(context).msg5fa802be}${reason.isNotEmpty ? ': $reason' : ''}',
+        ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
       ),
@@ -1184,7 +1405,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     await BulkCryptActions.encryptUploadRemoteCrypt(context, provider);
   }
 
-  void _handleMenuAction(BuildContext context, String action, FileManagerProvider provider) async {
+  void _handleMenuAction(
+    BuildContext context,
+    String action,
+    FileManagerProvider provider,
+  ) async {
     switch (action) {
       case 'encrypt_upload':
         // 远程加密目录：选择本地文件，加密后上传到当前远程加密目录
@@ -1216,7 +1441,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           } else if (createdName != fileName && context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(L10n.of(context).filenamecreatedname(fileName, createdName)),
+                content: Text(
+                  L10n.of(context).filenamecreatedname(fileName, createdName),
+                ),
                 behavior: SnackBarBehavior.floating,
               ),
             );
@@ -1248,7 +1475,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             if (createdName != folderName && context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(L10n.of(context).foldernamecreatedname(folderName, createdName)),
+                  content: Text(
+                    L10n.of(
+                      context,
+                    ).foldernamecreatedname(folderName, createdName),
+                  ),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -1262,7 +1493,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         final currentFolderName = p.posix.basename(provider.currentPath);
         final res = await CreateArchiveDialog.show(
           context,
-          initialName: currentFolderName.isEmpty ? 'archive' : currentFolderName,
+          initialName: currentFolderName.isEmpty
+              ? 'archive'
+              : currentFolderName,
           isMultiSelection: false,
         );
         if (res != null) {
@@ -1291,22 +1524,38 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         if (!context.mounted) return;
         if (groupResult == null) break; // 用户取消
         final group = groupResult.isEmpty ? null : groupResult;
-        provider.addFavorite(currentPath, name, true, isRemote: isRemote, connectionId: connectionId, group: group);
+        provider.addFavorite(
+          currentPath,
+          name,
+          true,
+          isRemote: isRemote,
+          connectionId: connectionId,
+          group: group,
+        );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(L10n.of(context).msg_favorited(name)), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)),
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorited(name)),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+            ),
           );
         }
         break;
     }
   }
 
-  void _showStorageVolumeModal(BuildContext context, FileManagerProvider provider) {
+  void _showStorageVolumeModal(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     final theme = Theme.of(context);
     showModalBottomSheet(
       context: context,
       backgroundColor: theme.scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
         final connections = NetworkConnectionsService.getConnections();
         return SafeArea(
@@ -1318,7 +1567,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Padding(
@@ -1329,25 +1585,39 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         Expanded(
                           child: Text(
                             L10n.of(context).ui_storage_volume,
-                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         TextButton.icon(
-                          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                          ),
                           icon: const Icon(Broken.folder_add, size: 18),
-                          label: Text(L10n.of(context).msge4c84f81, style: TextStyle(fontSize: 14)),
+                          label: Text(
+                            L10n.of(context).msge4c84f81,
+                            style: TextStyle(fontSize: 14),
+                          ),
                           onPressed: () async {
                             Navigator.pop(ctx);
                             final picked = await InternalFilePickerScreen.show(
                               context,
-                              rootPath: provider.storageVolumes.isNotEmpty ? provider.storageVolumes.first.path : '/storage/emulated/0',
+                              rootPath: provider.storageVolumes.isNotEmpty
+                                  ? provider.storageVolumes.first.path
+                                  : '/storage/emulated/0',
                               pickDirectory: true,
                             );
                             if (picked != null && picked.isNotEmpty) {
                               for (final path in picked) {
-                                final label = p.posix.basename(path).isEmpty ? path : p.posix.basename(path);
+                                final label = p.posix.basename(path).isEmpty
+                                    ? path
+                                    : p.posix.basename(path);
                                 provider.addPinnedFolderShortcut(path, label);
                               }
                             }
@@ -1364,14 +1634,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: isSelected ? theme.colorScheme.primary.withValues(alpha: 0.2) : theme.colorScheme.surfaceVariant,
+                          color: isSelected
+                              ? theme.colorScheme.primary.withValues(alpha: 0.2)
+                              : theme.colorScheme.surfaceVariant,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(vol.isInternal ? Broken.folder_open : Icons.sd_storage_rounded, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface, size: 24),
+                        child: Icon(
+                          vol.isInternal
+                              ? Broken.folder_open
+                              : Icons.sd_storage_rounded,
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface,
+                          size: 24,
+                        ),
                       ),
-                      title: Text(vol.isInternal ? L10n.of(context).msg21cefa9b : vol.name, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.w600, fontSize: 16)),
-                      subtitle: Text(vol.path, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
-                      trailing: isSelected ? Icon(Icons.check_circle, color: theme.colorScheme.primary) : null,
+                      title: Text(
+                        vol.isInternal
+                            ? L10n.of(context).msg21cefa9b
+                            : vol.name,
+                        style: TextStyle(
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                      ),
+                      subtitle: Text(
+                        vol.path,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
+                      ),
+                      trailing: isSelected
+                          ? Icon(
+                              Icons.check_circle,
+                              color: theme.colorScheme.primary,
+                            )
+                          : null,
                       onTap: () {
                         Navigator.pop(ctx);
                         provider.setRootPath(vol.path);
@@ -1384,14 +1687,43 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: provider.rootPath == '/' ? theme.colorScheme.primary.withValues(alpha: 0.2) : theme.colorScheme.surfaceVariant,
+                        color: provider.rootPath == '/'
+                            ? theme.colorScheme.primary.withValues(alpha: 0.2)
+                            : theme.colorScheme.surfaceVariant,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Broken.cpu, color: provider.rootPath == '/' ? theme.colorScheme.primary : theme.colorScheme.onSurface, size: 24),
+                      child: Icon(
+                        Broken.cpu,
+                        color: provider.rootPath == '/'
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
+                        size: 24,
+                      ),
                     ),
-                    title: Text(L10n.of(context).msgd730e478, style: TextStyle(fontWeight: provider.rootPath == '/' ? FontWeight.bold : FontWeight.w600, fontSize: 16)),
-                    subtitle: Text('/', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
-                    trailing: provider.rootPath == '/' ? Icon(Icons.check_circle, color: theme.colorScheme.primary) : null,
+                    title: Text(
+                      L10n.of(context).msgd730e478,
+                      style: TextStyle(
+                        fontWeight: provider.rootPath == '/'
+                            ? FontWeight.bold
+                            : FontWeight.w600,
+                        fontSize: 16,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '/',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                    ),
+                    trailing: provider.rootPath == '/'
+                        ? Icon(
+                            Icons.check_circle,
+                            color: theme.colorScheme.primary,
+                          )
+                        : null,
                     onTap: () {
                       Navigator.pop(ctx);
                       provider.setRootPath('/');
@@ -1399,28 +1731,61 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     },
                   ),
                   ...provider.pinnedFolderShortcuts.map((item) {
-                    final isSelected = provider.rootPath == item.path || provider.currentPath == item.path;
+                    final isSelected =
+                        provider.rootPath == item.path ||
+                        provider.currentPath == item.path;
                     return ListTile(
                       leading: Container(
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: isSelected ? theme.colorScheme.primary.withValues(alpha: 0.2) : theme.colorScheme.surfaceVariant,
+                          color: isSelected
+                              ? theme.colorScheme.primary.withValues(alpha: 0.2)
+                              : theme.colorScheme.surfaceVariant,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(Broken.folder_favorite, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface, size: 24),
+                        child: Icon(
+                          Broken.folder_favorite,
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface,
+                          size: 24,
+                        ),
                       ),
-                      title: Text(item.label, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.w600, fontSize: 16)),
-                      subtitle: Text(item.path, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                      title: Text(
+                        item.label,
+                        style: TextStyle(
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                      ),
+                      subtitle: Text(
+                        item.path,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (isSelected) ...[
-                            Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                            Icon(
+                              Icons.check_circle,
+                              color: theme.colorScheme.primary,
+                            ),
                             const SizedBox(width: 8),
                           ],
                           IconButton(
-                            icon: const Icon(Broken.trash, size: 20, color: Colors.redAccent),
+                            icon: const Icon(
+                              Broken.trash,
+                              size: 20,
+                              color: Colors.redAccent,
+                            ),
                             onPressed: () {
                               provider.removePinnedFolderShortcut(item.id);
                               Navigator.pop(ctx);
@@ -1441,7 +1806,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   if (connections.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12.0,
+                        vertical: 4.0,
+                      ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1460,7 +1828,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               final added = await Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const NetworkConnectionWizardScreen(),
+                                  builder: (_) =>
+                                      const NetworkConnectionWizardScreen(),
                                 ),
                               );
                               if (added == true) {
@@ -1501,18 +1870,44 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.12,
+                            ),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Icon(iconData, color: theme.colorScheme.primary, size: 22),
+                          child: Icon(
+                            iconData,
+                            color: theme.colorScheme.primary,
+                            size: 22,
+                          ),
                         ),
-                        title: Text(conn.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                        subtitle: Text('${conn.type} • ${conn.host}', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                        title: Text(
+                          conn.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${conn.type} • ${conn.host}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
+                          ),
+                        ),
                         trailing: IconButton(
-                          icon: const Icon(Broken.trash, size: 20, color: Colors.redAccent),
+                          icon: const Icon(
+                            Broken.trash,
+                            size: 20,
+                            color: Colors.redAccent,
+                          ),
                           tooltip: L10n.of(context).msgcc51d6c2,
                           onPressed: () async {
-                            await NetworkConnectionsService.deleteConnection(conn.id);
+                            await NetworkConnectionsService.deleteConnection(
+                              conn.id,
+                            );
                             Navigator.pop(ctx);
                             _showStorageVolumeModal(context, provider);
                           },
@@ -1521,7 +1916,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           Navigator.pop(ctx);
                           // 使用 DirectoryScreen 统一界面打开远程连接
                           final provider = context.read<FileManagerProvider>();
-                          final client = FileManagerProvider.createRemoteClient(conn);
+                          final client = FileManagerProvider.createRemoteClient(
+                            conn,
+                          );
                           try {
                             await client.connect();
                             if (context.mounted) {
@@ -1530,7 +1927,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           } catch (e) {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(L10n.of(context).e13(e)), backgroundColor: Colors.redAccent),
+                                SnackBar(
+                                  content: Text(L10n.of(context).e13(e)),
+                                  backgroundColor: Colors.redAccent,
+                                ),
                               );
                             }
                           }
@@ -1593,20 +1993,33 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               if (firstHighlightedIndex != -1) {
                 double targetOffset = 0.0;
                 if (provider.isGridView) {
-                  final crossAxisCount = (MediaQuery.sizeOf(context).width / (110 * provider.iconScale)).floor().clamp(2, 10);
+                  final crossAxisCount =
+                      (MediaQuery.sizeOf(context).width /
+                              (110 * provider.iconScale))
+                          .floor()
+                          .clamp(2, 10);
                   final row = firstHighlightedIndex ~/ crossAxisCount;
-                  final itemHeight = (150 * provider.iconScale * provider.itemPaddingMultiplier).clamp(100.0, 300.0);
+                  final itemHeight =
+                      (150 *
+                              provider.iconScale *
+                              provider.itemPaddingMultiplier)
+                          .clamp(100.0, 300.0);
                   // 网格：定位到目标文件所在行的中央
                   targetOffset = row * itemHeight + itemHeight / 2;
                 } else {
-                  final itemHeight = (72 * provider.itemPaddingMultiplier).clamp(40.0, 150.0);
+                  final itemHeight = (72 * provider.itemPaddingMultiplier)
+                      .clamp(40.0, 150.0);
                   // 列表：定位到目标文件的中央
-                  targetOffset = firstHighlightedIndex * itemHeight + itemHeight / 2;
+                  targetOffset =
+                      firstHighlightedIndex * itemHeight + itemHeight / 2;
                 }
                 // 真正居中：让目标文件垂直居中显示在可视区域内
                 final viewport = _scrollController.position.viewportDimension;
                 final maxScroll = _scrollController.position.maxScrollExtent;
-                final centerOffset = (targetOffset - viewport / 2).clamp(0.0, maxScroll);
+                final centerOffset = (targetOffset - viewport / 2).clamp(
+                  0.0,
+                  maxScroll,
+                );
                 _scrollController.jumpTo(centerOffset);
               }
             }
@@ -1683,8 +2096,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 if (provider.isLoading)
                   LinearProgressIndicator(
                     minHeight: 2.5,
-                    backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-                    valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                    backgroundColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.1,
+                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      theme.colorScheme.primary,
+                    ),
                   ),
                 Expanded(
                   // 单窗口剪切板胶囊的悬浮边界：覆盖整个列表内容区，
@@ -1695,7 +2112,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       if (data == null || data.paths.isEmpty) return false;
                       final sourceParent = p.posix.dirname(data.paths.first);
                       if (sourceParent == provider.currentPath) return false;
-                      if (data.paths.any((x) => provider.currentPath == x || provider.currentPath.startsWith(x + p.posix.separator))) return false;
+                      if (data.paths.any(
+                        (x) =>
+                            provider.currentPath == x ||
+                            provider.currentPath.startsWith(
+                              x + p.posix.separator,
+                            ),
+                      ))
+                        return false;
                       return true;
                     },
                     onAccept: (data) {
@@ -1713,406 +2137,846 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     },
                     builder: (context, candidateData, rejectedData) {
                       return GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    child: provider.enableSplitScreen
-                      // 双窗口：两个 pane 各自的滚动通知会冒泡到这里，统一驱动操作栏折叠/展开，
-                      // 与单窗口行为一致。此前完全没有监听 → 双窗口滚动不改变折叠态，
-                      // 切入双窗口前若是折叠态，操作栏就永远不出现（高度被压成 0）。
-                      ? NotificationListener<ScrollNotification>(
-                          onNotification: (n) {
-                            if (n is ScrollUpdateNotification && n.dragDetails != null) {
-                              _onBrowseListDrag(n.scrollDelta ?? 0, n.metrics.pixels, n.metrics.maxScrollExtent);
-                            }
-                            return false; // 继续冒泡，不影响其他监听者
-                          },
-                          // ⚠️ 两个窗口必须紧贴：这里只能是两个 Expanded，中间不能
-                          // 插任何定宽盒子（会把窗口推开一条缝）、也不能再叠东西
-                          // 压在状态条上。「互换左右窗口」的入口已迁到底部操作栏。
-                          child: Row(
-                            children: [
-                              Expanded(child: PaneBrowser(tabIndex: provider.paneTabIndex(0), paneIndex: 0)),
-                              Expanded(child: PaneBrowser(tabIndex: provider.paneTabIndex(1), paneIndex: 1)),
-                            ],
-                          ),
-                        )
-                      : (provider.isLoading && provider.currentFiles.isEmpty && !provider.isPasting)
-                          ? const Center(child: CircularProgressIndicator())
-                          : provider.needsPermission
-                              ? RestrictedFolderBanner(
-                                  onEnableRoot: () => provider.enableRootMode(),
-                                  onEnableShizuku: () => provider.enableShizukuMode(),
-                                  onGoBack: provider.canGoBack ? () => _goBack(provider) : null,
-                                  isRootAvailable: provider.isRootAvailable,
-                                )
-                              : Column(
+                        behavior: HitTestBehavior.translucent,
+                        child: provider.enableSplitScreen
+                            // 双窗口：两个 pane 各自的滚动通知会冒泡到这里，统一驱动操作栏折叠/展开，
+                            // 与单窗口行为一致。此前完全没有监听 → 双窗口滚动不改变折叠态，
+                            // 切入双窗口前若是折叠态，操作栏就永远不出现（高度被压成 0）。
+                            ? NotificationListener<ScrollNotification>(
+                                onNotification: (n) {
+                                  if (n is ScrollUpdateNotification &&
+                                      n.dragDetails != null) {
+                                    _onBrowseListDrag(
+                                      n.scrollDelta ?? 0,
+                                      n.metrics.pixels,
+                                      n.metrics.maxScrollExtent,
+                                    );
+                                  }
+                                  return false; // 继续冒泡，不影响其他监听者
+                                },
+                                // ⚠️ 两个窗口必须紧贴：这里只能是两个 Expanded，中间不能
+                                // 插任何定宽盒子（会把窗口推开一条缝）、也不能再叠东西
+                                // 压在状态条上。「互换左右窗口」的入口已迁到底部操作栏。
+                                child: Row(
                                   children: [
-                                    // 顶部剪贴板栏（折叠/展开）+ 复制/剪切进度最小化浮窗（单窗口同样生效，靠左）
-                                    ValueListenableBuilder<bool>(
-                                      valueListenable: provider.progressMinimized,
-                                      builder: (ctx, progressMin, _) {
-                                        return AnimatedContainer(
-                                          duration: const Duration(milliseconds: 200),
-                                          curve: Curves.easeInOut,
-                                          height: (progressMin ||
-                                                  provider.hasClipboard ||
-                                                  provider.showFolderFileCount)
-                                              ? 28.0
-                                              : 0.0,
-                                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.25),
-                                            border: Border(
-                                              bottom: BorderSide(
-                                                color: theme.colorScheme.outline.withValues(alpha: 0.08),
-                                              ),
-                                            ),
-                                          ),
-                                          child: Stack(
-                                            children: [
-                                              // 底层：进度浮窗按钮 + 文件/文件夹计数（左对齐填充整行）
-                                              Positioned.fill(
-                                                child: Row(
-                                                  children: [
-                                                    // 左侧：复制/剪切进度最小化浮窗按钮（点击后台后出现，可重新打开进度页）
-                                                    if (progressMin)
-                                                      GestureDetector(
-                                                        onTap: () {
-                                                          provider.progressNotifier.backgroundMode = false;
-                                                          provider.progressMinimized.value = false;
-                                                          FileOperationProgressDialog.show(ctx, provider);
-                                                        },
-                                                        child: Container(
-                                                          width: 22,
-                                                          height: 22,
-                                                          margin: const EdgeInsets.only(right: 6),
-                                                          decoration: BoxDecoration(
-                                                            shape: BoxShape.circle,
-                                                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                                                            border: Border.all(
-                                                              color: theme.colorScheme.primary.withValues(alpha: 0.45),
-                                                              width: 0.5,
-                                                            ),
-                                                          ),
-                                                          child: Stack(
-                                                            alignment: Alignment.center,
-                                                            children: [
-                                                              SizedBox(
-                                                                width: 14,
-                                                                height: 14,
-                                                                child: CircularProgressIndicator(
-                                                                  strokeWidth: 2,
-                                                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                                                      theme.colorScheme.primary),
-                                                                ),
-                                                              ),
-                                                              Icon(Icons.sync, size: 9, color: theme.colorScheme.primary),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    // 中间：文件/文件夹计数（开启计数即显示，多选时也保留，避免顶部区域高度变化导致列表跳动）
-                                                    if (provider.showFolderFileCount) ...[
-                                                      const SizedBox(width: 10),
-                                                      Icon(Broken.folder, size: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
-                                                      const SizedBox(width: 4),
-                                                      ConstrainedBox(
-                                                        constraints: const BoxConstraints(maxWidth: 90),
-                                                        child: Text(
-                                                          L10n.of(context).ui_folders_count(
-                                                            provider.currentFiles.where((e) => e.isDirectory).length,
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                            fontWeight: FontWeight.w600,
-                                                            color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 12),
-                                                      Icon(Broken.document, size: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
-                                                      const SizedBox(width: 4),
-                                                      ConstrainedBox(
-                                                        constraints: const BoxConstraints(maxWidth: 90),
-                                                        child: Text(
-                                                          L10n.of(context).ui_files_count(
-                                                            provider.currentFiles.where((e) => !e.isDirectory).length,
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                            fontWeight: FontWeight.w600,
-                                                            color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                              // 顶层：剪贴板摘要（右对齐，临时显示，覆盖计数，不随滚动消失）
-                                              // 长按可拖动悬浮到列表任意位置；双窗口下由 PaneBrowser
-                                              // 各自持有按钮并 clamp 在自身区域内。
-                                              if (provider.hasClipboard)
-                                                FloatingClipboardChip(
-                                                  scope: 'single',
-                                                  boundaryKey: _clipboardBoundaryKey,
-                                                  label: _clipboardLabel(provider),
-                                                  isCut: provider.isCut,
-                                                  maxLabelWidth: 120,
-                                                  visible: widget.isActive,
-                                                  onTap: () => _showClipboardMenuSheet(context, provider),
-                                                ),
-                                            ],
-                                          ),
-                                        );
-                                      },
+                                    Expanded(
+                                      child: PaneBrowser(
+                                        tabIndex: provider.paneTabIndex(0),
+                                        paneIndex: 0,
+                                      ),
                                     ),
                                     Expanded(
-                                      child: NotificationListener<ScrollNotification>(
-                                        onNotification: (n) {
-                                          // issue #42：滚动开始 / 结束切换底栏玻璃层的背景模糊
-                                          // （见 [DirectoryScreen.browseListScrolling]）——
-                                          // 滚动期间冻结模糊，静止后恢复。
-                                          if (n is ScrollStartNotification) {
-                                            DirectoryScreen.browseListScrolling.value = true;
-                                          } else if (n is ScrollEndNotification) {
-                                            DirectoryScreen.browseListScrolling.value = false;
-                                          } else if (n is ScrollUpdateNotification && n.dragDetails != null) {
-                                            _onBrowseListDrag(n.scrollDelta ?? 0, n.metrics.pixels, n.metrics.maxScrollExtent);
-                                          }
-                                          return false;
-                                        },
-                                        // ⚠️ RepaintBoundary（2026-11-27 性能修复）：
-                                        // 文件列表是浏览页最大的一块内容。本项目原先**全库
-                                        // 没有一处 RepaintBoundary**，于是任何一处的重绘
-                                        // （底栏胶囊动画、标签栏指示器、分类卡片阴影……）
-                                        // 都会把脏区一路**上传到根**，逼迫**整屏**重新
-                                        // 光栅化 —— 真机日志实测：
-                                        //   掉帧 402ms (build 56ms, raster 328ms)
-                                        // CPU 侧只占 56ms，光栅化却要 328ms。
-                                        // 套上边界后，列表之外的动画不再牵连它。
-                                        child: RepaintBoundary(
-                                          child: CustomScrollView(
-                                      controller: _scrollController,
-                                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                                      slivers: [
-                      CupertinoSliverRefreshControl(
-                        onRefresh: () => provider.loadDirectory(provider.currentPath, showLoading: false, clearCache: true),
-                      ),
-                      if (provider.currentFiles.isEmpty && !showParentDirectory)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(24),
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Broken.folder_open,
-                                      size: 72,
-                                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  Text(
-                                    L10n.of(context).msge9691076,
-                                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: Theme.of(context).colorScheme.onSurface,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    L10n.of(context).msg551f98ba,
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.only(
-                            // extendBody 后 4-tab/操作栏悬浮在列表上：
-                            // 底部留白 = 底栏总高（padding.bottom 已被 Scaffold
-                            // 抬升），再加一点余量。
-                            bottom: MediaQuery.paddingOf(context).bottom + 8,
-                            left: provider.isGridView ? 16 : 0,
-                            right: provider.isGridView ? 16 : 0,
-                            top: 8,
-                          ),
-                          sliver: provider.isGridView
-                              ? SliverGrid(
-                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: (MediaQuery.sizeOf(context).width / (110 * provider.iconScale)).floor().clamp(2, 10),
-                                    mainAxisSpacing: (12 * provider.itemPaddingMultiplier).clamp(4.0, 24.0),
-                                    crossAxisSpacing: (12 * provider.itemPaddingMultiplier).clamp(4.0, 24.0),
-                                    childAspectRatio: 0.75,
-                                  ),
-                                  delegate: SliverChildBuilderDelegate(
-                                    (context, index) {
-                                      if (showParentDirectory && index == 0) {
-                                        return _buildParentDirectoryItem(context, provider, isGrid: true);
-                                      }
-                                      final item = provider.currentFiles[index - (showParentDirectory ? 1 : 0)];
-                                      final isSelected = provider.selectedPaths.contains(item.path);
-                                      if (item.isDirectory) {
-                                        final itemLongPress = () {
-                                          provider.toggleSelection(item.path);
-                                        };
-                                        return DragDropHandler(
-                                          path: item.path,
-                                          isDirectory: true,
-                                          onLongPress: itemLongPress,
-                                          isRemote: item.isRemote,
-                                          remoteItems: item.remoteSource != null ? [item.remoteSource!] : null,
-                                          child: FolderGridItem(
-                                            folder: item,
-                                            isSelected: isSelected,
-                                            iconScale: provider.iconScale,
-                                            itemPaddingMultiplier: provider.itemPaddingMultiplier,
-                                            onTap: () {
-                                              if (isSelectionMode) {
-                                                provider.toggleSelection(item.path);
-                                              } else {
-                                                _openFolder(provider, item.path);
-                                              }
-                                            },
-                                            onLongPress: provider.enableDragDrop ? null : itemLongPress,
-                                            onIconTap: itemLongPress,
-                                            onAction: (action) => _handleAction(context, action, item.path),
-                                          ),
-                                        );
-                                      } else {
-                                        final itemLongPress = () {
-                                          provider.toggleSelection(item.path);
-                                        };
-                                        return DragDropHandler(
-                                          path: item.path,
-                                          isDirectory: false,
-                                          onLongPress: itemLongPress,
-                                          isRemote: item.isRemote,
-                                          remoteItems: item.remoteSource != null ? [item.remoteSource!] : null,
-                                          child: FileGridItem(
-                                            file: item,
-                                            isSelected: isSelected,
-                                            iconScale: provider.iconScale,
-                                            itemPaddingMultiplier: provider.itemPaddingMultiplier,
-                                            connection: item.isRemote ? provider.activeTab.remoteConnection : null,
-                                            onTap: () {
-                                              if (isSelectionMode) {
-                                                provider.toggleSelection(item.path);
-                                              } else {
-                                                provider.openFile(context, item.path);
-                                              }
-                                            },
-                                            onLongPress: provider.enableDragDrop ? null : itemLongPress,
-                                            onIconTap: itemLongPress,
-                                            onAction: (action) => _handleAction(context, action, item.path),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    childCount: provider.currentFiles.length + (showParentDirectory ? 1 : 0),
-                                  ),
-                                )
-                              : SliverList(
-                                  delegate: SliverChildBuilderDelegate(
-                                    (context, index) {
-                                      if (showParentDirectory && index == 0) {
-                                        return _buildParentDirectoryItem(context, provider, isGrid: false);
-                                      }
-                                      final item = provider.currentFiles[index - (showParentDirectory ? 1 : 0)];
-                                      final isSelected = provider.selectedPaths.contains(item.path);
-                                      if (item.isDirectory) {
-                                        final itemLongPress = () {
-                                          provider.toggleSelection(item.path);
-                                        };
-                                        return DragDropHandler(
-                                          path: item.path,
-                                          isDirectory: true,
-                                          onLongPress: itemLongPress,
-                                          isRemote: item.isRemote,
-                                          remoteItems: item.remoteSource != null ? [item.remoteSource!] : null,
-                                          child: FolderItem(
-                                            folder: item,
-                                            isSelected: isSelected,
-                                            iconScale: provider.iconScale,
-                                            itemPaddingMultiplier: provider.itemPaddingMultiplier,
-                                            onTap: () {
-                                              if (isSelectionMode) {
-                                                provider.toggleSelection(item.path);
-                                              } else {
-                                                _openFolder(provider, item.path);
-                                              }
-                                            },
-                                            onLongPress: provider.enableDragDrop ? null : itemLongPress,
-                                            onIconTap: itemLongPress,
-                                            onAction: (action) => _handleAction(context, action, item.path),
-                                          ),
-                                        );
-                                      } else {
-                                        final itemLongPress = () {
-                                          provider.toggleSelection(item.path);
-                                        };
-                                        return DragDropHandler(
-                                          path: item.path,
-                                          isDirectory: false,
-                                          onLongPress: itemLongPress,
-                                          isRemote: item.isRemote,
-                                          remoteItems: item.remoteSource != null ? [item.remoteSource!] : null,
-                                          child: FileItem(
-                                            file: item,
-                                            isSelected: isSelected,
-                                            iconScale: provider.iconScale,
-                                            itemPaddingMultiplier: provider.itemPaddingMultiplier,
-                                            connection: item.isRemote ? provider.activeTab.remoteConnection : null,
-                                            showOpenWithOption: true,
-                                            onTap: () {
-                                              if (isSelectionMode) {
-                                                provider.toggleSelection(item.path);
-                                              } else {
-                                                provider.openFile(context, item.path);
-                                              }
-                                            },
-                                            onLongPress: provider.enableDragDrop ? null : itemLongPress,
-                                            onIconTap: itemLongPress,
-                                            onAction: (action) => _handleAction(context, action, item.path),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    childCount: provider.currentFiles.length + (showParentDirectory ? 1 : 0),
-                                  ),
-                                ),
-                        ),
-                    ],
-                  ),
-                                ),
-                                    ),
+                                      child: PaneBrowser(
+                                        tabIndex: provider.paneTabIndex(1),
+                                        paneIndex: 1,
+                                      ),
                                     ),
                                   ],
                                 ),
-              );
-            },
-          ),
-        ),
-      ],
-    ),
+                              )
+                            : (provider.isLoading &&
+                                  provider.currentFiles.isEmpty &&
+                                  !provider.isPasting)
+                            ? const Center(child: CircularProgressIndicator())
+                            : provider.needsPermission
+                            ? RestrictedFolderBanner(
+                                onEnableRoot: () => provider.enableRootMode(),
+                                onEnableShizuku: () =>
+                                    provider.enableShizukuMode(),
+                                onGoBack: provider.canGoBack
+                                    ? () => _goBack(provider)
+                                    : null,
+                                isRootAvailable: provider.isRootAvailable,
+                              )
+                            : Column(
+                                children: [
+                                  // 顶部剪贴板栏（折叠/展开）+ 复制/剪切进度最小化浮窗（单窗口同样生效，靠左）
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable: provider.progressMinimized,
+                                    builder: (ctx, progressMin, _) {
+                                      return AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
+                                        curve: Curves.easeInOut,
+                                        height:
+                                            (progressMin ||
+                                                provider.hasClipboard ||
+                                                provider.showFolderFileCount)
+                                            ? 28.0
+                                            : 0.0,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme
+                                              .colorScheme
+                                              .surfaceVariant
+                                              .withValues(alpha: 0.25),
+                                          border: Border(
+                                            bottom: BorderSide(
+                                              color: theme.colorScheme.outline
+                                                  .withValues(alpha: 0.08),
+                                            ),
+                                          ),
+                                        ),
+                                        child: Stack(
+                                          children: [
+                                            // 底层：进度浮窗按钮 + 文件/文件夹计数（左对齐填充整行）
+                                            Positioned.fill(
+                                              child: Row(
+                                                children: [
+                                                  // 左侧：复制/剪切进度最小化浮窗按钮（点击后台后出现，可重新打开进度页）
+                                                  if (progressMin)
+                                                    GestureDetector(
+                                                      onTap: () {
+                                                        provider
+                                                                .progressNotifier
+                                                                .backgroundMode =
+                                                            false;
+                                                        provider
+                                                                .progressMinimized
+                                                                .value =
+                                                            false;
+                                                        FileOperationProgressDialog.show(
+                                                          ctx,
+                                                          provider,
+                                                        );
+                                                      },
+                                                      child: Container(
+                                                        width: 22,
+                                                        height: 22,
+                                                        margin:
+                                                            const EdgeInsets.only(
+                                                              right: 6,
+                                                            ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .primary
+                                                                  .withValues(
+                                                                    alpha: 0.12,
+                                                                  ),
+                                                              border: Border.all(
+                                                                color: theme
+                                                                    .colorScheme
+                                                                    .primary
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.45,
+                                                                    ),
+                                                                width: 0.5,
+                                                              ),
+                                                            ),
+                                                        child: Stack(
+                                                          alignment:
+                                                              Alignment.center,
+                                                          children: [
+                                                            SizedBox(
+                                                              width: 14,
+                                                              height: 14,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                valueColor:
+                                                                    AlwaysStoppedAnimation<
+                                                                      Color
+                                                                    >(
+                                                                      theme
+                                                                          .colorScheme
+                                                                          .primary,
+                                                                    ),
+                                                              ),
+                                                            ),
+                                                            Icon(
+                                                              Icons.sync,
+                                                              size: 9,
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .primary,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  // 中间：文件/文件夹计数（开启计数即显示，多选时也保留，避免顶部区域高度变化导致列表跳动）
+                                                  if (provider
+                                                      .showFolderFileCount) ...[
+                                                    const SizedBox(width: 10),
+                                                    Icon(
+                                                      Broken.folder,
+                                                      size: 13,
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurface
+                                                          .withValues(
+                                                            alpha: 0.7,
+                                                          ),
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                            maxWidth: 90,
+                                                          ),
+                                                      child: Text(
+                                                        L10n.of(
+                                                          context,
+                                                        ).ui_folders_count(
+                                                          provider.currentFiles
+                                                              .where(
+                                                                (e) => e
+                                                                    .isDirectory,
+                                                              )
+                                                              .length,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(
+                                                                alpha: 0.8,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Icon(
+                                                      Broken.document,
+                                                      size: 13,
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurface
+                                                          .withValues(
+                                                            alpha: 0.7,
+                                                          ),
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                            maxWidth: 90,
+                                                          ),
+                                                      child: Text(
+                                                        L10n.of(
+                                                          context,
+                                                        ).ui_files_count(
+                                                          provider.currentFiles
+                                                              .where(
+                                                                (e) => !e
+                                                                    .isDirectory,
+                                                              )
+                                                              .length,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(
+                                                                alpha: 0.8,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                            // 顶层：剪贴板摘要（右对齐，临时显示，覆盖计数，不随滚动消失）
+                                            // 长按可拖动悬浮到列表任意位置；双窗口下由 PaneBrowser
+                                            // 各自持有按钮并 clamp 在自身区域内。
+                                            if (provider.hasClipboard)
+                                              FloatingClipboardChip(
+                                                scope: 'single',
+                                                boundaryKey:
+                                                    _clipboardBoundaryKey,
+                                                label: _clipboardLabel(
+                                                  provider,
+                                                ),
+                                                isCut: provider.isCut,
+                                                maxLabelWidth: 120,
+                                                visible: widget.isActive,
+                                                onTap: () =>
+                                                    _showClipboardMenuSheet(
+                                                      context,
+                                                      provider,
+                                                    ),
+                                              ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  Expanded(
+                                    child: Stack(
+                                      children: [
+                                        NotificationListener<
+                                          ScrollNotification
+                                        >(
+                                          onNotification: (n) {
+                                            // issue #42：滚动开始 / 结束切换底栏玻璃层的背景模糊
+                                            // （见 [DirectoryScreen.browseListScrolling]）——
+                                            // 滚动期间冻结模糊，静止后恢复。
+                                            if (n is ScrollStartNotification) {
+                                              DirectoryScreen
+                                                      .browseListScrolling
+                                                      .value =
+                                                  true;
+                                            } else if (n
+                                                is ScrollEndNotification) {
+                                              DirectoryScreen
+                                                      .browseListScrolling
+                                                      .value =
+                                                  false;
+                                            } else if (n
+                                                    is ScrollUpdateNotification &&
+                                                n.dragDetails != null) {
+                                              _onBrowseListDrag(
+                                                n.scrollDelta ?? 0,
+                                                n.metrics.pixels,
+                                                n.metrics.maxScrollExtent,
+                                              );
+                                            }
+                                            return false;
+                                          },
+                                          // ⚠️ RepaintBoundary（2026-11-27 性能修复）：
+                                          // 文件列表是浏览页最大的一块内容。本项目原先**全库
+                                          // 没有一处 RepaintBoundary**，于是任何一处的重绘
+                                          // （底栏胶囊动画、标签栏指示器、分类卡片阴影……）
+                                          // 都会把脏区一路**上传到根**，逼迫**整屏**重新
+                                          // 光栅化 —— 真机日志实测：
+                                          //   掉帧 402ms (build 56ms, raster 328ms)
+                                          // CPU 侧只占 56ms，光栅化却要 328ms。
+                                          // 套上边界后，列表之外的动画不再牵连它。
+                                          child: RepaintBoundary(
+                                            child: CustomScrollView(
+                                              controller: _scrollController,
+                                              physics: const BouncingScrollPhysics(
+                                                parent:
+                                                    AlwaysScrollableScrollPhysics(),
+                                              ),
+                                              slivers: [
+                                                CupertinoSliverRefreshControl(
+                                                  onRefresh: () =>
+                                                      provider.loadDirectory(
+                                                        provider.currentPath,
+                                                        showLoading: false,
+                                                        clearCache: true,
+                                                      ),
+                                                ),
+                                                if (provider
+                                                        .currentFiles
+                                                        .isEmpty &&
+                                                    !showParentDirectory)
+                                                  SliverFillRemaining(
+                                                    hasScrollBody: false,
+                                                    child: Center(
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 24,
+                                                              vertical: 32,
+                                                            ),
+                                                        child: Column(
+                                                          mainAxisAlignment:
+                                                              MainAxisAlignment
+                                                                  .center,
+                                                          children: [
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets.all(
+                                                                    24,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color:
+                                                                    Theme.of(
+                                                                          context,
+                                                                        )
+                                                                        .colorScheme
+                                                                        .primary
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.08,
+                                                                        ),
+                                                                shape: BoxShape
+                                                                    .circle,
+                                                              ),
+                                                              child: Icon(
+                                                                Broken
+                                                                    .folder_open,
+                                                                size: 72,
+                                                                color:
+                                                                    Theme.of(
+                                                                          context,
+                                                                        )
+                                                                        .colorScheme
+                                                                        .primary
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.6,
+                                                                        ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 24,
+                                                            ),
+                                                            Text(
+                                                              L10n.of(
+                                                                context,
+                                                              ).msge9691076,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .titleLarge
+                                                                  ?.copyWith(
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold,
+                                                                    color: Theme.of(
+                                                                      context,
+                                                                    ).colorScheme.onSurface,
+                                                                  ),
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 8,
+                                                            ),
+                                                            Text(
+                                                              L10n.of(
+                                                                context,
+                                                              ).msg551f98ba,
+                                                              textAlign:
+                                                                  TextAlign
+                                                                      .center,
+                                                              style: Theme.of(context)
+                                                                  .textTheme
+                                                                  .bodyMedium
+                                                                  ?.copyWith(
+                                                                    color:
+                                                                        Theme.of(
+                                                                          context,
+                                                                        ).colorScheme.onSurface.withValues(
+                                                                          alpha:
+                                                                              0.55,
+                                                                        ),
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                else
+                                                  SliverPadding(
+                                                    padding: EdgeInsets.only(
+                                                      // extendBody 后 4-tab/操作栏悬浮在列表上：
+                                                      // 底部留白 = 底栏总高（padding.bottom 已被 Scaffold
+                                                      // 抬升），再加一点余量。
+                                                      bottom:
+                                                          MediaQuery.paddingOf(
+                                                            context,
+                                                          ).bottom +
+                                                          8,
+                                                      left: provider.isGridView
+                                                          ? 16
+                                                          : 0,
+                                                      right: provider.isGridView
+                                                          ? 16
+                                                          : 0,
+                                                      top: 8,
+                                                    ),
+                                                    sliver: provider.isGridView
+                                                        ? SliverGrid(
+                                                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                                              crossAxisCount:
+                                                                  (MediaQuery.sizeOf(
+                                                                            context,
+                                                                          ).width /
+                                                                          (110 *
+                                                                              provider.iconScale))
+                                                                      .floor()
+                                                                      .clamp(
+                                                                        2,
+                                                                        10,
+                                                                      ),
+                                                              mainAxisSpacing:
+                                                                  (12 *
+                                                                          provider
+                                                                              .itemPaddingMultiplier)
+                                                                      .clamp(
+                                                                        4.0,
+                                                                        24.0,
+                                                                      ),
+                                                              crossAxisSpacing:
+                                                                  (12 *
+                                                                          provider
+                                                                              .itemPaddingMultiplier)
+                                                                      .clamp(
+                                                                        4.0,
+                                                                        24.0,
+                                                                      ),
+                                                              childAspectRatio:
+                                                                  0.75,
+                                                            ),
+                                                            delegate: SliverChildBuilderDelegate(
+                                                              (context, index) {
+                                                                if (showParentDirectory &&
+                                                                    index ==
+                                                                        0) {
+                                                                  return _buildParentDirectoryItem(
+                                                                    context,
+                                                                    provider,
+                                                                    isGrid:
+                                                                        true,
+                                                                  );
+                                                                }
+                                                                final item =
+                                                                    provider
+                                                                        .currentFiles[index -
+                                                                        (showParentDirectory
+                                                                            ? 1
+                                                                            : 0)];
+                                                                final isSelected = provider
+                                                                    .selectedPaths
+                                                                    .contains(
+                                                                      item.path,
+                                                                    );
+                                                                if (item
+                                                                    .isDirectory) {
+                                                                  final itemLongPress = () {
+                                                                    provider.longPressSelect(
+                                                                      item.path,
+                                                                    );
+                                                                  };
+                                                                  return DragDropHandler(
+                                                                    path: item
+                                                                        .path,
+                                                                    isDirectory:
+                                                                        true,
+                                                                    onLongPress:
+                                                                        itemLongPress,
+                                                                    isRemote: item
+                                                                        .isRemote,
+                                                                    remoteItems:
+                                                                        item.remoteSource !=
+                                                                            null
+                                                                        ? [
+                                                                            item.remoteSource!,
+                                                                          ]
+                                                                        : null,
+                                                                    child: FolderGridItem(
+                                                                      folder:
+                                                                          item,
+                                                                      isSelected:
+                                                                          isSelected,
+                                                                      iconScale:
+                                                                          provider
+                                                                              .iconScale,
+                                                                      itemPaddingMultiplier:
+                                                                          provider
+                                                                              .itemPaddingMultiplier,
+                                                                      onTap: () {
+                                                                        if (isSelectionMode) {
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          );
+                                                                        } else {
+                                                                          _openFolder(
+                                                                            provider,
+                                                                            item.path,
+                                                                          );
+                                                                        }
+                                                                      },
+                                                                      onLongPress:
+                                                                          provider
+                                                                              .enableDragDrop
+                                                                          ? null
+                                                                          : itemLongPress,
+                                                                      onIconTap: () =>
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          ),
+                                                                      onAction: (action) => _handleAction(
+                                                                        context,
+                                                                        action,
+                                                                        item.path,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                } else {
+                                                                  final itemLongPress = () {
+                                                                    provider.longPressSelect(
+                                                                      item.path,
+                                                                    );
+                                                                  };
+                                                                  return DragDropHandler(
+                                                                    path: item
+                                                                        .path,
+                                                                    isDirectory:
+                                                                        false,
+                                                                    onLongPress:
+                                                                        itemLongPress,
+                                                                    isRemote: item
+                                                                        .isRemote,
+                                                                    remoteItems:
+                                                                        item.remoteSource !=
+                                                                            null
+                                                                        ? [
+                                                                            item.remoteSource!,
+                                                                          ]
+                                                                        : null,
+                                                                    child: FileGridItem(
+                                                                      file:
+                                                                          item,
+                                                                      isSelected:
+                                                                          isSelected,
+                                                                      iconScale:
+                                                                          provider
+                                                                              .iconScale,
+                                                                      itemPaddingMultiplier:
+                                                                          provider
+                                                                              .itemPaddingMultiplier,
+                                                                      connection:
+                                                                          item.isRemote
+                                                                          ? provider.activeTab.remoteConnection
+                                                                          : null,
+                                                                      onTap: () {
+                                                                        if (isSelectionMode) {
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          );
+                                                                        } else {
+                                                                          provider.openFile(
+                                                                            context,
+                                                                            item.path,
+                                                                          );
+                                                                        }
+                                                                      },
+                                                                      onLongPress:
+                                                                          provider
+                                                                              .enableDragDrop
+                                                                          ? null
+                                                                          : itemLongPress,
+                                                                      onIconTap: () =>
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          ),
+                                                                      onAction: (action) => _handleAction(
+                                                                        context,
+                                                                        action,
+                                                                        item.path,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                }
+                                                              },
+                                                              childCount:
+                                                                  provider
+                                                                      .currentFiles
+                                                                      .length +
+                                                                  (showParentDirectory
+                                                                      ? 1
+                                                                      : 0),
+                                                            ),
+                                                          )
+                                                        : SliverList(
+                                                            delegate: SliverChildBuilderDelegate(
+                                                              (context, index) {
+                                                                if (showParentDirectory &&
+                                                                    index ==
+                                                                        0) {
+                                                                  return _buildParentDirectoryItem(
+                                                                    context,
+                                                                    provider,
+                                                                    isGrid:
+                                                                        false,
+                                                                  );
+                                                                }
+                                                                final item =
+                                                                    provider
+                                                                        .currentFiles[index -
+                                                                        (showParentDirectory
+                                                                            ? 1
+                                                                            : 0)];
+                                                                final isSelected = provider
+                                                                    .selectedPaths
+                                                                    .contains(
+                                                                      item.path,
+                                                                    );
+                                                                if (item
+                                                                    .isDirectory) {
+                                                                  final itemLongPress = () {
+                                                                    provider.longPressSelect(
+                                                                      item.path,
+                                                                    );
+                                                                  };
+                                                                  return DragDropHandler(
+                                                                    path: item
+                                                                        .path,
+                                                                    isDirectory:
+                                                                        true,
+                                                                    onLongPress:
+                                                                        itemLongPress,
+                                                                    isRemote: item
+                                                                        .isRemote,
+                                                                    remoteItems:
+                                                                        item.remoteSource !=
+                                                                            null
+                                                                        ? [
+                                                                            item.remoteSource!,
+                                                                          ]
+                                                                        : null,
+                                                                    child: FolderItem(
+                                                                      folder:
+                                                                          item,
+                                                                      isSelected:
+                                                                          isSelected,
+                                                                      iconScale:
+                                                                          provider
+                                                                              .iconScale,
+                                                                      itemPaddingMultiplier:
+                                                                          provider
+                                                                              .itemPaddingMultiplier,
+                                                                      onTap: () {
+                                                                        if (isSelectionMode) {
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          );
+                                                                        } else {
+                                                                          _openFolder(
+                                                                            provider,
+                                                                            item.path,
+                                                                          );
+                                                                        }
+                                                                      },
+                                                                      onLongPress:
+                                                                          provider
+                                                                              .enableDragDrop
+                                                                          ? null
+                                                                          : itemLongPress,
+                                                                      onIconTap: () =>
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          ),
+                                                                      onAction: (action) => _handleAction(
+                                                                        context,
+                                                                        action,
+                                                                        item.path,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                } else {
+                                                                  final itemLongPress = () {
+                                                                    provider.longPressSelect(
+                                                                      item.path,
+                                                                    );
+                                                                  };
+                                                                  return DragDropHandler(
+                                                                    path: item
+                                                                        .path,
+                                                                    isDirectory:
+                                                                        false,
+                                                                    onLongPress:
+                                                                        itemLongPress,
+                                                                    isRemote: item
+                                                                        .isRemote,
+                                                                    remoteItems:
+                                                                        item.remoteSource !=
+                                                                            null
+                                                                        ? [
+                                                                            item.remoteSource!,
+                                                                          ]
+                                                                        : null,
+                                                                    child: FileItem(
+                                                                      file:
+                                                                          item,
+                                                                      isSelected:
+                                                                          isSelected,
+                                                                      iconScale:
+                                                                          provider
+                                                                              .iconScale,
+                                                                      itemPaddingMultiplier:
+                                                                          provider
+                                                                              .itemPaddingMultiplier,
+                                                                      connection:
+                                                                          item.isRemote
+                                                                          ? provider.activeTab.remoteConnection
+                                                                          : null,
+                                                                      showOpenWithOption:
+                                                                          true,
+                                                                      onTap: () {
+                                                                        if (isSelectionMode) {
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          );
+                                                                        } else {
+                                                                          provider.openFile(
+                                                                            context,
+                                                                            item.path,
+                                                                          );
+                                                                        }
+                                                                      },
+                                                                      onLongPress:
+                                                                          provider
+                                                                              .enableDragDrop
+                                                                          ? null
+                                                                          : itemLongPress,
+                                                                      onIconTap: () =>
+                                                                          provider.toggleSelection(
+                                                                            item.path,
+                                                                          ),
+                                                                      onAction: (action) => _handleAction(
+                                                                        context,
+                                                                        action,
+                                                                        item.path,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                                }
+                                                              },
+                                                              childCount:
+                                                                  provider
+                                                                      .currentFiles
+                                                                      .length +
+                                                                  (showParentDirectory
+                                                                      ? 1
+                                                                      : 0),
+                                                            ),
+                                                          ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        // 单窗口快滚滑块：右缘浮动，拖动可快速滚动列表；
+                                        // 仅单窗口分支内（双窗口宽度减半 + 贴近分屏线，不显示）
+                                        FastScrollThumb(
+                                          controller: _scrollController,
+                                          active: widget.isActive,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
             floatingActionButtonLocation: null,
             floatingActionButton: null,
             // 底部 4-tab 导航由 HomeScreen 统一提供；选择模式使用选择操作栏。
@@ -2139,8 +3003,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   // 被顶高一截。
                   height: isSelectionMode
                       ? 0.0
-                      : (MediaQuery.paddingOf(context).bottom - kLiquidNavTopGap)
-                          .clamp(0.0, double.infinity),
+                      : (MediaQuery.paddingOf(context).bottom -
+                                kLiquidNavTopGap)
+                            .clamp(0.0, double.infinity),
                 ),
               ],
             ),
@@ -2150,8 +3015,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     );
   }
 
-
-  Widget _buildActiveFilterBanner(BuildContext context, FileManagerProvider provider) {
+  Widget _buildActiveFilterBanner(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
     final theme = Theme.of(context);
     final filter = provider.filterType;
     String label = '';
@@ -2213,18 +3080,27 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             ),
             TextButton.icon(
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 backgroundColor: color.withValues(alpha: 0.15),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () => provider.toggleHideFoldersInFilter(),
               icon: Icon(
-                provider.hideFoldersInFilter ? Broken.folder : Broken.folder_connection,
+                provider.hideFoldersInFilter
+                    ? Broken.folder
+                    : Broken.folder_connection,
                 color: color,
                 size: 15,
               ),
               label: Text(
-                provider.hideFoldersInFilter ? L10n.of(context).ui_show_folders : L10n.of(context).msg0e77af8a,
+                provider.hideFoldersInFilter
+                    ? L10n.of(context).ui_show_folders
+                    : L10n.of(context).msg0e77af8a,
                 style: TextStyle(
                   color: color,
                   fontWeight: FontWeight.bold,
@@ -2258,7 +3134,11 @@ class _BreadcrumbClipper extends CustomClipper<Path> {
   final bool hasRightArrow;
   final double arrowWidth;
 
-  _BreadcrumbClipper({required this.hasLeftIndent, required this.hasRightArrow, required this.arrowWidth});
+  _BreadcrumbClipper({
+    required this.hasLeftIndent,
+    required this.hasRightArrow,
+    required this.arrowWidth,
+  });
 
   @override
   Path getClip(Size size) {
@@ -2345,15 +3225,22 @@ class _AnimatedTitleButton extends StatefulWidget {
   State<_AnimatedTitleButton> createState() => _AnimatedTitleButtonState();
 }
 
-class _AnimatedTitleButtonState extends State<_AnimatedTitleButton> with SingleTickerProviderStateMixin {
+class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 100));
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.94).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.94,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -2382,13 +3269,20 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton> with SingleT
               widget.onTap();
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10.0,
+                vertical: 6.0,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     L10n.of(context).ui_files,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22, letterSpacing: -0.5),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 22,
+                      letterSpacing: -0.5,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Container(
@@ -2397,7 +3291,11 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton> with SingleT
                       color: theme.colorScheme.primary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(Broken.arrow_down_2, size: 16, color: theme.colorScheme.primary),
+                    child: Icon(
+                      Broken.arrow_down_2,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ],
               ),

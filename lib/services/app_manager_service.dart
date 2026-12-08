@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart'; // XFile（分享列表构造）；实际发送走 NativeShareService
+import 'native_share_service.dart';
 import '../core/utils.dart';
 import '../models/app_info_model.dart';
 
@@ -299,7 +300,11 @@ class AppManagerService {
       }
 
       if (filesToShare.isNotEmpty) {
-        await Share.shareXFiles(filesToShare, text: 'Sharing APK for ${app.name}');
+        // 原生分享通道（ClipData 双保险，修复 vivo 智慧小窗授权丢失），见 NativeShareService
+        await NativeShareService.shareFiles(
+          filesToShare.map((f) => f.path).toList(),
+          text: 'Sharing APK for ${app.name}',
+        );
       }
     } catch (e) {
       debugPrint('Error sharing app: $e');
@@ -324,7 +329,11 @@ class AppManagerService {
       }
 
       if (filesToShare.isNotEmpty) {
-        await Share.shareXFiles(filesToShare, text: 'Sharing APKs of selected apps');
+        // 原生分享通道（ClipData 双保险，修复 vivo 智慧小窗授权丢失），见 NativeShareService
+        await NativeShareService.shareFiles(
+          filesToShare.map((f) => f.path).toList(),
+          text: 'Sharing APKs of selected apps',
+        );
       }
     } catch (e) {
       debugPrint('Error batch sharing apps: $e');

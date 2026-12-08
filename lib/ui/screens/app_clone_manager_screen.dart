@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:zenfile/services/native_share_service.dart';
 
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../models/app_info_model.dart';
@@ -139,7 +139,7 @@ class _AppCloneManagerScreenState extends State<AppCloneManagerScreen> {
         break;
       case 'share':
         try {
-          await Share.shareXFiles([XFile(file.path)]);
+          await NativeShareService.shareFiles([file.path]);
         } catch (_) {}
         break;
       case 'delete':

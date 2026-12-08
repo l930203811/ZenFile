@@ -30,6 +30,7 @@ import 'video_player/video_player_screen.dart';
 import 'audio_player/audio_player_screen.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/action_bar_button.dart';
+import '../widgets/fast_scroll_thumb.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/selection_action_bar.dart';
@@ -116,12 +117,25 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   Set<String> _selectedFilePaths = {};
   Set<String> _selectedAssetIds = {};
 
+  /// 长按范围选择的锚点键（_keyOfItem 格式）。
+  String? _rangeAnchorKey;
+
+  /// 当前可见列表的有序键（各列表构建器 build 时写入，供长按范围填充定位索引）。
+  List<String> _visibleOrderKeys = const [];
+
   bool get _isSelectionMode =>
       _selectedFilePaths.isNotEmpty || _selectedAssetIds.isNotEmpty;
 
   bool _showFoldersMode = false;
   List<AssetEntity> _albumAssets = [];
   bool _loadingAlbum = false;
+
+  /// 分类页主列表滚动控制器（快滚滑块用）。
+  ///
+  /// 同一时间只会挂载一个滚动视图（grid/list/分组视图/文件夹视图互斥），
+  /// 各列表构建器的滚动视图统一挂到这个 controller 上；视图切换时 offset
+  /// 会由新视图的 applyContentDimensions 自动 clamp，不会越界。
+  final ScrollController _categoryScrollController = ScrollController();
 
   /// 按月分组视图中被折叠的月份（组头文本为键，默认全部展开）
   final Set<String> _collapsedMonthGroups = <String>{};
@@ -811,6 +825,88 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     ShellNavigator.setChildSelectionMode(_isSelectionMode);
   }
 
+  /// 条目在范围选择中的键：文件条目用路径，媒体库资产用 `asset:<id>`。
+  String _keyOfItem(dynamic item) {
+    if (item is AssetEntity) return 'asset:${item.id}';
+    final p = _sampleItemPath(item);
+    return p ?? 'unknown:${item.hashCode}';
+  }
+
+  /// 把一次选择（路径 / 资产 id）转换为范围选择键。
+  String? _keyOfSelection(String? filePath, String? assetId) {
+    if (filePath != null && filePath.isNotEmpty) return filePath;
+    if (assetId != null && assetId.isNotEmpty) return 'asset:$assetId';
+    return null;
+  }
+
+  /// 长按选择（范围填充版）：
+  /// - 非多选状态：选中该项并记录为锚点（与 _toggleSelection 单选行为一致）；
+  /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前显示顺序，含两端）
+  ///   加入选中；锚点失效时以列表中第一个已选中项为新锚点。
+  /// 单击（_toggleSelection）不触发填充，只做普通勾选/取消勾选。
+  void _longPressSelect(String? filePath, String? assetId) {
+    final curKey = _keyOfSelection(filePath, assetId);
+    if (curKey == null) return;
+    if (!_isSelectionMode || _visibleOrderKeys.isEmpty) {
+      _rangeAnchorKey = curKey;
+      _toggleSelection(filePath, assetId);
+      return;
+    }
+    final curIdx = _visibleOrderKeys.indexOf(curKey);
+    if (curIdx < 0) {
+      // 不在当前可见列表：退化为普通单选切换
+      _rangeAnchorKey = curKey;
+      _toggleSelection(filePath, assetId);
+      return;
+    }
+    int anchorIdx = -1;
+    final anchor = _rangeAnchorKey;
+    if (anchor != null) {
+      final i = _visibleOrderKeys.indexOf(anchor);
+      // 主锚点仅在其条目仍处于选中状态时有效（否则以第一个已选中项为准）
+      if (i >= 0) {
+        final k = _visibleOrderKeys[i];
+        final isSel = k.startsWith('asset:')
+            ? _selectedAssetIds.contains(k.substring(6))
+            : _selectedFilePaths.contains(k);
+        if (isSel) anchorIdx = i;
+      }
+    }
+    if (anchorIdx < 0) {
+      for (int i = 0; i < _visibleOrderKeys.length; i++) {
+        final k = _visibleOrderKeys[i];
+        final isSel = k.startsWith('asset:')
+            ? _selectedAssetIds.contains(k.substring(6))
+            : _selectedFilePaths.contains(k);
+        if (isSel) {
+          anchorIdx = i;
+          break;
+        }
+      }
+    }
+    if (anchorIdx < 0) {
+      // 已选中项都不在当前列表：退化为普通单选切换
+      _rangeAnchorKey = curKey;
+      _toggleSelection(filePath, assetId);
+      return;
+    }
+    final lo = anchorIdx < curIdx ? anchorIdx : curIdx;
+    final hi = anchorIdx < curIdx ? curIdx : anchorIdx;
+    setState(() {
+      for (int i = lo; i <= hi; i++) {
+        final k = _visibleOrderKeys[i];
+        if (k.startsWith('asset:')) {
+          _selectedAssetIds.add(k.substring(6));
+        } else {
+          _selectedFilePaths.add(k);
+        }
+      }
+      // 锚点前移到本次长按项（连续长按可继续扩展范围）
+      _rangeAnchorKey = curKey;
+    });
+    ShellNavigator.setChildSelectionMode(_isSelectionMode);
+  }
+
   void _selectAll(MediaProvider provider) {
     final filePaths = <String>{};
     final assetIds = <String>{};
@@ -964,6 +1060,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     setState(() {
       _selectedFilePaths.clear();
       _selectedAssetIds.clear();
+      _rangeAnchorKey = null;
     });
     ShellNavigator.setChildSelectionMode(_isSelectionMode);
   }
@@ -972,6 +1069,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   void dispose() {
     // 离开本页时复位壳层选择态，避免返回首页后 4-tab 被一直隐藏。
     ShellNavigator.setChildSelectionMode(false);
+    _categoryScrollController.dispose();
     super.dispose();
   }
 
@@ -2310,46 +2408,56 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             .basename(a.key)
                             .compareTo(path_helper.basename(b.key));
                       });
-                      return GridView.builder(
-                        padding: EdgeInsets.fromLTRB(
-                          12,
-                          12,
-                          12,
-                          12 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        physics: const BouncingScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.95,
+                      // 文件夹视图同样叠加快滚滑块（与文件视图行为一致）
+                      return Stack(
+                        children: [
+                          GridView.builder(
+                            controller: _categoryScrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              12,
+                              12,
+                              12 + MediaQuery.paddingOf(context).bottom,
                             ),
-                        itemCount: entries.length,
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          final dir = entry.key;
-                          final items = entry.value;
-                          final samplePath = _sampleItemPath(items.first);
-                          return _MediaFolderTile(
-                            folderPath: dir,
-                            count: items.length,
-                            mediaType: widget.mediaType,
-                            samplePath: samplePath,
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                _slideRoute(
-                                  MediaCategoryScreen(
-                                    mediaType: widget.mediaType,
-                                    folderPath: dir,
-                                    onNavigateTab: widget.onNavigateTab,
-                                  ),
+                            physics: const BouncingScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                  childAspectRatio: 0.95,
                                 ),
+                            itemCount: entries.length,
+                            itemBuilder: (context, index) {
+                              final entry = entries[index];
+                              final dir = entry.key;
+                              final items = entry.value;
+                              final samplePath = _sampleItemPath(items.first);
+                              return _MediaFolderTile(
+                                folderPath: dir,
+                                count: items.length,
+                                mediaType: widget.mediaType,
+                                samplePath: samplePath,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    _slideRoute(
+                                      MediaCategoryScreen(
+                                        mediaType: widget.mediaType,
+                                        folderPath: dir,
+                                        onNavigateTab: widget.onNavigateTab,
+                                      ),
+                                    ),
+                                  );
+                                },
                               );
                             },
-                          );
-                        },
+                          ),
+                          FastScrollThumb(
+                            controller: _categoryScrollController,
+                            active: true,
+                          ),
+                        ],
                       );
                     }
                   }
@@ -2598,7 +2706,17 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   }
 
                   if (content != null) {
-                    return content;
+                    // 主列表统一叠加快滚滑块：grid/list/分组视图都经由 content
+                    // 收口，一处接入覆盖全部类别视图（文件夹视图单独处理）。
+                    return Stack(
+                      children: [
+                        content,
+                        FastScrollThumb(
+                          controller: _categoryScrollController,
+                          active: true,
+                        ),
+                      ],
+                    );
                   }
 
                   // 数据为空时，根据加载状态决定显示 shimmer / 加载失败 / 空状态
@@ -3254,6 +3372,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final entries = grouped.entries.toList();
 
     return CustomScrollView(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       slivers: [
         for (final entry in entries) ...[
@@ -3510,7 +3629,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               }
             },
-            onLongPress: () => _toggleSelection(null, item.id),
+            onLongPress: () => _longPressSelect(null, item.id),
           )
         else if (!isAsset && showThumb)
           _RemoteAwareImageTile(
@@ -3564,8 +3683,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               }
             },
             onLongPress: () => isAsset
-                ? _toggleSelection(null, item.id)
-                : _toggleSelection(path, null),
+                ? _longPressSelect(null, item.id)
+                : _longPressSelect(path, null),
             child: Container(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
               child: Center(
@@ -3667,6 +3786,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGrouped,
     bool isGridView,
   ) {
+    // 记录当前显示顺序（长按范围填充按此索引定位）
+    _visibleOrderKeys = images.map(_keyOfItem).toList();
     if (images.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -3712,6 +3833,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     if (isGridView) {
       return GridView.builder(
+        controller: _categoryScrollController,
         padding: EdgeInsets.fromLTRB(
           6,
           6,
@@ -3754,6 +3876,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       );
     }
     return ListView.builder(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       itemCount: images.length,
       itemBuilder: (context, index) {
@@ -3842,7 +3965,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         }
       },
       onLongPress: () =>
-          _toggleSelection(isAsset ? null : path, isAsset ? id : null),
+          _longPressSelect(isAsset ? null : path, isAsset ? id : null),
       leading: Stack(
         children: [
           ClipRRect(
@@ -4027,7 +4150,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               }
             },
-            onLongPress: () => _toggleSelection(null, item.id),
+            onLongPress: () => _longPressSelect(null, item.id),
           )
         else if (isRemote && showThumb)
           _RemoteVideoTile(
@@ -4050,7 +4173,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 });
               }
             },
-            onLongPress: () => _toggleSelection(path, null),
+            onLongPress: () => _longPressSelect(path, null),
           )
         else
           GestureDetector(
@@ -4077,7 +4200,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 });
               }
             },
-            onLongPress: () => _toggleSelection(path, null),
+            onLongPress: () => _longPressSelect(path, null),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: _LocalVideoTile(
@@ -4176,6 +4299,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGrouped,
     bool isGridView,
   ) {
+    // 记录当前显示顺序（长按范围填充按此索引定位）
+    _visibleOrderKeys = videos.map(_keyOfItem).toList();
     if (videos.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -4221,6 +4346,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     if (isGridView) {
       return GridView.builder(
+        controller: _categoryScrollController,
         padding: EdgeInsets.fromLTRB(
           6,
           6,
@@ -4263,6 +4389,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       );
     }
     return ListView.builder(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       itemCount: videos.length,
       itemBuilder: (context, index) {
@@ -4367,7 +4494,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         }
       },
       onLongPress: () =>
-          _toggleSelection(isAsset ? null : path, isAsset ? id : null),
+          _longPressSelect(isAsset ? null : path, isAsset ? id : null),
       leading: Stack(
         children: [
           // 缩略图受开关控制：本地开关关闭时不显示任何缩略图；
@@ -4508,7 +4635,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           });
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       leading: Stack(
         children: [
           Container(
@@ -4653,6 +4780,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGrouped,
     bool isGridView,
   ) {
+    // 记录当前显示顺序（长按范围填充按此索引定位）
+    _visibleOrderKeys = audios.map(_keyOfItem).toList();
     if (audios.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<SongModel>(
@@ -4697,6 +4826,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     if (isGridView) {
       return GridView.builder(
+        controller: _categoryScrollController,
         padding: EdgeInsets.fromLTRB(
           6,
           6,
@@ -4736,6 +4866,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       );
     }
     return ListView.builder(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       itemCount: audios.length,
       itemBuilder: (context, index) {
@@ -4826,7 +4957,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           });
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -4966,7 +5097,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       leading: Stack(
         children: [
           Container(
@@ -5050,6 +5181,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGrouped,
     bool isGridView,
   ) {
+    // 记录当前显示顺序（长按范围填充按此索引定位）
+    _visibleOrderKeys = documents.map(_keyOfItem).toList();
     if (documents.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(
@@ -5088,6 +5221,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     if (isGridView) {
       return GridView.builder(
+        controller: _categoryScrollController,
         padding: EdgeInsets.fromLTRB(
           6,
           6,
@@ -5123,6 +5257,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       );
     }
     return ListView.builder(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: documents.length,
@@ -5175,7 +5310,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -5309,7 +5444,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       leading: Stack(
         children: [
           Container(
@@ -5440,6 +5575,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGrouped,
     bool isGridView,
   ) {
+    // 记录当前显示顺序（长按范围填充按此索引定位）
+    _visibleOrderKeys = files.map(_keyOfItem).toList();
     if (files.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(
@@ -5478,6 +5615,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     if (isGridView) {
       return GridView.builder(
+        controller: _categoryScrollController,
         padding: EdgeInsets.fromLTRB(
           6,
           6,
@@ -5513,6 +5651,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       );
     }
     return ListView.builder(
+      controller: _categoryScrollController,
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: files.length,
@@ -5562,7 +5701,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _toggleSelection(path, null),
+      onLongPress: () => _longPressSelect(path, null),
       child: Stack(
         fit: StackFit.expand,
         children: [

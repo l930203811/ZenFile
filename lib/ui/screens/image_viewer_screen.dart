@@ -144,6 +144,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   int _currentIndex = 0;
   bool _showUI = true;
   bool _isZoomed = false;
+
+  // —— 下滑关闭手势状态 ——
+  double _swipeDownPx = 0; // 跟手位移（px，恒 ≥0；上滑不跟随、不触发）
+  bool _swipeDragging = false; // 手指拖动中（跟手零动画，松手后才回弹/滑出）
+  bool _swipeClosing = false; // 已判定关闭，正在播放滑出动画（忽略新手势）
   // 查看态旋转角度（弧度），仅用于预览，不写回文件，瞬时完成。切换图片时重置。
   double _rotation = 0.0;
   // 图片显示模式：0=适应宽度(contained) 1=适应高度 2=原始大小（顶部切换，持久化）
@@ -514,6 +519,43 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   /// 切换沉浸式查看：显隐顶部元信息条 / 底部操作按钮，并把「是否显示导航栏」
   /// 上报给壳层 —— 沉浸查看时底部 4-tab 一并收起，唤出操作按钮时再显示。
+  /// 下滑关闭是否可用：放大状态（PhotoView 占用手势）或正在滑出时禁用。
+  bool get _swipeCloseEnabled => !_isZoomed && !_swipeClosing;
+
+  void _onSwipeDownStart(DragStartDetails _) {
+    if (!_swipeCloseEnabled) return;
+    _swipeDragging = true;
+  }
+
+  void _onSwipeDownUpdate(DragUpdateDetails d) {
+    if (!_swipeCloseEnabled) return;
+    final dy = _swipeDownPx + d.delta.dy;
+    setState(() => _swipeDownPx = dy > 0 ? dy : 0.0); // 上滑：不跟随、不触发
+  }
+
+  void _onSwipeDownEnd(DragEndDetails d) {
+    if (!_swipeCloseEnabled) return;
+    final h = MediaQuery.sizeOf(context).height;
+    final flingDown = d.velocity.pixelsPerSecond.dy;
+    // 拖过屏幕高度 25% 或向下快甩 ⇒ 播放滑出动画后关闭；否则回弹原位。
+    final shouldClose = _swipeDownPx > h * 0.25 || flingDown > 900;
+    if (shouldClose) {
+      setState(() {
+        _swipeDragging = false;
+        _swipeClosing = true;
+        _swipeDownPx = h; // AnimatedSlide 滑出屏幕
+      });
+      Future<void>.delayed(const Duration(milliseconds: 220), () {
+        if (mounted) Navigator.pop(context);
+      });
+      return;
+    }
+    setState(() {
+      _swipeDragging = false;
+      _swipeDownPx = 0;
+    });
+  }
+
   void _toggleShellUI() {
     setState(() {
       _showUI = !_showUI;
@@ -1272,6 +1314,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       currentTitle = _titleOf(_currentIndex);
     }
 
+    final screenH = MediaQuery.sizeOf(context).height;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -1398,21 +1442,37 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
             : null,
         body: Stack(
           children: [
-            Dismissible(
-              key: const ValueKey('image_viewer_dismissible'),
-              direction: _isZoomed
-                  ? DismissDirection.none
-                  : DismissDirection.vertical,
-              onDismissed: (_) => Navigator.pop(context),
-              dismissThresholds: const {
-                DismissDirection.down: 0.2,
-                DismissDirection.up: 0.2,
-              },
-              child: GestureDetector(
-                onTap: () {
-                  _toggleShellUI();
-                },
-                child: PhotoViewGallery.builder(
+            // —— 下滑关闭（微信/Telegram 相册式，替代旧 Dismissible）——
+            // 旧实现 Dismissible(direction: vertical) 内部用 **pan** 识别器，
+            // 与 PageView 横向翻页在竞技场里不分轴，横滑稍带竖向分量就会误触发
+            // 关闭；判定阈值又低（0.2）+ 关闭动画快，观感就是"黑屏闪退"。
+            // 现改为显式 VerticalDrag：按轴分离（横滑归翻页）、只认**下滑**方向，
+            // 图片跟手位移 + 轻微缩小，拖过屏幕高度 25% 或快甩才滑出关闭，
+            // 否则回弹；上滑与放大状态（_isZoomed）下完全不响应。
+            AnimatedSlide(
+              offset: Offset(0, _swipeDownPx / screenH),
+              duration: _swipeDragging
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: AnimatedScale(
+                duration: _swipeDragging
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                scale: _swipeDownPx <= 0 || _swipeClosing
+                    ? 1.0
+                    : (1.0 - 0.15 * (_swipeDownPx / screenH))
+                        .clamp(0.85, 1.0),
+                child: GestureDetector(
+                  onTap: () {
+                    _toggleShellUI();
+                  },
+                  onVerticalDragStart:
+                      _swipeCloseEnabled ? _onSwipeDownStart : null,
+                  onVerticalDragUpdate:
+                      _swipeCloseEnabled ? _onSwipeDownUpdate : null,
+                  onVerticalDragEnd: _swipeCloseEnabled ? _onSwipeDownEnd : null,
+                  child: PhotoViewGallery.builder(
                   scrollPhysics: _isZoomed
                       ? const NeverScrollableScrollPhysics()
                       : const BouncingScrollPhysics(),
@@ -1607,6 +1667,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   },
                 ),
               ),
+            ),
             ),
             if (_showUI) ...[
               // 顶部元信息条（EXIF + 尺寸 / 大小 / 格式）

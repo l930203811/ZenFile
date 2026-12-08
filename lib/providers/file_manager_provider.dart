@@ -9610,6 +9610,60 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 长按范围选择的锚点（上次长按的文件路径）。
+  String? _rangeAnchorPath;
+
+  /// 长按选择（范围填充版）：
+  /// - 非多选状态：选中该项并记录为锚点（与 toggleSelection 单选行为一致）；
+  /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前列表显示顺序，含两端）
+  ///   加入选中；锚点失效时以当前列表中第一个已选中项为锚点。
+  /// 单击（toggleSelection）不触发填充，只做普通勾选/取消勾选。
+  void longPressSelect(String path) {
+    final list = currentFiles;
+    final idx = list.indexWhere((f) => f.path == path);
+    if (idx < 0) {
+      // 不在当前可见列表（理论上不会发生）：退化为普通单选
+      _rangeAnchorPath = path;
+      toggleSelection(path);
+      return;
+    }
+    if (selectedPaths.isEmpty) {
+      selectedPaths.add(path);
+      _rangeAnchorPath = path;
+      notifyListeners();
+      return;
+    }
+    int anchorIdx = -1;
+    final anchor = _rangeAnchorPath;
+    if (anchor != null) {
+      anchorIdx = list.indexWhere((f) => f.path == anchor);
+    }
+    if (anchorIdx < 0) {
+      // 锚点失效（列表被刷新/排序变更/锚点已取消选中）：
+      // 以当前列表中第一个已选中项作为新锚点
+      for (int i = 0; i < list.length; i++) {
+        if (selectedPaths.contains(list[i].path)) {
+          anchorIdx = i;
+          break;
+        }
+      }
+    }
+    if (anchorIdx < 0) {
+      // 已选中项都不在当前列表：退化为普通单选
+      _rangeAnchorPath = path;
+      toggleSelection(path);
+      return;
+    }
+    final lo = anchorIdx < idx ? anchorIdx : idx;
+    final hi = anchorIdx < idx ? idx : anchorIdx;
+    for (int i = lo; i <= hi; i++) {
+      selectedPaths.add(list[i].path);
+    }
+    // 锚点前移到本次长按项（连续长按可以继续扩展范围）
+    _rangeAnchorPath = path;
+    notifyListeners();
+  }
+
   void selectAll() {
     selectedPaths.clear();
     selectedPaths.addAll(currentFiles.map((f) => f.path));
@@ -9618,6 +9672,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   void clearSelection() {
     selectedPaths.clear();
+    _rangeAnchorPath = null;
     notifyListeners();
   }
 

@@ -46,6 +46,7 @@ import '../../services/folder_share_service.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import '../../services/remote/remote_client.dart';
 import '../../services/media_thumbnail_service.dart';
+import '../../services/zip_thumbnail_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/webdav_debug_log.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -2216,6 +2217,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
   Uint8List? _audioThumb;
   Uint8List? _apkIcon;
   Uint8List? _remoteThumb;
+  Uint8List? _zipThumb; // zip:// 条目缩略图（图片字节；视频走 _videoThumb）
 
   String get _displayPath => widget.file.displayPath;
 
@@ -2226,6 +2228,11 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
     // 与 file_grid_item.dart / file_item.dart 的模式保持一致。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       // 远程文件优先走远程缩略图加载逻辑（受「远程媒体缩略图」开关控制）
       if (widget.file.isRemote &&
           widget.remoteClient != null &&
@@ -2256,7 +2263,13 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         _audioThumb = null;
         _apkIcon = null;
         _remoteThumb = null;
+        _zipThumb = null;
       });
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       if (widget.file.isRemote &&
           widget.remoteClient != null &&
           PreferencesService.getRemoteMediaThumbnailPreview()) {
@@ -2390,6 +2403,30 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
           setState(() => _remoteThumb = thumbBytes);
         }
       }
+    } catch (_) {}
+  }
+
+  /// 加载 zip:// 条目缩略图（图片/SVG 全支持，视频 ≤50MB）。
+  /// 结果写入 [_zipThumb]（图片/SVG）或 [_videoThumb]（视频），失败保持 null。
+  Future<void> _loadZipThumbnail() async {
+    if (!mounted) return;
+    try {
+      // 与 build 的显示开关保持一致：媒体预览关闭时跳过解压开销
+      if (!context.read<FileManagerProvider>().showMediaPreviews) return;
+      final isVid = FileUtils.isVideo(_displayPath);
+      final bytes = await ZipThumbnailService.load(
+        virtualPath: widget.file.path,
+        isVideo: isVid,
+        entrySize: widget.file.size,
+      );
+      if (!mounted || bytes == null || bytes.isEmpty) return;
+      setState(() {
+        if (isVid) {
+          _videoThumb = bytes;
+        } else {
+          _zipThumb = bytes;
+        }
+      });
     } catch (_) {}
   }
 
@@ -2628,6 +2665,24 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
     }
 
     if (isImg && widget.file.size > 16) {
+      // zip:// 条目：用解压出的缩略图字节渲染（SVG 字节也统一走 Image.memory，
+      // 解码失败由 errorBuilder 回退类型图标）
+      if (_zipThumb != null) {
+        return Image.memory(
+          _zipThumb!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: 80,
+          cacheHeight: 80,
+          errorBuilder: (context, error, stackTrace) => FileTypeIcon(
+            icon: Broken.image,
+            label: FileUtils.getImageTypeLabel(_displayPath),
+            color: widget.iconColor,
+            iconScale: 18 / 28,
+          ),
+        );
+      }
       if (_displayPath.toLowerCase().endsWith('.avif')) {
         return AvifImage.file(
           File(widget.file.path),

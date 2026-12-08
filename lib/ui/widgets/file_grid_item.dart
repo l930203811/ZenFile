@@ -15,6 +15,7 @@ import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/media_thumbnail_service.dart';
+import '../../services/zip_thumbnail_service.dart';
 import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -62,7 +63,8 @@ class FileGridItem extends StatelessWidget {
     final iconColor = FileUtils.getColorForFile(displayPath, context);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
-    final hideActionMenu = !showActionMenu ||
+    final hideActionMenu =
+        !showActionMenu ||
         context.select<FileManagerProvider, bool>(
           (p) => p.hideActionMenuButtons,
         );
@@ -119,7 +121,9 @@ class FileGridItem extends StatelessWidget {
                                     left: 0,
                                     top: 0,
                                     child: Container(
-                                      padding: EdgeInsets.all(2 * (1 + (iconScale - 1) * 0.3)),
+                                      padding: EdgeInsets.all(
+                                        2 * (1 + (iconScale - 1) * 0.3),
+                                      ),
                                       decoration: BoxDecoration(
                                         color: theme.colorScheme.primary,
                                         borderRadius: BorderRadius.only(
@@ -215,8 +219,8 @@ class FileGridItem extends StatelessWidget {
                       Text(
                         FileUtils.formatBytes(file.size, 1),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.textTheme.bodySmall?.color?.withValues(alpha: 
-                            0.6,
+                          color: theme.textTheme.bodySmall?.color?.withValues(
+                            alpha: 0.6,
                           ),
                         ),
                       ),
@@ -290,30 +294,33 @@ class FileGridItem extends StatelessWidget {
       ),
     );
 
-    return LiquidPressable(pressScale: 1.02, child: Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 500),
-              opacity: isHighlighted ? 1.0 : 0.0,
-              child: Container(
-                margin: const EdgeInsets.all(4.0),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
-                    width: 1.5,
+    return LiquidPressable(
+      pressScale: 1.02,
+      child: Stack(
+        children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 500),
+                opacity: isHighlighted ? 1.0 : 0.0,
+                child: Container(
+                  margin: const EdgeInsets.all(4.0),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
-    ));
+        ],
+      ),
+    );
   }
 }
 
@@ -352,6 +359,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   Uint8List? _audioThumb;
   Uint8List? _apkIcon;
   Uint8List? _remoteThumb; // 远程文件缩略图
+  Uint8List? _zipThumb; // zip:// 条目缩略图（图片/SVG 原始字节；视频走 _videoThumb）
 
   String get _displayPath => widget.file.displayPath;
 
@@ -361,6 +369,11 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
     // 延迟到第一帧后执行，以便获取 context
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       // 远程文件优先处理
       if (widget.file.isRemote &&
           PreferencesService.getRemoteMediaThumbnailPreview()) {
@@ -394,7 +407,13 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         _audioThumb = null;
         _apkIcon = null;
         _remoteThumb = null;
+        _zipThumb = null;
       });
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       // 远程文件优先处理
       if (widget.file.isRemote &&
           PreferencesService.getRemoteMediaThumbnailPreview()) {
@@ -411,6 +430,30 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         // SVG 本地文件无需预加载，SvgPicture.file 会直接渲染
       }
     }
+  }
+
+  /// 加载 zip:// 条目缩略图（图片/SVG 全支持，视频 ≤50MB）。
+  /// 结果写入 [_zipThumb]（图片/SVG）或 [_videoThumb]（视频），失败保持 null。
+  Future<void> _loadZipThumbnail() async {
+    if (!mounted) return;
+    try {
+      // 与 build 的显示开关保持一致：媒体预览关闭时跳过解压开销
+      if (!context.read<FileManagerProvider>().showMediaPreviews) return;
+      final isVid = FileUtils.isVideo(_displayPath);
+      final bytes = await ZipThumbnailService.load(
+        virtualPath: widget.file.path,
+        isVideo: isVid,
+        entrySize: widget.file.size,
+      );
+      if (!mounted || bytes == null || bytes.isEmpty) return;
+      setState(() {
+        if (isVid) {
+          _videoThumb = bytes;
+        } else {
+          _zipThumb = bytes;
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadApkIcon() async {
@@ -552,11 +595,11 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         if (isVideo) {
           final thumbBytes =
               await MediaThumbnailService.generateRemoteVideoThumbnail(
-            client: client,
-            remotePath: dlPath,
-            fileSize: widget.file.size,
-            ext: ext,
-          );
+                client: client,
+                remotePath: dlPath,
+                fileSize: widget.file.size,
+                ext: ext,
+              );
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);
             if (mounted) setState(() => _videoThumb = thumbBytes);
@@ -747,6 +790,35 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
     }
 
     if (isImg && widget.file.size > 16) {
+      // zip:// 条目：图片用解压出的缩略图字节，SVG 用原始字节渲染
+      if (_zipThumb != null) {
+        if (FileUtils.isSvg(_displayPath)) {
+          return SvgPicture.memory(
+            _zipThumb!,
+            fit: BoxFit.cover,
+            placeholderBuilder: (context) => FileTypeIcon(
+              icon: Broken.image,
+              label: FileUtils.getImageTypeLabel(_displayPath),
+              color: widget.iconColor,
+              iconScale: widget.iconScale,
+            ),
+          );
+        }
+        return Image.memory(
+          _zipThumb!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: 160,
+          cacheHeight: 160,
+          errorBuilder: (context, error, stackTrace) => FileTypeIcon(
+            icon: Broken.image,
+            label: FileUtils.getImageTypeLabel(_displayPath),
+            color: widget.iconColor,
+            iconScale: widget.iconScale,
+          ),
+        );
+      }
       // SVG 需要特殊处理（支持本地和远程）
       if (FileUtils.isSvg(_displayPath)) {
         // 远程 SVG 使用已下载的缓存字节

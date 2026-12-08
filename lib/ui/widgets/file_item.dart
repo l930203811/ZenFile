@@ -17,6 +17,7 @@ import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/media_thumbnail_service.dart';
+import '../../services/zip_thumbnail_service.dart';
 import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -68,7 +69,8 @@ class FileItem extends StatelessWidget {
     final iconColor = FileUtils.getColorForFile(displayPath, context);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
-    final hideActionMenu = !showActionMenu ||
+    final hideActionMenu =
+        !showActionMenu ||
         context.select<FileManagerProvider, bool>(
           (p) => p.hideActionMenuButtons,
         );
@@ -152,7 +154,9 @@ class FileItem extends StatelessWidget {
                                 left: 0,
                                 top: 0,
                                 child: Container(
-                                  padding: EdgeInsets.all(2 * (1 + (iconScale - 1) * 0.3)),
+                                  padding: EdgeInsets.all(
+                                    2 * (1 + (iconScale - 1) * 0.3),
+                                  ),
                                   decoration: BoxDecoration(
                                     color: theme.colorScheme.primary,
                                     borderRadius: BorderRadius.only(
@@ -223,55 +227,57 @@ class FileItem extends StatelessWidget {
                         // issue #83：只依赖这两个显示设置（select），不再整
                         // provider Consumer——选中/进度等任何 notifyListeners
                         // 都会让滚动中的全部可见项重建，低端机明显掉帧。
-                        Builder(builder: (context) {
-                          final hideTimeAndDate =
-                              context.select<FileManagerProvider, bool>(
-                            (p) => p.hideTimeAndDate,
-                          );
-                          final use24Hour =
-                              context.select<FileManagerProvider, bool>(
-                            (p) => p.use24HourFormat,
-                          );
-                          return Row(
-                            children: [
-                              if (!hideTimeAndDate) ...[
-                                Expanded(
-                                  child: Text(
-                                    FileUtils.formatDateShort(
-                                      file.modified,
-                                      use24Hour: use24Hour,
+                        Builder(
+                          builder: (context) {
+                            final hideTimeAndDate = context
+                                .select<FileManagerProvider, bool>(
+                                  (p) => p.hideTimeAndDate,
+                                );
+                            final use24Hour = context
+                                .select<FileManagerProvider, bool>(
+                                  (p) => p.use24HourFormat,
+                                );
+                            return Row(
+                              children: [
+                                if (!hideTimeAndDate) ...[
+                                  Expanded(
+                                    child: Text(
+                                      FileUtils.formatDateShort(
+                                        file.modified,
+                                        use24Hour: use24Hour,
+                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .textTheme
+                                                .bodySmall
+                                                ?.color
+                                                ?.withValues(alpha: 0.6),
+                                          ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    style: theme.textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: theme
-                                              .textTheme
-                                              .bodySmall
-                                              ?.color
-                                              ?.withValues(alpha: 0.6),
-                                        ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                // 双窗口窄面板下日期(Expanded) + 文件大小会挤到
+                                // 右上角三点菜单上；给大小加弹性收缩与省略号，
+                                // 避免文字溢出预留区与菜单重叠。
+                                Flexible(
+                                  child: Text(
+                                    FileUtils.formatBytes(file.size, 2),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.textTheme.bodySmall?.color
+                                          ?.withValues(alpha: 0.6),
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                               ],
-                              // 双窗口窄面板下日期(Expanded) + 文件大小会挤到
-                              // 右上角三点菜单上；给大小加弹性收缩与省略号，
-                              // 避免文字溢出预留区与菜单重叠。
-                              Flexible(
-                                child: Text(
-                                  FileUtils.formatBytes(file.size, 2),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.textTheme.bodySmall?.color
-                                        ?.withValues(alpha: 0.6),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          );
-                        }),
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -317,30 +323,33 @@ class FileItem extends StatelessWidget {
       ),
     );
 
-    return LiquidPressable(pressScale: 1.02, child: Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 500),
-              opacity: isHighlighted ? 1.0 : 0.0,
-              child: Container(
-                margin: cardMargin,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
-                    width: 1.5,
+    return LiquidPressable(
+      pressScale: 1.02,
+      child: Stack(
+        children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 500),
+                opacity: isHighlighted ? 1.0 : 0.0,
+                child: Container(
+                  margin: cardMargin,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
-    ));
+        ],
+      ),
+    );
   }
 }
 
@@ -402,6 +411,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
   Uint8List? _audioThumb;
   Uint8List? _apkIcon;
   Uint8List? _remoteThumb; // 远程文件缩略图
+  Uint8List? _zipThumb; // zip:// 条目缩略图（图片/SVG 原始字节；视频走 _videoThumb）
 
   /// 用于图标/类型判断的显示路径（远程加密时用解密后的真实文件名）。
   String get _displayPath => widget.file.displayPath;
@@ -413,6 +423,11 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _prepareReadablePath();
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       // 远程文件优先处理
       if (widget.file.isRemote &&
           PreferencesService.getRemoteMediaThumbnailPreview()) {
@@ -447,8 +462,14 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         _audioThumb = null;
         _apkIcon = null;
         _remoteThumb = null;
+        _zipThumb = null;
       });
       _prepareReadablePath();
+      // zip:// 条目优先走 zip 缩略图链路（虚拟路径不是真实文件，常规链路拿不到内容）
+      if (widget.file.path.startsWith('zip://')) {
+        _loadZipThumbnail();
+        return;
+      }
       // 远程文件优先处理
       if (widget.file.isRemote &&
           PreferencesService.getRemoteMediaThumbnailPreview()) {
@@ -542,11 +563,11 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         if (isVideo) {
           final thumbBytes =
               await MediaThumbnailService.generateRemoteVideoThumbnail(
-            client: client,
-            remotePath: dlPath,
-            fileSize: widget.file.size,
-            ext: ext,
-          );
+                client: client,
+                remotePath: dlPath,
+                fileSize: widget.file.size,
+                ext: ext,
+              );
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);
             if (mounted) setState(() => _videoThumb = thumbBytes);
@@ -630,6 +651,30 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
     } catch (e) {
       debugPrint('远程缩略图加载失败: $e');
     }
+  }
+
+  /// 加载 zip:// 条目缩略图（图片/SVG 全支持，视频 ≤50MB）。
+  /// 结果写入 [_zipThumb]（图片/SVG）或 [_videoThumb]（视频），失败保持 null。
+  Future<void> _loadZipThumbnail() async {
+    if (!mounted) return;
+    try {
+      // 与 build 的显示开关保持一致：媒体预览关闭时跳过解压开销
+      if (!context.read<FileManagerProvider>().showMediaPreviews) return;
+      final isVid = FileUtils.isVideo(_displayPath);
+      final bytes = await ZipThumbnailService.load(
+        virtualPath: widget.file.path,
+        isVideo: isVid,
+        entrySize: widget.file.size,
+      );
+      if (!mounted || bytes == null || bytes.isEmpty) return;
+      setState(() {
+        if (isVid) {
+          _videoThumb = bytes;
+        } else {
+          _zipThumb = bytes;
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadApkIcon() async {
@@ -834,6 +879,35 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
     }
 
     if (isImg && widget.file.size > 16) {
+      // zip:// 条目：图片用解压出的缩略图字节，SVG 用原始字节渲染
+      if (_zipThumb != null) {
+        if (FileUtils.isSvg(_displayPath)) {
+          return SvgPicture.memory(
+            _zipThumb!,
+            fit: BoxFit.cover,
+            placeholderBuilder: (context) => FileTypeIcon(
+              icon: Broken.image,
+              label: FileUtils.getImageTypeLabel(_displayPath),
+              color: widget.iconColor,
+              iconScale: widget.iconScale,
+            ),
+          );
+        }
+        return Image.memory(
+          _zipThumb!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: 160,
+          cacheHeight: 160,
+          errorBuilder: (context, error, stackTrace) => FileTypeIcon(
+            icon: Broken.image,
+            label: FileUtils.getImageTypeLabel(_displayPath),
+            color: widget.iconColor,
+            iconScale: widget.iconScale,
+          ),
+        );
+      }
       // SVG 需要特殊处理（支持本地和远程）
       if (FileUtils.isSvg(_displayPath)) {
         // 远程 SVG 使用已下载的缓存字节
@@ -1038,10 +1112,7 @@ class _TrailingInfoWidget extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.only(left: 8.0),
         child: Text(
-          FileUtils.formatDate(
-            item.modified,
-            use24Hour: settings.use24,
-          ),
+          FileUtils.formatDate(item.modified, use24Hour: settings.use24),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5),
             fontSize: 12.0 * (1 + (iconScale - 1) * 0.3),
@@ -1076,7 +1147,9 @@ class _TrailingInfoWidget extends StatelessWidget {
               child: Text(
                 label,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5),
+                  color: theme.textTheme.bodySmall?.color?.withValues(
+                    alpha: 0.5,
+                  ),
                   fontSize: 12.0 * (1 + (iconScale - 1) * 0.3),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'archive_service.dart';
+import 'native_share_service.dart';
 import 'share_metadata_stripper.dart';
 
 class FolderShareService {
@@ -164,7 +165,12 @@ class FolderShareService {
       }
 
       if (filesToShare.isNotEmpty) {
-        await Share.shareXFiles(filesToShare);
+        // 走原生分享通道（ClipData 双保险）：share_plus 12.0.2 不设置 ClipData，
+        // vivo 智慧小窗转发 Intent 后逐包授权丢失 → 目标应用（QQ 等）拿不到
+        // 文件，选好友页黑屏/发送失败（iQOO 用户反馈）。详见 NativeShareService。
+        await NativeShareService.shareFiles(
+          filesToShare.map((f) => f.path).toList(),
+        );
         if (failedToStrip.isNotEmpty && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

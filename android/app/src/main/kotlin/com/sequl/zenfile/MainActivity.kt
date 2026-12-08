@@ -809,6 +809,9 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
         NativeTransferHelper.register(this, flutterEngine)
+        // 原生分享通道：ClipData 双保险修复 vivo 智慧小窗转发后目标应用授权丢失
+        // （iQOO 小窗分享 QQ 选好友失败/黑屏，见 ShareHelper.kt 头注释）。
+        ShareHelper.register(this, flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, rawResult ->
             val result = rawResult.replyOnce()
