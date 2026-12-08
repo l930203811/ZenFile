@@ -7026,6 +7026,25 @@ class L10nKo extends L10n {
   String get vault_config_password => '비밀번호 설정';
 
   @override
+  String get ui_playback_resume_group => '재생 및 이어 재생';
+
+  @override
+  String get ui_show_player_controller_desc => '목록 상단에 ‘이어 재생’ 표시줄 표시';
+
+  @override
+  String get ui_remember_playback_position => '재생 위치 기억';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      '끄면 재생 위치는 기억하지 않지만 마지막 재생 파일은 기록합니다(처음부터 재생)';
+
+  @override
+  String get dual_host_test_direct => '직접 연결';
+
+  @override
+  String get dual_host_test_fallback => '대체 회선';
+
+  @override
   String get transfer_mode_title => '파일 순차 전송';
 
   @override

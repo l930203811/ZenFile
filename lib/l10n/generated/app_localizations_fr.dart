@@ -7352,6 +7352,27 @@ class L10nFr extends L10n {
   String get vault_config_password => 'Configuration du mot de passe';
 
   @override
+  String get ui_playback_resume_group => 'Lecture et reprise';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'Afficher la barre de reprise en haut de la liste';
+
+  @override
+  String get ui_remember_playback_position =>
+      'Mémoriser la position de lecture';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'Désactivé, la position n’est pas mémorisée mais le dernier fichier lu est conservé (lecture depuis le début)';
+
+  @override
+  String get dual_host_test_direct => 'Direct';
+
+  @override
+  String get dual_host_test_fallback => 'Secours';
+
+  @override
   String get transfer_mode_title => 'Transfert séquentiel';
 
   @override

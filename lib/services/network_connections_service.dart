@@ -9,6 +9,7 @@ import 'remote/smart_fallback_client.dart';
 import 'remote/webdav_client.dart';
 import 'remote/lan_client.dart';
 import 'remote/saf_client.dart';
+
 // ⛔ 聚合网盘（夸克 / 阿里云盘）功能暂时下线（2026-09-30）：连接仍有问题，留待重做。
 // 恢复步骤：① 取消下面两行 import 的注释；② 恢复 detectRemoteProtocolKind 里的
 // netdisk 分支；③ 恢复 buildRemoteClient 里的 netdisk 分支；④ 恢复各 UI 入口
@@ -91,7 +92,11 @@ class NetworkConnectionsService {
     try {
       final list = json.decode(str) as List<dynamic>;
       return list
-          .map((e) => _hydrateCredentials(NetworkConnectionModel.fromJson(e as Map<String, dynamic>)))
+          .map(
+            (e) => _hydrateCredentials(
+              NetworkConnectionModel.fromJson(e as Map<String, dynamic>),
+            ),
+          )
           .toList();
     } catch (_) {
       return [];
@@ -111,7 +116,9 @@ class NetworkConnectionsService {
   /// 连接 id → {password, sshKeyPassword}（内存缓存，init 时填充）
   static final Map<String, Map<String, String>> _secrets = {};
 
-  static NetworkConnectionModel _hydrateCredentials(NetworkConnectionModel conn) {
+  static NetworkConnectionModel _hydrateCredentials(
+    NetworkConnectionModel conn,
+  ) {
     final secrets = _secrets[conn.id];
     if (secrets == null) return conn;
     return NetworkConnectionModel(
@@ -121,7 +128,9 @@ class NetworkConnectionsService {
       host: conn.host,
       port: conn.port,
       username: conn.username,
-      password: conn.password.isNotEmpty ? conn.password : (secrets['password'] ?? ''),
+      password: conn.password.isNotEmpty
+          ? conn.password
+          : (secrets['password'] ?? ''),
       rootPath: conn.rootPath,
       protocol: conn.protocol,
       sshKeyPath: conn.sshKeyPath,
@@ -135,6 +144,12 @@ class NetworkConnectionsService {
       proxyPort: conn.proxyPort,
       proxyUsername: conn.proxyUsername,
       proxyPassword: conn.proxyPassword ?? secrets['proxyPassword'],
+      fallbackHost: conn.fallbackHost,
+      fallbackPort: conn.fallbackPort,
+      fallbackUseProxy: conn.fallbackUseProxy,
+      showRouteIndicator: conn.showRouteIndicator,
+      showVpnIndicator: conn.showVpnIndicator,
+      routePingIntervalSec: conn.routePingIntervalSec,
     );
   }
 
@@ -145,7 +160,10 @@ class NetworkConnectionsService {
       'proxyPassword': conn.proxyPassword ?? '',
     };
     try {
-      await _secure.write(key: _credKey(conn.id), value: json.encode(_secrets[conn.id]));
+      await _secure.write(
+        key: _credKey(conn.id),
+        value: json.encode(_secrets[conn.id]),
+      );
     } catch (_) {
       // secure storage 写失败时保留内存缓存，本会话仍可用；下次保存会重试
     }
@@ -188,7 +206,10 @@ class NetworkConnectionsService {
       };
       _secrets[entry.key] = secrets;
       try {
-        await _secure.write(key: _credKey(entry.key), value: json.encode(secrets));
+        await _secure.write(
+          key: _credKey(entry.key),
+          value: json.encode(secrets),
+        );
       } catch (_) {
         // secure storage 写失败时保留内存缓存，本会话仍可用
       }
@@ -210,7 +231,8 @@ class NetworkConnectionsService {
         final password = (map['password'] as String?) ?? '';
         final sshKeyPassword = map['sshKeyPassword'] as String?;
         final proxyPassword = map['proxyPassword'] as String?;
-        final hasPlaintext = password.isNotEmpty ||
+        final hasPlaintext =
+            password.isNotEmpty ||
             (sshKeyPassword != null && sshKeyPassword.isNotEmpty) ||
             (proxyPassword != null && proxyPassword.isNotEmpty);
         if (hasPlaintext) {
@@ -220,7 +242,10 @@ class NetworkConnectionsService {
             'proxyPassword': proxyPassword ?? '',
           };
           try {
-            await _secure.write(key: _credKey(id), value: json.encode(_secrets[id]));
+            await _secure.write(
+              key: _credKey(id),
+              value: json.encode(_secrets[id]),
+            );
           } catch (_) {}
           map['password'] = '';
           map['sshKeyPassword'] = null;
@@ -239,13 +264,15 @@ class NetworkConnectionsService {
   /// 序列化连接列表为脱敏 JSON：password / sshKeyPassword 不落 SharedPreferences，
   /// 真实凭据只存 secure storage（见 [_storeCredentials]）。
   static String _scrubbedJson(List<NetworkConnectionModel> connections) {
-    return json.encode(connections.map((e) {
-      final map = e.toJson();
-      map['password'] = '';
-      map['sshKeyPassword'] = null;
-      map['proxyPassword'] = null;
-      return map;
-    }).toList());
+    return json.encode(
+      connections.map((e) {
+        final map = e.toJson();
+        map['password'] = '';
+        map['sshKeyPassword'] = null;
+        map['proxyPassword'] = null;
+        return map;
+      }).toList(),
+    );
   }
 
   static Future<void> saveConnection(NetworkConnectionModel conn) async {

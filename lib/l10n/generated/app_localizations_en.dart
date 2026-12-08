@@ -7238,6 +7238,26 @@ class L10nEn extends L10n {
   String get vault_config_password => 'Password Configuration';
 
   @override
+  String get ui_playback_resume_group => 'Playback & Resume';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'Show the resume bar at the top of the list';
+
+  @override
+  String get ui_remember_playback_position => 'Remember playback position';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'When off, the playback position is not remembered, but the last played file is kept (plays from the start)';
+
+  @override
+  String get dual_host_test_direct => 'Direct';
+
+  @override
+  String get dual_host_test_fallback => 'Fallback';
+
+  @override
   String get transfer_mode_title => 'Sequential file transfer';
 
   @override

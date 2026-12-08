@@ -140,7 +140,15 @@ class _HomeScreenState extends State<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _currentIndex = context.read<FileManagerProvider>().defaultToBrowseScreen
+    // 桌面快捷方式 / Intent 冷启动：直接落到远程 tab（1），浏览页不构建，
+    // 由连接建立期间转圈占位——避免先建浏览页再切远程时的白屏闪烁。
+    final hasPendingShortcut = RemoteShortcutGate.pending.value != null;
+    if (hasPendingShortcut) {
+      _launchingRemoteShortcut = true;
+    }
+    _currentIndex =
+        (hasPendingShortcut ||
+            context.read<FileManagerProvider>().defaultToBrowseScreen)
         ? 1
         : 0;
     // 默认停在浏览页时（设置里的开关）必须当帧就构建，否则首帧是空白。
@@ -158,7 +166,9 @@ class _HomeScreenState extends State<HomeScreen>
     ShareIntentGate.pending.addListener(_onPendingShareIntent);
     RemoteShortcutGate.pending.addListener(_onPendingRemoteShortcut);
     if (RemoteShortcutGate.pending.value != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onPendingRemoteShortcut());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onPendingRemoteShortcut(),
+      );
     }
     if (ShareIntentGate.pending.value != null) {
       // 冷启动：闸门在首页挂载前就置位了（权限闸门 / 应用锁之后才轮到首页），
@@ -364,6 +374,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   bool _fileManagerReady = false;
 
+  /// 快捷方式 / Intent 正在建立连接：浏览页区域显示转圈占位（冷启动直达远程
+  /// 时不构建浏览页，避免白屏）。
+  bool _launchingRemoteShortcut = false;
+
   void _onPendingRemoteShortcut() {
     final payload = RemoteShortcutGate.take();
     if (payload == null || !mounted) return;
@@ -372,17 +386,33 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _executeRemoteShortcut(Map<String, String> payload) async {
     final query = (payload['connectionId'] ?? '').trim();
-    if (query.isEmpty || !mounted) return;
+    if (query.isEmpty || !mounted) {
+      if (mounted && _launchingRemoteShortcut) {
+        setState(() => _launchingRemoteShortcut = false);
+      }
+      return;
+    }
+    if (mounted && !_launchingRemoteShortcut) {
+      setState(() => _launchingRemoteShortcut = true);
+    }
     final customPath = (payload['remotePath'] ?? '').trim();
 
     await NetworkConnectionsService.init();
     final all = NetworkConnectionsService.getConnections();
-    final conn = all.where((c) => c.id == query).firstOrNull ??
-        all.where((c) => c.name.trim().toLowerCase() == query.toLowerCase()).firstOrNull;
-    if (conn == null || !mounted) return;
+    final conn =
+        all.where((c) => c.id == query).firstOrNull ??
+        all
+            .where((c) => c.name.trim().toLowerCase() == query.toLowerCase())
+            .firstOrNull;
+    if (conn == null || !mounted) {
+      if (mounted && _launchingRemoteShortcut) {
+        setState(() => _launchingRemoteShortcut = false);
+      }
+      return;
+    }
 
     int waited = 0;
-    while (!_fileManagerReady && waited < 4000 && mounted) {
+    while (!_fileManagerReady && waited < 5000 && mounted) {
       await Future.delayed(const Duration(milliseconds: 50));
       waited += 50;
     }
@@ -420,22 +450,60 @@ class _HomeScreenState extends State<HomeScreen>
           )
         : conn;
 
-    final client = NetworkConnectionsService.buildRemoteClient(targetConn);
-    try {
-      await client.connect();
-      if (!mounted) return;
-      await context.read<FileManagerProvider>().openRemoteTab(client, targetConn);
-      if (mounted) _switchTab(1);
-    } catch (e) {
-      try { await client.disconnect(); } catch (_) {}
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(L10n.of(context)
-                .remote_shortcut_open_failed(conn.name, e.toString())),
-          ),
+    // 冷启动后网络栈可能还没就绪（Wi-Fi 尚在关联 / VPN 拉起中），瞬态错误
+    // （拒绝连接 / DNS 未解析 / 网络不可达）按递增退避重试，最多 4 次；
+    // 非瞬态错误（认证失败等）立即终止。
+    dynamic client;
+    Object? lastError;
+    for (int attempt = 0; attempt < 4; attempt++) {
+      final candidate = NetworkConnectionsService.buildRemoteClient(targetConn);
+      try {
+        await candidate.connect();
+        if (!mounted) {
+          try {
+            await candidate.disconnect();
+          } catch (_) {}
+          return;
+        }
+        await context.read<FileManagerProvider>().openRemoteTab(
+          candidate,
+          targetConn,
         );
+        client = candidate;
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
+        try {
+          await candidate.disconnect();
+        } catch (_) {}
+        final msg = e.toString().toLowerCase();
+        final isTransient =
+            msg.contains('connection refused') ||
+            msg.contains('socketexception') ||
+            msg.contains('failed host lookup') ||
+            msg.contains('network is unreachable');
+        if (!isTransient || attempt == 3 || !mounted) break;
+        await Future.delayed(Duration(milliseconds: 500 * (attempt + 1)));
       }
+    }
+
+    if (mounted && _launchingRemoteShortcut) {
+      setState(() => _launchingRemoteShortcut = false);
+    }
+    if (client != null && lastError == null) {
+      if (mounted) _switchTab(1);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            L10n.of(context).remote_shortcut_open_failed(
+              conn.name,
+              (lastError ?? 'Unknown error').toString(),
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -1003,6 +1071,12 @@ class _HomeScreenState extends State<HomeScreen>
                                     _buildHomeTab(),
                                     if (!_browseTabBuilt)
                                       const SizedBox.shrink()
+                                    else if (_launchingRemoteShortcut)
+                                      // 快捷方式 / Intent 冷启动：连接建立期间转圈占位，
+                                      // 不构建整个浏览页（避免白屏闪烁）。
+                                      const Center(
+                                        child: CircularProgressIndicator(),
+                                      )
                                     else
                                       DirectoryScreen(
                                         toggleTheme: widget.toggleTheme,

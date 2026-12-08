@@ -158,7 +158,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
       _downloading = true;
       _downloadProgress = 0;
     });
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     // catch 里要删掉半成品，故路径在 try 外声明；解析本身留在 try 内
     // （解析若抛错也必须落到统一的失败分支，不能让按钮永远停在「下载中」）。
     String? filePath;
@@ -185,7 +186,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
       // 在这里表现为「进度条永远停在某个百分比、也不报错」）。
       await for (final chunk in resp.timeout(
         const Duration(seconds: 30),
-        onTimeout: (sink) => sink.addError(TimeoutException('download stalled')),
+        onTimeout: (sink) =>
+            sink.addError(TimeoutException('download stalled')),
       )) {
         sink.add(chunk);
         received += chunk.length;
@@ -337,8 +339,10 @@ class _UpdateScreenState extends State<UpdateScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l10n.update_source_dialog_desc,
-                    style: const TextStyle(fontSize: 12.5, height: 1.5)),
+                Text(
+                  l10n.update_source_dialog_desc,
+                  style: const TextStyle(fontSize: 12.5, height: 1.5),
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: controller,
@@ -355,9 +359,13 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 ),
                 if (!valid) ...[
                   const SizedBox(height: 8),
-                  Text(l10n.update_source_invalid,
-                      style: TextStyle(
-                          fontSize: 12, color: theme.colorScheme.error)),
+                  Text(
+                    l10n.update_source_invalid,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -392,10 +400,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
     final theme = Theme.of(context);
     final l10n = L10n.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.ui_view_update),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: Text(l10n.ui_view_update), centerTitle: true),
       body: ListView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -408,8 +413,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               l10n.msg305734ce,
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -434,8 +440,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.15),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -444,8 +451,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
             children: [
               // 标题图标 = 「系统更新」箭头（原来用 Broken.refresh，和右侧「重试」
               // 按钮的 refresh_2 撞脸，看不出这是「版本检测」而不是「刷新」）。
-              Icon(Icons.system_update_alt_rounded,
-                  size: 18, color: theme.colorScheme.primary),
+              Icon(
+                Icons.system_update_alt_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -461,8 +471,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: l10n.update_retry,
-                  icon: Icon(Broken.refresh_2,
-                      size: 18, color: theme.colorScheme.primary),
+                  icon: Icon(
+                    Broken.refresh_2,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
                   onPressed: _check,
                 ),
             ],
@@ -470,7 +483,8 @@ class _UpdateScreenState extends State<UpdateScreen> {
           const SizedBox(height: 10),
           Text(
             l10n.update_current_version(
-                _currentVersion.isEmpty ? '—' : _currentVersion),
+              _currentVersion.isEmpty ? '—' : _currentVersion,
+            ),
             style: TextStyle(
               fontSize: 13,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -484,8 +498,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
             behavior: HitTestBehavior.opaque,
             child: Row(
               children: [
-                Icon(Icons.cloud_outlined,
-                    size: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.45)),
+                Icon(
+                  Icons.cloud_outlined,
+                  size: 13,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -547,10 +564,13 @@ class _UpdateScreenState extends State<UpdateScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            Text(l10n.update_checking,
-                style: TextStyle(
-                    fontSize: 13.5,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75))),
+            Text(
+              l10n.update_checking,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+              ),
+            ),
           ],
         );
       case _CheckState.latest:
@@ -559,15 +579,23 @@ class _UpdateScreenState extends State<UpdateScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.check_circle_rounded,
-                    size: 18, color: theme.colorScheme.primary),
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(l10n.update_latest,
-                      style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.85))),
+                  child: Text(
+                    l10n.update_latest,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.85,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -580,8 +608,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 child: Text(
                   _metaLine(l10n),
                   style: TextStyle(
-                      fontSize: 11.5,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                    fontSize: 11.5,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
                 ),
               ),
             ],
@@ -593,14 +622,22 @@ class _UpdateScreenState extends State<UpdateScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.error_outline_rounded,
-                    size: 18, color: theme.colorScheme.error),
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 18,
+                  color: theme.colorScheme.error,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(_errorText(l10n),
-                      style: TextStyle(
-                          fontSize: 13.5,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.85))),
+                  child: Text(
+                    _errorText(l10n),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.85,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -615,14 +652,17 @@ class _UpdateScreenState extends State<UpdateScreen> {
                 const SizedBox(width: 10),
                 TextButton.icon(
                   onPressed: () => _openUrl(_releasePageUrl),
-                  icon: Icon(Icons.open_in_new,
-                      size: 14,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                  icon: Icon(
+                    Icons.open_in_new,
+                    size: 14,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
                   label: Text(
                     l10n.update_view_github,
                     style: TextStyle(
-                        fontSize: 12.5,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                      fontSize: 12.5,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
               ],
@@ -635,16 +675,20 @@ class _UpdateScreenState extends State<UpdateScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.new_releases_rounded,
-                    size: 18, color: theme.colorScheme.primary),
+                Icon(
+                  Icons.new_releases_rounded,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     l10n.update_new_version(_remoteVersion),
                     style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ),
               ],
@@ -655,16 +699,21 @@ class _UpdateScreenState extends State<UpdateScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Icon(Icons.info_outline_rounded,
-                      size: 14,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       l10n.update_degraded_hint,
                       style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -721,8 +770,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
                     ? l10n.update_downloading
                     : '${l10n.update_downloading} ${(_downloadProgress! * 100).toStringAsFixed(0)}%',
                 style: TextStyle(
-                    fontSize: 12.5,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                  fontSize: 12.5,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
               ),
             ] else
               Row(
@@ -735,14 +785,19 @@ class _UpdateScreenState extends State<UpdateScreen> {
                   const SizedBox(width: 10),
                   TextButton.icon(
                     onPressed: () => _openUrl(_pageUrl),
-                    icon: Icon(Icons.open_in_new,
-                        size: 14,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                    icon: Icon(
+                      Icons.open_in_new,
+                      size: 14,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
                     label: Text(
                       l10n.update_view_github,
                       style: TextStyle(
-                          fontSize: 12.5,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                        fontSize: 12.5,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -852,39 +907,77 @@ class _UpdateScreenState extends State<UpdateScreen> {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.colorScheme.onSurface.withValues(alpha: 0.06)),
+        border: Border.all(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.download_rounded,
-                  size: 18, color: theme.colorScheme.primary),
+              Icon(
+                Icons.download_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 8),
-              Text(l10n.zenfilev1041,
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.9))),
+              Text(
+                l10n.zenfilev1041,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
-          _buildDownloadLink(theme, l10n.msg9d287020, 'https://1820255615.share.123pan.cn/123pan/WrRojv-JHpnA?pwd=hBR2', Icons.cloud_outlined),
+          _buildDownloadLink(
+            theme,
+            l10n.msg9d287020,
+            'https://1820255615.share.123pan.cn/123pan/WrRojv-JHpnA?pwd=hBR2',
+            Icons.cloud_outlined,
+          ),
           const SizedBox(height: 8),
-          _buildDownloadLink(theme, l10n.msgb2b41b6a, 'https://115cdn.com/s/swsho4j3hc6?password=m490', Icons.cloud_queue),
+          _buildDownloadLink(
+            theme,
+            l10n.msgb2b41b6a,
+            'https://115cdn.com/s/swsho4j3hc6?password=m490',
+            Icons.cloud_queue,
+          ),
           const SizedBox(height: 8),
-          _buildDownloadLink(theme, l10n.msg77ee718b, 'https://pan.baidu.com/s/1kYSfzTriRXwQPRL_c5Awig?pwd=xg94', Icons.cloud_circle),
+          _buildDownloadLink(
+            theme,
+            l10n.msg77ee718b,
+            'https://pan.baidu.com/s/1kYSfzTriRXwQPRL_c5Awig?pwd=xg94',
+            Icons.cloud_circle,
+          ),
           const SizedBox(height: 8),
-          _buildDownloadLink(theme, l10n.msgbff1432a, 'https://pan.quark.cn/s/e6081a88d463', Icons.cloud),
+          _buildDownloadLink(
+            theme,
+            l10n.msgbff1432a,
+            'https://pan.quark.cn/s/e6081a88d463',
+            Icons.cloud,
+          ),
           const SizedBox(height: 8),
-          _buildDownloadLink(theme, l10n.msge03395d0, 'https://mypikpak.com/s/VOxGdQB3fVNO32sq_I3o2Wkmo2', Icons.flight),
+          _buildDownloadLink(
+            theme,
+            l10n.msge03395d0,
+            'https://mypikpak.com/s/VOxGdQB3fVNO32sq_I3o2Wkmo2',
+            Icons.flight,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildDownloadLink(ThemeData theme, String name, String url, IconData icon) {
+  Widget _buildDownloadLink(
+    ThemeData theme,
+    String name,
+    String url,
+    IconData icon,
+  ) {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => _openUrl(url),
@@ -893,19 +986,33 @@ class _UpdateScreenState extends State<UpdateScreen> {
         decoration: BoxDecoration(
           color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: theme.colorScheme.onSurface.withValues(alpha: 0.06)),
+          border: Border.all(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+          ),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: theme.colorScheme.primary.withValues(alpha: 0.7)),
+            Icon(
+              icon,
+              size: 18,
+              color: theme.colorScheme.primary.withValues(alpha: 0.7),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 name,
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: theme.colorScheme.onSurface.withValues(alpha: 0.85)),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                ),
               ),
             ),
-            Icon(Icons.open_in_new, size: 14, color: theme.colorScheme.onSurface.withValues(alpha: 0.35)),
+            Icon(
+              Icons.open_in_new,
+              size: 14,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+            ),
           ],
         ),
       ),
@@ -926,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.8.8';
+  static const String _latestChangelogVersion = 'v3.8.9';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v389,
     _v388,
     _v387,
     _v386,
@@ -974,7 +1082,45 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.8.8 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.8.9 ────────────────────────────────────────────────
+  static const _Changelog _v389 = _Changelog(
+    version: 'v3.8.9',
+    date: '2026-12-08',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '视频、音频的类别设置新增「播放与续播」：可控制列表顶部「继续播放」控制条的显隐，并可选择是否记住播放位置——关闭后每次从头播放，但仍会记录最后播放的文件，点击卡片即可继续观看',
+        '「单文件顺序传输」开关默认开启，并补充到「通用与行为」设置子页；顺序模式下每传完一个文件立即刷新目录，进度一目了然',
+        '桌面快捷方式 / Intent 打开远程连接时增加启动过渡与自动重试，Wi-Fi 尚未就绪等瞬态问题不再直接报错',
+        '由衷感谢 iouriglebmobile-sys 对上一版的细致实测与详尽反馈——正是这份认真的使用体验分享，让本版的多项修复得以精准落地，也让应用对每一位用户更加可靠',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复「双路由」备用线路配置保存后丢失的问题',
+        '「测试连接」现在会分别测试主线路与备用线路并各自显示结果与延迟，不再因出门在外主地址不可达而误报失败',
+        '修复蜂窝网络 + 系统 VPN 环境下连接状态被误判为直连、以及线路探测不稳定导致频繁切换的问题',
+        '修复远程 APK 等大文件下载被取消后无法再次下载的问题；下载进度弹窗的字节显示与关闭动画也更加稳定',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'New "Playback & Resume" card in the video/audio category settings: control the visibility of the resume bar at the top of the list, and choose whether to remember playback positions — when off, playback always starts from the beginning, while the last played file is still recorded so you can jump right back from the card',
+        'The "Sequential transfer" switch is now enabled by default and has been added to the General & Behavior subpage; in sequential mode the directory refreshes immediately after each file completes',
+        'Home-screen shortcuts / Intents opening a remote connection now show a starting transition and retry automatically, so transient issues like a not-yet-ready Wi-Fi no longer fail immediately',
+        'Heartfelt thanks to iouriglebmobile-sys for the careful testing and detailed feedback on the previous release — your dedication made the fixes in this version possible and the app more reliable for everyone',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed dual-route (fallback) configurations being lost after saving',
+        '"Test connection" now tests the primary and fallback routes separately, each with its own result and latency, instead of falsely failing when the primary address is unreachable away from home',
+        'Fixed connection status being misreported as direct (instead of tunnel) on cellular + system VPN, and unstable route probing causing frequent switches',
+        'Fixed remote APK and other large file downloads being un-retryable after cancellation; the download progress dialog now shows bytes more reliably and no longer glitches while closing',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.8.8（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v388 = _Changelog(
     version: 'v3.8.8',
     date: '2026-12-06',
@@ -1412,9 +1558,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         '修复 WinRAR 压缩的 zip 无法解压：中文 Windows 下 WinRAR 默认用 GBK 写文件名，此前这类压缩包会直接报错、完全打不开；现在能正常解压、预览与查看，中文文件名也能正确还原',
         '修复解压缩对话框的目标路径被截断：低分辨率屏或路径层级较深时，路径不再单行省略，而是自动折行完整显示',
       ]),
-      _ChangeSection('✨ 优化', [
-        '优化了其他一些细节',
-      ]),
+      _ChangeSection('✨ 优化', ['优化了其他一些细节']),
     ],
     en: [
       _ChangeSection('✨ Fixes', [
@@ -1424,9 +1568,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         'Fixed zip files created by WinRAR failing to extract: on Chinese Windows, WinRAR writes filenames in GBK by default, and such archives used to fail with an error and could not be opened at all. They now extract, preview and open normally, with Chinese filenames restored correctly',
         'Fixed the destination path being truncated in the extract dialog: on low-resolution screens or with deeply nested paths, the path now wraps and shows in full instead of being cut off on a single line',
       ]),
-      _ChangeSection('✨ Improvements', [
-        'Other minor improvements',
-      ]),
+      _ChangeSection('✨ Improvements', ['Other minor improvements']),
     ],
   );
 
@@ -1468,9 +1610,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         '「打开方式」重构为统一弹窗：本应用与所有能打开该格式的应用同列展示（真实图标 + 应用名），可选「始终」或「仅此一次」；分类页的视频、音频、图片、截图、压缩包、安装包点击文件都会先询问，不再默认用本应用打开',
         '视频播放器支持双指捏合缩放画面（1x–5x），缩放后非全屏观看时显示「还原画面」按钮，切换集数自动还原',
       ]),
-      _ChangeSection('✨ 界面优化', [
-        '「最近」列表遵循「显示隐藏文件」开关：关闭时不再列出系统隐藏文件与隐藏目录中的文件',
-      ]),
+      _ChangeSection('✨ 界面优化', ['「最近」列表遵循「显示隐藏文件」开关：关闭时不再列出系统隐藏文件与隐藏目录中的文件']),
       _ChangeSection('✨ 修复', [
         '修复部分 Windows 电脑的 SMB 共享连接后根目录空白、且没有任何提示的问题：现在会明确告知共享列表读取失败，并支持手动输入共享名直接进入（可直接粘贴共享地址，自动识别）',
         '修复若干崩溃：原生通道重复回复导致的 IllegalStateException、超大照片与 HEIC 缩略图全尺寸解码导致的引擎异常终止（顺带缓解高内存占用下的卡死无响应）、冷启动时插件通道尚未就绪导致的分享与音频会话异常',
@@ -1503,9 +1643,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         '关于页新增「特别鸣谢」：打赏者、原作者、开源组件与建议反馈用户一目了然，README 同步更新致谢章节',
         '新增《隐私政策》同意页：首次安装或覆盖安装旧版本后首次启动都会弹出，不同意则无法使用应用；政策更新后会再次弹出，内容支持全部 10 种语言',
       ]),
-      _ChangeSection('✨ 界面优化', [
-        '音频播放器的音频文件格式徽标去除边框与底色，仅保留文字显示',
-      ]),
+      _ChangeSection('✨ 界面优化', ['音频播放器的音频文件格式徽标去除边框与底色，仅保留文字显示']),
       _ChangeSection('✨ 修复', [
         '修复覆盖安装后启动黑/白屏很久、需要切一次任务栏再切回才能进入首页的问题',
         '修复覆盖安装后《隐私政策》同意页不显示的问题，并堵住由此可能绕过协议直接进入首页的漏洞',
@@ -1539,9 +1677,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         '播放页新增实时音频频谱：跟随正在播放的音乐真实跳动，高中低频高低分明；绿色→黄色→红色 LED 分段柱形，带峰值帽与下沉倒影（右上角三点菜单可关闭，默认开启，选择会被记住）',
         '播放模式改为菜单选择：点击播放器底部的播放模式按钮弹出菜单，直接选择「顺序播放 / 列表循环 / 单曲循环 / 随机播放」，当前模式高亮并打勾，无需再反复点击切换',
       ]),
-      _ChangeSection('✨ 界面优化', [
-        '播放页进度条与播放时间紧贴频谱倒影区，版面更紧凑',
-      ]),
+      _ChangeSection('✨ 界面优化', ['播放页进度条与播放时间紧贴频谱倒影区，版面更紧凑']),
       _ChangeSection('✨ 其他', [
         '频谱优先读取本应用自身的音频输出，绝大多数机型无需麦克风权限；仅个别机型需要回退时才会申请一次，拒绝后不再重复弹窗',
         '优化了其他一些细节',
@@ -1576,9 +1712,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         '修复音乐后台播放时，反复进出视频播放页导致应用闪退的问题',
         '修复在线搜索歌词时歌名与歌手未正确拆分、歌手框被填入「未知艺术家」的问题：现在会按「歌名 - 歌手」命名规范自动识别填入',
       ]),
-      _ChangeSection('✨ 其他', [
-        '优化了其他一些细节',
-      ]),
+      _ChangeSection('✨ 其他', ['优化了其他一些细节']),
     ],
     en: [
       _ChangeSection('✨ New Features', [
@@ -1590,9 +1724,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         'Fixed a crash when repeatedly entering and leaving the video player while music keeps playing in the background',
         'Fixed online lyric search filling the artist box with an "Unknown artist" placeholder: title and artist are now split automatically from common "title - artist" file names',
       ]),
-      _ChangeSection('✨ Others', [
-        'Other minor improvements',
-      ]),
+      _ChangeSection('✨ Others', ['Other minor improvements']),
     ],
   );
 
@@ -2647,46 +2779,46 @@ class _UpdateScreenState extends State<UpdateScreen> {
     final dividerColor = theme.colorScheme.onSurface.withValues(alpha: 0.15);
 
     Widget item(String text) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text('\u00b7 $text', style: textStyle),
-        );
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text('\u00b7 $text', style: textStyle),
+    );
     Widget section(String title) => Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 4),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.6,
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w700,
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14,
+          height: 1.6,
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    Widget divider() => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Container(height: 1, color: dividerColor),
+    );
+    Widget langDivider() => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Row(
+        children: [
+          Expanded(child: Container(height: 1, color: dividerColor)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'English',
+              style: TextStyle(
+                fontSize: 12,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
             ),
           ),
-        );
-    Widget divider() => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Container(height: 1, color: dividerColor),
-        );
-    Widget langDivider() => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Row(
-            children: [
-              Expanded(child: Container(height: 1, color: dividerColor)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  'English',
-                  style: TextStyle(
-                    fontSize: 12,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-              ),
-              Expanded(child: Container(height: 1, color: dividerColor)),
-            ],
-          ),
-        );
+          Expanded(child: Container(height: 1, color: dividerColor)),
+        ],
+      ),
+    );
 
     /// 一个语言的全部分区（区间插分隔线）。
     List<Widget> sectionsOf(List<_ChangeSection> sections) {
@@ -2753,9 +2885,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!collapsible)
-            Row(
-              children: [title, const Spacer(), copyButton],
-            )
+            Row(children: [title, const Spacer(), copyButton])
           else
             Row(
               children: [
@@ -2770,12 +2900,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
                           title,
                           const Spacer(),
                           Icon(
-                            expanded
-                                ? Icons.expand_less
-                                : Icons.expand_more,
+                            expanded ? Icons.expand_less : Icons.expand_more,
                             size: 20,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.55),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.55,
+                            ),
                           ),
                         ],
                       ),

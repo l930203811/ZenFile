@@ -32,12 +32,14 @@ import 'vertical_slider_widget.dart';
 class VideoPlayerScreen extends StatefulWidget {
   final String videoPath;
   final List<dynamic>? playlist;
+
   /// 播放列表对应的显示名（可选）。加密文件应传入解密后的真实文件名，
   /// 否则列表会显示密文名或流式 URL（如 decrypt.mp4?path=...）。
   final List<String>? playlistTitles;
   final List<AssetEntity>? assetPlaylist;
   final int? initialIndex;
   final bool isRemote;
+
   /// 进场时是否保持暂停。默认 true（沿用旧行为：打开停在首帧/记忆进度）。
   /// 分类页「继续播放」控制器的左侧播放按钮传 false，进场即自动播放。
   final bool startPaused;
@@ -144,7 +146,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Timer? _sliderTimer;
 
   // 与系统音量同步：应用内音量滑块反映并控制系统媒体音量
-  static const MethodChannel _volumeChannel = MethodChannel('com.sequl.zenfile/volume');
+  static const MethodChannel _volumeChannel = MethodChannel(
+    'com.sequl.zenfile/volume',
+  );
   Timer? _volumePollTimer;
   double _volumeBeforeMute = 0.5;
 
@@ -182,7 +186,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   List<int> _shuffleQueue = const [];
   int _shufflePos = 0;
   int _rotationTurns = 0; // 0=0°, 1=90°顺时针, 2=180°, 3=270°
-  int _aspectRatioMode = 0; // 0=原始比例, 1=拉伸填充, 2=居中, 3=填充屏幕, 4=16:9, 5=4:3, 6=自定义
+  int _aspectRatioMode =
+      0; // 0=原始比例, 1=拉伸填充, 2=居中, 3=填充屏幕, 4=16:9, 5=4:3, 6=自定义
   double _customAspectRatio = 16 / 9;
   String? _aspectToast;
   Timer? _aspectToastTimer;
@@ -258,6 +263,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // Playback Progress
   Timer? _progressSaveTimer;
   bool _hasRestoredPosition = false;
+
   /// 本会话是否已经真正开始播过（playing=true 出现过至少一次）。
   /// 用于「恢复进度后是否自动起播」：startPaused 进场（继续播放卡片）保持
   /// 暂停，但用户手动开播后切下一集 / 完播自动连播仍要继续播；后台播放中
@@ -396,67 +402,73 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
       try {
         final platform = player.platform;
-      if (platform is NativePlayer) {
-        // 音频输出（AO 候选链 + 音频会话 id）配置：必须在 open 之前完成，
-        // mpv 只在初始化音频输出链时读这些选项；档位语义见服务内注释。
-        //
-        // ⚠️ 档位动态决策（见 `_resolveVideoAoMode`，issue #102）：
-        // 后台音乐（audiotrack）存活时强制 OpenSL ES —— 规避 ao_audiotrack
-        // 共享 JNI 缓存的 refcount 竞态（2026-09-28 tombstone
-        // "JNI DETECTED ERROR: mid == null"）；否则跟随用户档位
-        // （默认 Auto = audiotrack 优先）。Android 14+ 部分新机型
-        // opensles 建链成功却静音，`opensles,audiotrack` 候选链无法自救
-        // （mpv 视 opensles「成功」就不回退），audiotrack 优先才能出声。
-        // 代价：后台音乐播放中看视频时，音效软件（RootlessJamesDSP 类）
-        // 在视频页不生效（opensles 无法广播会话号）。
-        await MpvAudioOutputService.configureBeforeOpen(
-          player,
-          mode: _resolveVideoAoMode(),
-          tag: 'video',
-        );
-        await platform.setProperty('network-timeout', '60');
-        // 远程（含本地代理 127.0.0.1）播放：放大缓存与解复用缓冲，吸收代理喂流的
-        // 脉冲式抖动，使 SFTP/FTP/SMB 与 WebDAV 直连一样流畅。此前这些仅在软解模式
-        // 才设置，硬解（默认）下 demuxer 缓冲极小，代理轻微抖动即导致 libmpv 缓冲
-        // 耗尽而周期性卡顿。WebDAV 直连不经过 Dart 代理故不受影响。
-        //
-        // ⚠️ 只对远程/代理源生效。`demuxer-max-bytes` 不是「预留」而是 mpv **真的
-        // 会吃满**的内存上限：本地文件根本用不上 60s 预读，无条件抬到 300M 只会把
-        // native 侧 RSS 顶高几百 MB，小内存机型被系统拖慢反而更卡。本地这里显式写成
-        // 与 media_kit 的 bufferSize 同值（64M）——这样无论它和 media_kit 自身那份
-        // 默认属性的写入顺序谁先谁后，本地都稳定落在 64M，不出现「谁后写谁生效」。
-        if (_isRemoteSource) {
-          await platform.setProperty('cache-secs', '60');
-          await platform.setProperty('demuxer-max-bytes', '300M');
-          await platform.setProperty('demuxer-readahead-secs', '60');
-        } else {
-          await platform.setProperty('demuxer-max-bytes', '64M');
-          await platform.setProperty('demuxer-readahead-secs', '20');
+        if (platform is NativePlayer) {
+          // 音频输出（AO 候选链 + 音频会话 id）配置：必须在 open 之前完成，
+          // mpv 只在初始化音频输出链时读这些选项；档位语义见服务内注释。
+          //
+          // ⚠️ 档位动态决策（见 `_resolveVideoAoMode`，issue #102）：
+          // 后台音乐（audiotrack）存活时强制 OpenSL ES —— 规避 ao_audiotrack
+          // 共享 JNI 缓存的 refcount 竞态（2026-09-28 tombstone
+          // "JNI DETECTED ERROR: mid == null"）；否则跟随用户档位
+          // （默认 Auto = audiotrack 优先）。Android 14+ 部分新机型
+          // opensles 建链成功却静音，`opensles,audiotrack` 候选链无法自救
+          // （mpv 视 opensles「成功」就不回退），audiotrack 优先才能出声。
+          // 代价：后台音乐播放中看视频时，音效软件（RootlessJamesDSP 类）
+          // 在视频页不生效（opensles 无法广播会话号）。
+          await MpvAudioOutputService.configureBeforeOpen(
+            player,
+            mode: _resolveVideoAoMode(),
+            tag: 'video',
+          );
+          await platform.setProperty('network-timeout', '60');
+          // 远程（含本地代理 127.0.0.1）播放：放大缓存与解复用缓冲，吸收代理喂流的
+          // 脉冲式抖动，使 SFTP/FTP/SMB 与 WebDAV 直连一样流畅。此前这些仅在软解模式
+          // 才设置，硬解（默认）下 demuxer 缓冲极小，代理轻微抖动即导致 libmpv 缓冲
+          // 耗尽而周期性卡顿。WebDAV 直连不经过 Dart 代理故不受影响。
+          //
+          // ⚠️ 只对远程/代理源生效。`demuxer-max-bytes` 不是「预留」而是 mpv **真的
+          // 会吃满**的内存上限：本地文件根本用不上 60s 预读，无条件抬到 300M 只会把
+          // native 侧 RSS 顶高几百 MB，小内存机型被系统拖慢反而更卡。本地这里显式写成
+          // 与 media_kit 的 bufferSize 同值（64M）——这样无论它和 media_kit 自身那份
+          // 默认属性的写入顺序谁先谁后，本地都稳定落在 64M，不出现「谁后写谁生效」。
+          if (_isRemoteSource) {
+            await platform.setProperty('cache-secs', '60');
+            await platform.setProperty('demuxer-max-bytes', '300M');
+            await platform.setProperty('demuxer-readahead-secs', '60');
+          } else {
+            await platform.setProperty('demuxer-max-bytes', '64M');
+            await platform.setProperty('demuxer-readahead-secs', '20');
+          }
+          // 注意：不在初始化时设置 sub-ass-override，否则会破坏 VOBSub 位图字幕渲染
+          // sub-ass-override 仅在加载 ASS/SSA 字幕时应用（见 _applySubtitle）
+          await platform.setProperty(
+            'sub-font-size',
+            _subtitleFontSize.round().toString(),
+          );
+          await platform.setProperty(
+            'sub-pos',
+            _subtitlePosition.round().toString(),
+          );
+          await _applySubtitleBackgroundProps(platform);
+          // 软解模式启用「画质优先 + 自适应降质」；硬解模式只提升输出缩放质量
+          if (!_useHardwareDecode) {
+            await _applySoftwareDecodeOptimizations(platform);
+          } else {
+            await _applyVideoOutputQuality(platform, highQuality: true);
+            // 硬解也挂上丢帧观测（不参与降质，见 _onFrameDropWindow）：
+            // 「卡顿」这类反馈没有量化数字根本排不动，这一项是唯一的证据来源。
+            await _startFrameDropWatch(platform);
+          }
+          // 音频均衡器：绑定到当前 mpv 原生播放器，恢复上次使用的预设
+          try {
+            await _eqService.attach(platform);
+            final savedEq = PreferencesService.getAudioEqPreset();
+            _eqPreset = EqPresetExtension.fromKey(savedEq);
+            await _eqService.applyPreset(_eqPreset);
+          } catch (eqErr) {
+            debugPrint('视频均衡器初始化失败: $eqErr');
+          }
         }
-        // 注意：不在初始化时设置 sub-ass-override，否则会破坏 VOBSub 位图字幕渲染
-        // sub-ass-override 仅在加载 ASS/SSA 字幕时应用（见 _applySubtitle）
-        await platform.setProperty('sub-font-size', _subtitleFontSize.round().toString());
-        await platform.setProperty('sub-pos', _subtitlePosition.round().toString());
-        await _applySubtitleBackgroundProps(platform);
-        // 软解模式启用「画质优先 + 自适应降质」；硬解模式只提升输出缩放质量
-        if (!_useHardwareDecode) {
-          await _applySoftwareDecodeOptimizations(platform);
-        } else {
-          await _applyVideoOutputQuality(platform, highQuality: true);
-          // 硬解也挂上丢帧观测（不参与降质，见 _onFrameDropWindow）：
-          // 「卡顿」这类反馈没有量化数字根本排不动，这一项是唯一的证据来源。
-          await _startFrameDropWatch(platform);
-        }
-        // 音频均衡器：绑定到当前 mpv 原生播放器，恢复上次使用的预设
-        try {
-          await _eqService.attach(platform);
-          final savedEq = PreferencesService.getAudioEqPreset();
-          _eqPreset = EqPresetExtension.fromKey(savedEq);
-          await _eqService.applyPreset(_eqPreset);
-        } catch (eqErr) {
-          debugPrint('视频均衡器初始化失败: $eqErr');
-        }
-      }
       } catch (e) {
         debugPrint('设置 network-timeout 失败: $e');
       }
@@ -555,6 +567,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         !widget.videoPath.startsWith('remote://')) {
       _currentFilePath = widget.videoPath;
     }
+    // 最后播放文件始终记录（不受「记住播放位置」影响：顶部卡片需要）
     if (_currentFilePath != null) {
       PreferencesService.saveLastPlayedVideo(_currentFilePath!, _fileName);
     }
@@ -587,9 +600,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final file = File(widget.videoPath);
       final initialSize = file.existsSync() ? file.lengthSync() : 0;
       // If file is empty or very small (placeholder), wait for download to complete
-      if (initialSize < 1024) { // less than 1KB = placeholder file
+      if (initialSize < 1024) {
+        // less than 1KB = placeholder file
         setState(() => _isWaitingForCache = true);
-        _cacheCheckTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+        _cacheCheckTimer = Timer.periodic(const Duration(milliseconds: 500), (
+          timer,
+        ) {
           if (!mounted) {
             timer.cancel();
             return;
@@ -618,8 +634,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _autoHwdecFallbackDone = false;
     _noVideoSeconds = 0;
     _lastVideoParamsWasNull = false;
-    WebdavDebugLog.log('【黑屏诊断】打开视频 路径=${WebdavDebugLog.mask(widget.videoPath)} '
-        '硬解=$_useHardwareDecode voCompat=$_voCompatMode');
+    WebdavDebugLog.log(
+      '【黑屏诊断】打开视频 路径=${WebdavDebugLog.mask(widget.videoPath)} '
+      '硬解=$_useHardwareDecode voCompat=$_voCompatMode',
+    );
     _startBlackScreenCheck();
     player.open(Media(widget.videoPath), play: false);
     // startPaused=false（「继续播放」控制器的左侧播放键）→ 进场即自动播放；
@@ -653,15 +671,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final vp = player.state.videoParams;
       if (vp == null) {
         if (!_lastVideoParamsWasNull) {
-          WebdavDebugLog.log('【黑屏诊断】视频帧消失 playing=${player.state.playing} '
-              'buffering=${player.state.buffering} hwdec=$_useHardwareDecode voCompat=$_voCompatMode');
+          WebdavDebugLog.log(
+            '【黑屏诊断】视频帧消失 playing=${player.state.playing} '
+            'buffering=${player.state.buffering} hwdec=$_useHardwareDecode voCompat=$_voCompatMode',
+          );
           _lastVideoParamsWasNull = true;
         }
       } else {
         if (_lastVideoParamsWasNull) {
-          WebdavDebugLog.log('【黑屏诊断】视频帧恢复 ${vp.w}x${vp.h} '
-              'pixel=${vp.pixelformat} hwPixel=${vp.hwPixelformat} '
-              'hwdec=$_useHardwareDecode voCompat=$_voCompatMode');
+          WebdavDebugLog.log(
+            '【黑屏诊断】视频帧恢复 ${vp.w}x${vp.h} '
+            'pixel=${vp.pixelformat} hwPixel=${vp.hwPixelformat} '
+            'hwdec=$_useHardwareDecode voCompat=$_voCompatMode',
+          );
         }
         _lastVideoParamsWasNull = false;
       }
@@ -689,10 +711,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final vp = player.state.videoParams;
       // texture id：由原生 SurfaceProducer 注册到 Flutter 引擎；null = Surface 未创建/未注册
       //（渲染管线在原生层即断裂）。rect：视频输出矩形，null = 尚未收到 Resize 回调。
-      WebdavDebugLog.log('【黑屏诊断】3秒快照 playing=${player.state.playing} '
-          'videoParams=${vp != null ? "${vp.w}x${vp.h} pixel=${vp.pixelformat} hwPixel=${vp.hwPixelformat}" : "null"} '
-          'textureId=${controller.id.value} rect=${controller.rect.value != null ? "${controller.rect.value!.width.toInt()}x${controller.rect.value!.height.toInt()}" : "null"} '
-          'buffering=${player.state.buffering} hwdec=$_useHardwareDecode voCompat=$_voCompatMode');
+      WebdavDebugLog.log(
+        '【黑屏诊断】3秒快照 playing=${player.state.playing} '
+        'videoParams=${vp != null ? "${vp.w}x${vp.h} pixel=${vp.pixelformat} hwPixel=${vp.hwPixelformat}" : "null"} '
+        'textureId=${controller.id.value} rect=${controller.rect.value != null ? "${controller.rect.value!.width.toInt()}x${controller.rect.value!.height.toInt()}" : "null"} '
+        'buffering=${player.state.buffering} hwdec=$_useHardwareDecode voCompat=$_voCompatMode',
+      );
     });
   }
 
@@ -710,10 +734,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (!mounted) return;
     final m = msg.toLowerCase();
     const voKeywords = [
-      'vo/', 'video output', 'gpu', 'shader', 'display', 'opengl', 'gl_',
+      'vo/',
+      'video output',
+      'gpu',
+      'shader',
+      'display',
+      'opengl',
+      'gl_',
     ];
     const decKeywords = [
-      'hwdec', 'mediacodec', 'vdpau', 'vaapi', 'vulkan', 'd3d',
+      'hwdec',
+      'mediacodec',
+      'vdpau',
+      'vaapi',
+      'vulkan',
+      'd3d',
     ];
     if (voKeywords.any((k) => m.contains(k))) {
       unawaited(_enableVoCompatAndRecover());
@@ -748,7 +783,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       SnackBar(
         content: Text(
           L10n.of(context).video_vo_compat,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
@@ -777,7 +815,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       SnackBar(
         content: Text(
           L10n.of(context).video_auto_fallback_soft,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
@@ -788,7 +829,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _autoMatchSubtitle() async {
-    if (widget.videoPath.startsWith('http://') || widget.videoPath.startsWith('https://')) {
+    if (widget.videoPath.startsWith('http://') ||
+        widget.videoPath.startsWith('https://')) {
       return;
     }
     if (widget.videoPath.startsWith('remote://')) {
@@ -799,7 +841,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (!await videoFile.exists()) return;
 
       // 优先恢复用户手动指定的外挂字幕（持久化映射），避免退出重播后需重新添加。
-      final savedSubtitle = PreferencesService.getSubtitleMapping(widget.videoPath);
+      final savedSubtitle = PreferencesService.getSubtitleMapping(
+        widget.videoPath,
+      );
       if (savedSubtitle != null && await File(savedSubtitle).exists()) {
         if (mounted) {
           setState(() {
@@ -824,7 +868,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           // VOBSub 成对存在：优先用 .idx（mpv 加载位图字幕必须传 .idx）。
           if (ext == '.sub') {
             final idxPath = '${p.withoutExtension(candidatePath)}.idx';
-            matchedSubtitle = await File(idxPath).exists() ? idxPath : candidatePath;
+            matchedSubtitle = await File(idxPath).exists()
+                ? idxPath
+                : candidatePath;
           } else {
             matchedSubtitle = candidatePath;
           }
@@ -853,7 +899,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final isAss = ext == '.ass' || ext == '.ssa';
       // 外挂位图字幕：.idx（自动配对同名 .sub）、带同名 .idx 的 .sub、蓝光 .sup。
       // 无 .idx 配对的 .sub 视为文本字幕（MicroDVD），走文本解析分支。
-      final isVobSub = ext == '.idx' ||
+      final isVobSub =
+          ext == '.idx' ||
           ext == '.sup' ||
           (ext == '.sub' &&
               File('${p.withoutExtension(subtitlePath)}.idx').existsSync());
@@ -874,11 +921,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _externalCues = const [];
         _activeCueIndex = -1;
         player.setSubtitleTrack(
-          SubtitleTrack.uri(subtitlePath, title: L10n.of(context).external_subtitle_track),
+          SubtitleTrack.uri(
+            subtitlePath,
+            title: L10n.of(context).external_subtitle_track,
+          ),
         );
         // 关键修复：开启 mpv 原生渲染，否则位图字幕解码后不显示
         _syncSubVisibilityForTrack(
-          SubtitleTrack.uri(subtitlePath, title: L10n.of(context).external_subtitle_track),
+          SubtitleTrack.uri(
+            subtitlePath,
+            title: L10n.of(context).external_subtitle_track,
+          ),
         );
         if (!_subtitleEnabled) {
           player.setSubtitleTrack(SubtitleTrack.no());
@@ -911,11 +964,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
       // 解析失败兜底：仍用 mpv 渲染
       player.setSubtitleTrack(
-        SubtitleTrack.uri(subtitlePath, title: L10n.of(context).external_subtitle_track),
+        SubtitleTrack.uri(
+          subtitlePath,
+          title: L10n.of(context).external_subtitle_track,
+        ),
       );
       // 文本兜底字幕走 SubtitleView，同步关闭 mpv 原生渲染
       _syncSubVisibilityForTrack(
-        SubtitleTrack.uri(subtitlePath, title: L10n.of(context).external_subtitle_track),
+        SubtitleTrack.uri(
+          subtitlePath,
+          title: L10n.of(context).external_subtitle_track,
+        ),
       );
       if (!_subtitleEnabled) {
         player.setSubtitleTrack(SubtitleTrack.no());
@@ -1002,11 +1061,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (_externalCues.isNotEmpty) return;
       if (_subtitleEnabled && _subtitlePath != null) {
         player.setSubtitleTrack(
-          SubtitleTrack.uri(_subtitlePath!, title: L10n.of(context).external_subtitle_track),
+          SubtitleTrack.uri(
+            _subtitlePath!,
+            title: L10n.of(context).external_subtitle_track,
+          ),
         );
         // 按字幕类型同步 mpv 原生渲染开关（位图开、文本关）
         _syncSubVisibilityForTrack(
-          SubtitleTrack.uri(_subtitlePath!, title: L10n.of(context).external_subtitle_track),
+          SubtitleTrack.uri(
+            _subtitlePath!,
+            title: L10n.of(context).external_subtitle_track,
+          ),
         );
         _applySubtitleFontSize(_subtitleFontSize);
         _applySubtitlePosition(_subtitlePosition);
@@ -1026,11 +1091,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _showPlaylist() {
-    final hasPlaylist = (_effectivePlaylist != null && _effectivePlaylist!.isNotEmpty) || (widget.assetPlaylist != null && widget.assetPlaylist!.isNotEmpty);
+    final hasPlaylist =
+        (_effectivePlaylist != null && _effectivePlaylist!.isNotEmpty) ||
+        (widget.assetPlaylist != null && widget.assetPlaylist!.isNotEmpty);
     if (!hasPlaylist) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(L10n.of(context).msg_no_playlist)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(L10n.of(context).msg_no_playlist)));
       return;
     }
 
@@ -1070,12 +1137,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                Icon(Icons.playlist_play_rounded, color: theme.colorScheme.primary, size: 24),
+                Icon(
+                  Icons.playlist_play_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 24,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${L10n.of(context).msg_playlist} ($playlistLength)',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -1098,7 +1172,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   // 优先用调用方传入的真实文件名（加密文件解密后的名字），
                   // 避免显示密文名或流式 URL 的 basename（如 decrypt.mp4?path=...）。
                   final titles = widget.playlistTitles;
-                  if (titles != null && index < titles.length && titles[index].isNotEmpty) {
+                  if (titles != null &&
+                      index < titles.length &&
+                      titles[index].isNotEmpty) {
                     itemTitle = titles[index];
                   } else {
                     final item = playlist[index];
@@ -1117,16 +1193,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
                 return ListTile(
                   leading: Icon(
-                    isCurrent ? Icons.play_circle_filled_rounded : Icons.movie_rounded,
-                    color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    isCurrent
+                        ? Icons.play_circle_filled_rounded
+                        : Icons.movie_rounded,
+                    color: isCurrent
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                   title: Text(
                     itemTitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                      color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                      fontWeight: isCurrent
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: isCurrent
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurface,
                     ),
                   ),
                   onTap: () {
@@ -1171,7 +1255,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         if (!widget.videoPath.startsWith('http://') &&
             !widget.videoPath.startsWith('https://') &&
             !widget.videoPath.startsWith('remote://')) {
-          await PreferencesService.saveSubtitleMapping(widget.videoPath, subtitlePath);
+          await PreferencesService.saveSubtitleMapping(
+            widget.videoPath,
+            subtitlePath,
+          );
         }
         _applySubtitle(subtitlePath);
       }
@@ -1189,11 +1276,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final isLandscape = MediaQuery.of(ctx).orientation == Orientation.landscape;
-        final maxHeight = isLandscape 
-            ? MediaQuery.of(ctx).size.height * 0.7 
+        final isLandscape =
+            MediaQuery.of(ctx).orientation == Orientation.landscape;
+        final maxHeight = isLandscape
+            ? MediaQuery.of(ctx).size.height * 0.7
             : MediaQuery.of(ctx).size.height * 0.9;
-        
+
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return ConstrainedBox(
@@ -1207,173 +1295,284 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     children: [
                       Center(
                         child: Container(
-                          width: 40, height: 4,
-                          decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white24,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),
                       Row(
                         children: [
-                          Icon(Icons.subtitles_rounded, color: Theme.of(ctx).colorScheme.primary, size: 24),
+                          Icon(
+                            Icons.subtitles_rounded,
+                            color: Theme.of(ctx).colorScheme.primary,
+                            size: 24,
+                          ),
                           const SizedBox(width: 12),
-                      Text(
-                        L10n.of(ctx).msg_subtitle_menu,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                          Text(
+                            L10n.of(ctx).msg_subtitle_menu,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      // 添加字幕按钮
+                      ListTile(
+                        leading: Icon(
+                          Icons.file_open_rounded,
+                          color: Colors.white70,
+                          size: 22,
+                        ),
+                        title: Text(
+                          L10n.of(ctx).msg_add_subtitle,
+                          style: TextStyle(color: Colors.white, fontSize: 15),
+                        ),
+                        trailing: Icon(
+                          _subtitlePath != null
+                              ? Icons.check_circle
+                              : Icons.chevron_right,
+                          color: _subtitlePath != null
+                              ? Theme.of(ctx).colorScheme.primary
+                              : Colors.white38,
+                          size: 22,
+                        ),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          await _addSubtitle();
+                        },
+                      ),
+                      if (_subtitlePath != null) ...[
+                        Divider(color: Colors.white12, height: 1),
+                        // 字幕开关
+                        SwitchListTile(
+                          value: _subtitleEnabled,
+                          onChanged: (v) {
+                            setModalState(() => _subtitleEnabled = v);
+                            _toggleSubtitle();
+                          },
+                          activeColor: Theme.of(ctx).colorScheme.primary,
+                          title: Text(
+                            _subtitleEnabled
+                                ? L10n.of(ctx).msg_subtitle_on
+                                : L10n.of(ctx).msg_subtitle_off,
+                            style: TextStyle(color: Colors.white, fontSize: 15),
+                          ),
+                          secondary: Icon(
+                            _subtitleEnabled
+                                ? Icons.subtitles_rounded
+                                : Icons.subtitles_off_rounded,
+                            color: Colors.white70,
+                            size: 22,
+                          ),
+                        ),
+                      ],
+                      Divider(color: Colors.white12, height: 1),
+                      // 字幕大小滑块
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.format_size,
+                              color: Colors.white70,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    L10n.of(ctx).msg_subtitle_size,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '12',
+                                        style: TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Slider(
+                                          value: _subtitleFontSize,
+                                          min: 12,
+                                          max: 60,
+                                          divisions: 24,
+                                          activeColor: Theme.of(
+                                            ctx,
+                                          ).colorScheme.primary,
+                                          label: _subtitleFontSize
+                                              .round()
+                                              .toString(),
+                                          onChanged: (v) {
+                                            setModalState(
+                                              () => _subtitleFontSize = v,
+                                            );
+                                            _applySubtitleFontSize(v);
+                                            if (mounted) setState(() {});
+                                          },
+                                          onChangeEnd: (v) {
+                                            PreferencesService.saveSubtitleFontSize(
+                                              v,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      Text(
+                                        '60',
+                                        style: TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      SizedBox(
+                                        width: 36,
+                                        child: Text(
+                                          _subtitleFontSize.round().toString(),
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(color: Colors.white12, height: 1),
+                      // 字幕位置滑块
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.vertical_align_center,
+                              color: Colors.white70,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    L10n.of(ctx).msg_subtitle_position,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        L10n.of(ctx).msg_subtitle_pos_top,
+                                        style: TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Slider(
+                                          value: _subtitlePosition,
+                                          min: 0,
+                                          max: 100,
+                                          divisions: 20,
+                                          activeColor: Theme.of(
+                                            ctx,
+                                          ).colorScheme.primary,
+                                          label: _subtitlePosition
+                                              .round()
+                                              .toString(),
+                                          onChanged: (v) {
+                                            setModalState(
+                                              () => _subtitlePosition = v,
+                                            );
+                                            _applySubtitlePosition(v);
+                                            if (mounted) setState(() {});
+                                          },
+                                          onChangeEnd: (v) {
+                                            PreferencesService.saveSubtitlePosition(
+                                              v,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      Text(
+                                        L10n.of(ctx).msg_subtitle_pos_bottom,
+                                        style: TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      SizedBox(
+                                        width: 36,
+                                        child: Text(
+                                          _subtitlePosition.round().toString(),
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(color: Colors.white12, height: 1),
+                      // 移除字幕背景透明层开关
+                      SwitchListTile(
+                        value: _subtitleNoBackground,
+                        onChanged: (v) {
+                          setModalState(() => _subtitleNoBackground = v);
+                          _applySubtitleBackground();
+                          PreferencesService.saveSubtitleNoBackground(v);
+                        },
+                        activeColor: Theme.of(ctx).colorScheme.primary,
+                        title: Text(
+                          L10n.of(ctx).msg_subtitle_no_background,
+                          style: TextStyle(color: Colors.white, fontSize: 15),
+                        ),
+                        secondary: Icon(
+                          Icons.layers_clear_rounded,
+                          color: Colors.white70,
+                          size: 22,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  // 添加字幕按钮
-                  ListTile(
-                    leading: Icon(Icons.file_open_rounded, color: Colors.white70, size: 22),
-                    title: Text(L10n.of(ctx).msg_add_subtitle, style: TextStyle(color: Colors.white, fontSize: 15)),
-                    trailing: Icon(_subtitlePath != null ? Icons.check_circle : Icons.chevron_right,
-                        color: _subtitlePath != null ? Theme.of(ctx).colorScheme.primary : Colors.white38, size: 22),
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      await _addSubtitle();
-                    },
-                  ),
-                  if (_subtitlePath != null) ...[
-                    Divider(color: Colors.white12, height: 1),
-                    // 字幕开关
-                    SwitchListTile(
-                      value: _subtitleEnabled,
-                      onChanged: (v) {
-                        setModalState(() => _subtitleEnabled = v);
-                        _toggleSubtitle();
-                      },
-                      activeColor: Theme.of(ctx).colorScheme.primary,
-                      title: Text(_subtitleEnabled ? L10n.of(ctx).msg_subtitle_on : L10n.of(ctx).msg_subtitle_off,
-                          style: TextStyle(color: Colors.white, fontSize: 15)),
-                      secondary: Icon(_subtitleEnabled ? Icons.subtitles_rounded : Icons.subtitles_off_rounded,
-                          color: Colors.white70, size: 22),
-                    ),
-                  ],
-                  Divider(color: Colors.white12, height: 1),
-                  // 字幕大小滑块
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(Icons.format_size, color: Colors.white70, size: 22),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(L10n.of(ctx).msg_subtitle_size, style: TextStyle(color: Colors.white, fontSize: 15)),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Text('12', style: TextStyle(color: Colors.white38, fontSize: 12)),
-                                  Expanded(
-                                    child: Slider(
-                                      value: _subtitleFontSize,
-                                      min: 12,
-                                      max: 60,
-                                      divisions: 24,
-                                      activeColor: Theme.of(ctx).colorScheme.primary,
-                                      label: _subtitleFontSize.round().toString(),
-                                      onChanged: (v) {
-                                        setModalState(() => _subtitleFontSize = v);
-                                        _applySubtitleFontSize(v);
-                                        if (mounted) setState(() {});
-                                      },
-                                      onChangeEnd: (v) {
-                                        PreferencesService.saveSubtitleFontSize(v);
-                                      },
-                                    ),
-                                  ),
-                                  Text('60', style: TextStyle(color: Colors.white38, fontSize: 12)),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 36,
-                                    child: Text(
-                                      _subtitleFontSize.round().toString(),
-                                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(color: Colors.white12, height: 1),
-                  // 字幕位置滑块
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(Icons.vertical_align_center, color: Colors.white70, size: 22),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(L10n.of(ctx).msg_subtitle_position, style: TextStyle(color: Colors.white, fontSize: 15)),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Text(L10n.of(ctx).msg_subtitle_pos_top, style: TextStyle(color: Colors.white38, fontSize: 12)),
-                                  Expanded(
-                                    child: Slider(
-                                      value: _subtitlePosition,
-                                      min: 0,
-                                      max: 100,
-                                      divisions: 20,
-                                      activeColor: Theme.of(ctx).colorScheme.primary,
-                                      label: _subtitlePosition.round().toString(),
-                                      onChanged: (v) {
-                                        setModalState(() => _subtitlePosition = v);
-                                        _applySubtitlePosition(v);
-                                        if (mounted) setState(() {});
-                                      },
-                                      onChangeEnd: (v) {
-                                        PreferencesService.saveSubtitlePosition(v);
-                                      },
-                                    ),
-                                  ),
-                                  Text(L10n.of(ctx).msg_subtitle_pos_bottom, style: TextStyle(color: Colors.white38, fontSize: 12)),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 36,
-                                    child: Text(
-                                      _subtitlePosition.round().toString(),
-                                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(color: Colors.white12, height: 1),
-                  // 移除字幕背景透明层开关
-                  SwitchListTile(
-                    value: _subtitleNoBackground,
-                    onChanged: (v) {
-                      setModalState(() => _subtitleNoBackground = v);
-                      _applySubtitleBackground();
-                      PreferencesService.saveSubtitleNoBackground(v);
-                    },
-                    activeColor: Theme.of(ctx).colorScheme.primary,
-                    title: Text(L10n.of(ctx).msg_subtitle_no_background,
-                        style: TextStyle(color: Colors.white, fontSize: 15)),
-                    secondary: Icon(Icons.layers_clear_rounded, color: Colors.white70, size: 22),
-                  ),
-                ],
-              ),
                 ),
               ),
             );
@@ -1394,12 +1593,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             style: const TextStyle(color: Colors.white),
             child: AlertDialog(
               backgroundColor: const Color(0xFF1E1E2E),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               title: Row(
                 children: [
-                  const Icon(Icons.equalizer_rounded, color: Colors.deepPurpleAccent),
+                  const Icon(
+                    Icons.equalizer_rounded,
+                    color: Colors.deepPurpleAccent,
+                  ),
                   const SizedBox(width: 10),
-                  Text(L10n.of(context).msgb7c87215, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+                  Text(
+                    L10n.of(context).msgb7c87215,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
                 ],
               ),
               content: SizedBox(
@@ -1409,7 +1620,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(L10n.of(dialogContext).eq_presets, style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+                      Text(
+                        L10n.of(dialogContext).eq_presets,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
@@ -1423,11 +1641,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          icon: const Icon(Icons.restart_alt_rounded, color: Colors.white70, size: 18),
-                          label: Text(L10n.of(dialogContext).ui_restore_default, style: const TextStyle(color: Colors.white70)),
+                          icon: const Icon(
+                            Icons.restart_alt_rounded,
+                            color: Colors.white70,
+                            size: 18,
+                          ),
+                          label: Text(
+                            L10n.of(dialogContext).ui_restore_default,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
                           style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                           ),
                           onPressed: () {
                             setModalState(() => _eqPreset = EqPreset.flat);
@@ -1444,7 +1673,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(L10n.of(dialogContext).ui_done, style: const TextStyle(color: Colors.deepPurpleAccent, fontWeight: FontWeight.bold, fontSize: 16)),
+                  child: Text(
+                    L10n.of(dialogContext).ui_done,
+                    style: const TextStyle(
+                      color: Colors.deepPurpleAccent,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1458,7 +1694,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Widget _eqPresetChip(EqPreset preset, StateSetter setModalState) {
     final isSelected = _eqPreset == preset;
     return ChoiceChip(
-      label: Text(preset.labelL10n(L10n.of(context)), style: TextStyle(fontSize: 12, color: isSelected ? Colors.white : Colors.white70)),
+      label: Text(
+        preset.labelL10n(L10n.of(context)),
+        style: TextStyle(
+          fontSize: 12,
+          color: isSelected ? Colors.white : Colors.white70,
+        ),
+      ),
       selected: isSelected,
       selectedColor: Colors.deepPurpleAccent,
       backgroundColor: const Color(0xFF2A2A3E),
@@ -1890,18 +2132,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     itemCount: tracks.length,
                     itemBuilder: (_, i) {
                       final t = tracks[i];
-                      final selected = getTrackId(t) == getTrackId(currentTrack);
+                      final selected =
+                          getTrackId(t) == getTrackId(currentTrack);
                       return ListTile(
                         dense: true,
                         leading: Icon(
                           selected ? Icons.check_circle : Icons.circle_outlined,
-                          color: selected ? Theme.of(context).colorScheme.primary : Colors.white54,
+                          color: selected
+                              ? Theme.of(context).colorScheme.primary
+                              : Colors.white54,
                           size: 20,
                         ),
                         title: Text(
                           getTrackLabel(t),
                           style: TextStyle(
-                            color: selected ? Theme.of(context).colorScheme.primary : Colors.white,
+                            color: selected
+                                ? Theme.of(context).colorScheme.primary
+                                : Colors.white,
                             fontSize: 14,
                           ),
                         ),
@@ -2019,8 +2266,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           await platform.setProperty('demuxer-max-bytes', '64M');
           await platform.setProperty('demuxer-readahead-secs', '20');
         }
-        await platform.setProperty('sub-font-size', _subtitleFontSize.round().toString());
-        await platform.setProperty('sub-pos', _subtitlePosition.round().toString());
+        await platform.setProperty(
+          'sub-font-size',
+          _subtitleFontSize.round().toString(),
+        );
+        await platform.setProperty(
+          'sub-pos',
+          _subtitlePosition.round().toString(),
+        );
         await _applySubtitleBackgroundProps(platform);
         // 切换解码方式会重建 Player，旧的丢帧监测必须停掉（其 Timer 持有已废弃
         // 的 platform 引用），否则会对着销毁中的播放器 setProperty。
@@ -2087,7 +2340,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Future<void> _restorePlaybackPosition() async {
     if (_hasRestoredPosition) return;
     if (_currentFilePath != null) {
-      final savedMs = PreferencesService.getVideoPlaybackPosition(_currentFilePath!);
+      // 「记住播放位置」关闭时从头播放（不恢复保存的位置）
+      final savedMs = PreferencesService.getRememberVideoPosition()
+          ? PreferencesService.getVideoPlaybackPosition(_currentFilePath!)
+          : null;
       if (savedMs != null && savedMs > 0) {
         final savedPosition = Duration(milliseconds: savedMs);
         if (savedPosition < _duration - const Duration(seconds: 5)) {
@@ -2116,8 +2372,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   /// 视频输出缩放质量。与解码方式无关——走的是 vo=gpu 的 shader，硬解/软解同样受益。
   /// mpv 默认 scale=bilinear，480p/720p 全屏放大时明显发软，这是「糊」的第二来源。
-  Future<void> _applyVideoOutputQuality(NativePlayer platform,
-      {required bool highQuality}) async {
+  Future<void> _applyVideoOutputQuality(
+    NativePlayer platform, {
+    required bool highQuality,
+  }) async {
     // 2026-09-15 黑屏根因修复：spline36/mitchell 高质量着色器在部分机型 GPU
     // 驱动上编译失败 → vo=gpu 渲染器初始化失败 → 「黑屏有声音」（解码/音频正常、
     // 无错误事件、软解硬解同样黑屏）。1.1.41 及之前硬解不设置该着色器（正常），
@@ -2172,7 +2430,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     const skiploopfilter = ['none', 'nonref', 'bidir', 'all'];
     final tier = _swQualityTier.clamp(0, 3);
     try {
-      await platform.setProperty('vd-lavc-skiploopfilter', skiploopfilter[tier]);
+      await platform.setProperty(
+        'vd-lavc-skiploopfilter',
+        skiploopfilter[tier],
+      );
       // fast 会牺牲少量解码精度，仅在已经很吃力的最高档才启用
       await platform.setProperty('vd-lavc-fast', tier >= 3 ? '1' : '0');
       await _applyVideoOutputQuality(platform, highQuality: tier < 3);
@@ -2291,7 +2552,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (_currentFilePath == null) return;
     if (_position.inSeconds < 5) return;
     if (_position >= _duration - const Duration(seconds: 3)) return;
-    PreferencesService.saveVideoPlaybackPosition(_currentFilePath!, _position.inMilliseconds);
+    // 「记住播放位置」关闭时不写入
+    if (!PreferencesService.getRememberVideoPosition()) return;
+    PreferencesService.saveVideoPlaybackPosition(
+      _currentFilePath!,
+      _position.inMilliseconds,
+    );
     PreferencesService.saveLastPlayedVideo(_currentFilePath!, _fileName);
   }
 
@@ -2385,12 +2651,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final hasVideo = vp.w != null || vp.pixelformat != null;
     final video = hasVideo
         ? '${vp.w}x${vp.h} ${vp.pixelformat ?? '?'}'
-            '${vp.hwPixelformat != null ? ' hw=${vp.hwPixelformat}' : ''}'
+              '${vp.hwPixelformat != null ? ' hw=${vp.hwPixelformat}' : ''}'
         : 'n/a';
     final hasAudio = ap.sampleRate != null || ap.format != null;
     final audio = hasAudio
         ? '${ap.sampleRate ?? '?'}Hz ${ap.channelCount ?? '?'}ch '
-            '${ap.format ?? '?'}'
+              '${ap.format ?? '?'}'
         : 'n/a';
     final decode = _useHardwareDecode
         ? 'hardware (hwdec=auto-safe)'
@@ -2503,7 +2769,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _playAtIndex(int index) async {
     if (_effectivePlaylist == null && widget.assetPlaylist == null) return;
-    final playlistLength = _effectivePlaylist?.length ?? widget.assetPlaylist?.length ?? 0;
+    final playlistLength =
+        _effectivePlaylist?.length ?? widget.assetPlaylist?.length ?? 0;
     if (index < 0 || index >= playlistLength) return;
 
     _saveCurrentPlaybackPosition();
@@ -2604,6 +2871,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (!newPath.startsWith('http://') && !newPath.startsWith('https://')) {
         _currentFilePath = newPath;
         final fileName = newPath.split(RegExp(r'[/\\]')).last;
+        // 最后播放文件始终记录（不受「记住播放位置」影响）
         PreferencesService.saveLastPlayedVideo(newPath, fileName);
       }
       if (mounted) setState(() {});
@@ -2647,15 +2915,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (!await dir.exists()) return;
 
       const videoExts = {
-        '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv',
-        '.webm', '.m4v', '.3gp', '.ts', '.mpeg', '.mpg',
+        '.mp4',
+        '.mkv',
+        '.avi',
+        '.mov',
+        '.wmv',
+        '.flv',
+        '.webm',
+        '.m4v',
+        '.3gp',
+        '.ts',
+        '.mpeg',
+        '.mpg',
       };
       final entities = await dir.list().toList();
       final videos = entities.whereType<File>().where((f) {
         final ext = p.extension(f.path).toLowerCase();
         return videoExts.contains(ext);
-      }).toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
+      }).toList()..sort((a, b) => a.path.compareTo(b.path));
 
       if (videos.length > 1 && mounted) {
         final idx = videos.indexWhere((f) => f.path == currentPath);
@@ -2715,14 +2992,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         // 拖动后卡在"正在缓存中"。
         int? fileSize;
         try {
-          final size = await remoteClient.getFileSize(remoteFilePath)
+          final size = await remoteClient
+              .getFileSize(remoteFilePath)
               .timeout(const Duration(seconds: 5));
           if (size > 0) fileSize = size;
         } catch (_) {
           fileSize = null;
         }
         final proxyUrl = await RemoteStreamingService.instance.startStreaming(
-          remoteClient, remoteFilePath, fileName,
+          remoteClient,
+          remoteFilePath,
+          fileName,
           fileSize: fileSize,
           seekClient: seekClient,
         );
@@ -2739,7 +3019,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
       final cachePath = p.join(cacheDir.path, fileName);
       if (!File(cachePath).existsSync()) {
-        await remoteClient.downloadFile(remoteFilePath, cachePath, (progress) {});
+        await remoteClient.downloadFile(
+          remoteFilePath,
+          cachePath,
+          (progress) {},
+        );
       }
       await remoteClient.disconnect();
       return cachePath;
@@ -2786,7 +3070,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   // ─── Playback mode (sequential / list loop / single loop / shuffle) ───
 
-  int get _playlistLength => _effectivePlaylist?.length ?? widget.assetPlaylist?.length ?? 0;
+  int get _playlistLength =>
+      _effectivePlaylist?.length ?? widget.assetPlaylist?.length ?? 0;
 
   void _buildShuffleQueue() {
     final len = _playlistLength;
@@ -2842,7 +3127,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -2932,7 +3223,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final deltaX = globalDx - _dragStartX;
     final seekSec = (deltaX / screenWidth * _fullSwipeSeekSeconds).round();
     final targetPos = _dragStartPosition + Duration(seconds: seekSec);
-    final clampedMs = targetPos.inMilliseconds.clamp(Duration.zero.inMilliseconds, _duration.inMilliseconds);
+    final clampedMs = targetPos.inMilliseconds.clamp(
+      Duration.zero.inMilliseconds,
+      _duration.inMilliseconds,
+    );
     final clampedTarget = Duration(milliseconds: clampedMs);
     setState(() {
       _dragSeekDelta = seekSec;
@@ -2948,7 +3242,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (_isLocked || !_isHorizontalDragging) return;
     _isHorizontalDragging = false;
     final newPos = _dragStartPosition + Duration(seconds: _dragSeekDelta);
-    final clampedMs = newPos.inMilliseconds.clamp(Duration.zero.inMilliseconds, _duration.inMilliseconds);
+    final clampedMs = newPos.inMilliseconds.clamp(
+      Duration.zero.inMilliseconds,
+      _duration.inMilliseconds,
+    );
     final target = Duration(milliseconds: clampedMs);
     player.seek(target);
     _previewDebounceTimer?.cancel();
@@ -3099,7 +3396,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (_isLocked) return;
     final target = _position + Duration(seconds: seconds);
     final clampedMs = target.inMilliseconds.clamp(
-        Duration.zero.inMilliseconds, _duration.inMilliseconds);
+      Duration.zero.inMilliseconds,
+      _duration.inMilliseconds,
+    );
     player.seek(Duration(milliseconds: clampedMs));
     setState(() {
       _seekSeconds = _doubleTapSeekSeconds;
@@ -3139,8 +3438,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 child: Text(
                   L10n.of(context).gesture_settings,
                   style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               Padding(
@@ -3148,9 +3447,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 child: Text(
                   L10n.of(context).long_press_speed,
                   style: Theme.of(sheetCtx).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(sheetCtx).colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    color: Theme.of(sheetCtx).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               ...[1.25, 1.5, 2.0, 3.0].map(
@@ -3173,9 +3472,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 child: Text(
                   L10n.of(context).vertical_sides,
                   style: Theme.of(sheetCtx).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(sheetCtx).colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    color: Theme.of(sheetCtx).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               RadioListTile<bool>(
@@ -3258,7 +3557,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     bool showIndicator = true,
   }) async {
     try {
-      final systemVolume = await _volumeChannel.invokeMethod<double>('getStreamVolume');
+      final systemVolume = await _volumeChannel.invokeMethod<double>(
+        'getStreamVolume',
+      );
       if (systemVolume == null || !mounted) return;
       final changed = (_volume - systemVolume).abs() > 0.001;
       if (changed) {
@@ -3427,9 +3728,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _setEdgeToEdge(false);
     final hideNav = PreferencesService.getHideNavigationBar();
     if (hideNav) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: [SystemUiOverlay.top],
+      );
     } else {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
     }
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     super.dispose();
@@ -3437,8 +3744,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   /// 全屏时启用 edge-to-edge（视频画面延伸到系统手势导航区，消除左侧固定黑边）；
   /// 退出全屏复位，由 Flutter SafeArea 恢复正常避让。
-  static const MethodChannel _edgeToEdgeChannel =
-      MethodChannel('com.sequl.zenfile/edge_to_edge');
+  static const MethodChannel _edgeToEdgeChannel = MethodChannel(
+    'com.sequl.zenfile/edge_to_edge',
+  );
 
   Future<void> _setEdgeToEdge(bool enable) async {
     try {
@@ -3452,12 +3760,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     // 优先用调用方传入的真实文件名（加密文件解密后的名字），
     // 否则会显示流式 URL（如 decrypt.mp4?path=...）或密文名。
     final titles = widget.playlistTitles;
-    if (titles != null && _currentIndex < titles.length && titles[_currentIndex].isNotEmpty) {
+    if (titles != null &&
+        _currentIndex < titles.length &&
+        titles[_currentIndex].isNotEmpty) {
       final t = titles[_currentIndex];
       return t.length > 40 ? '${t.substring(0, 37)}...' : t;
     }
     String currentPath = widget.videoPath;
-    if (_effectivePlaylist != null && _currentIndex < _effectivePlaylist!.length) {
+    if (_effectivePlaylist != null &&
+        _currentIndex < _effectivePlaylist!.length) {
       final item = _effectivePlaylist![_currentIndex];
       if (item is String) {
         currentPath = item;
@@ -3466,8 +3777,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       } else if (item is AssetEntity) {
         currentPath = item.title ?? L10n.of(context).video_fallback_title;
       }
-    } else if (widget.assetPlaylist != null && _currentIndex < widget.assetPlaylist!.length) {
-      currentPath = widget.assetPlaylist![_currentIndex].title ?? L10n.of(context).video_fallback_title;
+    } else if (widget.assetPlaylist != null &&
+        _currentIndex < widget.assetPlaylist!.length) {
+      currentPath =
+          widget.assetPlaylist![_currentIndex].title ??
+          L10n.of(context).video_fallback_title;
     }
     final name = currentPath.split('/').last.split('\\').last;
     return name.length > 40 ? '${name.substring(0, 37)}...' : name;
@@ -3598,16 +3912,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
     if (forcedRatio != null) {
       video = Center(
-        child: AspectRatio(
-          aspectRatio: forcedRatio,
-          child: video,
-        ),
+        child: AspectRatio(aspectRatio: forcedRatio, child: video),
       );
     }
-    return RotatedBox(
-      quarterTurns: _rotationTurns,
-      child: video,
-    );
+    return RotatedBox(quarterTurns: _rotationTurns, child: video);
   }
 
   /// 获取当前伸缩比例模式的多语言提示词
@@ -3646,7 +3954,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   /// 显示自定义缩放比例输入对话框
   void _showCustomAspectRatioDialog() {
-    final controller = TextEditingController(text: _customAspectRatio.toStringAsFixed(2));
+    final controller = TextEditingController(
+      text: _customAspectRatio.toStringAsFixed(2),
+    );
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -3667,7 +3977,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           ),
           TextButton(
             onPressed: () {
-              final value = double.tryParse(controller.text.replaceAll(',', '.'));
+              final value = double.tryParse(
+                controller.text.replaceAll(',', '.'),
+              );
               if (value != null && value > 0.1 && value < 10.0) {
                 setState(() {
                   _customAspectRatio = value;
@@ -3676,9 +3988,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 });
                 PreferencesService.saveVideoCustomAspectRatio(value);
                 _aspectToastTimer?.cancel();
-                _aspectToastTimer = Timer(const Duration(milliseconds: 1500), () {
-                  if (mounted) setState(() => _aspectToast = null);
-                });
+                _aspectToastTimer = Timer(
+                  const Duration(milliseconds: 1500),
+                  () {
+                    if (mounted) setState(() => _aspectToast = null);
+                  },
+                );
               }
               Navigator.pop(ctx);
             },
@@ -3756,11 +4071,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     handler.attach(
       player: player,
       queue: [
-        MediaItem(
-          id: currentPath,
-          title: _fileName,
-          duration: _duration,
-        ),
+        MediaItem(id: currentPath, title: _fileName, duration: _duration),
       ],
       currentIndex: 0,
       // 视频后台播放不写入音频"上次播放"记录
@@ -3790,7 +4101,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       SnackBar(
         content: Text(
           l10n.msg_background_play_active,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
@@ -3871,11 +4185,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           SnackBar(
             content: Text(
               L10n.of(context).ui_sleep_timer_end,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             backgroundColor: Colors.deepPurpleAccent,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
         // 关闭播放器界面
@@ -3913,45 +4232,68 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             const SizedBox(width: 10),
             Text(
               l10n.msg47cab5ae,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
             ),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ...[15, 30, 45, 60].map((mins) => ListTile(
-                  title: Text(
-                    isTimerActive && _sleepTimerMinutes == mins
-                        ? '${l10n.ui_minutes_format(mins)} ✓'
-                        : l10n.ui_minutes_format(mins),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+            ...[15, 30, 45, 60].map(
+              (mins) => ListTile(
+                title: Text(
+                  isTimerActive && _sleepTimerMinutes == mins
+                      ? '${l10n.ui_minutes_format(mins)} ✓'
+                      : l10n.ui_minutes_format(mins),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _setSleepTimer(mins);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          l10n.ui_sleep_timer_set(mins),
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white54,
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _setSleepTimer(mins);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        l10n.ui_sleep_timer_set(mins),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
                         ),
-                        backgroundColor: Colors.deepPurpleAccent,
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                    );
-                  },
-                )),
+                      backgroundColor: Colors.deepPurpleAccent,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
             const Divider(color: Colors.white24, height: 1),
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Colors.white70),
               title: Text(
                 l10n.msgf1d4ff50,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white54,
+              ),
               onTap: () {
                 Navigator.pop(context);
                 _showCustomSleepTimerInput();
@@ -3959,10 +4301,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
             if (isTimerActive)
               ListTile(
-                leading: const Icon(Icons.cancel_outlined, color: Colors.redAccent),
+                leading: const Icon(
+                  Icons.cancel_outlined,
+                  color: Colors.redAccent,
+                ),
                 title: Text(
                   l10n.ui_cancel,
-                  style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -3990,7 +4338,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             const SizedBox(width: 10),
             Text(
               l10n.msg47cab5ae,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
             ),
           ],
         ),
@@ -4013,7 +4365,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(l10n.ui_cancel, style: const TextStyle(color: Colors.white70)),
+            child: Text(
+              l10n.ui_cancel,
+              style: const TextStyle(color: Colors.white70),
+            ),
           ),
           TextButton(
             onPressed: () {
@@ -4022,7 +4377,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 Navigator.pop(context, value);
               }
             },
-            child: Text(l10n.ui_confirm, style: const TextStyle(color: Colors.deepPurpleAccent, fontWeight: FontWeight.bold)),
+            child: Text(
+              l10n.ui_confirm,
+              style: const TextStyle(
+                color: Colors.deepPurpleAccent,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -4034,11 +4395,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         SnackBar(
           content: Text(
             l10n.ui_sleep_timer_set(minutes),
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           backgroundColor: Colors.deepPurpleAccent,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -4086,7 +4452,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           videoBody,
 
           // 外挂字幕 Flutter overlay（字号/位置由滑块控制，对所有格式 100% 生效）
-          if (_subtitleEnabled && _externalCues.isNotEmpty && _activeCueIndex >= 0)
+          if (_subtitleEnabled &&
+              _externalCues.isNotEmpty &&
+              _activeCueIndex >= 0)
             Positioned.fill(
               child: IgnorePointer(
                 child: Align(
@@ -4133,7 +4501,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   const VideoLoadingIndicator(),
                   const SizedBox(height: 16),
                   Text(
-                    (widget.isRemote && (_isWaitingForCache || _isBuffering)) ? L10n.of(context).ui_caching : '',
+                    (widget.isRemote && (_isWaitingForCache || _isBuffering))
+                        ? L10n.of(context).ui_caching
+                        : '',
                     style: const TextStyle(color: Colors.white70, fontSize: 14),
                   ),
                 ],
@@ -4201,7 +4571,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     gradient: RadialGradient(
                       center: Alignment.centerRight,
                       radius: 1.0,
-                      colors: [Colors.white.withValues(alpha: 0.2), Colors.transparent],
+                      colors: [
+                        Colors.white.withValues(alpha: 0.2),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                 ),
@@ -4219,7 +4592,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     gradient: RadialGradient(
                       center: Alignment.centerLeft,
                       radius: 1.0,
-                      colors: [Colors.white.withValues(alpha: 0.2), Colors.transparent],
+                      colors: [
+                        Colors.white.withValues(alpha: 0.2),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                 ),
@@ -4245,21 +4621,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               top: 0,
               bottom: 0,
               child: Center(
-                child: VideoSeekIndicator(
-                  forward: true,
-                  seconds: _seekSeconds,
-                ),
+                child: VideoSeekIndicator(forward: true, seconds: _seekSeconds),
               ),
             ),
 
           // Frame Preview overlay during horizontal drag
           if (_isPreviewDragging)
             Positioned.fill(
-              child: Center(
-                child: IgnorePointer(
-                  child: _buildFramePreview(),
-                ),
-              ),
+              child: Center(child: IgnorePointer(child: _buildFramePreview())),
             ),
 
           // Long Press Speed Badge
@@ -4274,20 +4643,34 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   padding: const EdgeInsets.only(top: 60),
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          width: 1,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Broken.forward, color: Colors.deepPurpleAccent.shade100, size: 20),
+                          Icon(
+                            Broken.forward,
+                            color: Colors.deepPurpleAccent.shade100,
+                            size: 20,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             L10n.of(context).msg_speed_2x,
-                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ],
                       ),
@@ -4309,8 +4692,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   icon: _isMuted || _volume == 0
                       ? Broken.volume_slash
                       : _volume > 0.5
-                          ? Broken.volume_high
-                          : Broken.volume_low,
+                      ? Broken.volume_high
+                      : Broken.volume_low,
                   label: L10n.of(context).volume,
                 ),
               ),
@@ -4342,15 +4725,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   child: Center(
                     child: IgnorePointer(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.75),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            width: 1,
+                          ),
                         ),
                         child: Text(
                           _aspectToast!,
-                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -4375,112 +4768,133 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     fit: StackFit.expand,
                     children: [
                       VideoControlsOverlay(
-                    title: _fileName,
-                    isPlaying: _isPlaying,
-                    position: _position,
-                    duration: _duration,
-                    sliderValue: _sliderValue,
-                    playbackSpeed: _playbackSpeed,
-                    isFullScreen: _isFullScreen,
-                    isLocked: _isLocked,
-                    isMuted: _isMuted,
-                    repeatMode: _playbackMode,
-                    rotationTurns: _rotationTurns,
-                    aspectRatioMode: _aspectRatioMode,
-                    onChanged: (v) => setState(() => _sliderValue = v),
-                    onChangeStart: (_) {
-                      _isSeeking = true;
-                      _hideTimer?.cancel();
-                    },
-                    onChangeEnd: (v) {
-                      _isSeeking = false;
-                      player.seek(Duration(milliseconds: v.toInt()));
-                      _startHideTimer();
-                    },
-                    onPlayPause: () => player.playOrPause(),
-                    onRewind: () {
-                      player.seek(_position - const Duration(seconds: 10));
-                      _showControls();
-                    },
-                    onFastForward: () {
-                      player.seek(_position + const Duration(seconds: 10));
-                      _showControls();
-                    },
-                    onPrevious: (_effectivePlaylist != null || widget.assetPlaylist != null) && _currentIndex > 0 ? _onPrevious : null,
-                    onNext: (_effectivePlaylist != null || widget.assetPlaylist != null) && _currentIndex + 1 < (_effectivePlaylist?.length ?? widget.assetPlaylist?.length ?? 0) ? _onNext : null,
-                    onToggleFullScreen: _toggleFullScreen,
-                    onSelectSpeed: (v) {
-                      setState(() => _playbackSpeed = v);
-                      player.setRate(v);
-                      PreferencesService.saveVideoPlaybackSpeed(v);
-                      _showControls();
-                    },
-                    onToggleLock: () {
-                      setState(() => _isLocked = !_isLocked);
-                      if (_isLocked) {
-                        // 锁定后隐藏控制条，仅保留左侧中间解锁按钮
-                        _hideControls();
-                      } else {
-                        _showControls();
-                      }
-                    },
-                    onToggleMute: () {
-                      if (_isMuted) {
-                        final target = _volumeBeforeMute > 0 ? _volumeBeforeMute : 0.5;
-                        _setSystemVolume(target);
-                        PreferencesService.saveVideoVolume(target);
-                        setState(() {
-                          _volume = target;
-                          _isMuted = false;
-                        });
-                      } else {
-                        _volumeBeforeMute = _volume > 0 ? _volume : 0.5;
-                        _setSystemVolume(0);
-                        setState(() {
-                          _volume = 0;
-                          _isMuted = true;
-                        });
-                      }
-                      _showControls();
-                    },
-                    onToggleRepeat: _cyclePlaybackMode,
-                    onRotate: () {
-                      setState(() => _rotationTurns = (_rotationTurns + 1) % 4);
-                      _showControls();
-                    },
-                    onToggleAspectRatio: _toggleAspectRatio,
-                    onCustomAspectRatio: _showCustomAspectRatioDialog,
-                    onAddSubtitle: _addSubtitle,
-                    onSubtitleSettings: _showSubtitleSettings,
-                    onEqualizer: _showEqualizerDialog,
-                    onToggleSubtitle: _toggleSubtitle,
-                    onSelectAudioTrack: _showAudioTrackSelector,
-                    onSelectSubtitleTrack: _showSubtitleTrackSelector,
-                    onOpenPlaylist: _showPlaylist,
-                    onBackground: _toggleBackgroundMode,
-                    onSleepTimer: _showSleepTimerDialog,
-                    subtitleEnabled: _subtitleEnabled,
-                    subtitlePath: _subtitlePath,
-                    hasAudioTracks: _availableAudioTracks.length > 2,
-                    hasSubtitleTracks: _availableSubtitleTracks.length > 2,
-                    onInteract: _showControls,
-                    useHardwareDecode: _useHardwareDecode,
-                    onToggleHwdec: () => _switchHwdec(!_useHardwareDecode),
-                    progressAlwaysShow: _alwaysShowProgress,
-                    onToggleProgressAlwaysShow: () {
-                      setState(() => _alwaysShowProgress = !_alwaysShowProgress);
-                      PreferencesService.saveVideoProgressAlwaysShow(_alwaysShowProgress);
-                    },
-                    isBackgroundActive: _isBackgroundMode,
-                    onPlaybackInfo: _showPlaybackInfo,
-                    onGestureSettings: _showGestureSettingsSheet,
+                        title: _fileName,
+                        isPlaying: _isPlaying,
+                        position: _position,
+                        duration: _duration,
+                        sliderValue: _sliderValue,
+                        playbackSpeed: _playbackSpeed,
+                        isFullScreen: _isFullScreen,
+                        isLocked: _isLocked,
+                        isMuted: _isMuted,
+                        repeatMode: _playbackMode,
+                        rotationTurns: _rotationTurns,
+                        aspectRatioMode: _aspectRatioMode,
+                        onChanged: (v) => setState(() => _sliderValue = v),
+                        onChangeStart: (_) {
+                          _isSeeking = true;
+                          _hideTimer?.cancel();
+                        },
+                        onChangeEnd: (v) {
+                          _isSeeking = false;
+                          player.seek(Duration(milliseconds: v.toInt()));
+                          _startHideTimer();
+                        },
+                        onPlayPause: () => player.playOrPause(),
+                        onRewind: () {
+                          player.seek(_position - const Duration(seconds: 10));
+                          _showControls();
+                        },
+                        onFastForward: () {
+                          player.seek(_position + const Duration(seconds: 10));
+                          _showControls();
+                        },
+                        onPrevious:
+                            (_effectivePlaylist != null ||
+                                    widget.assetPlaylist != null) &&
+                                _currentIndex > 0
+                            ? _onPrevious
+                            : null,
+                        onNext:
+                            (_effectivePlaylist != null ||
+                                    widget.assetPlaylist != null) &&
+                                _currentIndex + 1 <
+                                    (_effectivePlaylist?.length ??
+                                        widget.assetPlaylist?.length ??
+                                        0)
+                            ? _onNext
+                            : null,
+                        onToggleFullScreen: _toggleFullScreen,
+                        onSelectSpeed: (v) {
+                          setState(() => _playbackSpeed = v);
+                          player.setRate(v);
+                          PreferencesService.saveVideoPlaybackSpeed(v);
+                          _showControls();
+                        },
+                        onToggleLock: () {
+                          setState(() => _isLocked = !_isLocked);
+                          if (_isLocked) {
+                            // 锁定后隐藏控制条，仅保留左侧中间解锁按钮
+                            _hideControls();
+                          } else {
+                            _showControls();
+                          }
+                        },
+                        onToggleMute: () {
+                          if (_isMuted) {
+                            final target = _volumeBeforeMute > 0
+                                ? _volumeBeforeMute
+                                : 0.5;
+                            _setSystemVolume(target);
+                            PreferencesService.saveVideoVolume(target);
+                            setState(() {
+                              _volume = target;
+                              _isMuted = false;
+                            });
+                          } else {
+                            _volumeBeforeMute = _volume > 0 ? _volume : 0.5;
+                            _setSystemVolume(0);
+                            setState(() {
+                              _volume = 0;
+                              _isMuted = true;
+                            });
+                          }
+                          _showControls();
+                        },
+                        onToggleRepeat: _cyclePlaybackMode,
+                        onRotate: () {
+                          setState(
+                            () => _rotationTurns = (_rotationTurns + 1) % 4,
+                          );
+                          _showControls();
+                        },
+                        onToggleAspectRatio: _toggleAspectRatio,
+                        onCustomAspectRatio: _showCustomAspectRatioDialog,
+                        onAddSubtitle: _addSubtitle,
+                        onSubtitleSettings: _showSubtitleSettings,
+                        onEqualizer: _showEqualizerDialog,
+                        onToggleSubtitle: _toggleSubtitle,
+                        onSelectAudioTrack: _showAudioTrackSelector,
+                        onSelectSubtitleTrack: _showSubtitleTrackSelector,
+                        onOpenPlaylist: _showPlaylist,
+                        onBackground: _toggleBackgroundMode,
+                        onSleepTimer: _showSleepTimerDialog,
+                        subtitleEnabled: _subtitleEnabled,
+                        subtitlePath: _subtitlePath,
+                        hasAudioTracks: _availableAudioTracks.length > 2,
+                        hasSubtitleTracks: _availableSubtitleTracks.length > 2,
+                        onInteract: _showControls,
+                        useHardwareDecode: _useHardwareDecode,
+                        onToggleHwdec: () => _switchHwdec(!_useHardwareDecode),
+                        progressAlwaysShow: _alwaysShowProgress,
+                        onToggleProgressAlwaysShow: () {
+                          setState(
+                            () => _alwaysShowProgress = !_alwaysShowProgress,
+                          );
+                          PreferencesService.saveVideoProgressAlwaysShow(
+                            _alwaysShowProgress,
+                          );
+                        },
+                        isBackgroundActive: _isBackgroundMode,
+                        onPlaybackInfo: _showPlaybackInfo,
+                        onGestureSettings: _showGestureSettingsSheet,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
 
           // 双指缩放「还原画面」按钮：
           // 画面被缩放/平移且非沉浸式（控制条可见、未锁定）时显示，右侧居中
@@ -4500,23 +4914,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.6),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2)),
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.filter_center_focus,
-                                color: Colors.white, size: 16),
+                            const Icon(
+                              Icons.filter_center_focus,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               L10n.of(context).video_reset_zoom,
                               style: const TextStyle(
-                                  color: Colors.white, fontSize: 12),
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),
@@ -4584,16 +5006,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           SliderTheme(
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 3.0,
-                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                              activeTrackColor: Theme.of(context).colorScheme.primary,
-                              inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 14,
+                              ),
+                              activeTrackColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                              inactiveTrackColor: Colors.white.withValues(
+                                alpha: 0.25,
+                              ),
                               thumbColor: Theme.of(context).colorScheme.primary,
-                              overlayColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                              overlayColor: Theme.of(
+                                context,
+                              ).colorScheme.primary.withValues(alpha: 0.3),
                             ),
                             child: Slider(
                               value: _duration.inMilliseconds > 0
-                                  ? _sliderValue.clamp(0.0, _duration.inMilliseconds.toDouble())
+                                  ? _sliderValue.clamp(
+                                      0.0,
+                                      _duration.inMilliseconds.toDouble(),
+                                    )
                                   : 0.0,
                               max: _duration.inMilliseconds > 0
                                   ? _duration.inMilliseconds.toDouble()
@@ -4602,7 +5037,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                                 _isSeeking = true;
                                 _hideTimer?.cancel();
                               },
-                              onChanged: (v) => setState(() => _sliderValue = v),
+                              onChanged: (v) =>
+                                  setState(() => _sliderValue = v),
                               onChangeEnd: (v) {
                                 _isSeeking = false;
                                 player.seek(Duration(milliseconds: v.toInt()));
@@ -4651,7 +5087,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: _isLocked
-                                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.7)
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.primary.withValues(alpha: 0.7)
                                 : Colors.white.withValues(alpha: 0.25),
                             width: 1.2,
                           ),

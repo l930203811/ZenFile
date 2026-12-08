@@ -7313,6 +7313,27 @@ class L10nRu extends L10n {
   String get vault_config_password => 'Настройка пароля';
 
   @override
+  String get ui_playback_resume_group => 'Воспроизведение и продолжение';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'Показывать панель продолжения вверху списка';
+
+  @override
+  String get ui_remember_playback_position =>
+      'Запоминать позицию воспроизведения';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'При выключении позиция не запоминается, но последний воспроизведённый файл сохраняется (воспроизведение с начала)';
+
+  @override
+  String get dual_host_test_direct => 'Напрямую';
+
+  @override
+  String get dual_host_test_fallback => 'Резервный канал';
+
+  @override
   String get transfer_mode_title => 'Последовательная передача';
 
   @override

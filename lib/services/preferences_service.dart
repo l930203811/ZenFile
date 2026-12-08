@@ -11,12 +11,14 @@ class PreferencesService {
   static const String _keyThemeMode = 'theme_mode';
   static const String _keyAppLocale = 'app_locale';
   static const String _keyShowHiddenFiles = 'show_hidden_files';
-  static const String _keyExcludeDotPrefixedFiles = 'exclude_dot_prefixed_files';
+  static const String _keyExcludeDotPrefixedFiles =
+      'exclude_dot_prefixed_files';
   // 剪切板胶囊悬浮位置：{scope: {dx,dy}}，scope = single / pane0 / pane1。
   // 坐标是相对所属窗口区域左上角的「中心点」局部坐标，窗口尺寸变化后 clamp 即可。
   static const String _keyClipboardFabPositions = 'clipboard_fab_positions';
   static const String _keyAutoOpenCreatedFolder = 'auto_open_created_folder';
-  static const String _keyKeepClipboardAfterPaste = 'keep_clipboard_after_paste';
+  static const String _keyKeepClipboardAfterPaste =
+      'keep_clipboard_after_paste';
   static const String _keyShowFloatingAddButton = 'show_floating_add_button';
   static const String _keyShowRemoteCloudBadge = 'show_remote_cloud_badge';
   static const String _keyCategoryFilter = 'category_filter';
@@ -28,7 +30,8 @@ class PreferencesService {
   static const String _keySortType = 'sort_type';
   static const String _keyCategoryOrder = 'category_order';
   static const String _keyActiveCategories = 'active_categories';
-  static const String _keyCategoriesMigratedVersion = 'categories_migrated_version';
+  static const String _keyCategoriesMigratedVersion =
+      'categories_migrated_version';
   // 当前迁移版本：每次新增分类需要补全到 active 列表时递增。
   // 旧版本(< 当前版本)的用户启动时才补全新分类到 active，
   // 之后不再干预用户主动关闭的分类，避免重启后被重新启用。
@@ -155,7 +158,10 @@ class PreferencesService {
   }
 
   /// 保存某个 scope 的剪切板悬浮按钮位置；传 null 表示复位到顶部横条原位。
-  static Future<void> saveClipboardFabPosition(String scope, Offset? pos) async {
+  static Future<void> saveClipboardFabPosition(
+    String scope,
+    Offset? pos,
+  ) async {
     final raw = _prefs?.getString(_keyClipboardFabPositions);
     Map<String, dynamic> decoded = {};
     if (raw != null && raw.isNotEmpty) {
@@ -211,8 +217,13 @@ class PreferencesService {
     return categoryFilterTypeSetFromString(str);
   }
 
-  static Future<void> saveCategoryFilters(Set<CategoryFilterType> values) async {
-    await _prefs?.setString(_keyCategoryFilter, categoryFilterTypesToString(values));
+  static Future<void> saveCategoryFilters(
+    Set<CategoryFilterType> values,
+  ) async {
+    await _prefs?.setString(
+      _keyCategoryFilter,
+      categoryFilterTypesToString(values),
+    );
   }
 
   static bool getRememberCategoryFilter() {
@@ -338,21 +349,36 @@ class PreferencesService {
   static const String _keyMediaCategoryGridView = 'media_category_grid_view_';
 
   // 媒体分类页面按类别独立存储「是否显示远程文件」偏好（true=显示远程，false=仅本地）
-  static const String _keyShowRemoteFilesInCategory = 'show_remote_files_in_category_';
+  static const String _keyShowRemoteFilesInCategory =
+      'show_remote_files_in_category_';
 
-  static bool getShowRemoteFilesInCategory(String mediaType, {bool defaultValue = true}) {
-    return _prefs?.getBool('$_keyShowRemoteFilesInCategory$mediaType') ?? defaultValue;
+  static bool getShowRemoteFilesInCategory(
+    String mediaType, {
+    bool defaultValue = true,
+  }) {
+    return _prefs?.getBool('$_keyShowRemoteFilesInCategory$mediaType') ??
+        defaultValue;
   }
 
-  static Future<void> saveShowRemoteFilesInCategory(String mediaType, bool val) async {
+  static Future<void> saveShowRemoteFilesInCategory(
+    String mediaType,
+    bool val,
+  ) async {
     await _prefs?.setBool('$_keyShowRemoteFilesInCategory$mediaType', val);
   }
 
-  static bool getMediaCategoryGridView(String mediaType, {bool defaultValue = false}) {
-    return _prefs?.getBool('$_keyMediaCategoryGridView$mediaType') ?? defaultValue;
+  static bool getMediaCategoryGridView(
+    String mediaType, {
+    bool defaultValue = false,
+  }) {
+    return _prefs?.getBool('$_keyMediaCategoryGridView$mediaType') ??
+        defaultValue;
   }
 
-  static Future<void> saveMediaCategoryGridView(String mediaType, bool val) async {
+  static Future<void> saveMediaCategoryGridView(
+    String mediaType,
+    bool val,
+  ) async {
     await _prefs?.setBool('$_keyMediaCategoryGridView$mediaType', val);
   }
 
@@ -363,7 +389,10 @@ class PreferencesService {
     return _prefs?.getString('$_keyCategorySortOrder$mediaType');
   }
 
-  static Future<void> saveCategorySortOrder(String mediaType, String order) async {
+  static Future<void> saveCategorySortOrder(
+    String mediaType,
+    String order,
+  ) async {
     await _prefs?.setString('$_keyCategorySortOrder$mediaType', order);
   }
 
@@ -500,13 +529,17 @@ class PreferencesService {
     if (str == null) return null;
     try {
       final list = jsonDecode(str) as List;
-      return list.map((e) => CustomShortcutModel.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => CustomShortcutModel.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (_) {
       return null;
     }
   }
 
-  static Future<void> saveCustomShortcuts(List<CustomShortcutModel> list) async {
+  static Future<void> saveCustomShortcuts(
+    List<CustomShortcutModel> list,
+  ) async {
     final str = jsonEncode(list.map((e) => e.toJson()).toList());
     await _prefs?.setString(_keyCustomShortcuts, str);
   }
@@ -518,22 +551,28 @@ class PreferencesService {
     if (str == null) return [];
     try {
       final list = jsonDecode(str) as List;
-      return list.map((e) => CustomShortcutModel.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => CustomShortcutModel.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (_) {
       return [];
     }
   }
 
-  static Future<void> savePinnedFolderShortcuts(List<CustomShortcutModel> list) async {
+  static Future<void> savePinnedFolderShortcuts(
+    List<CustomShortcutModel> list,
+  ) async {
     final str = jsonEncode(list.map((e) => e.toJson()).toList());
     await _prefs?.setString(_keyPinnedFolderShortcuts, str);
   }
 
   static const String _keyAccentColor = 'accent_color';
   static const String _keyFontFamily = 'font_family';
+
   /// 「应用排版/字体」升级为单选项后，首次启动统一把默认值迁移到「跟随系统字体」。
   /// 旧版本保存的 `font_family=default` 只是历史默认，不代表用户主动选过应用字体。
-  static const String _keyFontFamilyOptionVersion = 'font_family_option_version';
+  static const String _keyFontFamilyOptionVersion =
+      'font_family_option_version';
   static const int kFontFamilyOptionVersion = 1;
 
   static String getAccentColor() {
@@ -579,16 +618,26 @@ class PreferencesService {
 
   static Color getSeedColor(String name) {
     switch (name) {
-      case 'orange': return const Color(0xFFFF6D00);
-      case 'purple': return const Color(0xFF8E24AA);
-      case 'green': return const Color(0xFF03FCE3);
-      case 'red': return const Color(0xFFD50000);
-      case 'gold': return const Color(0xFFFFD600);
-      case 'pink': return const Color(0xFFFF2E93);
-      case 'sapphire': return const Color(0xFF0F52BA);
-      case 'forest': return const Color(0xFFA9FC03);
-      case 'peach': return const Color(0xFFFF7F50);
-      case 'blue': return const Color(0xFF369FE7);
+      case 'orange':
+        return const Color(0xFFFF6D00);
+      case 'purple':
+        return const Color(0xFF8E24AA);
+      case 'green':
+        return const Color(0xFF03FCE3);
+      case 'red':
+        return const Color(0xFFD50000);
+      case 'gold':
+        return const Color(0xFFFFD600);
+      case 'pink':
+        return const Color(0xFFFF2E93);
+      case 'sapphire':
+        return const Color(0xFF0F52BA);
+      case 'forest':
+        return const Color(0xFFA9FC03);
+      case 'peach':
+        return const Color(0xFFFF7F50);
+      case 'blue':
+        return const Color(0xFF369FE7);
       case 'custom':
         return getCustomAccentColor();
       case 'dynamic':
@@ -634,11 +683,18 @@ class PreferencesService {
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
-  static bool getPreferFoldersInMedia(String mediaType, {bool defaultValue = true}) {
-    return _prefs?.getBool('$_keyPreferFoldersInMedia$mediaType') ?? defaultValue;
+  static bool getPreferFoldersInMedia(
+    String mediaType, {
+    bool defaultValue = true,
+  }) {
+    return _prefs?.getBool('$_keyPreferFoldersInMedia$mediaType') ??
+        defaultValue;
   }
 
-  static Future<void> savePreferFoldersInMedia(String mediaType, bool val) async {
+  static Future<void> savePreferFoldersInMedia(
+    String mediaType,
+    bool val,
+  ) async {
     await _prefs?.setBool('$_keyPreferFoldersInMedia$mediaType', val);
   }
 
@@ -650,10 +706,14 @@ class PreferencesService {
   /// 媒体类别噪音过滤的默认档位：
   /// 默认全部开启（true）。关闭后该类别不再按尺寸/时长过滤，保留全部文件。
   static bool getMediaNoiseFilter(String category, {bool defaultValue = true}) {
-    return _prefs?.getBool('$_keyMediaNoiseFilterPrefix$category') ?? defaultValue;
+    return _prefs?.getBool('$_keyMediaNoiseFilterPrefix$category') ??
+        defaultValue;
   }
 
-  static Future<void> saveMediaNoiseFilter(String category, bool enabled) async {
+  static Future<void> saveMediaNoiseFilter(
+    String category,
+    bool enabled,
+  ) async {
     await _prefs?.setBool('$_keyMediaNoiseFilterPrefix$category', enabled);
   }
 
@@ -693,7 +753,10 @@ class PreferencesService {
 
   static Future<void> saveDefaultOpenAction(String ext, String action) async {
     final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
-    await _prefs?.setString('$_keyDefaultOpenActionPrefix$sanitizedExt', action);
+    await _prefs?.setString(
+      '$_keyDefaultOpenActionPrefix$sanitizedExt',
+      action,
+    );
   }
 
   static bool getPdfResetDone() {
@@ -706,7 +769,9 @@ class PreferencesService {
 
   static Future<void> clearAllDefaultOpenActions() async {
     final keys = _prefs?.getKeys() ?? {};
-    final keysToRemove = keys.where((k) => k.startsWith(_keyDefaultOpenActionPrefix)).toList();
+    final keysToRemove = keys
+        .where((k) => k.startsWith(_keyDefaultOpenActionPrefix))
+        .toList();
     for (final key in keysToRemove) {
       await _prefs?.remove(key);
     }
@@ -784,7 +849,8 @@ class PreferencesService {
   static const String _keyUse24HourFormat = 'use_24_hour_format';
   static const String _keyDateFormat = 'date_format';
   static const String _keyHideTimeAndDate = 'hide_time_and_date';
-  static const String _keyShowFolderContentsCount = 'show_folder_contents_count';
+  static const String _keyShowFolderContentsCount =
+      'show_folder_contents_count';
 
   static bool getUse24HourFormat() {
     return _prefs?.getBool(_keyUse24HourFormat) ?? true;
@@ -830,7 +896,8 @@ class PreferencesService {
   }
 
   // --- 底部操作栏位置 (#2) ---
-  static const String _keyBottomBarPosition = 'bottom_bar_position'; // 'spread' | 'left' | 'center' | 'right' | 'full'
+  static const String _keyBottomBarPosition =
+      'bottom_bar_position'; // 'spread' | 'left' | 'center' | 'right' | 'full'
 
   static String getBottomBarPosition() {
     return _prefs?.getString(_keyBottomBarPosition) ?? 'spread';
@@ -852,9 +919,11 @@ class PreferencesService {
   }
 
   // --- 图片编辑器 DPI 模式 (#1) ---
-  static const String _keyImageEditorDpiMode = 'image_editor_dpi_mode'; // 'pixel' | 'physical'
+  static const String _keyImageEditorDpiMode =
+      'image_editor_dpi_mode'; // 'pixel' | 'physical'
   static const String _keyImageEditorTargetDpi = 'image_editor_target_dpi';
-  static const String _keyImageEditorFileSizeLimit = 'image_editor_file_size_limit'; // KB, 0=无限制
+  static const String _keyImageEditorFileSizeLimit =
+      'image_editor_file_size_limit'; // KB, 0=无限制
 
   static String getImageEditorDpiMode() {
     return _prefs?.getString(_keyImageEditorDpiMode) ?? 'pixel';
@@ -881,7 +950,8 @@ class PreferencesService {
   }
 
   // --- 视频硬解码模式 (#11) ---
-  static const String _keyVideoHwDec = 'video_hw_dec'; // 'auto' | 'auto-safe' | 'no'
+  static const String _keyVideoHwDec =
+      'video_hw_dec'; // 'auto' | 'auto-safe' | 'no'
 
   static String getVideoHwDec() {
     return _prefs?.getString(_keyVideoHwDec) ?? 'auto-safe';
@@ -892,7 +962,8 @@ class PreferencesService {
   }
 
   // --- 音频均衡器预设 (#12) ---
-  static const String _keyAudioEqPreset = 'audio_eq_preset'; // 'flat' | 'vocal' | 'bass' | 'live' | 'jazz'
+  static const String _keyAudioEqPreset =
+      'audio_eq_preset'; // 'flat' | 'vocal' | 'bass' | 'live' | 'jazz'
 
   static String getAudioEqPreset() {
     return _prefs?.getString(_keyAudioEqPreset) ?? 'flat';
@@ -903,7 +974,8 @@ class PreferencesService {
   }
 
   // --- AMOLED 纯黑主题扩展：应用到所有页面 (#9) ---
-  static const String _keyAmoledPureBlackAllPages = 'amoled_pure_black_all_pages';
+  static const String _keyAmoledPureBlackAllPages =
+      'amoled_pure_black_all_pages';
 
   static bool getAmoledPureBlackAllPages() {
     return _prefs?.getBool(_keyAmoledPureBlackAllPages) ?? true;
@@ -970,13 +1042,13 @@ class PreferencesService {
     await _prefs?.setString(_keyApkOpenMode, mode);
   }
 
-  // --- 传输模式：false = 多文件并发上传（默认，峰值速度优先）；
-  //     true = 单文件顺序上传（稳定性优先：每个文件传完立即落盘到服务器，
-  //     网络中断时已完成的文件不丢失，适合移动网络 / VPN / SOCKS5 隧道） ---
+  // --- 传输模式：true = 单文件顺序上传（默认，稳定性优先：每个文件传完立即落盘到服务器，
+  //     网络中断时已完成的文件不丢失，适合移动网络 / VPN / SOCKS5 隧道）；
+  //     false = 多文件并发上传（峰值速度优先） ---
   static const String _keyTransferSequentialMode = 'transfer_sequential_mode';
 
   static bool getTransferSequentialMode() {
-    return _prefs?.getBool(_keyTransferSequentialMode) ?? false;
+    return _prefs?.getBool(_keyTransferSequentialMode) ?? true;
   }
 
   static Future<void> saveTransferSequentialMode(bool val) async {
@@ -1009,8 +1081,12 @@ class PreferencesService {
     if (_gdriveSecureLoaded) return;
     _gdriveSecureLoaded = true;
     try {
-      _gdriveAccessTokenCache = await _gdriveSecure.read(key: _keyGdriveAccessToken);
-      _gdriveRefreshTokenCache = await _gdriveSecure.read(key: _keyGdriveRefreshToken);
+      _gdriveAccessTokenCache = await _gdriveSecure.read(
+        key: _keyGdriveAccessToken,
+      );
+      _gdriveRefreshTokenCache = await _gdriveSecure.read(
+        key: _keyGdriveRefreshToken,
+      );
     } catch (_) {
       return; // secure storage 不可用时回退读明文旧值，保证功能可用
     }
@@ -1021,10 +1097,16 @@ class PreferencesService {
         (legacyRefresh != null && legacyRefresh.isNotEmpty)) {
       try {
         if (legacyAccess != null && legacyAccess.isNotEmpty) {
-          await _gdriveSecure.write(key: _keyGdriveAccessToken, value: legacyAccess);
+          await _gdriveSecure.write(
+            key: _keyGdriveAccessToken,
+            value: legacyAccess,
+          );
         }
         if (legacyRefresh != null && legacyRefresh.isNotEmpty) {
-          await _gdriveSecure.write(key: _keyGdriveRefreshToken, value: legacyRefresh);
+          await _gdriveSecure.write(
+            key: _keyGdriveRefreshToken,
+            value: legacyRefresh,
+          );
         }
         await _prefs?.remove(_keyGdriveAccessToken);
         await _prefs?.remove(_keyGdriveRefreshToken);
@@ -1194,6 +1276,7 @@ class PreferencesService {
   static const String _keyActiveAppIcon = 'active_app_icon';
   static const String _keyDesktopLyricEnabled = 'desktop_lyric_enabled';
   static const String _keyOpenSLESOutput = 'opensles_output';
+
   /// mpv AO 兼容模式（[MpvAoMode.key]）。旧键 [_keyOpenSLESOutput] 仅作迁移来源。
   static const String _keyAudioOutputMode = 'audio_output_mode';
 
@@ -1291,10 +1374,14 @@ class PreferencesService {
   static const String _keyCustomCategoryPaths = 'custom_category_paths';
 
   // --- Remote Server Cache Settings ---
-  static const String _keyRemoteCacheAutoCleanDays = 'remote_cache_auto_clean_days';
-  static const String _keyRemoteCacheAutoCleanMinutes = 'remote_cache_auto_clean_minutes';
-  static const String _keyRemoteCacheLastCleanTime = 'remote_cache_last_clean_time';
-  static const String _keyRemoteMediaThumbnailPreview = 'remote_media_thumbnail_preview';
+  static const String _keyRemoteCacheAutoCleanDays =
+      'remote_cache_auto_clean_days';
+  static const String _keyRemoteCacheAutoCleanMinutes =
+      'remote_cache_auto_clean_minutes';
+  static const String _keyRemoteCacheLastCleanTime =
+      'remote_cache_last_clean_time';
+  static const String _keyRemoteMediaThumbnailPreview =
+      'remote_media_thumbnail_preview';
   static const String _keyWebSharePort = 'web_share_port';
   static const String _keyFtpPort = 'ftp_port';
 
@@ -1523,7 +1610,9 @@ class PreferencesService {
     }
   }
 
-  static Future<void> saveCustomCategoryPaths(Map<String, List<String>> map) async {
+  static Future<void> saveCustomCategoryPaths(
+    Map<String, List<String>> map,
+  ) async {
     await _prefs?.setString(_keyCustomCategoryPaths, jsonEncode(map));
   }
 
@@ -1540,7 +1629,9 @@ class PreferencesService {
     }
   }
 
-  static Future<void> saveExcludedDefaultPaths(Map<String, List<String>> map) async {
+  static Future<void> saveExcludedDefaultPaths(
+    Map<String, List<String>> map,
+  ) async {
     await _prefs?.setString(_keyExcludedDefaultPaths, jsonEncode(map));
   }
 
@@ -1675,11 +1766,13 @@ class PreferencesService {
   }
 
   // --- 快传接收路径 ---
-  static const String _keyQuickTransferReceivePath = 'quick_transfer_receive_path';
+  static const String _keyQuickTransferReceivePath =
+      'quick_transfer_receive_path';
 
   /// 快传接收页默认保存路径，默认 /storage/emulated/0/ZenFile/Receive
   static String getQuickTransferReceivePath() {
-    return _prefs?.getString(_keyQuickTransferReceivePath) ?? '/storage/emulated/0/ZenFile/Receive';
+    return _prefs?.getString(_keyQuickTransferReceivePath) ??
+        '/storage/emulated/0/ZenFile/Receive';
   }
 
   static Future<void> saveQuickTransferReceivePath(String val) async {
@@ -1688,7 +1781,8 @@ class PreferencesService {
 
   // --- 快传已记住设备（历史遗留键，已停用） ---
   // 只保留这个键用于在启动时清理旧版本残留数据；新版本不再读取/写入设备名。
-  static const String _keyQuickTransferKnownPeers = 'quick_transfer_known_peers';
+  static const String _keyQuickTransferKnownPeers =
+      'quick_transfer_known_peers';
 
   static const String _keyHasSelectedLanguage = 'has_selected_language';
 
@@ -1781,8 +1875,7 @@ class PreferencesService {
       _prefs?.getString(_keyLyricAnimationStyle);
 
   static Future<void> saveLyricAnimationStyleName(String styleName) async =>
-      _prefs?.setString(_keyLyricAnimationStyle, styleName) ??
-      Future.value();
+      _prefs?.setString(_keyLyricAnimationStyle, styleName) ?? Future.value();
 
   // --- Lyrics Display Mode ---
   /// 歌词显示模式：0=关闭, 1=单行, 2=多行内联（半屏）。
@@ -1979,7 +2072,10 @@ class PreferencesService {
 
   /// 保存音频文件的播放进度（毫秒）
   /// 仅保存最后一次播放的音频文件的进度
-  static Future<void> savePlaybackPosition(String audioPath, int positionMs) async {
+  static Future<void> savePlaybackPosition(
+    String audioPath,
+    int positionMs,
+  ) async {
     final map = {'path': audioPath, 'position': positionMs};
     await _prefs?.setString(_keyLastPlaybackPosition, jsonEncode(map));
   }
@@ -2016,7 +2112,11 @@ class PreferencesService {
   }
 
   /// 保存上次播放的音频信息
-  static Future<void> saveLastPlayedAudio(String path, String title, String artist) async {
+  static Future<void> saveLastPlayedAudio(
+    String path,
+    String title,
+    String artist,
+  ) async {
     final map = {'path': path, 'title': title, 'artist': artist};
     await _prefs?.setString(_keyLastPlayedAudio, jsonEncode(map));
   }
@@ -2028,13 +2128,16 @@ class PreferencesService {
   static const String _keySubtitleFontSize = 'video_subtitle_font_size';
   static const String _keySubtitlePosition = 'video_subtitle_position';
   static const String _keySubtitleNoBackground = 'video_subtitle_no_background';
-  static const String _keyVideoHwdec = 'video_hwdec'; // true=硬解(auto-safe), false=软解(no)
-  static const String _keyVideoProgressAlwaysShow = 'video_progress_always_show';
+  static const String _keyVideoHwdec =
+      'video_hwdec'; // true=硬解(auto-safe), false=软解(no)
+  static const String _keyVideoProgressAlwaysShow =
+      'video_progress_always_show';
   static const String _keyVideoPlaybackSpeed = 'video_playback_speed';
   static const String _keyVideoLongPressSpeed = 'video_long_press_speed';
   static const String _keyVideoBrightnessOnLeft = 'video_brightness_on_left';
   static const String _keyVideoVolume = 'video_volume';
-  static const String _keyImageFitMode = 'image_fit_mode'; // 0=适应宽度(contained) 1=适应高度 2=原始大小
+  static const String _keyImageFitMode =
+      'image_fit_mode'; // 0=适应宽度(contained) 1=适应高度 2=原始大小
   static const String _keyVideoBackgroundMode = 'video_background_mode';
 
   /// 获取视频解码方式：true=硬解, false=软解，默认 true（硬解）
@@ -2063,7 +2166,10 @@ class PreferencesService {
   }
 
   /// 保存视频文件的播放进度（毫秒）
-  static Future<void> saveVideoPlaybackPosition(String videoPath, int positionMs) async {
+  static Future<void> saveVideoPlaybackPosition(
+    String videoPath,
+    int positionMs,
+  ) async {
     final json = _prefs?.getString(_keyVideoPlaybackPositions);
     Map<String, dynamic> map = {};
     if (json != null) {
@@ -2096,10 +2202,7 @@ class PreferencesService {
       final map = jsonDecode(json) as Map<String, dynamic>;
       final path = map['path'] as String?;
       if (path == null || path.isEmpty) return null;
-      return {
-        'path': path,
-        'title': map['title'] as String? ?? '',
-      };
+      return {'path': path, 'title': map['title'] as String? ?? ''};
     } catch (_) {
       return null;
     }
@@ -2109,6 +2212,40 @@ class PreferencesService {
   static Future<void> saveLastPlayedVideo(String path, String title) async {
     final map = {'path': path, 'title': title};
     await _prefs?.setString(_keyLastPlayedVideo, jsonEncode(map));
+  }
+
+  // --- 「记住播放位置」开关（默认开启） ---
+  // 关闭时不写入任何播放进度/上次播放信息；开关关闭动作会同时清空已有记录。
+  static const String _keyRememberAudioPosition = 'remember_audio_position';
+  static const String _keyRememberVideoPosition = 'remember_video_position';
+
+  /// 是否记住音频播放位置，默认 true
+  static bool getRememberAudioPosition() {
+    return _prefs?.getBool(_keyRememberAudioPosition) ?? true;
+  }
+
+  static Future<void> saveRememberAudioPosition(bool val) async {
+    await _prefs?.setBool(_keyRememberAudioPosition, val);
+  }
+
+  /// 是否记住视频播放位置，默认 true
+  static bool getRememberVideoPosition() {
+    return _prefs?.getBool(_keyRememberVideoPosition) ?? true;
+  }
+
+  static Future<void> saveRememberVideoPosition(bool val) async {
+    await _prefs?.setBool(_keyRememberVideoPosition, val);
+  }
+
+  /// 清空音频播放进度记录（保留 last_played_audio：
+  /// 关闭「记住播放位置」后顶部「继续播放」卡片仍显示最后播放的文件）
+  static Future<void> clearAudioPlaybackPositions() async {
+    await _prefs?.remove(_keyLastPlaybackPosition);
+  }
+
+  /// 清空视频播放进度 map（保留 last_played_video，语义同上）
+  static Future<void> clearVideoPlaybackPositions() async {
+    await _prefs?.remove(_keyVideoPlaybackPositions);
   }
 
   /// 获取视频自定义缩放比例，默认 16:9
@@ -2167,7 +2304,10 @@ class PreferencesService {
   }
 
   /// 保存某视频手动指定的外挂字幕路径。
-  static Future<void> saveSubtitleMapping(String videoPath, String subtitlePath) async {
+  static Future<void> saveSubtitleMapping(
+    String videoPath,
+    String subtitlePath,
+  ) async {
     final json = _prefs?.getString(_keySubtitleMappings);
     Map<String, dynamic> map = {};
     if (json != null) {
@@ -2267,12 +2407,19 @@ class PreferencesService {
   static const String _keyDrawerSectionExpanded = 'drawer_section_expanded_';
 
   /// 获取抽屉栏目是否展开，默认折叠（false）
-  static bool getDrawerSectionExpanded(String sectionKey, {bool defaultValue = false}) {
-    return _prefs?.getBool('$_keyDrawerSectionExpanded$sectionKey') ?? defaultValue;
+  static bool getDrawerSectionExpanded(
+    String sectionKey, {
+    bool defaultValue = false,
+  }) {
+    return _prefs?.getBool('$_keyDrawerSectionExpanded$sectionKey') ??
+        defaultValue;
   }
 
   /// 保存抽屉栏目展开/折叠状态
-  static Future<void> saveDrawerSectionExpanded(String sectionKey, bool expanded) async {
+  static Future<void> saveDrawerSectionExpanded(
+    String sectionKey,
+    bool expanded,
+  ) async {
     await _prefs?.setBool('$_keyDrawerSectionExpanded$sectionKey', expanded);
   }
 
@@ -2318,7 +2465,10 @@ class PreferencesService {
 
   /// 保存被折叠的收藏分组 key 集合
   static Future<void> saveFavoritesGroupCollapsed(Set<String> collapsed) async {
-    await _prefs?.setString(_keyFavoritesGroupCollapsed, jsonEncode(collapsed.toList()));
+    await _prefs?.setString(
+      _keyFavoritesGroupCollapsed,
+      jsonEncode(collapsed.toList()),
+    );
   }
 
   // --- Categories Grid Columns ---
@@ -2358,7 +2508,6 @@ class PreferencesService {
   static Future<void> saveCategoryCardStyle(int style) async {
     await _prefs?.setInt(_keyCategoryCardStyle, style);
   }
-
 
   // --- Bottom nav tab customization ---
   // 底部导航第 2/3 槽位可被自定义快捷方式页中的任意入口替换（第 1/2 个「分类/浏览」为滑动轴心，固定）。
@@ -2585,9 +2734,7 @@ class PreferencesService {
   static const String sysSettingsKey = '__sys_settings__';
 
   static bool isSysEntryKey(String key) =>
-      key == sysCustomKey ||
-      key == sysTransfersKey ||
-      key == sysSettingsKey;
+      key == sysCustomKey || key == sysTransfersKey || key == sysSettingsKey;
 
   static List<String>? getFullGridOrder() {
     final v = _prefs?.getStringList(_keyFullGridOrder);
@@ -2607,6 +2754,7 @@ class PreferencesService {
     order.addAll([sysTransfersKey, sysCustomKey, sysSettingsKey]);
     return order;
   }
+
   // --- Favorites ---
   static const String _keyFavorites = 'favorites';
 

@@ -7339,6 +7339,27 @@ class L10nEs extends L10n {
   String get vault_config_password => 'Configuración de contraseña';
 
   @override
+  String get ui_playback_resume_group => 'Reproducción y reanudación';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'Mostrar la barra de reanudación en la parte superior de la lista';
+
+  @override
+  String get ui_remember_playback_position =>
+      'Recordar posición de reproducción';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'Al desactivar, no se recuerda la posición, pero se conserva el último archivo reproducido (se reproduce desde el principio)';
+
+  @override
+  String get dual_host_test_direct => 'Directo';
+
+  @override
+  String get dual_host_test_fallback => 'Alternativa';
+
+  @override
   String get transfer_mode_title => 'Transferencia secuencial';
 
   @override

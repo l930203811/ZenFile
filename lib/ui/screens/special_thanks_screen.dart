@@ -22,7 +22,7 @@ class SpecialThanksScreen extends StatelessWidget {
 
   /// 提供建议与反馈的用户（应用内与 GitHub Issues 合并，不再区分渠道；
   /// 昵称原文照录）。'KamrulShahed' 后一位起为 issue #40「采用开源扫描器」
-  /// 建议者；末两位为 issue #83 反馈与双路由补丁贡献者。
+  /// 建议者；末三位为 issue #83 反馈与双路由补丁贡献者。
   static const List<String> _feedback = [
     '𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮',
     '越界',
@@ -48,6 +48,7 @@ class SpecialThanksScreen extends StatelessWidget {
     'Rorschach1010',
     'Luke040189',
     '吧唧你一口',
+    'iouriglebmobile-sys',
   ];
 
   /// 为本应用设计图标的用户（昵称原文照录，**不翻译**）。
@@ -195,8 +196,11 @@ class SpecialThanksScreen extends StatelessWidget {
   }
 
   /// 昵称标签流式布局（圆角底色块，不可点击 —— 仅致谢展示）。
-  Widget _nameChips(BuildContext context, List<String> names,
-      {bool highlight = false}) {
+  Widget _nameChips(
+    BuildContext context,
+    List<String> names, {
+    bool highlight = false,
+  }) {
     final theme = Theme.of(context);
     return Wrap(
       spacing: 8,

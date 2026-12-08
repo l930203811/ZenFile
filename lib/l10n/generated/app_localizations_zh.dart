@@ -6901,6 +6901,25 @@ class L10nZh extends L10n {
   String get vault_config_password => '密码配置';
 
   @override
+  String get ui_playback_resume_group => '播放与续播';
+
+  @override
+  String get ui_show_player_controller_desc => '在列表顶部显示「继续播放」控制条';
+
+  @override
+  String get ui_remember_playback_position => '记住播放位置';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      '关闭后不记住播放进度，但仍记录最后播放的文件（从头播放）';
+
+  @override
+  String get dual_host_test_direct => '直连';
+
+  @override
+  String get dual_host_test_fallback => '备用线路';
+
+  @override
   String get transfer_mode_title => '单文件顺序传输';
 
   @override
@@ -15761,6 +15780,25 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get vault_config_password => '密碼配置';
+
+  @override
+  String get ui_playback_resume_group => '播放與續播';
+
+  @override
+  String get ui_show_player_controller_desc => '在列表頂部顯示「繼續播放」控制列';
+
+  @override
+  String get ui_remember_playback_position => '記住播放位置';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      '關閉後不記住播放進度，但仍記錄最後播放的檔案（從頭播放）';
+
+  @override
+  String get dual_host_test_direct => '直連';
+
+  @override
+  String get dual_host_test_fallback => '備用線路';
 
   @override
   String get transfer_mode_title => '單檔案順序傳輸';

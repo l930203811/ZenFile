@@ -7318,6 +7318,26 @@ class L10nDe extends L10n {
   String get vault_config_password => 'Passwortkonfiguration';
 
   @override
+  String get ui_playback_resume_group => 'Wiedergabe & Fortsetzen';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'Fortsetzungsleiste oben in der Liste anzeigen';
+
+  @override
+  String get ui_remember_playback_position => 'Wiedergabeposition merken';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'Aus: Die Position wird nicht gemerkt, die zuletzt gespielte Datei bleibt erhalten (Wiedergabe beginnt von vorn)';
+
+  @override
+  String get dual_host_test_direct => 'Direkt';
+
+  @override
+  String get dual_host_test_fallback => 'Fallback';
+
+  @override
   String get transfer_mode_title => 'Sequenzielle Übertragung';
 
   @override

@@ -7505,6 +7505,30 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "ui_playback_resume_group": "播放与续播",
+  "@ui_playback_resume_group": {
+    "description": "media category settings: ui_playback_resume_group"
+  },
+  "ui_show_player_controller_desc": "在列表顶部显示「继续播放」控制条",
+  "@ui_show_player_controller_desc": {
+    "description": "media category settings: ui_show_player_controller_desc"
+  },
+  "ui_remember_playback_position": "记住播放位置",
+  "@ui_remember_playback_position": {
+    "description": "media category settings: ui_remember_playback_position"
+  },
+  "ui_remember_playback_position_desc": "关闭后不记住播放进度，但仍记录最后播放的文件（从头播放）",
+  "@ui_remember_playback_position_desc": {
+    "description": "media category settings: ui_remember_playback_position_desc"
+  },
+  "dual_host_test_direct": "直连",
+  "@dual_host_test_direct": {
+    "description": "issue 83 dual route test: dual_host_test_direct"
+  },
+  "dual_host_test_fallback": "备用线路",
+  "@dual_host_test_fallback": {
+    "description": "issue 83 dual route test: dual_host_test_fallback"
+  },
   "transfer_mode_title": "单文件顺序传输",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"

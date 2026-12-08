@@ -7221,6 +7221,26 @@ class L10nAr extends L10n {
   String get vault_config_password => 'إعداد كلمة المرور';
 
   @override
+  String get ui_playback_resume_group => 'التشغيل والاستئناف';
+
+  @override
+  String get ui_show_player_controller_desc =>
+      'إظهار شريط الاستئناف أعلى القائمة';
+
+  @override
+  String get ui_remember_playback_position => 'تذكر موضع التشغيل';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'عند الإيقاف لن يتم تذكر الموضع، لكن سيتم الاحتفاظ بآخر ملف تم تشغيله (التشغيل من البداية)';
+
+  @override
+  String get dual_host_test_direct => 'مباشر';
+
+  @override
+  String get dual_host_test_fallback => 'احتياطي';
+
+  @override
   String get transfer_mode_title => 'نقل تسلسلي للملفات';
 
   @override

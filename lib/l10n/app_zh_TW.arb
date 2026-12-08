@@ -7302,6 +7302,30 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "ui_playback_resume_group": "播放與續播",
+  "@ui_playback_resume_group": {
+    "description": "media category settings: ui_playback_resume_group"
+  },
+  "ui_show_player_controller_desc": "在列表頂部顯示「繼續播放」控制列",
+  "@ui_show_player_controller_desc": {
+    "description": "media category settings: ui_show_player_controller_desc"
+  },
+  "ui_remember_playback_position": "記住播放位置",
+  "@ui_remember_playback_position": {
+    "description": "media category settings: ui_remember_playback_position"
+  },
+  "ui_remember_playback_position_desc": "關閉後不記住播放進度，但仍記錄最後播放的檔案（從頭播放）",
+  "@ui_remember_playback_position_desc": {
+    "description": "media category settings: ui_remember_playback_position_desc"
+  },
+  "dual_host_test_direct": "直連",
+  "@dual_host_test_direct": {
+    "description": "issue 83 dual route test: dual_host_test_direct"
+  },
+  "dual_host_test_fallback": "備用線路",
+  "@dual_host_test_fallback": {
+    "description": "issue 83 dual route test: dual_host_test_fallback"
+  },
   "dual_host_title": "雙路由（遠端存取）",
   "@dual_host_title": {
     "description": "issue 83 dual route: dual_host_title"

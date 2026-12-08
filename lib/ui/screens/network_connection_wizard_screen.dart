@@ -29,10 +29,12 @@ class NetworkConnectionWizardScreen extends StatefulWidget {
   });
 
   @override
-  State<NetworkConnectionWizardScreen> createState() => _NetworkConnectionWizardScreenState();
+  State<NetworkConnectionWizardScreen> createState() =>
+      _NetworkConnectionWizardScreenState();
 }
 
-class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardScreen> {
+class _NetworkConnectionWizardScreenState
+    extends State<NetworkConnectionWizardScreen> {
   final PageController _pageController = PageController();
   int _currentStep = 0;
 
@@ -83,7 +85,23 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   bool _showRouteIndicator = true;
   bool _showVpnIndicator = true;
   int _routePingIntervalSec = 5;
-  static const List<int> _pingIntervals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60];
+  static const List<int> _pingIntervals = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+  ];
 
   // SMB 共享名扫描状态
   bool _isScanningLan = false;
@@ -136,7 +154,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       _fallbackUseProxy = existing.fallbackUseProxy;
       _showRouteIndicator = existing.showRouteIndicator;
       _showVpnIndicator = existing.showVpnIndicator;
-      _routePingIntervalSec = _pingIntervals.contains(existing.routePingIntervalSec) ? existing.routePingIntervalSec : 5;
+      _routePingIntervalSec =
+          _pingIntervals.contains(existing.routePingIntervalSec)
+          ? existing.routePingIntervalSec
+          : 5;
       if (existing.type == 'WebDav') {
         _webdavProtocol = existing.protocol;
       }
@@ -212,7 +233,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     }
     setState(() {
       _selectedType = protocol;
-      _nameController.text = '$protocol ${L10n.of(context).ui_connection_suffix}';
+      _nameController.text =
+          '$protocol ${L10n.of(context).ui_connection_suffix}';
 
       // Set default ports
       if (protocol == 'FTP') {
@@ -231,49 +253,49 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     _nextStep();
   }
 
-//   /// 添加聚合网盘（夸克 / 阿里云盘）：网页登录 → 保存连接与登录态 →
-//   /// 关闭向导返回远程列表（列表自动刷新显示新网盘）。
-//   Future<void> _addNetdisk(String provider) async {
-//     final l10n = L10n.of(context);
-//     final isQuark = provider == 'quark';
-//     final name = isQuark ? l10n.netdisk_quark : l10n.netdisk_alipan;
-//     final id =
-//         'nd_${isQuark ? 'quark' : 'alipan'}_${DateTime.now().millisecondsSinceEpoch}';
+  //   /// 添加聚合网盘（夸克 / 阿里云盘）：网页登录 → 保存连接与登录态 →
+  //   /// 关闭向导返回远程列表（列表自动刷新显示新网盘）。
+  //   Future<void> _addNetdisk(String provider) async {
+  //     final l10n = L10n.of(context);
+  //     final isQuark = provider == 'quark';
+  //     final name = isQuark ? l10n.netdisk_quark : l10n.netdisk_alipan;
+  //     final id =
+  //         'nd_${isQuark ? 'quark' : 'alipan'}_${DateTime.now().millisecondsSinceEpoch}';
 
-//     final auth = await Navigator.push<Map<String, dynamic>>(
-//       context,
-//       MaterialPageRoute(builder: (_) => NetdiskLoginScreen(provider: provider)),
-//     );
-//     if (auth == null || !mounted) return; // 用户取消登录，留在向导
+  //     final auth = await Navigator.push<Map<String, dynamic>>(
+  //       context,
+  //       MaterialPageRoute(builder: (_) => NetdiskLoginScreen(provider: provider)),
+  //     );
+  //     if (auth == null || !mounted) return; // 用户取消登录，留在向导
 
-//     await NetdiskAuthStore.saveAuth(id, auth);
-//     await NetworkConnectionsService.saveConnection(NetworkConnectionModel(
-//       id: id,
-//       name: name,
-//       type: isQuark ? 'NETDISK_QUARK' : 'NETDISK_ALIPAN',
-//       host: provider,
-//       port: 0,
-//       username: '',
-//       password: '',
-//       rootPath: '/',
-//     ));
-//     if (!mounted) return;
-//     ScaffoldMessenger.of(context).showSnackBar(
-//       SnackBar(
-//         content: Row(
-//           children: [
-//             const Icon(Broken.tick_circle, color: Colors.white),
-//             const SizedBox(width: 8),
-//             Expanded(child: Text(l10n.name1(name), overflow: TextOverflow.ellipsis)),
-//           ],
-//         ),
-//         behavior: SnackBarBehavior.floating,
-//         backgroundColor: Theme.of(context).colorScheme.primary,
-//       ),
-//     );
-//     // 关闭向导返回远程列表，列表页 onReturn 时刷新
-//     Navigator.pop(context, true);
-//   }
+  //     await NetdiskAuthStore.saveAuth(id, auth);
+  //     await NetworkConnectionsService.saveConnection(NetworkConnectionModel(
+  //       id: id,
+  //       name: name,
+  //       type: isQuark ? 'NETDISK_QUARK' : 'NETDISK_ALIPAN',
+  //       host: provider,
+  //       port: 0,
+  //       username: '',
+  //       password: '',
+  //       rootPath: '/',
+  //     ));
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Row(
+  //           children: [
+  //             const Icon(Broken.tick_circle, color: Colors.white),
+  //             const SizedBox(width: 8),
+  //             Expanded(child: Text(l10n.name1(name), overflow: TextOverflow.ellipsis)),
+  //           ],
+  //         ),
+  //         behavior: SnackBarBehavior.floating,
+  //         backgroundColor: Theme.of(context).colorScheme.primary,
+  //       ),
+  //     );
+  //     // 关闭向导返回远程列表，列表页 onReturn 时刷新
+  //     Navigator.pop(context, true);
+  //   }
 
   Future<void> _requestSafAndSave() async {
     try {
@@ -410,10 +432,16 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     if (host.isEmpty || port == null) return null;
     // SMB 匿名登录：忽略输入框内容，空凭据 → 原生层走 guest 匿名会话
     final isSmb = _isSmbSelected;
-    final username = (_anonymousLogin && isSmb) ? '' : (outUser ?? _usernameController.text).trim();
-    final password = (_anonymousLogin && isSmb) ? '' : (outPwd ?? _passwordController.text).trim();
+    final username = (_anonymousLogin && isSmb)
+        ? ''
+        : (outUser ?? _usernameController.text).trim();
+    final password = (_anonymousLogin && isSmb)
+        ? ''
+        : (outPwd ?? _passwordController.text).trim();
     final path = (_selectedType == 'WebDav' || isSmb)
-        ? (((outPath != null ? outPath : _pathController.text).trim().isEmpty) ? '/' : (outPath != null ? outPath : _pathController.text).trim())
+        ? (((outPath != null ? outPath : _pathController.text).trim().isEmpty)
+              ? '/'
+              : (outPath != null ? outPath : _pathController.text).trim())
         : '/';
 
     // 确定认证方式
@@ -447,7 +475,9 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         username: username,
         password: password,
         sshKeyPath: _sshKeyPath,
-        sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty ? null : _sshKeyPasswordController.text,
+        sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty
+            ? null
+            : _sshKeyPasswordController.text,
         authMethod: authMethod,
         proxyType: proxyType,
         proxyHost: proxyHost.isEmpty ? null : proxyHost,
@@ -502,7 +532,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     return null;
   }
 
-  // --- Test connection: show modal progress, connect/disconnect, then show result dialog ---
+  // --- Test connection: single route or dual-route (primary + fallback), then show result dialog ---
   Future<void> _testConnection() async {
     if (_selectedType == 'WebDav') _sanitizeWebdavFields();
     final basicErr = _validateBasicForm();
@@ -512,14 +542,24 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       ).showSnackBar(SnackBar(content: Text(basicErr)));
       return;
     }
-    final client = _buildCurrentClient();
-    if (client == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(L10n.of(context).msg69e3963c)));
-      return;
-    }
     final l10n = L10n.of(context);
+    final fallbackHost = _fallbackHostController.text.trim();
+    final fallbackPort = int.tryParse(_fallbackPortController.text.trim());
+    // 双路由判定：开关开启 + 备用地址已填。备用端口缺省时沿用主端口
+    // （与 SmartFallbackRemoteClient 的 secPort = fallbackPort ?? port 一致）。
+    final hasDualRoute =
+        _dualHostEnabled &&
+        fallbackHost.isNotEmpty &&
+        _hostController.text.trim().isNotEmpty;
+    if (!hasDualRoute) {
+      final client = _buildCurrentClient();
+      if (client == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(L10n.of(context).msg69e3963c)));
+        return;
+      }
+    }
     // Show loading dialog
     final loadingKey = GlobalKey<State>();
     showDialog(
@@ -549,11 +589,146 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     );
 
     String? errReason;
-    try {
-      await client.connect().timeout(const Duration(seconds: 15));
-      try { await client.disconnect(); } catch (_) {}
-    } catch (e) {
-      errReason = e.toString();
+    bool isDualResult = false;
+    bool dualPrimaryOk = false;
+    String dualPrimaryAddr = '';
+    String dualPrimaryStatusText = '';
+    bool dualSecondaryOk = false;
+    String dualSecondaryAddr = '';
+    String dualSecondaryStatusText = '';
+
+    if (!hasDualRoute) {
+      final client = _buildCurrentClient()!;
+      try {
+        await client.connect().timeout(const Duration(seconds: 15));
+        try {
+          await client.disconnect();
+        } catch (_) {}
+      } catch (e) {
+        errReason = e.toString();
+      }
+    } else {
+      // 双路由分别测试：主线路强制直连（双路由语义 = 本地局域网不走代理），
+      // 备用线路按「使用 SOCKS5」开关带上代理。只测主地址会让出门在外的
+      // 用户必然 15s 超时误报（Issue #83 用户反馈）。
+      isDualResult = true;
+      final host = _hostController.text.trim();
+      final port = int.tryParse(_portController.text.trim()) ?? 0;
+      final effectiveFallbackPort = (fallbackPort != null && fallbackPort > 0)
+          ? fallbackPort
+          : port;
+      final isSmb = _isSmbSelected;
+      final username = (_anonymousLogin && isSmb)
+          ? ''
+          : _usernameController.text.trim();
+      final password = (_anonymousLogin && isSmb)
+          ? ''
+          : _passwordController.text.trim();
+      final path = (_selectedType == 'WebDav' || isSmb)
+          ? (_pathController.text.trim().isEmpty
+                ? '/'
+                : _pathController.text.trim())
+          : '/';
+      final authMethod = (_selectedType == 'SFTP' && _sshKeyPath != null)
+          ? 'key'
+          : 'password';
+
+      final primaryConn = NetworkConnectionModel(
+        id: 'test_primary',
+        name: _nameController.text.trim(),
+        type: _selectedType,
+        host: host,
+        port: port,
+        username: username,
+        password: password,
+        rootPath: path,
+        protocol: _selectedType == 'WebDav' ? _webdavProtocol : 'http',
+        sshKeyPath: _sshKeyPath,
+        sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty
+            ? null
+            : _sshKeyPasswordController.text,
+        authMethod: authMethod,
+        // proxyType 缺省 = 不走代理（直连语义）
+      );
+
+      final swPrimary = Stopwatch()..start();
+      try {
+        final primaryClient = NetworkConnectionsService.buildRemoteClient(
+          primaryConn,
+        );
+        await primaryClient.connect().timeout(const Duration(seconds: 4));
+        swPrimary.stop();
+        try {
+          await primaryClient.disconnect();
+        } catch (_) {}
+        dualPrimaryOk = true;
+        dualPrimaryStatusText = 'OK (${swPrimary.elapsedMilliseconds} ms)';
+      } catch (e) {
+        swPrimary.stop();
+        final shortErr = e.toString().contains('TimeoutException')
+            ? 'Timeout (4s)'
+            : localizeRemoteError(e.toString(), l10n);
+        dualPrimaryStatusText = 'FAIL: $shortErr';
+      }
+      dualPrimaryAddr = ' ($host:$port)\n';
+
+      final useFallbackProxy = _fallbackUseProxy && _proxyEnabled;
+      final secondaryConn = NetworkConnectionModel(
+        id: 'test_secondary',
+        name: _nameController.text.trim(),
+        type: _selectedType,
+        host: fallbackHost,
+        port: effectiveFallbackPort,
+        username: username,
+        password: password,
+        rootPath: path,
+        protocol: _selectedType == 'WebDav' ? _webdavProtocol : 'http',
+        sshKeyPath: _sshKeyPath,
+        sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty
+            ? null
+            : _sshKeyPasswordController.text,
+        authMethod: authMethod,
+        proxyType: useFallbackProxy ? 'socks5' : null,
+        proxyHost: useFallbackProxy ? _proxyHostController.text.trim() : null,
+        proxyPort: useFallbackProxy
+            ? int.tryParse(_proxyPortController.text.trim())
+            : null,
+        proxyUsername: useFallbackProxy
+            ? _proxyUsernameController.text.trim()
+            : null,
+        proxyPassword: useFallbackProxy ? _proxyPasswordController.text : null,
+      );
+
+      String? secondaryRawErr;
+      final swSecondary = Stopwatch()..start();
+      try {
+        final secondaryClient = NetworkConnectionsService.buildRemoteClient(
+          secondaryConn,
+        );
+        await secondaryClient.connect().timeout(const Duration(seconds: 12));
+        swSecondary.stop();
+        try {
+          await secondaryClient.disconnect();
+        } catch (_) {}
+        dualSecondaryOk = true;
+        dualSecondaryStatusText = 'OK (${swSecondary.elapsedMilliseconds} ms)';
+      } catch (e) {
+        swSecondary.stop();
+        secondaryRawErr = e.toString();
+        final shortErr = secondaryRawErr.contains('TimeoutException')
+            ? 'Timeout (12s)'
+            : localizeRemoteError(secondaryRawErr, l10n);
+        dualSecondaryStatusText = 'FAIL: $shortErr';
+      }
+      final proxyTag = useFallbackProxy ? ' [SOCKS5]' : '';
+      dualSecondaryAddr = ' ($fallbackHost:$effectiveFallbackPort$proxyTag)\n';
+
+      if (!dualPrimaryOk && !dualSecondaryOk) {
+        // 两条线路都失败：底部原始错误区展示备用线路的原始异常（更可能是
+        // 用户当前真正可用的路径），避免只给「双失败」而无从排查。
+        errReason =
+            secondaryRawErr ?? 'Both primary and fallback routes failed';
+      }
     }
 
     if (mounted) {
@@ -579,10 +754,22 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 ),
               ],
             ),
-            content: Text(
-              l10n.ui_test_success_desc,
-              style: const TextStyle(fontSize: 14),
-            ),
+            content: isDualResult
+                ? _buildDualRouteTestReport(
+                    defaultColor: theme.colorScheme.onSurface,
+                    directLabel: l10n.dual_host_test_direct,
+                    fallbackLabel: l10n.dual_host_test_fallback,
+                    primaryOk: dualPrimaryOk,
+                    primaryAddr: dualPrimaryAddr,
+                    primaryStatus: dualPrimaryStatusText,
+                    secondaryOk: dualSecondaryOk,
+                    secondaryAddr: dualSecondaryAddr,
+                    secondaryStatus: dualSecondaryStatusText,
+                  )
+                : Text(
+                    l10n.ui_test_success_desc,
+                    style: const TextStyle(fontSize: 14),
+                  ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -621,15 +808,30 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 本地化友好提示（按错误类型映射，10 语言）
-                Text(
-                  localizeRemoteError(errReason, l10n),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                if (isDualResult) ...[
+                  _buildDualRouteTestReport(
+                    defaultColor: theme.colorScheme.onSurface,
+                    directLabel: l10n.dual_host_test_direct,
+                    fallbackLabel: l10n.dual_host_test_fallback,
+                    primaryOk: dualPrimaryOk,
+                    primaryAddr: dualPrimaryAddr,
+                    primaryStatus: dualPrimaryStatusText,
+                    secondaryOk: dualSecondaryOk,
+                    secondaryAddr: dualSecondaryAddr,
+                    secondaryStatus: dualSecondaryStatusText,
                   ),
-                ),
-                const SizedBox(height: 10),
+                  const SizedBox(height: 10),
+                ] else ...[
+                  // 本地化友好提示（按错误类型映射，10 语言）
+                  Text(
+                    localizeRemoteError(errReason, l10n),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 // 原始英文异常，仅供排查
                 Text(
                   '${l10n.ui_test_failed_reason}：',
@@ -677,6 +879,82 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     }
   }
 
+  /// 双路由测试结果报告：两条线路各占一行，颜色与底部导航栏路由徽标一致
+  /// （直连 = 绿 #22C55E，备用 = 靛蓝 #6366F1），失败原因红色标注。
+  Widget _buildDualRouteTestReport({
+    required Color defaultColor,
+    required String directLabel,
+    required String fallbackLabel,
+    required bool primaryOk,
+    required String primaryAddr,
+    required String primaryStatus,
+    required bool secondaryOk,
+    required String secondaryAddr,
+    required String secondaryStatus,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: defaultColor,
+            ),
+            children: [
+              TextSpan(
+                text: directLabel,
+                style: const TextStyle(
+                  color: Color(0xFF22C55E),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              TextSpan(text: primaryAddr),
+              TextSpan(
+                text: primaryStatus,
+                style: TextStyle(
+                  color: primaryOk ? const Color(0xFF22C55E) : Colors.redAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: defaultColor,
+            ),
+            children: [
+              TextSpan(
+                text: fallbackLabel,
+                style: const TextStyle(
+                  color: Color(0xFF6366F1),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              TextSpan(text: secondaryAddr),
+              TextSpan(
+                text: secondaryStatus,
+                style: TextStyle(
+                  color: secondaryOk
+                      ? const Color(0xFF22C55E)
+                      : Colors.redAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   // --- Save connection (regardless of test result) and close wizard ---
   Future<void> _saveConnection() async {
     if (_selectedType == 'WebDav') _sanitizeWebdavFields();
@@ -691,17 +969,27 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     final host = _hostController.text.trim();
     // SMB 匿名登录：保存空凭据（原生层自动以 guest 匿名会话连接）
     final isSmbSave = _isSmbSelected;
-    final username = (_anonymousLogin && isSmbSave) ? '' : _usernameController.text.trim();
-    final password = (_anonymousLogin && isSmbSave) ? '' : _passwordController.text.trim();
+    final username = (_anonymousLogin && isSmbSave)
+        ? ''
+        : _usernameController.text.trim();
+    final password = (_anonymousLogin && isSmbSave)
+        ? ''
+        : _passwordController.text.trim();
     final path = (_selectedType == 'WebDav' || isSmbSave)
-        ? (_pathController.text.trim().isEmpty ? '/' : _pathController.text.trim())
+        ? (_pathController.text.trim().isEmpty
+              ? '/'
+              : _pathController.text.trim())
         : '/';
 
     // 确定认证方式
-    final authMethod = (_selectedType == 'SFTP' && _sshKeyPath != null) ? 'key' : 'password';
+    final authMethod = (_selectedType == 'SFTP' && _sshKeyPath != null)
+        ? 'key'
+        : 'password';
 
     final connection = NetworkConnectionModel(
-      id: widget.existingConnection?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id:
+          widget.existingConnection?.id ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
       name: _nameController.text.trim(),
       type: _selectedType,
       host: host,
@@ -711,10 +999,17 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       rootPath: path,
       protocol: _selectedType == 'WebDav' ? _webdavProtocol : 'http',
       sshKeyPath: _sshKeyPath,
-      sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty ? null : _sshKeyPasswordController.text,
+      sshKeyPassword: _sshKeyPasswordController.text.trim().isEmpty
+          ? null
+          : _sshKeyPasswordController.text,
       authMethod: authMethod,
-      fallbackHost: _dualHostEnabled && _fallbackHostController.text.trim().isNotEmpty ? _fallbackHostController.text.trim() : null,
-      fallbackPort: _dualHostEnabled ? (int.tryParse(_fallbackPortController.text.trim()) ?? port) : null,
+      fallbackHost:
+          _dualHostEnabled && _fallbackHostController.text.trim().isNotEmpty
+          ? _fallbackHostController.text.trim()
+          : null,
+      fallbackPort: _dualHostEnabled
+          ? (int.tryParse(_fallbackPortController.text.trim()) ?? port)
+          : null,
       fallbackUseProxy: _fallbackUseProxy,
       showRouteIndicator: _showRouteIndicator,
       showVpnIndicator: _showVpnIndicator,
@@ -784,7 +1079,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Center(
               child: Text(
-            L10n.of(context).ui_step_n_of_3(_currentStep + 1),
+                L10n.of(context).ui_step_n_of_3(_currentStep + 1),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -807,19 +1102,25 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 Expanded(
                   child: Container(
                     height: double.infinity,
-                    color: _currentStep >= 0 ? theme.colorScheme.primary : Colors.transparent,
+                    color: _currentStep >= 0
+                        ? theme.colorScheme.primary
+                        : Colors.transparent,
                   ),
                 ),
                 Expanded(
                   child: Container(
                     height: double.infinity,
-                    color: _currentStep >= 1 ? theme.colorScheme.primary : Colors.transparent,
+                    color: _currentStep >= 1
+                        ? theme.colorScheme.primary
+                        : Colors.transparent,
                   ),
                 ),
                 Expanded(
                   child: Container(
                     height: double.infinity,
-                    color: _currentStep >= 2 ? theme.colorScheme.primary : Colors.transparent,
+                    color: _currentStep >= 2
+                        ? theme.colorScheme.primary
+                        : Colors.transparent,
                   ),
                 ),
               ],
@@ -1018,10 +1319,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         children: [
           Text(
             L10n.of(context).ui_choose_network_service,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           Text(
@@ -1050,54 +1348,54 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             );
           }),
 
-//           // 分割线：下方为聚合网盘添加区（夸克 / 阿里云盘）
-//           const SizedBox(height: 30),
-//           Divider(
-//             height: 1,
-//             thickness: 1,
-//             color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
-//           ),
-//           const SizedBox(height: 20),
+          //           // 分割线：下方为聚合网盘添加区（夸克 / 阿里云盘）
+          //           const SizedBox(height: 30),
+          //           Divider(
+          //             height: 1,
+          //             thickness: 1,
+          //             color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
+          //           ),
+          //           const SizedBox(height: 20),
 
-//           Row(
-//             children: [
-//               Icon(Icons.cloud_outlined,
-//                   size: 20, color: theme.colorScheme.primary),
-//               const SizedBox(width: 8),
-//               Text(
-//                 L10n.of(context).netdisk_add,
-//                 style: const TextStyle(
-//                   fontSize: 16,
-//                   fontWeight: FontWeight.bold,
-//                   fontFamily: 'LexendDeca',
-//                 ),
-//               ),
-//             ],
-//           ),
-//           const SizedBox(height: 6),
-//           Text(
-//             L10n.of(context).netdisk_empty_hint,
-//             style: TextStyle(
-//               fontSize: 12.5,
-//               color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-//             ),
-//           ),
-//           const SizedBox(height: 14),
-//           _buildNetdiskEntry(
-//             context,
-//             icon: const Icon(Broken.cloud, color: Color(0xFF2B6CB0), size: 22),
-//             title: L10n.of(context).netdisk_quark,
-//             color: const Color(0xFF2B6CB0),
-//             onTap: () => _addNetdisk('quark'),
-//           ),
-//           const SizedBox(height: 10),
-//           _buildNetdiskEntry(
-//             context,
-//             icon: const Icon(Icons.cloud_rounded, color: Color(0xFFFF6A00), size: 22),
-//             title: L10n.of(context).netdisk_alipan,
-//             color: const Color(0xFFFF6A00),
-//             onTap: () => _addNetdisk('alipan'),
-//           ),
+          //           Row(
+          //             children: [
+          //               Icon(Icons.cloud_outlined,
+          //                   size: 20, color: theme.colorScheme.primary),
+          //               const SizedBox(width: 8),
+          //               Text(
+          //                 L10n.of(context).netdisk_add,
+          //                 style: const TextStyle(
+          //                   fontSize: 16,
+          //                   fontWeight: FontWeight.bold,
+          //                   fontFamily: 'LexendDeca',
+          //                 ),
+          //               ),
+          //             ],
+          //           ),
+          //           const SizedBox(height: 6),
+          //           Text(
+          //             L10n.of(context).netdisk_empty_hint,
+          //             style: TextStyle(
+          //               fontSize: 12.5,
+          //               color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+          //             ),
+          //           ),
+          //           const SizedBox(height: 14),
+          //           _buildNetdiskEntry(
+          //             context,
+          //             icon: const Icon(Broken.cloud, color: Color(0xFF2B6CB0), size: 22),
+          //             title: L10n.of(context).netdisk_quark,
+          //             color: const Color(0xFF2B6CB0),
+          //             onTap: () => _addNetdisk('quark'),
+          //           ),
+          //           const SizedBox(height: 10),
+          //           _buildNetdiskEntry(
+          //             context,
+          //             icon: const Icon(Icons.cloud_rounded, color: Color(0xFFFF6A00), size: 22),
+          //             title: L10n.of(context).netdisk_alipan,
+          //             color: const Color(0xFFFF6A00),
+          //             onTap: () => _addNetdisk('alipan'),
+          //           ),
         ],
       ),
     );
@@ -1298,8 +1596,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                         height: 20,
                         child: Checkbox(
                           value: _anonymousLogin,
-                          onChanged: (v) => setState(() => _anonymousLogin = v ?? false),
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          onChanged: (v) =>
+                              setState(() => _anonymousLogin = v ?? false),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
@@ -1553,7 +1853,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                                   host,
                                   style: TextStyle(
                                     fontSize: 11.5,
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.5),
                                   ),
                                 ),
                               ),
@@ -1623,8 +1924,12 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     final l10n = L10n.of(context);
     // 匿名勾选时以空凭据扫描（可发现 guest/匿名共享）；未勾选时用已填凭据
     final isSmbScan = _isSmbSelected;
-    final username = (_anonymousLogin && isSmbScan) ? '' : _usernameController.text.trim();
-    final password = (_anonymousLogin && isSmbScan) ? '' : _passwordController.text.trim();
+    final username = (_anonymousLogin && isSmbScan)
+        ? ''
+        : _usernameController.text.trim();
+    final password = (_anonymousLogin && isSmbScan)
+        ? ''
+        : _passwordController.text.trim();
     if (mounted) {
       setState(() {
         _isScanningLan = true;
@@ -1742,7 +2047,9 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           // Dynamic Diagnostic List
           Card(
             elevation: 0,
-            color: isDark ? const Color(0xFF1E293B) : theme.colorScheme.primary.withValues(alpha: 0.02),
+            color: isDark
+                ? const Color(0xFF1E293B)
+                : theme.colorScheme.primary.withValues(alpha: 0.02),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
               side: BorderSide(
@@ -1790,7 +2097,9 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                             stepLabels[idx],
                             style: TextStyle(
                               fontSize: 13,
-                              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                              fontWeight: active
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
                               color: active
                                   ? theme.colorScheme.onSurface.withValues(
                                       alpha: 0.9,
@@ -1856,7 +2165,9 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : theme.colorScheme.primary.withValues(alpha: 0.04),
+                color: isDark
+                    ? const Color(0xFF1E293B)
+                    : theme.colorScheme.primary.withValues(alpha: 0.04),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: theme.colorScheme.primary.withValues(alpha: 0.3),
@@ -2222,8 +2533,11 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     Color color;
     // 容错：历史连接类型可能存成 'SMB'/'Samba'/'CIFS'，不只等于本地化标签
     final t = name.toLowerCase().trim();
-    final isSmb = name == L10n.of(context).smb ||
-        t.contains('smb') || t.contains('samba') || t == 'cifs';
+    final isSmb =
+        name == L10n.of(context).smb ||
+        t.contains('smb') ||
+        t.contains('samba') ||
+        t == 'cifs';
 
     if (isSmb) {
       iconData = Icons.dns_rounded;
@@ -2260,7 +2574,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           onTap: () {
             setState(() {
               _webdavProtocol = 'http';
-              if (_portController.text == '443' || _portController.text.isEmpty) {
+              if (_portController.text == '443' ||
+                  _portController.text.isEmpty) {
                 _portController.text = '80';
               }
             });
@@ -2272,7 +2587,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           onTap: () {
             setState(() {
               _webdavProtocol = 'https';
-              if (_portController.text == '80' || _portController.text.isEmpty) {
+              if (_portController.text == '80' ||
+                  _portController.text.isEmpty) {
                 _portController.text = '443';
               }
             });
@@ -2284,7 +2600,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   void _sanitizeWebdavFields() {
     if (_selectedType != 'WebDav') return;
-    
+
     var hostInput = _hostController.text.trim();
     if (hostInput.isEmpty) return;
 
@@ -2321,17 +2637,22 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     setState(() {
       _webdavProtocol = protocol;
       _hostController.text = host;
-      _portController.text = portStr.isNotEmpty ? portStr : (protocol == 'https' ? '443' : '80');
+      _portController.text = portStr.isNotEmpty
+          ? portStr
+          : (protocol == 'https' ? '443' : '80');
       _pathController.text = path.isNotEmpty ? path : '/';
     });
   }
+
   /// 双路由（远程访问）配置区（issue #83）：主 = 本地 LAN 直连，备 = 远程
   /// 地址 + 可选 SOCKS5。开启后由 SmartFallbackRemoteClient 自动 failover。
   Widget _buildDualHostSection(ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.35,
+        ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: _dualHostEnabled
@@ -2455,7 +2776,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                   Expanded(
                     child: Text(
                       '${L10n.of(context).dual_host_ping_interval}: '
-                          '$_routePingIntervalSec ${L10n.of(context).dual_host_seconds}',
+                      '$_routePingIntervalSec ${L10n.of(context).dual_host_seconds}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -2488,7 +2809,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 min: 0,
                 max: (_pingIntervals.length - 1).toDouble(),
                 divisions: _pingIntervals.length - 1,
-                label: '$_routePingIntervalSec '
+                label:
+                    '$_routePingIntervalSec '
                     '${L10n.of(context).dual_host_seconds}',
                 onChanged: (val) {
                   final idx = val.round().clamp(0, _pingIntervals.length - 1);

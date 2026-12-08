@@ -7220,6 +7220,30 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "ui_playback_resume_group": "Playback & Resume",
+  "@ui_playback_resume_group": {
+    "description": "media category settings: ui_playback_resume_group"
+  },
+  "ui_show_player_controller_desc": "Show the resume bar at the top of the list",
+  "@ui_show_player_controller_desc": {
+    "description": "media category settings: ui_show_player_controller_desc"
+  },
+  "ui_remember_playback_position": "Remember playback position",
+  "@ui_remember_playback_position": {
+    "description": "media category settings: ui_remember_playback_position"
+  },
+  "ui_remember_playback_position_desc": "When off, the playback position is not remembered, but the last played file is kept (plays from the start)",
+  "@ui_remember_playback_position_desc": {
+    "description": "media category settings: ui_remember_playback_position_desc"
+  },
+  "dual_host_test_direct": "Direct",
+  "@dual_host_test_direct": {
+    "description": "issue 83 dual route test: dual_host_test_direct"
+  },
+  "dual_host_test_fallback": "Fallback",
+  "@dual_host_test_fallback": {
+    "description": "issue 83 dual route test: dual_host_test_fallback"
+  },
   "dual_host_title": "Dual route (remote access)",
   "@dual_host_title": {
     "description": "issue 83 dual route: dual_host_title"

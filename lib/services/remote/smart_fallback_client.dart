@@ -7,6 +7,7 @@ import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 import '../../models/network_connection_model.dart';
 import 'remote_client.dart';
+import 'socks5_socket.dart';
 
 class RemoteShortcutGate {
   static final ValueNotifier<Map<String, String>?> pending =
@@ -59,6 +60,12 @@ class DualHostRouteTracker {
   }
 
   static Future<bool> hasLocalPrivateInterface() async {
+    try {
+      final hasLanTransport = await _channel.invokeMethod<bool>(
+        'hasPhysicalLan',
+      );
+      if (hasLanTransport == false) return false;
+    } catch (_) {}
     try {
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
@@ -127,24 +134,51 @@ class DualHostRouteTracker {
 
   static Future<bool> probeTunnelNas(
     NetworkConnectionModel conn, {
-    int timeoutMs = 2000,
-  }) {
-    final secHost = conn.fallbackHost;
+    int timeoutMs = 3500,
+  }) async {
+    final secHost = conn.fallbackHost?.trim() ?? '';
     final secPort = conn.fallbackPort ?? conn.port;
-    if (secHost == null || secHost.trim().isEmpty || secPort <= 0) {
-      return Future.value(false);
+    if (secHost.isEmpty || secPort <= 0) {
+      return false;
     }
     final useProxy = conn.fallbackUseProxy && conn.hasProxy;
-    return _pingEndpoint(
-      scheme: conn.protocol == 'https' ? 'https' : 'http',
-      host: secHost.trim(),
-      port: secPort,
-      proxyHost: useProxy ? conn.proxyHost : null,
-      proxyPort: useProxy ? (conn.proxyPort ?? 0) : 0,
-      proxyUser: useProxy ? conn.proxyUsername : null,
-      proxyPass: useProxy ? conn.proxyPassword : null,
-      timeoutMs: timeoutMs,
-    );
+    if (useProxy) {
+      Socket? s;
+      try {
+        s = await Socks5Socket.connectViaSocks5(
+          proxyHost: conn.proxyHost!.trim(),
+          proxyPort: conn.proxyPort!,
+          targetHost: secHost,
+          targetPort: secPort,
+          username: conn.proxyUsername,
+          password: conn.proxyPassword,
+          timeout: Duration(milliseconds: timeoutMs),
+        );
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        try {
+          await s?.close();
+        } catch (_) {}
+      }
+    } else {
+      Socket? s;
+      try {
+        s = await Socket.connect(
+          secHost,
+          secPort,
+          timeout: Duration(milliseconds: timeoutMs),
+        );
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        try {
+          await s?.close();
+        } catch (_) {}
+      }
+    }
   }
 
   static Future<void> refreshVpnStatus() async {
@@ -281,14 +315,22 @@ class SmartFallbackRemoteClient extends RemoteClient {
             e.toString().contains('free space')) {
           rethrow;
         }
-        await Future.delayed(const Duration(milliseconds: 200));
-        if (await _probePrimaryLan(timeoutMs: 1400)) {
-          try {
-            _primaryConnected = false;
-            await _ensurePrimaryConnected();
-            DualHostRouteTracker.update(conn.id, DualHostRouteState.directLan);
-            return await action(primaryClient);
-          } catch (_) {}
+        for (int retry = 0; retry < 2; retry++) {
+          await Future.delayed(Duration(milliseconds: 200 * (retry + 1)));
+          if (await _probePrimaryLan(timeoutMs: 1800)) {
+            try {
+              try {
+                await primaryClient.disconnect();
+              } catch (_) {}
+              _primaryConnected = false;
+              await _ensurePrimaryConnected();
+              DualHostRouteTracker.update(
+                conn.id,
+                DualHostRouteState.directLan,
+              );
+              return await action(primaryClient);
+            } catch (_) {}
+          }
         }
         await _switchToSecondary();
         final res = await action(secondaryClient);
@@ -440,6 +482,8 @@ class SmartFallbackRemoteClient extends RemoteClient {
   @override
   void resetCancel() {
     super.resetCancel();
+    _primaryConnected = false;
+    _secondaryConnected = false;
     primaryClient.resetCancel();
     secondaryClient.resetCancel();
   }

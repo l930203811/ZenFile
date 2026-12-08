@@ -31,12 +31,27 @@ class _MediaCategorySettingsScreenState
   late bool _enabled;
   late bool _excludeDotPrefixedFiles;
 
+  /// 「播放与续播」卡片状态（仅音频 / 视频分类读取与显示）
+  late bool _showPlayerController;
+  late bool _rememberPosition;
+
+  bool get _supportsPlaybackSettings =>
+      widget.mediaType == MediaType.audios ||
+      widget.mediaType == MediaType.videos;
+
   @override
   void initState() {
     super.initState();
     _enabled = PreferencesService.getMediaNoiseFilter(_categoryName);
-    _excludeDotPrefixedFiles =
-        PreferencesService.getExcludeDotPrefixedFiles();
+    _excludeDotPrefixedFiles = PreferencesService.getExcludeDotPrefixedFiles();
+    if (_supportsPlaybackSettings) {
+      _showPlayerController = widget.mediaType == MediaType.audios
+          ? PreferencesService.getShowResumeAudio()
+          : PreferencesService.getShowResumeVideo();
+      _rememberPosition = widget.mediaType == MediaType.audios
+          ? PreferencesService.getRememberAudioPosition()
+          : PreferencesService.getRememberVideoPosition();
+    }
   }
 
   void _setExcludeDotPrefixedFiles(bool value) {
@@ -137,9 +152,17 @@ class _MediaCategorySettingsScreenState
     final l10n = L10n.of(context);
     switch (_categoryName) {
       case '图片':
-        return [l10n.msge86bd662, '/storage/emulated/0/DCIM', '/storage/emulated/0/Pictures'];
+        return [
+          l10n.msge86bd662,
+          '/storage/emulated/0/DCIM',
+          '/storage/emulated/0/Pictures',
+        ];
       case '视频':
-        return [l10n.msge86bd662, '/storage/emulated/0/DCIM', '/storage/emulated/0/Movies'];
+        return [
+          l10n.msge86bd662,
+          '/storage/emulated/0/DCIM',
+          '/storage/emulated/0/Movies',
+        ];
       case '音频':
         return [l10n.msg16166a01, '/storage/emulated/0/Music'];
       case '文档':
@@ -147,7 +170,10 @@ class _MediaCategorySettingsScreenState
       case '压缩包':
         return ['/storage/emulated/0/Download', l10n.msgbb34b7ec];
       case '下载':
-        return ['/storage/emulated/0/Download', '/storage/emulated/0/Downloads'];
+        return [
+          '/storage/emulated/0/Download',
+          '/storage/emulated/0/Downloads',
+        ];
       case '安装包':
         return ['/storage/emulated/0/Download', l10n.msgbb34b7ec];
       case '截图':
@@ -164,6 +190,30 @@ class _MediaCategorySettingsScreenState
   Future<void> _setEnabled(bool value) async {
     await PreferencesService.saveMediaNoiseFilter(_categoryName, value);
     setState(() => _enabled = value);
+  }
+
+  /// 「显示播放器控制器」开关（原查看与排序菜单项迁移至此，按分类写入）
+  Future<void> _setShowPlayerController(bool value) async {
+    if (widget.mediaType == MediaType.audios) {
+      await PreferencesService.saveShowResumeAudio(value);
+    } else {
+      await PreferencesService.saveShowResumeVideo(value);
+    }
+    setState(() => _showPlayerController = value);
+  }
+
+  /// 「记住播放位置」开关：关闭后不再写入/恢复播放进度（从头播放），
+  /// 但仍记录最后播放的文件（顶部「继续播放」卡片保留），
+  /// 并清空该类别已保存的进度记录。
+  Future<void> _setRememberPosition(bool value) async {
+    if (widget.mediaType == MediaType.audios) {
+      await PreferencesService.saveRememberAudioPosition(value);
+      if (!value) await PreferencesService.clearAudioPlaybackPositions();
+    } else {
+      await PreferencesService.saveRememberVideoPosition(value);
+      if (!value) await PreferencesService.clearVideoPlaybackPositions();
+    }
+    setState(() => _rememberPosition = value);
   }
 
   Future<void> _restoreDefault() async {
@@ -220,6 +270,11 @@ class _MediaCategorySettingsScreenState
             _buildMasterSwitchCard(theme, l10n),
             const SizedBox(height: 12),
             _buildRulesCard(theme, l10n),
+            if (_supportsPlaybackSettings) ...[
+              const SizedBox(height: 20),
+              _sectionTitle(theme, l10n.ui_playback_resume_group),
+              _buildPlaybackCard(theme, l10n),
+            ],
             const SizedBox(height: 20),
             _sectionTitle(theme, l10n.ui_default_scan_locations),
             _buildDefaultLocationsCard(theme),
@@ -402,6 +457,63 @@ class _MediaCategorySettingsScreenState
     );
   }
 
+  /// 「播放与续播」卡片：仅音频 / 视频分类显示。
+  /// 「显示播放器控制器」沿用原查看与排序菜单的开关（已迁移至此）；
+  /// 「记住播放位置」关闭时清空该分类的全部播放记录（进度 + 上次播放信息）。
+  Widget _buildPlaybackCard(ThemeData theme, L10n l10n) {
+    return Container(
+      decoration: _cardDecoration(theme),
+      child: Column(
+        children: [
+          SwitchListTile(
+            value: _showPlayerController,
+            activeColor: theme.colorScheme.primary,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            secondary: Icon(
+              Broken.play_cricle,
+              color: theme.colorScheme.primary,
+              size: 22,
+            ),
+            title: Text(
+              l10n.ui_show_player_controller,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              l10n.ui_show_player_controller_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+            onChanged: _setShowPlayerController,
+          ),
+          SwitchListTile(
+            value: _rememberPosition,
+            activeColor: theme.colorScheme.primary,
+            contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            secondary: Icon(
+              Broken.save_2,
+              color: theme.colorScheme.primary,
+              size: 22,
+            ),
+            title: Text(
+              l10n.ui_remember_playback_position,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              l10n.ui_remember_playback_position_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+            onChanged: _setRememberPosition,
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 默认扫描位置：按类别列出系统默认目录，可排除 / 恢复。
   Widget _buildDefaultLocationsCard(ThemeData theme) {
     return Consumer<MediaProvider>(
@@ -483,11 +595,7 @@ class _MediaCategorySettingsScreenState
             )
           else
             IconButton(
-              icon: const Icon(
-                Broken.trash,
-                color: Colors.redAccent,
-                size: 18,
-              ),
+              icon: const Icon(Broken.trash, color: Colors.redAccent, size: 18),
               tooltip: L10n.of(context).ui_exclude_location,
               onPressed: () =>
                   provider.excludeDefaultCategoryPath(_categoryName, path),
@@ -533,15 +641,17 @@ class _MediaCategorySettingsScreenState
                 ),
               const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
                     TextButton.icon(
                       onPressed: () async {
-                        final pickedPaths =
-                            await InternalFilePickerScreen.show(
+                        final pickedPaths = await InternalFilePickerScreen.show(
                           context,
                           rootPath: fileManager.rootPath,
                           pickDirectory: true,
@@ -569,8 +679,9 @@ class _MediaCategorySettingsScreenState
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        backgroundColor:
-                            theme.colorScheme.primary.withValues(alpha: 0.08),
+                        backgroundColor: theme.colorScheme.primary.withValues(
+                          alpha: 0.08,
+                        ),
                       ),
                     ),
                     TextButton.icon(
@@ -600,8 +711,9 @@ class _MediaCategorySettingsScreenState
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        backgroundColor:
-                            theme.colorScheme.primary.withValues(alpha: 0.08),
+                        backgroundColor: theme.colorScheme.primary.withValues(
+                          alpha: 0.08,
+                        ),
                       ),
                     ),
                   ],
@@ -615,20 +727,19 @@ class _MediaCategorySettingsScreenState
     );
   }
 
-  Widget _customPathRow(
-    ThemeData theme,
-    MediaProvider provider,
-    String path,
-  ) {
+  Widget _customPathRow(ThemeData theme, MediaProvider provider, String path) {
     final isRemote = path.startsWith('remote://');
     String displayPath;
     IconData pathIcon;
     if (isRemote) {
       final uriPart = path.substring('remote://'.length);
       final separatorIndex = uriPart.indexOf('|');
-      final connId = separatorIndex > 0 ? uriPart.substring(0, separatorIndex) : '';
-      final remotePath =
-          separatorIndex > 0 ? uriPart.substring(separatorIndex + 1) : '/';
+      final connId = separatorIndex > 0
+          ? uriPart.substring(0, separatorIndex)
+          : '';
+      final remotePath = separatorIndex > 0
+          ? uriPart.substring(separatorIndex + 1)
+          : '/';
       final conn = NetworkConnectionsService.getConnections()
           .where((c) => c.id == connId)
           .firstOrNull;
@@ -662,11 +773,7 @@ class _MediaCategorySettingsScreenState
             ),
           ),
           IconButton(
-            icon: const Icon(
-              Broken.trash,
-              color: Colors.redAccent,
-              size: 18,
-            ),
+            icon: const Icon(Broken.trash, color: Colors.redAccent, size: 18),
             onPressed: () =>
                 provider.removeCustomCategoryPath(_categoryName, path),
             padding: EdgeInsets.zero,
@@ -711,7 +818,10 @@ class _MediaCategorySettingsScreenState
                 ),
               const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 child: TextButton.icon(
                   onPressed: () async {
                     final pickedPaths = await InternalFilePickerScreen.show(
@@ -742,8 +852,9 @@ class _MediaCategorySettingsScreenState
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    backgroundColor:
-                        theme.colorScheme.primary.withValues(alpha: 0.08),
+                    backgroundColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.08,
+                    ),
                   ),
                 ),
               ),
@@ -790,11 +901,7 @@ class _MediaCategorySettingsScreenState
             ),
           ),
           IconButton(
-            icon: const Icon(
-              Broken.trash,
-              color: Colors.redAccent,
-              size: 18,
-            ),
+            icon: const Icon(Broken.trash, color: Colors.redAccent, size: 18),
             tooltip: L10n.of(context).ui_remove_excluded_folder,
             onPressed: () => provider.removeExcludedFolder(_categoryName, path),
             padding: EdgeInsets.zero,

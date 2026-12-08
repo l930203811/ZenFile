@@ -38,6 +38,9 @@ object NativeTransferHelper {
                 "isVpnActive" -> {
                     result.success(checkVpnActive(appContext))
                 }
+                "hasPhysicalLan" -> {
+                    result.success(findPhysicalLanNetwork(appContext) != null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -65,6 +68,32 @@ object NativeTransferHelper {
             false
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /// 物理局域网检测：仅认 Wi-Fi / 以太网传输（排除 TRANSPORT_VPN）。
+    ///
+    /// 蜂窝数据 + 系统 VPN 场景下，NetworkInterface.list() 能看到 VPN 隧道
+    /// 内网段（tun0 的 10.x / Tailscale 的 100.64.x CGNAT），Dart 侧按
+    /// 「存在内网 IP」判定会有直连假阳性（绿色 LAN 徽标 + 白等 LAN 探测
+    /// 超时）。此处经 ConnectivityManager 校验**物理**传输层，VPN 隧道
+    /// 一律排除，供 Dart 侧 probe 前快速短路。
+    private fun findPhysicalLanNetwork(context: Context): android.net.Network? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            for (net in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                ) {
+                    return net
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
         }
     }
 

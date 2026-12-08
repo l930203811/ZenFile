@@ -50,6 +50,7 @@ class AudioPlayerScreen extends StatefulWidget {
   final int initialIndex;
   final bool isRemote;
   final Player? existingPlayer;
+
   /// 进场时是否直接播放。默认 false（沿用旧行为：从文件列表点开即播）。
   /// 分类页「继续播放」卡片用它打开**暂停**的播放页（停在记忆进度，不自动出声）。
   final bool startPaused;
@@ -157,8 +158,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   Future<void> _resolveArtistTags(String path) async {
     try {
-      final tags =
-          await Isolate.run(() => EmbeddedLyricsService.readTagsSync(path));
+      final tags = await Isolate.run(
+        () => EmbeddedLyricsService.readTagsSync(path),
+      );
       _applyArtistTags(path, tags);
     } catch (e) {
       // isolate 内若因依赖图 / 平台通道差异解析失败，主 isolate 直接重试一次。
@@ -176,7 +178,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 写入艺术家标签缓存并刷新界面；[tags] 为 null 表示确实没有标签。
   void _applyArtistTags(String path, ({String? title, String? artist})? tags) {
     _artistTagCache[path] = tags?.artist ?? '';
-    debugPrint('[EmbeddedTags] path=$path artist=${tags?.artist} title=${tags?.title}');
+    debugPrint(
+      '[EmbeddedTags] path=$path artist=${tags?.artist} title=${tags?.title}',
+    );
     if (mounted) setState(() {});
   }
 
@@ -297,13 +301,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     _desktopLyricEnabled = PreferencesService.getDesktopLyricEnabled();
     _spectrumEnabled = PreferencesService.getAudioSpectrumEnabled();
     _lyricStyle = LyricAnimationStyle.fromName(
-        PreferencesService.getLyricAnimationStyleName());
+      PreferencesService.getLyricAnimationStyleName(),
+    );
     _lyricsDisplayMode = PreferencesService.getLyricsDisplayMode();
 
     // 桌面歌词悬浮窗：注册 MethodChannel 与单击回调
     DesktopLyricService.instance.ensureInitialized();
-    _desktopLyricClickSub =
-        DesktopLyricService.instance.onLyricClick.listen((_) {
+    _desktopLyricClickSub = DesktopLyricService.instance.onLyricClick.listen((
+      _,
+    ) {
       if (!mounted) return;
       if (isPlaying) {
         player.pause();
@@ -354,13 +360,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // _buildMediaItem 的 id 与 SongModel.data / widget.audioPath 同源，可直接判等。
       final String requestedPath =
           (widget.allSongs != null && widget.allSongs!.isNotEmpty)
-              ? widget
-                    .allSongs![_safeIndex(
-                      widget.initialIndex,
-                      widget.allSongs!.length,
-                    )]
-                    .data
-              : widget.audioPath;
+          ? widget
+                .allSongs![_safeIndex(
+                  widget.initialIndex,
+                  widget.allSongs!.length,
+                )]
+                .data
+          : widget.audioPath;
       final bool switchToRequested =
           getAudioHandler().currentPath != requestedPath;
 
@@ -450,10 +456,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     _playbackMode = PreferencesService.getAudioPlaybackMode();
     _applyPlaybackMode(_playbackMode);
 
-    // 定期保存播放进度
+    // 定期保存播放进度（「记住播放位置」关闭时不写入）
     _positionSaveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted && position.inMilliseconds > 0) {
-        PreferencesService.savePlaybackPosition(_currentPath, position.inMilliseconds);
+      if (mounted &&
+          position.inMilliseconds > 0 &&
+          PreferencesService.getRememberAudioPosition()) {
+        PreferencesService.savePlaybackPosition(
+          _currentPath,
+          position.inMilliseconds,
+        );
       }
     });
 
@@ -562,7 +573,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         // 首次获取到时长后，恢复上次播放进度
         if (!_hasSeekedToSavedPosition && d > Duration.zero) {
           _hasSeekedToSavedPosition = true;
-          final savedMs = PreferencesService.getPlaybackPosition(_currentPath);
+          // 「记住播放位置」关闭时从头播放（不恢复保存的位置）
+          final savedMs = PreferencesService.getRememberAudioPosition()
+              ? PreferencesService.getPlaybackPosition(_currentPath)
+              : null;
           if (savedMs != null && savedMs > 1000) {
             final savedPos = Duration(milliseconds: savedMs);
             // 确保保存的进度不超过总时长，且距离结尾至少3秒
@@ -632,9 +646,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       if (!mounted || !player.state.playing) return;
       final sid = MpvAudioOutputService.sessionIdOf(player) ?? 0;
       if (attempt == 0 || sid <= 0) {
-        WebdavDebugLog.log('[viz] ensure attempt#${attempt + 1} sid=$sid '
-            'ao=${PreferencesService.getAudioOutputMode().key} '
-            'alreadyRunning=${viz.available}');
+        WebdavDebugLog.log(
+          '[viz] ensure attempt#${attempt + 1} sid=$sid '
+          'ao=${PreferencesService.getAudioOutputMode().key} '
+          'alreadyRunning=${viz.available}',
+        );
       }
       if (await viz.start(sid)) return;
     }
@@ -693,8 +709,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   void _openTrack({bool play = true}) async {
     // 重置进度恢复标记
     _hasSeekedToSavedPosition = false;
-    // 保存当前播放的音频信息（用于从分类页恢复播放）
-    PreferencesService.saveLastPlayedAudio(_currentPath, _currentTitle, _currentArtist);
+    // 保存当前播放的音频信息（用于从分类页恢复播放；不受「记住播放位置」影响）
+    PreferencesService.saveLastPlayedAudio(
+      _currentPath,
+      _currentTitle,
+      _currentArtist,
+    );
 
     // 加载歌词
     _loadLyrics();
@@ -706,7 +726,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // widget.audioPath 里。此时若再按 remote:// 解析一次会**重复建流**，而且调用方
       // 建的那个会话永远不会被 stop —— 表现为每打开一首歌就多一个后台下载在跑。
       // 所以首次直接复用调用方的流；只有切歌（或调用方未提供流）才在这里新建。
-      final canReuseInitialStream = !_firstTrackOpened &&
+      final canReuseInitialStream =
+          !_firstTrackOpened &&
           widget.audioPath.isNotEmpty &&
           !widget.audioPath.startsWith('remote://');
       if (canReuseInitialStream) {
@@ -729,12 +750,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
     // For remote files that are being cached, wait until the download completes
     // (download goes to .partial file, then renames to the actual file)
-    if (widget.isRemote && !playPath.startsWith('http') && !_currentPath.startsWith('remote://')) {
+    if (widget.isRemote &&
+        !playPath.startsWith('http') &&
+        !_currentPath.startsWith('remote://')) {
       final file = File(playPath);
       final initialSize = file.existsSync() ? file.lengthSync() : 0;
-      if (initialSize < 1024) { // less than 1KB = placeholder file
+      if (initialSize < 1024) {
+        // less than 1KB = placeholder file
         setState(() => _isWaitingForCache = true);
-        _cacheCheckTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
+        _cacheCheckTimer = Timer.periodic(const Duration(milliseconds: 500), (
+          timer,
+        ) async {
           if (!mounted) {
             timer.cancel();
             return;
@@ -864,14 +890,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         // 取文件大小以支持可 seek 流式（进度条/拖动进度条所需）。
         int? fileSize;
         try {
-          final size = await remoteClient.getFileSize(remoteFilePath)
+          final size = await remoteClient
+              .getFileSize(remoteFilePath)
               .timeout(const Duration(seconds: 5));
           if (size > 0) fileSize = size;
         } catch (_) {
           fileSize = null;
         }
         final proxyUrl = await RemoteStreamingService.instance.startStreaming(
-          remoteClient, remoteFilePath, fileName,
+          remoteClient,
+          remoteFilePath,
+          fileName,
           fileSize: fileSize,
           seekClient: seekClient,
         );
@@ -888,7 +917,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
       final cachePath = p.join(cacheDir.path, fileName);
       if (!File(cachePath).existsSync()) {
-        await remoteClient.downloadFile(remoteFilePath, cachePath, (progress) {});
+        await remoteClient.downloadFile(
+          remoteFilePath,
+          cachePath,
+          (progress) {},
+        );
       }
       await remoteClient.disconnect();
       return cachePath;
@@ -934,7 +967,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   void _playPrevious() {
     if (_allSongs.isEmpty) return;
     if (_isShuffled) {
-      _shufflePos = (_shufflePos - 1 + _shuffleQueue.length) % _shuffleQueue.length;
+      _shufflePos =
+          (_shufflePos - 1 + _shuffleQueue.length) % _shuffleQueue.length;
       _currentIndex = _shuffleQueue[_shufflePos];
     } else {
       _currentIndex = (_currentIndex - 1 + _allSongs.length) % _allSongs.length;
@@ -954,9 +988,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // 的「关闭」或换绑其它播放器才可以安全退役它；若还留着登记，player 会被当成
     // 「有人持有」而永远不回收（泄漏一个 mpv 实例 + 解码线程）。
     getAudioHandler().clearForegroundHolds(player);
-    // 保存当前播放进度
-    if (position.inMilliseconds > 0) {
-      PreferencesService.savePlaybackPosition(_currentPath, position.inMilliseconds);
+    // 保存当前播放进度（「记住播放位置」关闭时不写入）
+    if (position.inMilliseconds > 0 &&
+        PreferencesService.getRememberAudioPosition()) {
+      PreferencesService.savePlaybackPosition(
+        _currentPath,
+        position.inMilliseconds,
+      );
     }
     _positionSaveTimer?.cancel();
     _cacheCheckTimer?.cancel();
@@ -1055,7 +1093,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: Theme.of(context).colorScheme.primary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1126,7 +1170,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   /// 刷新生效的歌词偏移：单曲覆盖优先，否则全局；同步给桌面歌词。
   void _refreshLyricOffset() {
-    final ms = PreferencesService.getLyricOffsetForSong(_currentPath) ??
+    final ms =
+        PreferencesService.getLyricOffsetForSong(_currentPath) ??
         PreferencesService.getLyricOffsetGlobal();
     DesktopLyricController.instance.setOffsetMs(ms);
     if (!mounted) return;
@@ -1138,7 +1183,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 远程音频内嵌歌词：按 remote://{connectionId}|{path} 解析出连接，
   /// 经 [RemoteClient.downloadRange] 取文件头部 2MB 到临时文件，再用
   /// [EmbeddedLyricsService] 解析。失败静默返回 null，不影响后续在线搜索。
-  Future<List<LyricLine>?> _extractRemoteEmbeddedLyrics(String remotePath) async {
+  Future<List<LyricLine>?> _extractRemoteEmbeddedLyrics(
+    String remotePath,
+  ) async {
     File? tmp;
     try {
       final uriPart = remotePath.substring('remote://'.length);
@@ -1147,7 +1194,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       final connectionId = uriPart.substring(0, separatorIndex);
       final remoteFilePath = uriPart.substring(separatorIndex + 1);
 
-      final conn = NetworkConnectionsService.getConnections().where((c) => c.id == connectionId).firstOrNull;
+      final conn = NetworkConnectionsService.getConnections()
+          .where((c) => c.id == connectionId)
+          .firstOrNull;
       if (conn == null) return null;
 
       final client = FileManagerProvider.createRemoteClient(conn);
@@ -1155,7 +1204,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       final tempDir = await getTemporaryDirectory();
       tmp = File(p.join(tempDir.path, 'zenfile_embedded_lyrics_head'));
       try {
-        await client.downloadRange(remoteFilePath, tmp.path, 0, 2 * 1024 * 1024);
+        await client.downloadRange(
+          remoteFilePath,
+          tmp.path,
+          0,
+          2 * 1024 * 1024,
+        );
       } finally {
         try {
           await client.disconnect();
@@ -1163,7 +1217,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       }
 
       final snapshot = tmp;
-      return await Isolate.run(() => EmbeddedLyricsService.extractSync(snapshot.path));
+      return await Isolate.run(
+        () => EmbeddedLyricsService.extractSync(snapshot.path),
+      );
     } catch (_) {
       return null;
     } finally {
@@ -1247,7 +1303,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             } catch (_) {}
           }
         }
-        debugPrint('[EmbeddedLyrics] path=$audioPath lines=${embedded?.length} $diag');
+        debugPrint(
+          '[EmbeddedLyrics] path=$audioPath lines=${embedded?.length} $diag',
+        );
         if (generation != _lyricsLoadGeneration) return;
 
         if (embedded != null && embedded.isNotEmpty) {
@@ -1375,19 +1433,32 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         PreferencesService.saveLyricsDisplayMode(2);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).ui_lyrics_loaded, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            content: Text(
+              L10n.of(context).ui_lyrics_loaded,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             backgroundColor: Colors.deepPurpleAccent,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).ui_lyrics_load_failed, style: const TextStyle(color: Colors.white)),
+            content: Text(
+              L10n.of(context).ui_lyrics_load_failed,
+              style: const TextStyle(color: Colors.white),
+            ),
             backgroundColor: Colors.redAccent,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -1577,7 +1648,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             final title = titleController.text.trim();
             final artist = artistController.text.trim();
             if (title.isEmpty) {
-              setDialogState(() => errorMessage = l10n.ui_lyrics_not_found_online);
+              setDialogState(
+                () => errorMessage = l10n.ui_lyrics_not_found_online,
+              );
               return;
             }
             setDialogState(() {
@@ -1659,12 +1732,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: results.length,
-                separatorBuilder: (_, __) => Divider(color: Colors.white12, height: 1),
+                separatorBuilder: (_, __) =>
+                    Divider(color: Colors.white12, height: 1),
                 itemBuilder: (_, i) {
                   final song = results[i];
                   final subParts = <String>[
                     if (song.singer.isNotEmpty) song.singer,
-                    if (song.albumName != null && song.albumName!.isNotEmpty) song.albumName!,
+                    if (song.albumName != null && song.albumName!.isNotEmpty)
+                      song.albumName!,
                   ];
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1674,7 +1749,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                           child: Text(
                             song.title,
                             style: TextStyle(
-                              color: isDark ? Colors.white : theme.colorScheme.onSurface,
+                              color: isDark
+                                  ? Colors.white
+                                  : theme.colorScheme.onSurface,
                               fontSize: 15,
                             ),
                             maxLines: 1,
@@ -1701,7 +1778,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     subtitle: subParts.isNotEmpty
                         ? Text(
                             subParts.join(' · '),
-                            style: TextStyle(color: Colors.white54, fontSize: 12),
+                            style: TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           )
@@ -1712,7 +1792,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.chevron_right, color: Colors.white38),
+                        : const Icon(
+                            Icons.chevron_right,
+                            color: Colors.white38,
+                          ),
                     onTap: isSearching ? null : () => pickSong(song),
                   );
                 },
@@ -1725,13 +1808,19 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const SizedBox(height: 16),
-                  Icon(Icons.search_off_rounded, color: Colors.orange.shade400, size: 40),
+                  Icon(
+                    Icons.search_off_rounded,
+                    color: Colors.orange.shade400,
+                    size: 40,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     // 本次请求过的源全部落空（auto=三源并发都空）：提示所有源均已尝试
                     l10n.ui_lyric_no_result_all_sources,
                     style: TextStyle(
-                      color: isDark ? Colors.white70 : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      color: isDark
+                          ? Colors.white70
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -1739,7 +1828,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   Text(
                     l10n.ui_lyrics_not_found_online,
                     style: TextStyle(
-                      color: isDark ? Colors.white54 : theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                      color: isDark
+                          ? Colors.white54
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.45),
                       fontSize: 12,
                     ),
                     textAlign: TextAlign.center,
@@ -1757,34 +1848,58 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   TextField(
                     controller: titleController,
                     enabled: !isSearching,
-                    style: TextStyle(color: isDark ? Colors.white : theme.colorScheme.onSurface),
+                    style: TextStyle(
+                      color: isDark
+                          ? Colors.white
+                          : theme.colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(
                       labelText: l10n.ui_lyric_search_song_title,
-                      labelStyle: TextStyle(color: theme.colorScheme.primary.withValues(alpha: 0.7)),
+                      labelStyle: TextStyle(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.7),
+                      ),
                       filled: true,
-                      fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : theme.colorScheme.onSurface.withValues(alpha: 0.04),
+                      fillColor: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.04),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
                       ),
-                      prefixIcon: Icon(Icons.music_note_rounded, color: theme.colorScheme.primary.withValues(alpha: 0.6), size: 20),
+                      prefixIcon: Icon(
+                        Icons.music_note_rounded,
+                        color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                        size: 20,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: artistController,
                     enabled: !isSearching,
-                    style: TextStyle(color: isDark ? Colors.white : theme.colorScheme.onSurface),
+                    style: TextStyle(
+                      color: isDark
+                          ? Colors.white
+                          : theme.colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(
                       labelText: l10n.ui_lyric_search_artist,
-                      labelStyle: TextStyle(color: theme.colorScheme.primary.withValues(alpha: 0.7)),
+                      labelStyle: TextStyle(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.7),
+                      ),
                       filled: true,
-                      fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : theme.colorScheme.onSurface.withValues(alpha: 0.04),
+                      fillColor: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.04),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
                       ),
-                      prefixIcon: Icon(Icons.person_rounded, color: theme.colorScheme.primary.withValues(alpha: 0.6), size: 20),
+                      prefixIcon: Icon(
+                        Icons.person_rounded,
+                        color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                        size: 20,
+                      ),
                     ),
                   ),
                   if (isSearching) ...[
@@ -1795,7 +1910,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       l10n.ui_lyrics_searching,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: isDark ? Colors.white70 : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: isDark
+                            ? Colors.white70
+                            : theme.colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
                         fontSize: 13,
                       ),
                     ),
@@ -1803,21 +1922,36 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   if (errorMessage != null && !isSearching) ...[
                     const SizedBox(height: 16),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
-                        color: Colors.orangeAccent.shade100.withValues(alpha: 0.15),
+                        color: Colors.orangeAccent.shade100.withValues(
+                          alpha: 0.15,
+                        ),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.orangeAccent.shade100.withValues(alpha: 0.3)),
+                        border: Border.all(
+                          color: Colors.orangeAccent.shade100.withValues(
+                            alpha: 0.3,
+                          ),
+                        ),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.info_outline_rounded, color: Colors.orange.shade600, size: 18),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: Colors.orange.shade600,
+                            size: 18,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               errorMessage!,
                               style: TextStyle(
-                                color: isDark ? Colors.orange.shade200 : Colors.orange.shade800,
+                                color: isDark
+                                    ? Colors.orange.shade200
+                                    : Colors.orange.shade800,
                                 fontSize: 13,
                               ),
                             ),
@@ -1839,38 +1973,68 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 onPressed: isSearching
                     ? null
                     : () => setDialogState(() {
-                          view = 'form';
-                          results = [];
-                          errorMessage = null;
-                        }),
-                child: Text(l10n.ui_back, style: TextStyle(color: isDark ? Colors.white70 : theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                        view = 'form';
+                        results = [];
+                        errorMessage = null;
+                      }),
+                child: Text(
+                  l10n.ui_back,
+                  style: TextStyle(
+                    color: isDark
+                        ? Colors.white70
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
               ),
             ];
           } else {
             actions = [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.ui_cancel, style: TextStyle(color: isDark ? Colors.white70 : theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                child: Text(
+                  l10n.ui_cancel,
+                  style: TextStyle(
+                    color: isDark
+                        ? Colors.white70
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: isSearching ? null : doSearch,
-                child: Text(l10n.ui_search_lyrics_online, style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                child: Text(
+                  l10n.ui_search_lyrics_online,
+                  style: TextStyle(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ];
           }
 
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E1E2E) : theme.colorScheme.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            backgroundColor: isDark
+                ? const Color(0xFF1E1E2E)
+                : theme.colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
             title: Row(
               children: [
-                Icon(Broken.music_filter, color: theme.colorScheme.primary, size: 22),
+                Icon(
+                  Broken.music_filter,
+                  color: theme.colorScheme.primary,
+                  size: 22,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     l10n.ui_search_lyrics_online,
                     style: TextStyle(
-                      color: isDark ? Colors.white : theme.colorScheme.onSurface,
+                      color: isDark
+                          ? Colors.white
+                          : theme.colorScheme.onSurface,
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
                     ),
@@ -1918,8 +2082,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       builder: (ctx) {
         final theme = Theme.of(ctx);
         final isDark = theme.brightness == Brightness.dark;
-        final surface =
-            isDark ? const Color(0xFF1E1E2E) : theme.colorScheme.surface;
+        final surface = isDark
+            ? const Color(0xFF1E1E2E)
+            : theme.colorScheme.surface;
         final titleColor = isDark ? Colors.white : theme.colorScheme.onSurface;
 
         Widget item({
@@ -1930,22 +2095,30 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           String? desc,
         }) {
           return ListTile(
-            leading: Icon(icon,
-                color: selected
-                    ? Colors.deepPurpleAccent
-                    : titleColor.withValues(alpha: 0.7)),
-            title: Text(title,
-                style: TextStyle(
-                    color: titleColor, fontWeight: FontWeight.w600)),
+            leading: Icon(
+              icon,
+              color: selected
+                  ? Colors.deepPurpleAccent
+                  : titleColor.withValues(alpha: 0.7),
+            ),
+            title: Text(
+              title,
+              style: TextStyle(color: titleColor, fontWeight: FontWeight.w600),
+            ),
             subtitle: desc == null
                 ? null
-                : Text(desc,
+                : Text(
+                    desc,
                     style: TextStyle(
-                        color: titleColor.withValues(alpha: 0.55),
-                        fontSize: 12)),
+                      color: titleColor.withValues(alpha: 0.55),
+                      fontSize: 12,
+                    ),
+                  ),
             trailing: selected
-                ? const Icon(Icons.check_circle_rounded,
-                    color: Colors.deepPurpleAccent)
+                ? const Icon(
+                    Icons.check_circle_rounded,
+                    color: Colors.deepPurpleAccent,
+                  )
                 : null,
             onTap: onTap,
           );
@@ -1957,8 +2130,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           child: Container(
             decoration: BoxDecoration(
               color: surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -1968,14 +2142,20 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                     child: Row(
                       children: [
-                        const Icon(Broken.document,
-                            color: Colors.deepPurpleAccent, size: 20),
+                        const Icon(
+                          Broken.document,
+                          color: Colors.deepPurpleAccent,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
-                        Text(l10n.lyric_display,
-                            style: TextStyle(
-                                color: titleColor,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700)),
+                        Text(
+                          l10n.lyric_display,
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -2211,7 +2391,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
     if (!mounted) return;
     final colors = _getDesktopLyricColors();
-    DesktopLyricController.instance.setColors(highlightColor: colors[0], normalColor: colors[1]);
+    DesktopLyricController.instance.setColors(
+      highlightColor: colors[0],
+      normalColor: colors[1],
+    );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
   }
@@ -2246,7 +2429,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 实际开启桌面歌词悬浮窗（权限已授予的前提下调用）
   Future<void> _enableDesktopLyric() async {
     final colors = _getDesktopLyricColors();
-    DesktopLyricController.instance.setColors(highlightColor: colors[0], normalColor: colors[1]);
+    DesktopLyricController.instance.setColors(
+      highlightColor: colors[0],
+      normalColor: colors[1],
+    );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
     setState(() => _desktopLyricEnabled = true);
@@ -2329,8 +2515,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // 此方法保留用于向后兼容，未来可移除
   }
 
-
-
   /// 获取当前应显示的歌词行
   LyricLine? _getCurrentLyricLine() {
     if (_lyrics == null || _lyrics!.isEmpty) return null;
@@ -2382,34 +2566,39 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   ),
                 )
               : _isLoadingLyrics
-                  ? SizedBox(
-                      key: const ValueKey('loading'),
-                      width: double.infinity,
-                      child: Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: accent),
-                        ),
-                      ),
-                    )
-                  : SizedBox(
-                      key: const ValueKey('empty'),
-                      width: double.infinity,
-                      child: Text(
-                        _lyricsWerePlaceholder
-                            ? L10n.of(context).ui_instrumental_track_hint
-                            : L10n.of(context).ui_no_lyrics_found,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: (isDark ? Colors.white : theme.colorScheme.onSurface).withValues(alpha: 0.35),
-                        ),
+              ? SizedBox(
+                  key: const ValueKey('loading'),
+                  width: double.infinity,
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
                       ),
                     ),
+                  ),
+                )
+              : SizedBox(
+                  key: const ValueKey('empty'),
+                  width: double.infinity,
+                  child: Text(
+                    _lyricsWerePlaceholder
+                        ? L10n.of(context).ui_instrumental_track_hint
+                        : L10n.of(context).ui_no_lyrics_found,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color:
+                          (isDark ? Colors.white : theme.colorScheme.onSurface)
+                              .withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
@@ -2424,15 +2613,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       final lyricsChild = _isLoadingLyrics
           ? const Center(child: CircularProgressIndicator())
           : (_lyrics != null && _lyrics!.isNotEmpty
-              ? LyricsViewWidget(
-                  lyrics: _lyrics!,
-                  position: _lyricPosition,
-                  accentColor: accent,
-                  style: _lyricStyle,
-                  isPlaying: isPlaying,
-                  onSeek: (d) => player.seek(d),
-                )
-              : _buildInlineNoLyrics(theme, isDark, accent));
+                ? LyricsViewWidget(
+                    lyrics: _lyrics!,
+                    position: _lyricPosition,
+                    accentColor: accent,
+                    style: _lyricStyle,
+                    isPlaying: isPlaying,
+                    onSeek: (d) => player.seek(d),
+                  )
+                : _buildInlineNoLyrics(theme, isDark, accent));
       if (immersive) {
         // 沉浸态：点击空白处唤出/收起 UI（歌词行自身的点击跳转由
         // LyricsViewWidget 内部处理，不会与外层手势冲突）。
@@ -2455,7 +2644,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             maxHeight: MediaQuery.of(context).size.height * 0.35,
           ),
           decoration: BoxDecoration(
-            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.03),
+            color: (isDark ? Colors.white : Colors.black).withValues(
+              alpha: 0.03,
+            ),
             borderRadius: BorderRadius.circular(20),
           ),
           child: lyricsChild,
@@ -2485,9 +2676,19 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Text(L10n.of(context).ui_caching, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                Text(
+                  L10n.of(context).ui_caching,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -2506,7 +2707,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             Icon(
               Broken.document,
               size: 48,
-              color: (isDark ? Colors.white : theme.colorScheme.onSurface).withValues(alpha: 0.2),
+              color: (isDark ? Colors.white : theme.colorScheme.onSurface)
+                  .withValues(alpha: 0.2),
             ),
             const SizedBox(height: 12),
             Text(
@@ -2516,7 +2718,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface).withValues(alpha: 0.5),
+                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
+                    .withValues(alpha: 0.5),
               ),
             ),
             const SizedBox(height: 6),
@@ -2526,7 +2729,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               style: TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface).withValues(alpha: 0.35),
+                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
+                    .withValues(alpha: 0.35),
               ),
             ),
             if (_lyricDiag != null)
@@ -2538,7 +2742,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   style: TextStyle(
                     fontSize: 10,
                     height: 1.4,
-                    color: (isDark ? Colors.white : theme.colorScheme.onSurface).withValues(alpha: 0.28),
+                    color: (isDark ? Colors.white : theme.colorScheme.onSurface)
+                        .withValues(alpha: 0.28),
                   ),
                 ),
               ),
@@ -2546,24 +2751,40 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             TextButton.icon(
               onPressed: _showLyricSearchDialog,
               icon: const Icon(Icons.search_rounded, size: 18),
-              label: Text(L10n.of(context).ui_search_lyrics_online, style: const TextStyle(fontWeight: FontWeight.w600)),
+              label: Text(
+                L10n.of(context).ui_search_lyrics_online,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               style: TextButton.styleFrom(
                 foregroundColor: accent,
                 backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
             const SizedBox(height: 12),
             TextButton.icon(
               onPressed: _selectLyricFile,
               icon: const Icon(Icons.folder_open_rounded, size: 18),
-              label: Text(L10n.of(context).ui_select_lyrics_file, style: const TextStyle(fontWeight: FontWeight.w600)),
+              label: Text(
+                L10n.of(context).ui_select_lyrics_file,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               style: TextButton.styleFrom(
                 foregroundColor: accent,
                 backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
           ],
@@ -2629,10 +2850,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           // 设置页可改桌面歌词开关 / 歌词偏移 / 动画风格，返回后同步本地状态。
           if (!mounted) return;
           setState(() {
-            _desktopLyricEnabled =
-                PreferencesService.getDesktopLyricEnabled();
+            _desktopLyricEnabled = PreferencesService.getDesktopLyricEnabled();
             _lyricStyle = LyricAnimationStyle.fromName(
-                PreferencesService.getLyricAnimationStyleName());
+              PreferencesService.getLyricAnimationStyleName(),
+            );
           });
           _refreshLyricOffset();
           // 设置页还能改「三色」：桌面歌词正在显示时必须把新配色推给
@@ -2667,10 +2888,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).ui_sleep_timer_end, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            content: Text(
+              L10n.of(context).ui_sleep_timer_end,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             backgroundColor: Colors.deepPurpleAccent,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
         // 关闭播放器界面
@@ -2715,7 +2944,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           children: [
             Icon(Broken.timer, color: Colors.deepPurpleAccent),
             const SizedBox(width: 10),
-            Text(L10n.of(context).msg47cab5ae, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+            Text(
+              L10n.of(context).msg47cab5ae,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
           ],
         ),
         content: TextField(
@@ -2737,7 +2973,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(L10n.of(context).ui_cancel, style: const TextStyle(color: Colors.white70)),
+            child: Text(
+              L10n.of(context).ui_cancel,
+              style: const TextStyle(color: Colors.white70),
+            ),
           ),
           TextButton(
             onPressed: () {
@@ -2746,7 +2985,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 Navigator.pop(context, value);
               }
             },
-            child: Text(L10n.of(context).ui_confirm, style: const TextStyle(color: Colors.deepPurpleAccent, fontWeight: FontWeight.bold)),
+            child: Text(
+              L10n.of(context).ui_confirm,
+              style: const TextStyle(
+                color: Colors.deepPurpleAccent,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -2756,10 +3001,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       _setSleepTimer(minutes);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(L10n.of(context).ui_sleep_timer_set(minutes), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          content: Text(
+            L10n.of(context).ui_sleep_timer_set(minutes),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           backgroundColor: Colors.deepPurpleAccent,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -2777,38 +3030,70 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           children: [
             Icon(Broken.timer, color: Colors.deepPurpleAccent),
             const SizedBox(width: 10),
-            Text(l10n.msg47cab5ae, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+            Text(
+              l10n.msg47cab5ae,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ...[15, 30, 45, 60].map((mins) => ListTile(
-              title: Text(
-                isTimerActive && _sleepTimerMinutes == mins
-                    ? '${l10n.ui_minutes_format(mins)} ✓'
-                    : l10n.ui_minutes_format(mins),
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
-              onTap: () {
-                Navigator.pop(context);
-                _setSleepTimer(mins);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.ui_sleep_timer_set(mins), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    backgroundColor: Colors.deepPurpleAccent,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ...[15, 30, 45, 60].map(
+              (mins) => ListTile(
+                title: Text(
+                  isTimerActive && _sleepTimerMinutes == mins
+                      ? '${l10n.ui_minutes_format(mins)} ✓'
+                      : l10n.ui_minutes_format(mins),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
                   ),
-                );
-              },
-            )),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white54,
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _setSleepTimer(mins);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        l10n.ui_sleep_timer_set(mins),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      backgroundColor: Colors.deepPurpleAccent,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
             const Divider(color: Colors.white24, height: 1),
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Colors.white70),
-              title: Text(l10n.msgf1d4ff50, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              title: Text(
+                l10n.msgf1d4ff50,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white54,
+              ),
               onTap: () {
                 Navigator.pop(context);
                 _showCustomSleepTimerInput();
@@ -2816,8 +3101,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             ),
             if (isTimerActive)
               ListTile(
-                leading: const Icon(Icons.cancel_outlined, color: Colors.redAccent),
-                title: Text(l10n.ui_cancel, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500)),
+                leading: const Icon(
+                  Icons.cancel_outlined,
+                  color: Colors.redAccent,
+                ),
+                title: Text(
+                  l10n.ui_cancel,
+                  style: const TextStyle(
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   _cancelSleepTimer();
@@ -2934,12 +3228,19 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       // ── 标题 ──
                       Row(
                         children: [
-                          const Icon(Icons.equalizer_rounded, color: Colors.deepPurpleAccent),
+                          const Icon(
+                            Icons.equalizer_rounded,
+                            color: Colors.deepPurpleAccent,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               L10n.of(context).msgb7c87215,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -2948,9 +3249,22 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       ),
                       const SizedBox(height: 16),
                       // ── 音频输出（AO）兼容模式（兼容免 Root 音效软件） ──
-                      Text(L10n.of(dialogContext).audio_opensles_title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                      Text(
+                        L10n.of(dialogContext).audio_opensles_title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text(L10n.of(dialogContext).audio_opensles_desc, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      Text(
+                        L10n.of(dialogContext).audio_opensles_desc,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 11,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       // 档位名（Auto / AudioTrack / OpenSL ES）是产品/技术名，
                       // 各语言不译，故刻意不进 l10n；下拉框收起态只显示当前
@@ -2959,7 +3273,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       _aoModeDropdown(setModalState),
                       const SizedBox(height: 12),
                       // ── 均衡器预设（实时生效） ──
-                      Text(L10n.of(dialogContext).eq_presets, style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+                      Text(
+                        L10n.of(dialogContext).eq_presets,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       _eqPresetDropdown(setModalState),
                       const SizedBox(height: 16),
@@ -2967,8 +3288,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(L10n.of(dialogContext).msgc16eed0e, style: const TextStyle(color: Colors.white70, fontSize: 15)),
-                          Text('${_playbackSpeed.toStringAsFixed(2)}x', style: const TextStyle(color: Colors.deepPurpleAccent, fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text(
+                            L10n.of(dialogContext).msgc16eed0e,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 15,
+                            ),
+                          ),
+                          Text(
+                            '${_playbackSpeed.toStringAsFixed(2)}x',
+                            style: const TextStyle(
+                              color: Colors.deepPurpleAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
                         ],
                       ),
                       Slider(
@@ -2988,8 +3322,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(L10n.of(dialogContext).ui_pitch_adjustment, style: const TextStyle(color: Colors.white70, fontSize: 15)),
-                          Text('${_pitch.toStringAsFixed(2)}x', style: const TextStyle(color: Colors.deepPurpleAccent, fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text(
+                            L10n.of(dialogContext).ui_pitch_adjustment,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 15,
+                            ),
+                          ),
+                          Text(
+                            '${_pitch.toStringAsFixed(2)}x',
+                            style: const TextStyle(
+                              color: Colors.deepPurpleAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
                         ],
                       ),
                       Slider(
@@ -3009,11 +3356,22 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          icon: const Icon(Icons.restart_alt_rounded, color: Colors.white70, size: 18),
-                          label: Text(L10n.of(dialogContext).ui_restore_default, style: const TextStyle(color: Colors.white70)),
+                          icon: const Icon(
+                            Icons.restart_alt_rounded,
+                            color: Colors.white70,
+                            size: 18,
+                          ),
+                          label: Text(
+                            L10n.of(dialogContext).ui_restore_default,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
                           style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                           ),
                           onPressed: () {
                             setModalState(() {
@@ -3054,11 +3412,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 全程吞异常：档位应用**绝不能**影响正常播放；诊断日志由服务内部负责。
   void _applyAudioOutputToReusedPlayer(String tag) {
     try {
-      unawaited(MpvAudioOutputService.applyToRunningPlayer(
-        player,
-        mode: PreferencesService.getAudioOutputMode(),
-        tag: tag,
-      ));
+      unawaited(
+        MpvAudioOutputService.applyToRunningPlayer(
+          player,
+          mode: PreferencesService.getAudioOutputMode(),
+          tag: tag,
+        ),
+      );
     } catch (_) {
       // 忽略：档位应用失败不应影响播放
     }
@@ -3090,7 +3450,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           for (final mode in MpvAoMode.values)
             DropdownMenuItem(
               value: mode,
-              child: Text(mode.label, style: const TextStyle(fontSize: 13, color: Colors.white)),
+              child: Text(
+                mode.label,
+                style: const TextStyle(fontSize: 13, color: Colors.white),
+              ),
             ),
         ],
         onChanged: (mode) {
@@ -3166,9 +3529,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final rawAlbum = song?.album ?? '';
     final unknownLabel = L10n.of(context).msg5e32276d;
     final displayArtist =
-        (FileUtils.isUnknownArtist(rawArtist) || rawArtist.trim() == unknownLabel)
-            ? (_tagArtistFallback ?? unknownLabel)
-            : rawArtist;
+        (FileUtils.isUnknownArtist(rawArtist) ||
+            rawArtist.trim() == unknownLabel)
+        ? (_tagArtistFallback ?? unknownLabel)
+        : rawArtist;
     return MediaItem(
       id: song?.data ?? widget.audioPath,
       title: song?.title ?? widget.title,
@@ -3263,7 +3627,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             content: Text(L10n.of(context).msg50c1b248),
             backgroundColor: Colors.blueGrey,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -3322,7 +3688,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           content: Text(L10n.of(context).msg6d16d396),
           backgroundColor: Colors.deepPurpleAccent,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -3353,7 +3721,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1E1E2E),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.only(
@@ -3372,12 +3742,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   ListTile(
                     leading: Icon(
                       Icons.headphones_rounded,
-                      color: _isBackgroundMode ? Colors.greenAccent : Colors.white,
+                      color: _isBackgroundMode
+                          ? Colors.greenAccent
+                          : Colors.white,
                     ),
                     title: Text(
                       L10n.of(context).msg29eed1da,
                       style: TextStyle(
-                        color: _isBackgroundMode ? Colors.greenAccent : Colors.white,
+                        color: _isBackgroundMode
+                            ? Colors.greenAccent
+                            : Colors.white,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -3403,8 +3777,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     title: Text(
                       L10n.of(context).audioSpectrumToggle,
                       style: TextStyle(
-                        color:
-                            _spectrumEnabled ? Colors.greenAccent : Colors.white,
+                        color: _spectrumEnabled
+                            ? Colors.greenAccent
+                            : Colors.white,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -3417,40 +3792,81 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   ),
                   // ── 歌词设置（桌面歌词 / 动画风格 / 搜索 / 导入统一入口） ──────
                   ListTile(
-                    leading: const Icon(Icons.music_note_rounded,
-                        color: Colors.white),
+                    leading: const Icon(
+                      Icons.music_note_rounded,
+                      color: Colors.white,
+                    ),
                     title: Text(
                       L10n.of(context).lyric_settings,
                       style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w600),
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     subtitle: Text(
                       _lyricStyleLabel(),
                       style: const TextStyle(
-                          color: Colors.white54, fontSize: 12),
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right_rounded,
-                        color: Colors.white54),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white54,
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _showLyricSettingsPage();
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.tune_rounded, color: Colors.white),
-                    title: Text(L10n.of(context).msgb7c87215, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    leading: const Icon(
+                      Icons.tune_rounded,
+                      color: Colors.white,
+                    ),
+                    title: Text(
+                      L10n.of(context).msgb7c87215,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _showEqualizerSheet();
                     },
                   ),
                   ListTile(
-                    leading: Icon(Broken.timer, color: _sleepTimer != null && _sleepTimer!.isActive ? Colors.deepPurpleAccent : Colors.white),
-                    title: Text(L10n.of(context).msg47cab5ae, style: TextStyle(color: _sleepTimer != null && _sleepTimer!.isActive ? Colors.deepPurpleAccent : Colors.white, fontWeight: FontWeight.w600)),
-                    subtitle: (_sleepTimer != null && _sleepTimer!.isActive && _sleepTimerEndTime != null)
+                    leading: Icon(
+                      Broken.timer,
+                      color: _sleepTimer != null && _sleepTimer!.isActive
+                          ? Colors.deepPurpleAccent
+                          : Colors.white,
+                    ),
+                    title: Text(
+                      L10n.of(context).msg47cab5ae,
+                      style: TextStyle(
+                        color: _sleepTimer != null && _sleepTimer!.isActive
+                            ? Colors.deepPurpleAccent
+                            : Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle:
+                        (_sleepTimer != null &&
+                            _sleepTimer!.isActive &&
+                            _sleepTimerEndTime != null)
                         ? Text(
-                            L10n.of(context).ui_minutes_format(_sleepTimerEndTime!.difference(DateTime.now()).inMinutes.clamp(0, 9999)),
-                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            L10n.of(context).ui_minutes_format(
+                              _sleepTimerEndTime!
+                                  .difference(DateTime.now())
+                                  .inMinutes
+                                  .clamp(0, 9999),
+                            ),
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
                           )
                         : null,
                     onTap: () {
@@ -3459,9 +3875,26 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.info_outline_rounded, color: Colors.white),
-                    title: Text(L10n.of(context).msgfc449780, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    subtitle: Text(_currentPath, style: const TextStyle(color: Colors.white54, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    leading: const Icon(
+                      Icons.info_outline_rounded,
+                      color: Colors.white,
+                    ),
+                    title: Text(
+                      L10n.of(context).msgfc449780,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _currentPath,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     onTap: () => Navigator.pop(ctx),
                   ),
                 ],
@@ -3479,10 +3912,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final isDark = theme.brightness == Brightness.dark;
     final accent = theme.colorScheme.primary;
 
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      ),
+    );
 
     // ⚠️ 用局部变量承接 Scaffold 再套 PopScope（而非直接
     // `return PopScope(child: Scaffold(...))`）：后者要把整个 Scaffold 子树
@@ -3528,7 +3963,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 if (isWideScreen) {
                   return _buildWideScreenLayout(context, accent, theme, isDark);
                 } else {
-                  return _buildNormalScreenLayout(context, accent, theme, isDark);
+                  return _buildNormalScreenLayout(
+                    context,
+                    accent,
+                    theme,
+                    isDark,
+                  );
                 }
               },
             ),
@@ -3577,7 +4017,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
-  Widget _buildNormalScreenLayout(BuildContext context, Color accent, ThemeData theme, bool isDark) {
+  Widget _buildNormalScreenLayout(
+    BuildContext context,
+    Color accent,
+    ThemeData theme,
+    bool isDark,
+  ) {
     return Column(
       children: [
         _immersiveChrome(
@@ -3613,7 +4058,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.9,
+                          ),
                         ),
                       ),
                     ],
@@ -3658,105 +4105,117 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       // 均匀（14dp），底部再留 20dp 呼吸空间，不紧贴导航栏。
                       // 沉浸态整块收起（见 [_immersiveChrome]）。
                       _immersiveChrome(
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 标题 / 歌手；音质徽标并入本行右缘、与文件名垂直
-                        // 对齐（2026-10-30：移除无效收藏爱心；徽标自底部
-                        // 工具行 → 爱心行 → 此处，不再把标题往下挤）。
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Row(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              // 标题 / 歌手；音质徽标并入本行右缘、与文件名垂直
+                              // 对齐（2026-10-30：移除无效收藏爱心；徽标自底部
+                              // 工具行 → 爱心行 → 此处，不再把标题往下挤）。
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 28,
+                                ),
+                                child: Row(
                                   children: [
-                                    // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                    MarqueeText(
-                                      text: _currentTitle,
-                                      textAlign: TextAlign.left,
-                                      active: isPlaying,
-                                      scrollWhenPaused: true,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 24,
-                                        letterSpacing: 0.2,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          // 超长标题向左循环滚动（跑马灯），避免省略号截断
+                                          MarqueeText(
+                                            text: _currentTitle,
+                                            textAlign: TextAlign.left,
+                                            active: isPlaying,
+                                            scrollWhenPaused: true,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 24,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            _getDisplayArtist(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              color: theme.colorScheme.onSurface
+                                                  .withValues(alpha: 0.6),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _getDisplayArtist(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        color: theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.6),
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                                    const SizedBox(width: 10),
+                                    AudioQualityBadge(
+                                      audioPath: _currentPath,
+                                      accentColor: accent,
                                     ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              AudioQualityBadge(
-                                audioPath: _currentPath,
+                              const SizedBox(height: 14),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                ),
+                                child: AudioWaveformWidget(
+                                  position: position,
+                                  duration: duration,
+                                  isPlaying: isPlaying,
+                                  accentColor: accent,
+                                  visualizer: AudioVisualizerService.instance,
+                                  showSpectrum: _spectrumEnabled,
+                                  onSeekStart: () => isSeeking = true,
+                                  onSeekCancel: () => isSeeking = false,
+                                  onSeek: (d) {
+                                    isSeeking = false;
+                                    setState(() => position = d);
+                                    player.seek(d);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              AudioControlsWidget(
+                                isPlaying: isPlaying,
+                                onPlayPause: () => player.playOrPause(),
+                                onPrevious: _allSongs.length > 1
+                                    ? _playPrevious
+                                    : null,
+                                onNext: _allSongs.length > 1 ? _playNext : null,
+                                onShowLyrics: _showLyricModeMenu,
+                                onShowSleepTimer: _showSleepTimerDialog,
+                                onShowEqualizer: _showEqualizerSheet,
+                                onShowQueue: () => _showQueueSheet(accent),
+                                playbackMode: _playbackMode,
+                                onPlaybackModeSelected: _selectPlaybackMode,
                                 accentColor: accent,
+                                lyricsDisplayMode: _lyricsDisplayMode,
+                                audioPath: _currentPath,
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AudioWaveformWidget(
-                            position: position,
-                            duration: duration,
-                            isPlaying: isPlaying,
-                            accentColor: accent,
-                            visualizer: AudioVisualizerService.instance,
-                            showSpectrum: _spectrumEnabled,
-                            onSeekStart: () => isSeeking = true,
-                            onSeekCancel: () => isSeeking = false,
-                            onSeek: (d) {
-                              isSeeking = false;
-                              setState(() => position = d);
-                              player.seek(d);
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        AudioControlsWidget(
-                          isPlaying: isPlaying,
-                          onPlayPause: () => player.playOrPause(),
-                          onPrevious: _allSongs.length > 1 ? _playPrevious : null,
-                          onNext: _allSongs.length > 1 ? _playNext : null,
-                          onShowLyrics: _showLyricModeMenu,
-                          onShowSleepTimer: _showSleepTimerDialog,
-                          onShowEqualizer: _showEqualizerSheet,
-                          onShowQueue: () => _showQueueSheet(accent),
-                          playbackMode: _playbackMode,
-                          onPlaybackModeSelected: _selectPlaybackMode,
-                          accentColor: accent,
-                          lyricsDisplayMode: _lyricsDisplayMode,
-                          audioPath: _currentPath,
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildWideScreenLayout(BuildContext context, Color accent, ThemeData theme, bool isDark) {
+  Widget _buildWideScreenLayout(
+    BuildContext context,
+    Color accent,
+    ThemeData theme,
+    bool isDark,
+  ) {
     return Row(
       children: [
         Expanded(
@@ -3765,7 +4224,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             children: [
               _immersiveChrome(
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
                       IconButton(
@@ -3776,7 +4238,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       Container(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.08,
+                          ),
                         ),
                         child: IconButton(
                           icon: const Icon(Icons.more_horiz_rounded, size: 20),
@@ -3804,7 +4268,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             children: [
               _immersiveChrome(
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Text(
                     _allSongs.isNotEmpty
                         ? '${_currentIndex + 1} / ${_allSongs.length}'
@@ -3826,134 +4293,154 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   // 三层保险：① 右列文本缩放钳制 ≤1.2；② pinned 块 maxHeight =
                   // 右列总高，超出即整块内部滚动（正常机型滚不到）；③ 空间不足
                   // 优先压缩上方歌词区，播放控制必须完整可见。
-                  child: LayoutBuilder(builder: (context, colBox) {
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _buildSingleLineLyrics(accent, theme, isDark),
-                              ],
+                  child: LayoutBuilder(
+                    builder: (context, colBox) {
+                      return Column(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _buildSingleLineLyrics(accent, theme, isDark),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        _immersiveChrome(
-                          ConstrainedBox(
-                            constraints:
-                                BoxConstraints(maxHeight: colBox.maxHeight),
-                            child: MediaQuery.withClampedTextScaling(
-                              maxScaleFactor: 1.2,
-                              child: SingleChildScrollView(
-                                physics: const ClampingScrollPhysics(),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                              // 标题（居中）+ 歌手；音质徽标并入本行右缘、
-                              // 与文件名垂直对齐（2026-10-30：移除无效收藏
-                              // 爱心；徽标自底部工具行 → 爱心行 → 此处，
-                              // 为底部工具行腾出一整行高度）。
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                          MarqueeText(
-                                            text: _currentTitle,
-                                            textAlign: TextAlign.center,
-                                            active: isPlaying,
-                                            scrollWhenPaused: true,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 18,
-                                              letterSpacing: 0.2,
-                                            ),
+                          _immersiveChrome(
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: colBox.maxHeight,
+                              ),
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.2,
+                                child: SingleChildScrollView(
+                                  physics: const ClampingScrollPhysics(),
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        // 标题（居中）+ 歌手；音质徽标并入本行右缘、
+                                        // 与文件名垂直对齐（2026-10-30：移除无效收藏
+                                        // 爱心；徽标自底部工具行 → 爱心行 → 此处，
+                                        // 为底部工具行腾出一整行高度）。
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 24,
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            _getDisplayArtist(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: theme.colorScheme.onSurface
-                                                  .withValues(alpha: 0.6),
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.center,
+                                                  children: [
+                                                    // 超长标题向左循环滚动（跑马灯），避免省略号截断
+                                                    MarqueeText(
+                                                      text: _currentTitle,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      active: isPlaying,
+                                                      scrollWhenPaused: true,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 18,
+                                                        letterSpacing: 0.2,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                      _getDisplayArtist(),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                        color: theme
+                                                            .colorScheme
+                                                            .onSurface
+                                                            .withValues(
+                                                              alpha: 0.6,
+                                                            ),
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              AudioQualityBadge(
+                                                audioPath: _currentPath,
+                                                accentColor: accent,
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 24,
+                                          ),
+                                          child: AudioWaveformWidget(
+                                            position: position,
+                                            duration: duration,
+                                            isPlaying: isPlaying,
+                                            accentColor: accent,
+                                            visualizer:
+                                                AudioVisualizerService.instance,
+                                            showSpectrum: _spectrumEnabled,
+                                            compact: true,
+                                            onSeekStart: () => isSeeking = true,
+                                            onSeekCancel: () =>
+                                                isSeeking = false,
+                                            onSeek: (d) {
+                                              isSeeking = false;
+                                              setState(() => position = d);
+                                              player.seek(d);
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        AudioControlsWidget(
+                                          isPlaying: isPlaying,
+                                          compact: true,
+                                          onPlayPause: () =>
+                                              player.playOrPause(),
+                                          onPrevious: _allSongs.length > 1
+                                              ? _playPrevious
+                                              : null,
+                                          onNext: _allSongs.length > 1
+                                              ? _playNext
+                                              : null,
+                                          onShowLyrics: _showLyricModeMenu,
+                                          onShowSleepTimer:
+                                              _showSleepTimerDialog,
+                                          onShowEqualizer: _showEqualizerSheet,
+                                          onShowQueue: () =>
+                                              _showQueueSheet(accent),
+                                          playbackMode: _playbackMode,
+                                          onPlaybackModeSelected:
+                                              _selectPlaybackMode,
+                                          accentColor: accent,
+                                          lyricsDisplayMode: _lyricsDisplayMode,
+                                          audioPath: _currentPath,
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 10),
-                                    AudioQualityBadge(
-                                      audioPath: _currentPath,
-                                      accentColor: accent,
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                ),
-                                child: AudioWaveformWidget(
-                                  position: position,
-                                  duration: duration,
-                                  isPlaying: isPlaying,
-                                  accentColor: accent,
-                                  visualizer: AudioVisualizerService.instance,
-                                  showSpectrum: _spectrumEnabled,
-                                  compact: true,
-                                  onSeekStart: () => isSeeking = true,
-                                  onSeekCancel: () => isSeeking = false,
-                                  onSeek: (d) {
-                                    isSeeking = false;
-                                    setState(() => position = d);
-                                    player.seek(d);
-                                  },
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AudioControlsWidget(
-                                isPlaying: isPlaying,
-                                compact: true,
-                                onPlayPause: () => player.playOrPause(),
-                                onPrevious: _allSongs.length > 1
-                                    ? _playPrevious
-                                    : null,
-                                onNext: _allSongs.length > 1 ? _playNext : null,
-                                onShowLyrics: _showLyricModeMenu,
-                                onShowSleepTimer: _showSleepTimerDialog,
-                                onShowEqualizer: _showEqualizerSheet,
-                                onShowQueue: () => _showQueueSheet(accent),
-                                playbackMode: _playbackMode,
-                                onPlaybackModeSelected: _selectPlaybackMode,
-                                accentColor: accent,
-                                lyricsDisplayMode: _lyricsDisplayMode,
-                                audioPath: _currentPath,
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
+                        ],
+                      );
+                    },
                   ),
-                ),
-                      ],
-                    );
-                  }),
                 ),
               ),
             ],
@@ -4021,4 +4508,3 @@ class _LyricSourceTag extends StatelessWidget {
     );
   }
 }
-

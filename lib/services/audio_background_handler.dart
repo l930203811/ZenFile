@@ -137,7 +137,9 @@ class ZenFileAudioHandler extends BaseAudioHandler
   /// [takeOverBackgroundSession]）**必须** await 它。
   Future<void> _retirePlayer(Player p, {required String reason}) {
     if (_retiring.contains(p)) {
-      WebdavDebugLog.log('[bg] retire($reason, #${identityHashCode(p)}) 已在队列，跳过');
+      WebdavDebugLog.log(
+        '[bg] retire($reason, #${identityHashCode(p)}) 已在队列，跳过',
+      );
       // ⚠️ 不能写裸 `return;`：本方法返回 `Future<void>`（**非 async**），
       // 裸 return 会报 `The return value is missing after 'return'`
       // （return_without_value，编译级错误）。返回当前队列尾部即可。
@@ -150,28 +152,32 @@ class ZenFileAudioHandler extends BaseAudioHandler
     // `getProperty` ⇒ use-after-free ⇒ CRASH_NATIVE（Dart 侧无栈）。
     MpvAudioOutputService.abandon(p);
     WebdavDebugLog.log('[bg] retire($reason, #${identityHashCode(p)}) 入队');
-    _retireQueue = _retireQueue.then((_) async {
-      try {
-        await p.stop();
-      } catch (e) {
-        debugPrint('[ZenFile] retire stop failed: $e');
-      }
-      try {
-        DesktopLyricController.instance.stopIfPlayer(p);
-      } catch (_) {}
-      try {
-        await p.dispose();
-        WebdavDebugLog.log('[bg] retire($reason, #${identityHashCode(p)}) 已销毁');
-      } catch (e) {
-        debugPrint('[ZenFile] retire dispose failed: $e');
-      } finally {
-        _retiring.remove(p);
-      }
-    }).catchError((Object e) {
-      // 兜底：任何意外都不能让队列停在 error 态 —— 一旦停在 error，后续所有
-      // `.then` 都不会再执行 ⇒ 之后每个要退役的 player 都永远不释放（泄漏）。
-      debugPrint('[ZenFile] retire queue error: $e');
-    });
+    _retireQueue = _retireQueue
+        .then((_) async {
+          try {
+            await p.stop();
+          } catch (e) {
+            debugPrint('[ZenFile] retire stop failed: $e');
+          }
+          try {
+            DesktopLyricController.instance.stopIfPlayer(p);
+          } catch (_) {}
+          try {
+            await p.dispose();
+            WebdavDebugLog.log(
+              '[bg] retire($reason, #${identityHashCode(p)}) 已销毁',
+            );
+          } catch (e) {
+            debugPrint('[ZenFile] retire dispose failed: $e');
+          } finally {
+            _retiring.remove(p);
+          }
+        })
+        .catchError((Object e) {
+          // 兜底：任何意外都不能让队列停在 error 态 —— 一旦停在 error，后续所有
+          // `.then` 都不会再执行 ⇒ 之后每个要退役的 player 都永远不释放（泄漏）。
+          debugPrint('[ZenFile] retire queue error: $e');
+        });
     return _retireQueue;
   }
 
@@ -219,7 +225,8 @@ class ZenFileAudioHandler extends BaseAudioHandler
   bool get hasActivePlayer => _player != null;
 
   /// 判断指定路径是否正在当前播放器中播放
-  bool isPlayingPath(String path) => _player != null && mediaItem.value?.id == path;
+  bool isPlayingPath(String path) =>
+      _player != null && mediaItem.value?.id == path;
 
   /// 本次视频后台会话的**源路径**（`VideoPlayerScreen.widget.videoPath`）。
   ///
@@ -263,10 +270,15 @@ class ZenFileAudioHandler extends BaseAudioHandler
   }
 
   /// 将当前 MediaItem 持久化为 lastPlayedAudio，确保后台切歌或界面销毁后仍能恢复
+  /// （不受「记住播放位置」影响：顶部卡片要显示最后播放的文件）
   void _persistCurrentMediaItem() {
     final item = mediaItem.value;
     if (item != null && item.id.isNotEmpty) {
-      PreferencesService.saveLastPlayedAudio(item.id, item.title, item.artist ?? '');
+      PreferencesService.saveLastPlayedAudio(
+        item.id,
+        item.title,
+        item.artist ?? '',
+      );
     }
   }
 
@@ -285,6 +297,7 @@ class ZenFileAudioHandler extends BaseAudioHandler
     bool persistAsAudio = true,
     bool videoSession = false,
     List<SongModel>? songQueue,
+
     /// 视频后台会话的**源路径**（见 [videoSourcePath]）：用来判断「重复打开同一部
     /// 视频」时是否已在后台播放，避免每次重进都重复 attach（换绑 + 退役仍在播的
     /// 旧 player）——那是反复进出播放页崩溃的触发链。仅 [videoSession] 为 true 时有意义。
@@ -338,25 +351,34 @@ class ZenFileAudioHandler extends BaseAudioHandler
     }
 
     // Mirror playing state
-    _subs.add(player.stream.playing.listen((playing) {
-      _emitPlaybackState(playing: playing);
-    }));
+    _subs.add(
+      player.stream.playing.listen((playing) {
+        _emitPlaybackState(playing: playing);
+      }),
+    );
 
     // Mirror position（⚠️ 必须节流，理由见 _positionEmitIntervalMs：
     // 每次推送都会让原生主线程重建整条通知，不节流就是 ANR）
-    _subs.add(player.stream.position.listen((pos) {
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      if (nowMs - _lastPositionEmitMs < _positionEmitIntervalMs) return;
-      _lastPositionEmitMs = nowMs;
-      _emitPlaybackState(playing: _player?.state.playing ?? false, position: pos);
-    }));
+    _subs.add(
+      player.stream.position.listen((pos) {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (nowMs - _lastPositionEmitMs < _positionEmitIntervalMs) return;
+        _lastPositionEmitMs = nowMs;
+        _emitPlaybackState(
+          playing: _player?.state.playing ?? false,
+          position: pos,
+        );
+      }),
+    );
 
     // Mirror track completion → advance (only when background, otherwise let screen handle it)
-    _subs.add(player.stream.completed.listen((completed) {
-      if (completed && _onSkipCallback == null) {
-        skipToNext();
-      }
-    }));
+    _subs.add(
+      player.stream.completed.listen((completed) {
+        if (completed && _onSkipCallback == null) {
+          skipToNext();
+        }
+      }),
+    );
 
     // 直接 emit 当前播放状态，立即触发通知栏显示
     _emitPlaybackState(playing: player.state.playing);
@@ -368,7 +390,10 @@ class ZenFileAudioHandler extends BaseAudioHandler
       _positionSaveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         final path = mediaItem.value?.id;
         final pos = _player?.state.position;
-        if (path != null && pos != null && pos.inMilliseconds > 1000) {
+        if (path != null &&
+            pos != null &&
+            pos.inMilliseconds > 1000 &&
+            PreferencesService.getRememberAudioPosition()) {
           PreferencesService.savePlaybackPosition(path, pos.inMilliseconds);
         }
       });
@@ -401,7 +426,8 @@ class ZenFileAudioHandler extends BaseAudioHandler
     if (!Platform.isAndroid) return;
     try {
       // 检查并请求电池优化白名单
-      final ignoring = await PowerManagementService.isIgnoringBatteryOptimizations();
+      final ignoring =
+          await PowerManagementService.isIgnoringBatteryOptimizations();
       if (!ignoring && !PreferencesService.getBatteryOptDismissed()) {
         await PowerManagementService.requestIgnoreBatteryOptimizations();
       }
@@ -465,11 +491,13 @@ class ZenFileAudioHandler extends BaseAudioHandler
   Future<void> stop() async {
     _positionSaveTimer?.cancel();
     _positionSaveTimer = null;
-    playbackState.add(PlaybackState(
-      controls: [],
-      playing: false,
-      processingState: AudioProcessingState.idle,
-    ));
+    playbackState.add(
+      PlaybackState(
+        controls: [],
+        playing: false,
+        processingState: AudioProcessingState.idle,
+      ),
+    );
 
     // 只有「彻底停止」才回收；前台页面仍持有 player 时（视频后台播放且播放页
     // 未退出）只清通知，否则会把页面正在用的对象销毁 ⇒ use-after-free。
@@ -490,11 +518,13 @@ class ZenFileAudioHandler extends BaseAudioHandler
   /// Clears and dismisses the background media notification completely,
   /// but keeps the active player alive for foreground playback.
   void stopNotification() {
-    playbackState.add(PlaybackState(
-      controls: [],
-      playing: false,
-      processingState: AudioProcessingState.idle,
-    ));
+    playbackState.add(
+      PlaybackState(
+        controls: [],
+        playing: false,
+        processingState: AudioProcessingState.idle,
+      ),
+    );
     detach();
   }
 
@@ -622,10 +652,7 @@ class ZenFileAudioHandler extends BaseAudioHandler
 
   // ─── Private helpers ─────────────────────────────────────────────────────
 
-  void _emitPlaybackState({
-    required bool playing,
-    Duration? position,
-  }) {
+  void _emitPlaybackState({required bool playing, Duration? position}) {
     final currentPos = position ?? _player?.state.position ?? Duration.zero;
     // 去重：playing 与 position 都没变时不再推送 —— 每次 playbackState.add 都会经
     // MethodChannel 到原生主线程重建通知，冗余推送正是 ANR（无响应）的直接来源。
@@ -645,9 +672,7 @@ class ZenFileAudioHandler extends BaseAudioHandler
           MediaControl.skipToNext,
           MediaControl(
             androidIcon: 'drawable/audio_service_stop',
-            label: stopLabelCtx == null
-                ? '关闭'
-                : L10n.of(stopLabelCtx).ui_close,
+            label: stopLabelCtx == null ? '关闭' : L10n.of(stopLabelCtx).ui_close,
             action: MediaAction.stop,
           ),
         ],

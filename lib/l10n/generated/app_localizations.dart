@@ -12934,6 +12934,42 @@ abstract class L10n {
   /// **'密码配置'**
   String get vault_config_password;
 
+  /// media category settings: ui_playback_resume_group
+  ///
+  /// In zh, this message translates to:
+  /// **'播放与续播'**
+  String get ui_playback_resume_group;
+
+  /// media category settings: ui_show_player_controller_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'在列表顶部显示「继续播放」控制条'**
+  String get ui_show_player_controller_desc;
+
+  /// media category settings: ui_remember_playback_position
+  ///
+  /// In zh, this message translates to:
+  /// **'记住播放位置'**
+  String get ui_remember_playback_position;
+
+  /// media category settings: ui_remember_playback_position_desc
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后不记住播放进度，但仍记录最后播放的文件（从头播放）'**
+  String get ui_remember_playback_position_desc;
+
+  /// issue 83 dual route test: dual_host_test_direct
+  ///
+  /// In zh, this message translates to:
+  /// **'直连'**
+  String get dual_host_test_direct;
+
+  /// issue 83 dual route test: dual_host_test_fallback
+  ///
+  /// In zh, this message translates to:
+  /// **'备用线路'**
+  String get dual_host_test_fallback;
+
   /// issue 83 feedback: transfer_mode_title
   ///
   /// In zh, this message translates to:

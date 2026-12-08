@@ -78,11 +78,7 @@ enum FileSortType {
 /// * [singleOnly] 仅在单窗口模式下启用
 /// * [splitOnly] 仅在双窗口模式下启用
 /// * [all]       单窗口与双窗口都启用
-enum MultiTabPaneMode {
-  singleOnly,
-  splitOnly,
-  all,
-}
+enum MultiTabPaneMode { singleOnly, splitOnly, all }
 
 /// 多文件并发上传相关的纯数据结构（库级私有类）。
 /// 抽出到顶层，避免被误置于方法体内导致「类声明在方法内」的解析错误，
@@ -278,7 +274,10 @@ List<int> _countLocalFilesAndBytesIsolate(List<String> paths) {
 /// 枚举是纯 IO，移到 isolate 后主线程只做轻量的路径拼接与列表组装。
 /// 不包含根目录本身（与 `listSync(recursive: true)` 语义一致）；
 /// 单个条目枚举失败静默跳过（与原 try/catch 语义一致）。
-List<List<Object?>> _enumerateDirSubtreeIsolate(String rootPath, bool followLinks) {
+List<List<Object?>> _enumerateDirSubtreeIsolate(
+  String rootPath,
+  bool followLinks,
+) {
   final result = <List<Object?>>[];
   void walk(String dirPath) {
     List<FileSystemEntity> entries;
@@ -451,7 +450,17 @@ class FileManagerProvider extends ChangeNotifier {
 
     // One-time migration: reset PDF (and other documents) default open action to 'native' if it was set to 'external'
     if (!PreferencesService.getPdfResetDone()) {
-      const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'];
+      const docExts = [
+        '.pdf',
+        '.doc',
+        '.docx',
+        '.xls',
+        '.xlsx',
+        '.ppt',
+        '.pptx',
+        '.epub',
+        '.odt',
+      ];
       for (final ext in docExts) {
         if (PreferencesService.getDefaultOpenAction(ext) == 'external') {
           PreferencesService.saveDefaultOpenAction(ext, 'native');
@@ -473,7 +482,7 @@ class FileManagerProvider extends ChangeNotifier {
           isInternal: true,
           totalBytes: _totalStorageBytes,
           usedBytes: _usedStorageBytes,
-        )
+        ),
       ];
     } else {
       // 全新安装（缓存为空）时也须提供默认卷，避免 storageVolumes.first 崩溃
@@ -484,7 +493,7 @@ class FileManagerProvider extends ChangeNotifier {
           isInternal: true,
           totalBytes: 0,
           usedBytes: 0,
-        )
+        ),
       ];
     }
 
@@ -543,6 +552,7 @@ class FileManagerProvider extends ChangeNotifier {
     _resumeCategoryBackup = null;
     if (progressMinimized.value) progressMinimized.value = false;
   }
+
   bool _isOperationCancelled = false;
   bool _isPasting = false;
   bool get isPasting => _isPasting;
@@ -593,8 +603,18 @@ class FileManagerProvider extends ChangeNotifier {
   List<Map<String, dynamic>> _favorites = [];
   List<Map<String, dynamic>> get favorites => _favorites;
 
-  void addFavorite(String path, String name, bool isDirectory, {bool isRemote = false, String? connectionId, String? group}) {
-    if (_favorites.any((e) => e['path'] == path && (e['isRemote'] ?? false) == isRemote)) return;
+  void addFavorite(
+    String path,
+    String name,
+    bool isDirectory, {
+    bool isRemote = false,
+    String? connectionId,
+    String? group,
+  }) {
+    if (_favorites.any(
+      (e) => e['path'] == path && (e['isRemote'] ?? false) == isRemote,
+    ))
+      return;
     _favorites.add({
       'id': DateTime.now().millisecondsSinceEpoch.toString(),
       'path': path,
@@ -619,12 +639,19 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 编辑已有收藏：按 id（优先）或 原始 path 定位，更新名称 / 路径 / 分组。
-  void updateFavorite(Map<String, dynamic> original, {String? name, String? path, String? group}) {
+  void updateFavorite(
+    Map<String, dynamic> original, {
+    String? name,
+    String? path,
+    String? group,
+  }) {
     final id = original['id'] as String?;
     final index = id != null
         ? _favorites.indexWhere((e) => e['id'] == id)
         : _favorites.indexWhere(
-            (e) => e['path'] == original['path'] && (e['isRemote'] ?? false) == (original['isRemote'] ?? false),
+            (e) =>
+                e['path'] == original['path'] &&
+                (e['isRemote'] ?? false) == (original['isRemote'] ?? false),
           );
     if (index < 0) return;
     final updated = Map<String, dynamic>.from(_favorites[index]);
@@ -775,7 +802,8 @@ class FileManagerProvider extends ChangeNotifier {
       'metal_frost' => 'com.sequl.zenfile.MainActivityMetalFrost',
       'blue_folder' => 'com.sequl.zenfile.MainActivityBlueFolder',
       'blue_folder_white' => 'com.sequl.zenfile.MainActivityBlueFolderWhite',
-      'blue_folder_gradient' => 'com.sequl.zenfile.MainActivityBlueFolderGradient',
+      'blue_folder_gradient' =>
+        'com.sequl.zenfile.MainActivityBlueFolderGradient',
       'deep_blue_gold' => 'com.sequl.zenfile.MainActivityDeepBlueGold',
       'sunset_zf' => 'com.sequl.zenfile.MainActivitySunsetZf',
       // 深蓝鎏金已升级为默认图标（application icon + MainActivityDefault），
@@ -919,7 +947,7 @@ class FileManagerProvider extends ChangeNotifier {
       _folderSortTypes.remove(path);
     }
     PreferencesService.saveFolderSortTypes(_folderSortTypes);
-    
+
     if (_tabs.isNotEmpty && currentPath == path) {
       final folders = currentFiles.where((e) => e.isDirectory).toList();
       final files = currentFiles.where((e) => !e.isDirectory).toList();
@@ -937,7 +965,7 @@ class FileManagerProvider extends ChangeNotifier {
   void setSortType(FileSortType type) {
     final path = currentPath;
     final hasOverride = isFolderOverrideEnabled(path);
-    
+
     if (hasOverride) {
       if (_folderSortTypes[path] == type) return;
       _folderSortTypes[path] = type;
@@ -947,7 +975,7 @@ class FileManagerProvider extends ChangeNotifier {
       _sortType = type;
       PreferencesService.saveSortType(_sortType);
     }
-    
+
     if (_tabs.isNotEmpty) {
       // 双窗口下对所有已加载的标签重排，确保左右两面板同步生效
       for (final tab in _tabs) {
@@ -991,8 +1019,24 @@ class FileManagerProvider extends ChangeNotifier {
         return true;
       case FileFilterType.documents:
         final lower = path.toLowerCase();
-        const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.odt', '.ods', '.odp', '.rtf', '.epub'];
-        return docExts.any((ext) => lower.endsWith(ext)) || FileUtils.isTextOrCode(path);
+        const docExts = [
+          '.pdf',
+          '.doc',
+          '.docx',
+          '.xls',
+          '.xlsx',
+          '.ppt',
+          '.pptx',
+          '.txt',
+          '.csv',
+          '.odt',
+          '.ods',
+          '.odp',
+          '.rtf',
+          '.epub',
+        ];
+        return docExts.any((ext) => lower.endsWith(ext)) ||
+            FileUtils.isTextOrCode(path);
       case FileFilterType.images:
         return FileUtils.isImage(path);
       case FileFilterType.audio:
@@ -1010,7 +1054,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   final Map<String, int> _folderMatchingFileCounts = {};
 
-  Future<int> getMatchingFileCount(String folderPath, FileFilterType filter) async {
+  Future<int> getMatchingFileCount(
+    String folderPath,
+    FileFilterType filter,
+  ) async {
     final cacheKey = '$folderPath:${filter.name}';
     if (_folderMatchingFileCounts.containsKey(cacheKey)) {
       return _folderMatchingFileCounts[cacheKey]!;
@@ -1103,11 +1150,21 @@ class FileManagerProvider extends ChangeNotifier {
         final keyed = items
             .map((e) => (item: e, lower: e.name.toLowerCase()))
             .toList();
-        keyed.sort((a, b) => desc
-            ? FileUtils.compareNaturalLower(
-                b.item.name, a.item.name, b.lower, a.lower)
-            : FileUtils.compareNaturalLower(
-                a.item.name, b.item.name, a.lower, b.lower));
+        keyed.sort(
+          (a, b) => desc
+              ? FileUtils.compareNaturalLower(
+                  b.item.name,
+                  a.item.name,
+                  b.lower,
+                  a.lower,
+                )
+              : FileUtils.compareNaturalLower(
+                  a.item.name,
+                  b.item.name,
+                  a.lower,
+                  b.lower,
+                ),
+        );
         for (var k = 0; k < items.length; k++) {
           items[k] = keyed[k].item;
         }
@@ -1179,22 +1236,26 @@ class FileManagerProvider extends ChangeNotifier {
       return;
     }
     final pending = items
-        .where((e) =>
-            e.isDirectory &&
-            !_folderSizes.containsKey(e.path) &&
-            !_sizeSortWarmInFlight.contains(e.path) &&
-            e.path.startsWith('/') &&
-            !e.path.contains(':'))
+        .where(
+          (e) =>
+              e.isDirectory &&
+              !_folderSizes.containsKey(e.path) &&
+              !_sizeSortWarmInFlight.contains(e.path) &&
+              e.path.startsWith('/') &&
+              !e.path.contains(':'),
+        )
         .toList();
     if (pending.isEmpty) return;
     for (final f in pending) {
       _sizeSortWarmInFlight.add(f.path);
-      getFolderSize(f.path).then((_) {
-        _sizeSortWarmInFlight.remove(f.path);
-        _scheduleSizeSortRefresh(path);
-      }).catchError((_) {
-        _sizeSortWarmInFlight.remove(f.path);
-      });
+      getFolderSize(f.path)
+          .then((_) {
+            _sizeSortWarmInFlight.remove(f.path);
+            _scheduleSizeSortRefresh(path);
+          })
+          .catchError((_) {
+            _sizeSortWarmInFlight.remove(f.path);
+          });
     }
   }
 
@@ -1254,7 +1315,9 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   static bool isDotPrefixedPath(String path) {
-    final normalized = stripRestrictedVariantMarkers(path).replaceAll('\\', '/');
+    final normalized = stripRestrictedVariantMarkers(
+      path,
+    ).replaceAll('\\', '/');
     return normalized.split('/').any((segment) => segment.startsWith('.'));
   }
 
@@ -1292,7 +1355,8 @@ class FileManagerProvider extends ChangeNotifier {
   bool get showRemoteCloudBadge => _showRemoteCloudBadge;
 
   /// 实际是否显示远程云徽：用户开关开启 且 单窗口模式。双窗口下云徽会遮挡图标，故强制隐藏。
-  bool get effectiveShowRemoteCloudBadge => _showRemoteCloudBadge && !_enableSplitScreen;
+  bool get effectiveShowRemoteCloudBadge =>
+      _showRemoteCloudBadge && !_enableSplitScreen;
 
   void toggleRemoteCloudBadge() {
     _showRemoteCloudBadge = !_showRemoteCloudBadge;
@@ -1377,8 +1441,11 @@ class FileManagerProvider extends ChangeNotifier {
   // 临时导航状态：从设置页面跳转到浏览标签
   bool _navigateToBrowseTab = false;
   bool get navigateToBrowseTab => _navigateToBrowseTab;
-  final ValueNotifier<bool> _navigateToBrowseTabNotifier = ValueNotifier<bool>(false);
-  ValueNotifier<bool> get navigateToBrowseTabNotifier => _navigateToBrowseTabNotifier;
+  final ValueNotifier<bool> _navigateToBrowseTabNotifier = ValueNotifier<bool>(
+    false,
+  );
+  ValueNotifier<bool> get navigateToBrowseTabNotifier =>
+      _navigateToBrowseTabNotifier;
 
   void setNavigateToBrowseTab(bool value) {
     _navigateToBrowseTab = value;
@@ -1404,7 +1471,9 @@ class FileManagerProvider extends ChangeNotifier {
   ///
   /// 用计数器而不是直接比较查询词 —— 用户在设置页手动退出搜索后，再点同一条
   /// 搜索结果（查询词相同）也必须能重新进入搜索态。
-  final ValueNotifier<int> _settingsSearchRequestNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> _settingsSearchRequestNotifier = ValueNotifier<int>(
+    0,
+  );
   ValueNotifier<int> get settingsSearchRequestNotifier =>
       _settingsSearchRequestNotifier;
   int get settingsSearchRequestId => _settingsSearchRequestNotifier.value;
@@ -1437,7 +1506,10 @@ class FileManagerProvider extends ChangeNotifier {
   List<String> _pendingHighlightedPaths = [];
   List<String> get pendingHighlightedPaths => _pendingHighlightedPaths;
 
-  void setPendingBrowseNavigation(String targetPath, List<String> highlightedPaths) {
+  void setPendingBrowseNavigation(
+    String targetPath,
+    List<String> highlightedPaths,
+  ) {
     _pendingBrowsePath = targetPath;
     _pendingHighlightedPaths = highlightedPaths;
     _navigateToBrowseTab = true;
@@ -1540,7 +1612,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// 同一路径「正在枚举中」的请求，用于并发合流（见 [getFolderItemCount]）。
   final Map<String, Future<int>> _folderItemCountInFlight = {};
 
-  Future<int> getFolderItemCount(String folderPath, {bool isRemote = false}) async {
+  Future<int> getFolderItemCount(
+    String folderPath, {
+    bool isRemote = false,
+  }) async {
     final cacheKey = isRemote && activeTab.remoteConnection != null
         ? '${activeTab.remoteConnection!.id}::$folderPath'
         : folderPath;
@@ -1560,11 +1635,7 @@ class FileManagerProvider extends ChangeNotifier {
 
     final future = folderPath.startsWith('zip://')
         ? _computeZipFolderItemCount(cacheKey, folderPath)
-        : _computeFolderItemCount(
-            cacheKey,
-            folderPath,
-            isRemote: isRemote,
-          );
+        : _computeFolderItemCount(cacheKey, folderPath, isRemote: isRemote);
     _folderItemCountInFlight[cacheKey] = future;
     try {
       return await future;
@@ -1579,7 +1650,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// （隐藏文件过滤、深层条目折叠去重、目录在前完全一致），计数不会和
   /// 列表对不上；索引未命中 LRU 缓存时会在隔离区重解一次（有缓存兜底）。
   /// 失败记 0 并写缓存，与本地目录分支的失败行为一致。
-  Future<int> _computeZipFolderItemCount(String cacheKey, String virtualPath) async {
+  Future<int> _computeZipFolderItemCount(
+    String cacheKey,
+    String virtualPath,
+  ) async {
     int count = 0;
     try {
       final (zipPath, internalDir) = FileUtils.parseZipVirtualPath(virtualPath);
@@ -1624,7 +1698,8 @@ class FileManagerProvider extends ChangeNotifier {
         if (isRestrictedPath(folderPath)) {
           final status = await RootShizukuService.checkStatus();
           final rootOk = status.isRootAvailable;
-          final shizukuOk = status.isShizukuAvailable && status.shizukuPermissionGranted;
+          final shizukuOk =
+              status.isShizukuAvailable && status.shizukuPermissionGranted;
           if (rootOk || shizukuOk) {
             final shellItems = await RootShizukuService.listFiles(
               folderPath,
@@ -1708,7 +1783,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (isRestrictedPath(folderPath)) {
       final status = await RootShizukuService.checkStatus();
       final rootOk = status.isRootAvailable;
-      final shizukuOk = status.isShizukuAvailable && status.shizukuPermissionGranted;
+      final shizukuOk =
+          status.isShizukuAvailable && status.shizukuPermissionGranted;
       if (rootOk || shizukuOk) {
         final shellSize = await RootShizukuService.getFolderSizeShell(
           folderPath,
@@ -1836,9 +1912,15 @@ class FileManagerProvider extends ChangeNotifier {
     _hideNavigationBar = !_hideNavigationBar;
     PreferencesService.saveHideNavigationBar(_hideNavigationBar);
     if (_hideNavigationBar) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: [SystemUiOverlay.top],
+      );
     } else {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
     }
     notifyListeners();
   }
@@ -2074,7 +2156,9 @@ class FileManagerProvider extends ChangeNotifier {
     PreferencesService.saveMultiTabPaneMode(mode.name);
     // 切回「仅单窗口」时，双窗口下已堆积的多余标签页变得不可达
     // （pane 只显示前两个），需要收敛。
-    if (_enableSplitScreen && !isMultiTabEnabledInSplitPane && _tabs.length > 2) {
+    if (_enableSplitScreen &&
+        !isMultiTabEnabledInSplitPane &&
+        _tabs.length > 2) {
       _collapseTabsTo(2);
     }
     notifyListeners();
@@ -2093,11 +2177,13 @@ class FileManagerProvider extends ChangeNotifier {
           _multiTabPaneMode == MultiTabPaneMode.all);
 
   /// 顶部标签页栏在当前窗口模式下是否需要显示。
-  bool get showTabBar =>
-      _enableSplitScreen ? isMultiTabEnabledInSplitPane : isMultiTabEnabledInSinglePane;
+  bool get showTabBar => _enableSplitScreen
+      ? isMultiTabEnabledInSplitPane
+      : isMultiTabEnabledInSinglePane;
 
   /// 双窗口 + 多标签页同时生效：此时标签页可超过 2 个，左右 pane 各自映射一个。
-  bool get isSplitMultiTabActive => _enableSplitScreen && isMultiTabEnabledInSplitPane;
+  bool get isSplitMultiTabActive =>
+      _enableSplitScreen && isMultiTabEnabledInSplitPane;
 
   /// 双窗口下左右 pane 各自显示的标签页索引。
   /// 仅在 [isSplitMultiTabActive] 时有意义；否则固定为 0 / 1。
@@ -2200,7 +2286,8 @@ class FileManagerProvider extends ChangeNotifier {
   Set<CategoryFilterType> _categoryFilter = {};
   Set<CategoryFilterType> get selectedCategoryFilters => _categoryFilter;
   bool get isCategoryFilterActive => _categoryFilter.isNotEmpty;
-  bool isCategoryFilterSelected(CategoryFilterType type) => _categoryFilter.contains(type);
+  bool isCategoryFilterSelected(CategoryFilterType type) =>
+      _categoryFilter.contains(type);
 
   /// 过滤条件版本号：集合被原地增删时递增，使 [currentFiles] 的过滤缓存失效。
   int _categoryFilterVersion = 0;
@@ -2243,7 +2330,7 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleSplitScreen() {
     _enableSplitScreen = !_enableSplitScreen;
     PreferencesService.saveEnableSplitScreen(_enableSplitScreen);
-    
+
     if (_enableSplitScreen) {
       if (_tabs.length < 2) {
         final homeRight = PreferencesService.getHomeDirectoryRight();
@@ -2260,9 +2347,17 @@ class FileManagerProvider extends ChangeNotifier {
       _paneTabIndexes[1] = _tabs.length > 1 ? 1 : 0;
       final leftIndex = paneTabIndex(0);
       final rightIndex = paneTabIndex(1);
-      loadDirectoryForTab(leftIndex, _tabs[leftIndex].currentPath, showLoading: false);
+      loadDirectoryForTab(
+        leftIndex,
+        _tabs[leftIndex].currentPath,
+        showLoading: false,
+      );
       if (rightIndex != leftIndex) {
-        loadDirectoryForTab(rightIndex, _tabs[rightIndex].currentPath, showLoading: false);
+        loadDirectoryForTab(
+          rightIndex,
+          _tabs[rightIndex].currentPath,
+          showLoading: false,
+        );
       }
     } else {
       _activePaneIndex = 0;
@@ -2338,12 +2433,15 @@ class FileManagerProvider extends ChangeNotifier {
     if (index < 0 || index >= _tabs.length) return;
     final tab = _tabs[index];
     if (tab.hasLoaded || tab.isLoading) return;
-    unawaited(loadDirectoryForTab(
-      index,
-      tab.currentPath,
-      showLoading: showLoading,
-    ).catchError((_) {}));
+    unawaited(
+      loadDirectoryForTab(
+        index,
+        tab.currentPath,
+        showLoading: showLoading,
+      ).catchError((_) {}),
+    );
   }
+
   // loadDirectoryForTab 会临时切换全局 _activeTabIndex，若两个 pane 并发刷新
   // （如同时下拉刷新或后台轮询与手动刷新重叠），_activeTabIndex 会被覆盖，
   // 导致刷新目标错乱。用简单 Future 锁串行化。
@@ -2484,12 +2582,14 @@ class FileManagerProvider extends ChangeNotifier {
         // 只处理已加密条目；未加密（历史遗留）条目不该让父目录变成加密目录
         if (!e.encrypted) continue;
         // 磁盘上已不存在的陈旧条目跳过，避免造出无效挂载点
-        if (FileSystemEntity.typeSync(e.path) == FileSystemEntityType.notFound) {
+        if (FileSystemEntity.typeSync(e.path) ==
+            FileSystemEntityType.notFound) {
           continue;
         }
         final dir = p.dirname(e.path);
         if (dir.isEmpty || _isStorageRootMount(dir)) continue;
-        final covered = _cryptMountPoints.any(
+        final covered =
+            _cryptMountPoints.any(
               (m) => !m.isSandboxMode && m.containsPath(dir),
             ) ||
             added.any((m) => m.containsPath(dir));
@@ -2528,7 +2628,9 @@ class FileManagerProvider extends ChangeNotifier {
       for (final dir in dirs) {
         if (dir.isEmpty) continue;
         if (!await Directory(dir).exists()) continue; // 陈旧记录（目录已删除）
-        if (_cryptMountPoints.any((m) => !m.isSandboxMode && m.physicalPath == dir)) {
+        if (_cryptMountPoints.any(
+          (m) => !m.isSandboxMode && m.physicalPath == dir,
+        )) {
           continue;
         }
         // 按目录解析配置：加密时已把「目录 → 档案」写进绑定表，
@@ -2564,13 +2666,15 @@ class FileManagerProvider extends ChangeNotifier {
         }
         config ??= await VaultCryptService.instance.getMasterConfig();
         if (config == null) continue;
-        added.add(CryptMountPoint.remote(
-          connId: r.connId,
-          basePath: r.serverPath,
-          config: config,
-          profileId: r.profileId,
-          name: r.name,
-        ));
+        added.add(
+          CryptMountPoint.remote(
+            connId: r.connId,
+            basePath: r.serverPath,
+            config: config,
+            profileId: r.profileId,
+            name: r.name,
+          ),
+        );
       }
       if (added.isEmpty) return;
       _cryptMountPoints = [..._cryptMountPoints, ...added];
@@ -2721,7 +2825,9 @@ class FileManagerProvider extends ChangeNotifier {
     for (final r in records) {
       final root = 'cryptremote://${r.connId}|${r.serverPath}';
       try {
-        out.addAll(await listRemoteCryptDir(root, onlyEncrypted: onlyEncrypted));
+        out.addAll(
+          await listRemoteCryptDir(root, onlyEncrypted: onlyEncrypted),
+        );
       } catch (e) {
         debugPrint('[ZenFile] 枚举远程加密目录失败 $root: $e');
       }
@@ -2738,7 +2844,12 @@ class FileManagerProvider extends ChangeNotifier {
       final tab = _tabs[i];
       if (tab.isRemote || tab.remoteClient != null) continue;
       if (tab.currentPath.isEmpty) continue;
-      await loadDirectoryForTab(i, tab.currentPath, showLoading: false, clearCache: true);
+      await loadDirectoryForTab(
+        i,
+        tab.currentPath,
+        showLoading: false,
+        clearCache: true,
+      );
     }
   }
 
@@ -2775,7 +2886,8 @@ class FileManagerProvider extends ChangeNotifier {
     CryptMountPoint? best;
     for (final mount in _cryptMountPoints) {
       if (mount.containsPath(path)) {
-        if (best == null || mount.physicalPath.length > best.physicalPath.length) {
+        if (best == null ||
+            mount.physicalPath.length > best.physicalPath.length) {
           best = mount;
         }
       }
@@ -2793,7 +2905,8 @@ class FileManagerProvider extends ChangeNotifier {
     for (final mount in _cryptMountPoints) {
       if (mount.isSandboxMode) continue;
       if (mount.containsPath(path)) {
-        if (best == null || mount.physicalPath.length > best.physicalPath.length) {
+        if (best == null ||
+            mount.physicalPath.length > best.physicalPath.length) {
           best = mount;
         }
       }
@@ -2878,7 +2991,8 @@ class FileManagerProvider extends ChangeNotifier {
     for (var i = 0; i < entities.length; i += batch) {
       final chunk = entities.skip(i).take(batch);
       items.addAll(
-          await Future.wait(chunk.map((e) => FileItemModel.fromEntityAsync(e))));
+        await Future.wait(chunk.map((e) => FileItemModel.fromEntityAsync(e))),
+      );
       if (i + batch < entities.length) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -2898,7 +3012,8 @@ class FileManagerProvider extends ChangeNotifier {
     final filteredFiles = _filterType == FileFilterType.all
         ? files
         : files.where((e) => _matchesFilter(e.path)).toList();
-    final filteredFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter)
+    final filteredFolders =
+        (_filterType != FileFilterType.all && _hideFoldersInFilter)
         ? <FileItemModel>[]
         : folders;
 
@@ -2919,7 +3034,8 @@ class FileManagerProvider extends ChangeNotifier {
   Future<List<FileItemModel>?> _listSystemRootViaShell() async {
     try {
       final status = await RootShizukuService.checkStatus();
-      final shizukuOk = status.isShizukuAvailable && status.shizukuPermissionGranted;
+      final shizukuOk =
+          status.isShizukuAvailable && status.shizukuPermissionGranted;
       if (!shizukuOk && !status.isRootAvailable) return null;
       // 与受限目录分支一致的优先级：Shizuku 已授权优先，其次 root。
       final useRoot = !shizukuOk;
@@ -2937,7 +3053,8 @@ class FileManagerProvider extends ChangeNotifier {
       final filteredFiles = _filterType == FileFilterType.all
           ? files
           : files.where((e) => _matchesFilter(e.path)).toList();
-      final filteredFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter)
+      final filteredFolders =
+          (_filterType != FileFilterType.all && _hideFoldersInFilter)
           ? <FileItemModel>[]
           : folders;
       _sortList(filteredFolders, '/');
@@ -3013,7 +3130,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// [path] 用解密后的虚拟路径（`cryptremote://{connId}|{serverEncryptedPath}`），
   /// [remoteSource] 存**后端密文全路径**（供写操作直接 rename/delete），[isEncrypted]
   /// 标记为真以复用浏览页的🔐角标与加解密上下文菜单路由。
-  FileItemModel _cryptRemoteEntryToFileItem(CryptFileEntry entry, CryptMountPoint mount) {
+  FileItemModel _cryptRemoteEntryToFileItem(
+    CryptFileEntry entry,
+    CryptMountPoint mount,
+  ) {
     final serverPath = mount.virtualToRemoteServerPath(entry.physicalPath);
     final remote = RemoteFileItem(
       name: p.basename(serverPath),
@@ -3047,8 +3167,31 @@ class FileManagerProvider extends ChangeNotifier {
   /// 判断文件是否为视频或音频
   bool _isVideoOrAudio(String path) {
     final lower = path.toLowerCase();
-    const videoExts = ['.mp4', '.mkv', '.avi', '.mov', '.flv', '.wmv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'];
-    const audioExts = ['.mp3', '.aac', '.wav', '.flac', '.ogg', '.m4a', '.wma', '.opus', '.ape', '.aiff'];
+    const videoExts = [
+      '.mp4',
+      '.mkv',
+      '.avi',
+      '.mov',
+      '.flv',
+      '.wmv',
+      '.webm',
+      '.m4v',
+      '.ts',
+      '.mpg',
+      '.mpeg',
+    ];
+    const audioExts = [
+      '.mp3',
+      '.aac',
+      '.wav',
+      '.flac',
+      '.ogg',
+      '.m4a',
+      '.wma',
+      '.opus',
+      '.ape',
+      '.aiff',
+    ];
     for (final ext in videoExts) {
       if (lower.endsWith(ext)) return true;
     }
@@ -3077,8 +3220,18 @@ class FileManagerProvider extends ChangeNotifier {
   bool _isImage(String path) {
     final lower = path.toLowerCase();
     const imageExts = [
-      '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp',
-      '.heic', '.heif', '.avif', '.svg', '.tiff', '.tif',
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.gif',
+      '.bmp',
+      '.webp',
+      '.heic',
+      '.heif',
+      '.avif',
+      '.svg',
+      '.tiff',
+      '.tif',
     ];
     for (final ext in imageExts) {
       if (lower.endsWith(ext)) return true;
@@ -3210,8 +3363,11 @@ class FileManagerProvider extends ChangeNotifier {
         '${DateTime.now().millisecondsSinceEpoch}_$realName',
       );
 
-      final cryptFile = await CryptFile.open(physicalPath, mount.crypt,
-          mode: CryptFileMode.read);
+      final cryptFile = await CryptFile.open(
+        physicalPath,
+        mount.crypt,
+        mode: CryptFileMode.read,
+      );
       final tempFile = File(tempFilePath);
       final raf = await tempFile.open(mode: FileMode.write);
       try {
@@ -3303,7 +3459,9 @@ class FileManagerProvider extends ChangeNotifier {
     // 但音视频分支会直接返回流式 URL，服务端再对已解密文件做解密 →
     // 数据错乱/404 → 内置播放器无法播放（第三方直接读文件所以正常）。
     final encryptedPhysical = await _isEncryptedPhysicalFile(physicalPath);
-    debugPrint('[ZenFile] crypt open: virtual=$path physical=$physicalPath encrypted=$encryptedPhysical');
+    debugPrint(
+      '[ZenFile] crypt open: virtual=$path physical=$physicalPath encrypted=$encryptedPhysical',
+    );
     if (!encryptedPhysical) {
       // 未加密：优先返回磁盘上真实存在的那个路径，绝不返回不存在的虚拟路径
       // （否则图片查看器/播放器拿到空路径 → 黑屏/无法播放）。
@@ -3333,11 +3491,17 @@ class FileManagerProvider extends ChangeNotifier {
         debugPrint('[ZenFile] Using stream URL for crypt media: $streamUrl');
         return streamUrl;
       } catch (e) {
-        debugPrint('[ZenFile] Failed to get stream URL, falling back to full decrypt: $e');
+        debugPrint(
+          '[ZenFile] Failed to get stream URL, falling back to full decrypt: $e',
+        );
       }
     }
 
-    final tempFilePath = await _decryptToCryptTemp(mount, physicalPath, realName);
+    final tempFilePath = await _decryptToCryptTemp(
+      mount,
+      physicalPath,
+      realName,
+    );
     if (tempFilePath == null) return path;
     // 内置查看器（文本 / 文档 / 压缩包…）会直接读取这个临时文件，所以这里只登记
     // **延迟清理**，绝不立即删除；应用启动时另有整目录清扫兜底。
@@ -3424,7 +3588,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 进度提示**最短可见时长**：一旦露过脸就至少停留这么久。
   ///
   /// 没有这条会出现「出现 40ms 又消失」的闪烁 —— 那比不提示更像故障。
-  static const Duration kCryptOpenFeedbackMinVisible = Duration(milliseconds: 450);
+  static const Duration kCryptOpenFeedbackMinVisible = Duration(
+    milliseconds: 450,
+  );
 
   /// [openFile] 专用：把「静默解密等待」变成**用户看得见**的等待。
   ///
@@ -3534,7 +3700,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).vault_decrypt_open_failed('$failure')),
+            content: Text(
+              L10n.of(context).vault_decrypt_open_failed('$failure'),
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -3563,13 +3731,12 @@ class FileManagerProvider extends ChangeNotifier {
     VoidCallback? onSlowPath,
     void Function(int bytes, int total)? onProgress,
     void Function(Object error)? onDecryptFailed,
-  }) =>
-      _materializeLocalCryptFile(
-        path,
-        onSlowPath: onSlowPath,
-        onProgress: onProgress,
-        onDecryptFailed: onDecryptFailed,
-      );
+  }) => _materializeLocalCryptFile(
+    path,
+    onSlowPath: onSlowPath,
+    onProgress: onProgress,
+    onDecryptFailed: onDecryptFailed,
+  );
 
   /// 判断物理文件是否为真实的 rclone/OpenList 加密文件（文件头带 RCLONE magic）
   Future<bool> _isEncryptedPhysicalFile(String physicalPath) =>
@@ -3763,16 +3930,15 @@ class FileManagerProvider extends ChangeNotifier {
     if (mime.startsWith('image/')) {
       // 兄弟列表：优先用调用方传进来的（加密目录浏览器知道自己的条目）；
       // 没传就回到「当前标签页目录」兜底 —— 浏览页直接打开远程加密文件时走这里。
-      final siblings =
-          (siblingPaths != null && siblingPaths.isNotEmpty)
-              ? CryptImageSiblings(
-                  _withCurrentReplaced(siblingPaths, virtualPath, streamUrl),
-                  siblingNames ?? const [],
-                )
-              : _siblingImagePathsInCurrentTab(
-                  virtualPath,
-                  currentDisplayPath: streamUrl,
-                );
+      final siblings = (siblingPaths != null && siblingPaths.isNotEmpty)
+          ? CryptImageSiblings(
+              _withCurrentReplaced(siblingPaths, virtualPath, streamUrl),
+              siblingNames ?? const [],
+            )
+          : _siblingImagePathsInCurrentTab(
+              virtualPath,
+              currentDisplayPath: streamUrl,
+            );
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -3790,7 +3956,8 @@ class FileManagerProvider extends ChangeNotifier {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => VideoPlayerScreen(videoPath: streamUrl, isRemote: true),
+          builder: (_) =>
+              VideoPlayerScreen(videoPath: streamUrl, isRemote: true),
         ),
       );
       return;
@@ -3912,11 +4079,17 @@ class FileManagerProvider extends ChangeNotifier {
           mount,
           serverParent,
           tmp.path,
-          onProgress == null ? null : (name, prog) => onProgress(name, (i + prog) / n),
+          onProgress == null
+              ? null
+              : (name, prog) => onProgress(name, (i + prog) / n),
           onFileProgress: onFileProgress,
         );
       }
-      await loadDirectory(activeTab.currentPath, showLoading: false, clearCache: true);
+      await loadDirectory(
+        activeTab.currentPath,
+        showLoading: false,
+        clearCache: true,
+      );
     } finally {
       try {
         tmp.deleteSync(recursive: true);
@@ -3959,7 +4132,9 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final tmp = await _cryptTmpDir();
       try {
-        final serverParent = mount.virtualToRemoteServerPath('cryptremote://$connId|$serverPath');
+        final serverParent = mount.virtualToRemoteServerPath(
+          'cryptremote://$connId|$serverPath',
+        );
         final n = localPaths.length;
         for (var i = 0; i < n; i++) {
           await _encryptUploadEntry(
@@ -3968,7 +4143,9 @@ class FileManagerProvider extends ChangeNotifier {
             mount,
             serverParent,
             tmp.path,
-            onProgress == null ? null : (name, prog) => onProgress(name, (i + prog) / n),
+            onProgress == null
+                ? null
+                : (name, prog) => onProgress(name, (i + prog) / n),
             onFileProgress: onFileProgress,
           );
         }
@@ -4037,7 +4214,11 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     final isDir = await Directory(localPath).exists();
     final base = p.basename(localPath);
-    final detectedPlain = _plainNameForCryptUpload(base, mount, isDirectory: isDir);
+    final detectedPlain = _plainNameForCryptUpload(
+      base,
+      mount,
+      isDirectory: isDir,
+    );
     final hasOverride =
         plainNameOverride != null && plainNameOverride.trim().isNotEmpty;
     final plainName = hasOverride ? plainNameOverride.trim() : detectedPlain;
@@ -4162,6 +4343,7 @@ class FileManagerProvider extends ChangeNotifier {
     String localParent,
     String localDest,
     void Function(String name, double progress)? onProgress, {
+
     /// 当前文件的**明文**字节进度（已解密字节, 该文件解密后总字节）。
     void Function(int bytes, int total)? onFileProgress,
   }) async {
@@ -4171,7 +4353,11 @@ class FileManagerProvider extends ChangeNotifier {
     if (isDir) {
       await Directory(localDest).create(recursive: true);
       final lister = RemoteCryptDirectoryLister(mount, client);
-      final entries = await lister.listDirectory(virtualPath, showHidden: true, onlyEncrypted: false);
+      final entries = await lister.listDirectory(
+        virtualPath,
+        showHidden: true,
+        onlyEncrypted: false,
+      );
       for (final e in entries) {
         final childLocal = p.join(localDest, e.name);
         await _decryptDownloadEntry(
@@ -4197,7 +4383,10 @@ class FileManagerProvider extends ChangeNotifier {
       if (data.isEmpty) break;
       await raf.writeFrom(data);
       pos += data.length;
-      onProgress?.call(plainName, decryptedSize > 0 ? pos / decryptedSize : 1.0);
+      onProgress?.call(
+        plainName,
+        decryptedSize > 0 ? pos / decryptedSize : 1.0,
+      );
       onFileProgress?.call(pos, decryptedSize);
     }
     await raf.close();
@@ -4421,8 +4610,10 @@ class FileManagerProvider extends ChangeNotifier {
         final itemBytes = isDir ? 0 : info.size.clamp(0, 1 << 62);
 
         // 进度：条目 i 占 [i, i+1]，条目内「下载」占前半段、「加密上传」占后半段。
-        void emitOverall(double fileFrac) =>
-            onProgress?.call(realBaseName, ((i + fileFrac.clamp(0.0, 1.0)) / total));
+        void emitOverall(double fileFrac) => onProgress?.call(
+          realBaseName,
+          ((i + fileFrac.clamp(0.0, 1.0)) / total),
+        );
         // 字节进度：下载 d∈[0,size] + 上传 u∈[0,size]，分母 2*size，保证单调不回退。
         void emitBytes(int downloaded, int uploaded) {
           if (itemBytes <= 0) {
@@ -4491,8 +4682,10 @@ class FileManagerProvider extends ChangeNotifier {
         if (!alreadyCovered) registeredDirs.add(parentServer);
       }
       if (skipped.isNotEmpty) {
-        debugPrint('[ZenFile] encryptRemoteInPlace 跳过 ${skipped.length} 个条目: '
-            '${skipped.join(', ')}');
+        debugPrint(
+          '[ZenFile] encryptRemoteInPlace 跳过 ${skipped.length} 个条目: '
+          '${skipped.join(', ')}',
+        );
       }
       // 一个都没处理成（全被跳过）时给出可见错误，而不是「什么都不发生」。
       if (processed == 0 && skipped.isNotEmpty && !_isOperationCancelled) {
@@ -4507,7 +4700,11 @@ class FileManagerProvider extends ChangeNotifier {
         );
       }
       await refreshCryptMountPoints();
-      await loadDirectory(activeTab.currentPath, showLoading: false, clearCache: true);
+      await loadDirectory(
+        activeTab.currentPath,
+        showLoading: false,
+        clearCache: true,
+      );
     } finally {
       try {
         tmpDir.deleteSync(recursive: true);
@@ -4561,13 +4758,16 @@ class FileManagerProvider extends ChangeNotifier {
         final info = index[p.posix.basename(serverPath)];
         final isDir = info?.isDirectory ?? false;
         final plainName = _decryptNameSafe(mount, serverPath, isDir: isDir);
-        final itemBytes =
-            (!isDir && info != null) ? info.size.clamp(0, 1 << 62) : 0;
+        final itemBytes = (!isDir && info != null)
+            ? info.size.clamp(0, 1 << 62)
+            : 0;
 
         // 「解密 + 回写」是两段各占该条目一半；只下载时整段都归解密阶段。
         final firstSpan = replaceRemote ? 0.5 : 1.0;
-        void emitOverall(double fileFrac) =>
-            onProgress?.call(plainName, ((i + fileFrac.clamp(0.0, 1.0)) / total));
+        void emitOverall(double fileFrac) => onProgress?.call(
+          plainName,
+          ((i + fileFrac.clamp(0.0, 1.0)) / total),
+        );
 
         emitOverall(0);
         onFileProgress?.call(0, 0);
@@ -4578,19 +4778,19 @@ class FileManagerProvider extends ChangeNotifier {
         // ① 解密到本地（目录递归）。字节进度按「解密 + 回写」两段折算，
         //    分母取解密后大小 ×2，保证内圈单调不回退。
         final byteDenom = itemBytes > 0 ? itemBytes * 2 : 0;
-          await _decryptDownloadEntry(
-            virtualPath,
-            client,
-            mount,
-            target,
-            localDest,
-            (name, prog) => emitOverall(firstSpan * prog),
-            // 0..size 的解密字节映射到「两段分母」的前半段
-            onFileProgress: byteDenom > 0
-                ? (bytes, _) => onFileProgress?.call(bytes, byteDenom)
-                : onFileProgress,
-          );
-          emitOverall(firstSpan);
+        await _decryptDownloadEntry(
+          virtualPath,
+          client,
+          mount,
+          target,
+          localDest,
+          (name, prog) => emitOverall(firstSpan * prog),
+          // 0..size 的解密字节映射到「两段分母」的前半段
+          onFileProgress: byteDenom > 0
+              ? (bytes, _) => onFileProgress?.call(bytes, byteDenom)
+              : onFileProgress,
+        );
+        emitOverall(firstSpan);
 
         if (replaceRemote) {
           // ② 明文回写到远程原目录（同名替换）
@@ -4621,7 +4821,11 @@ class FileManagerProvider extends ChangeNotifier {
         await _dropRemoteCryptDirIfEmpty(client, touchedDirs);
       }
       await refreshCryptMountPoints();
-      await loadDirectory(activeTab.currentPath, showLoading: false, clearCache: true);
+      await loadDirectory(
+        activeTab.currentPath,
+        showLoading: false,
+        clearCache: true,
+      );
     } finally {
       if (cleanupStaging) {
         try {
@@ -4659,8 +4863,12 @@ class FileManagerProvider extends ChangeNotifier {
         var mount = CryptStreamServer.instance.findRemoteMount(virtualRoot);
         mount ??= await _buildRemoteMountForPath(virtualRoot);
         if (mount == null) continue;
-        if (await _remoteDirHasCiphertext(client, mount, r.serverPath)) continue;
-        await CryptMountService.removeRemoteEncryptedDir(r.connId, r.serverPath);
+        if (await _remoteDirHasCiphertext(client, mount, r.serverPath))
+          continue;
+        await CryptMountService.removeRemoteEncryptedDir(
+          r.connId,
+          r.serverPath,
+        );
       }
     } catch (e) {
       debugPrint('[ZenFile] 注销远程加密目录失败: $e');
@@ -4697,6 +4905,7 @@ class FileManagerProvider extends ChangeNotifier {
     String destVirtualParent, {
     required bool isCut,
     BuildContext? context,
+
     /// 与 [sourceVirtualPaths] 一一对应的「是否为目录」标记。
     /// 跨目录粘贴时源已不在 currentFiles 中，必须靠它判断目录，
     /// 否则目录会被误判成文件（只拷出一个空文件）。
@@ -4705,7 +4914,8 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     if (!activeTab.isCryptRemote || activeTab.remoteClient == null) return;
     // 加密区内复制/移动是纯密文操作（内容不出现明文），不需会话闸门。
-    final mount = CryptStreamServer.instance.findRemoteMount(destVirtualParent) ??
+    final mount =
+        CryptStreamServer.instance.findRemoteMount(destVirtualParent) ??
         await _buildRemoteMountForPath(destVirtualParent);
     if (mount == null) return;
     final client = activeTab.remoteClient!;
@@ -4713,7 +4923,9 @@ class FileManagerProvider extends ChangeNotifier {
     for (var i = 0; i < sourceVirtualPaths.length; i++) {
       final srcVirtual = sourceVirtualPaths[i];
       final serverOld = mount.virtualToRemoteServerPath(srcVirtual);
-      final srcFile = currentFiles.where((f) => f.path == srcVirtual).firstOrNull;
+      final srcFile = currentFiles
+          .where((f) => f.path == srcVirtual)
+          .firstOrNull;
       final isDir = (sourceIsDir != null && i < sourceIsDir.length)
           ? sourceIsDir[i]
           : (srcFile?.isDirectory ?? false);
@@ -4740,7 +4952,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (isCut) {
         await client.rename(serverOld, destServer);
       } else {
-        await _cryptRemoteCopyEntry(serverOld, destServer, isDir, client, mount, onProgress);
+        await _cryptRemoteCopyEntry(
+          serverOld,
+          destServer,
+          isDir,
+          client,
+          mount,
+          onProgress,
+        );
       }
       onProgress?.call(
         srcIsCipher
@@ -4749,7 +4968,11 @@ class FileManagerProvider extends ChangeNotifier {
         1.0,
       );
     }
-    await loadDirectory(activeTab.currentPath, showLoading: false, clearCache: true);
+    await loadDirectory(
+      activeTab.currentPath,
+      showLoading: false,
+      clearCache: true,
+    );
   }
 
   Future<void> _cryptRemoteCopyEntry(
@@ -4773,7 +4996,11 @@ class FileManagerProvider extends ChangeNotifier {
       // 用源目录的虚拟路径构造一个临时 client 枚举器
       final virtualDir = 'cryptremote://${mount.remoteConnId}|$serverOld';
       final lister = RemoteCryptDirectoryLister(tmpMount, client);
-      final entries = await lister.listDirectory(virtualDir, showHidden: true, onlyEncrypted: false);
+      final entries = await lister.listDirectory(
+        virtualDir,
+        showHidden: true,
+        onlyEncrypted: false,
+      );
       for (final e in entries) {
         final childServerOld = mount.virtualToRemoteServerPath(e.physicalPath);
         final childIsDir = e.isDirectory;
@@ -4781,17 +5008,26 @@ class FileManagerProvider extends ChangeNotifier {
         // 校验，isEncrypted=false）保持明文名原样搬运，不套密文名。
         final childDestName = e.isEncrypted
             ? (childIsDir
-                ? mount.crypt.encryptDirName(e.name)
-                : mount.crypt.encryptFileName(e.name))
+                  ? mount.crypt.encryptDirName(e.name)
+                  : mount.crypt.encryptFileName(e.name))
             : e.name;
         final childDest = destServer.endsWith('/')
             ? '$destServer$childDestName'
             : '$destServer/$childDestName';
-        await _cryptRemoteCopyEntry(childServerOld, childDest, childIsDir, client, mount, onProgress);
+        await _cryptRemoteCopyEntry(
+          childServerOld,
+          childDest,
+          childIsDir,
+          client,
+          mount,
+          onProgress,
+        );
       }
       return;
     }
-    final tmp = File('${(await _cryptTmpDir()).path}/${p.basename(destServer)}');
+    final tmp = File(
+      '${(await _cryptTmpDir()).path}/${p.basename(destServer)}',
+    );
     await client.downloadFile(serverOld, tmp.path, (_) {});
     await client.uploadFile(tmp.path, destServer, (_) {});
     try {
@@ -4800,17 +5036,26 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 安全解密名称（失败回退原名）
-  String _decryptNameSafe(CryptMountPoint mount, String serverPath, {required bool isDir}) {
+  String _decryptNameSafe(
+    CryptMountPoint mount,
+    String serverPath, {
+    required bool isDir,
+  }) {
     try {
       final base = p.basename(serverPath);
-      return isDir ? mount.crypt.decryptDirName(base) : mount.crypt.decryptFileName(base);
+      return isDir
+          ? mount.crypt.decryptDirName(base)
+          : mount.crypt.decryptFileName(base);
     } catch (_) {
       return p.basename(serverPath);
     }
   }
 
   /// 判断远程加密虚拟路径是否为目录（结合当前列表与挂载点信息）
-  Future<bool> _remoteCryptIsDir(CryptMountPoint mount, String virtualPath) async {
+  Future<bool> _remoteCryptIsDir(
+    CryptMountPoint mount,
+    String virtualPath,
+  ) async {
     final item = currentFiles.where((f) => f.path == virtualPath).firstOrNull;
     if (item != null) return item.isDirectory;
     return false;
@@ -4843,7 +5088,12 @@ class FileManagerProvider extends ChangeNotifier {
 
   FolderTab get activeTab {
     if (_tabs.isEmpty) {
-      _tabs = [FolderTab(id: 'default', currentPath: _rootPath.isNotEmpty ? _rootPath : '/')];
+      _tabs = [
+        FolderTab(
+          id: 'default',
+          currentPath: _rootPath.isNotEmpty ? _rootPath : '/',
+        ),
+      ];
     }
     return _tabs[_activeTabIndex];
   }
@@ -4874,7 +5124,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Open a remote connection in a new (or existing) tab, reusing the
   /// DirectoryScreen UI instead of the old RemoteExplorerScreen.
-  Future<void> openRemoteTab(RemoteClient client, NetworkConnectionModel connection) async {
+  Future<void> openRemoteTab(
+    RemoteClient client,
+    NetworkConnectionModel connection,
+  ) async {
     final newTab = FolderTab(
       id: 'remote_${connection.name}_${DateTime.now().millisecondsSinceEpoch}',
       currentPath: connection.rootPath,
@@ -4934,37 +5187,147 @@ class FileManagerProvider extends ChangeNotifier {
   };
 
   static const List<String> _defaultSmbShareNames = [
-    'Public', 'Shared', 'share', 'Shares', 'files', 'Files', 'data', 'Data',
-    'Documents', 'Docs', 'Home', 'home', 'homes', 'Media', 'media', 'NAS', 'nas',
-    'Videos', 'Movies', 'Music', 'Download', 'Downloads', 'backup', 'Backup',
-    'Multimedia', 'video', 'photo', 'music', 'Recordings', 'storage', 'Storage',
-    'archive', 'Archive', 'workspace', 'Workspace', 'sync', 'Sync',
-    'Software', 'Games', 'work', 'server', 'fileshare',
-    'project', 'projects', 'tmp', 'Temp', 'temp',
-    'share1', 'share2', 'data1', 'data2', 'files1', 'files2',
-    'Photos', 'Pictures', 'Images', 'TV', 'Movie',
-    'Anime', 'anime', 'Cartoons', 'cartoons',
-    'Documentaries', 'documentaries', 'Sports', 'sports',
-    'Users', 'users', 'Profile',
-    'disk', 'Disk', 'cloud', 'Cloud',
-    'Volume1', 'volume1', 'Volume', 'volume',
-    'Volume2', 'volume2', 'Volume3', 'volume3',
-    'everyone', 'guest', 'nobody', 'root',
-    'usb', 'USB', 'usb1', 'USB1',
-    'external', 'External', 'external1', 'External1',
-    'backups', 'film', 'films', 'audio', 'picture', 'image',
-    'Web', 'TimeMachineBackup', 'SmartWare',
-    'terramaster', 'TerraMaster', 'asustor', 'Asustor',
-    'buffalo', 'Buffalo',
-    'gongxiang', 'gonggong', 'xiazai', 'yingyin',
-    'yinyue', 'tupian', 'wenjian', 'ziyuan',
-    'shuju', 'beifen', 'yingshi', 'boke',
-    'ruanjian', 'yingpan', 'cangku',
-    'jiankang', 'shexiang', 'shebei', 'shequ',
-    'bangong', 'bangongwenjian', 'xuexi', 'xuexiziliao',
-    'youxi', 'youxianzhuang', 'xiaoshuo', 'xiaoshuowenjian',
-    'admin', 'Admin', 'administrator', 'Administrator',
-    'Sharing', 'sharing',
+    'Public',
+    'Shared',
+    'share',
+    'Shares',
+    'files',
+    'Files',
+    'data',
+    'Data',
+    'Documents',
+    'Docs',
+    'Home',
+    'home',
+    'homes',
+    'Media',
+    'media',
+    'NAS',
+    'nas',
+    'Videos',
+    'Movies',
+    'Music',
+    'Download',
+    'Downloads',
+    'backup',
+    'Backup',
+    'Multimedia',
+    'video',
+    'photo',
+    'music',
+    'Recordings',
+    'storage',
+    'Storage',
+    'archive',
+    'Archive',
+    'workspace',
+    'Workspace',
+    'sync',
+    'Sync',
+    'Software',
+    'Games',
+    'work',
+    'server',
+    'fileshare',
+    'project',
+    'projects',
+    'tmp',
+    'Temp',
+    'temp',
+    'share1',
+    'share2',
+    'data1',
+    'data2',
+    'files1',
+    'files2',
+    'Photos',
+    'Pictures',
+    'Images',
+    'TV',
+    'Movie',
+    'Anime',
+    'anime',
+    'Cartoons',
+    'cartoons',
+    'Documentaries',
+    'documentaries',
+    'Sports',
+    'sports',
+    'Users',
+    'users',
+    'Profile',
+    'disk',
+    'Disk',
+    'cloud',
+    'Cloud',
+    'Volume1',
+    'volume1',
+    'Volume',
+    'volume',
+    'Volume2',
+    'volume2',
+    'Volume3',
+    'volume3',
+    'everyone',
+    'guest',
+    'nobody',
+    'root',
+    'usb',
+    'USB',
+    'usb1',
+    'USB1',
+    'external',
+    'External',
+    'external1',
+    'External1',
+    'backups',
+    'film',
+    'films',
+    'audio',
+    'picture',
+    'image',
+    'Web',
+    'TimeMachineBackup',
+    'SmartWare',
+    'terramaster',
+    'TerraMaster',
+    'asustor',
+    'Asustor',
+    'buffalo',
+    'Buffalo',
+    'gongxiang',
+    'gonggong',
+    'xiazai',
+    'yingyin',
+    'yinyue',
+    'tupian',
+    'wenjian',
+    'ziyuan',
+    'shuju',
+    'beifen',
+    'yingshi',
+    'boke',
+    'ruanjian',
+    'yingpan',
+    'cangku',
+    'jiankang',
+    'shexiang',
+    'shebei',
+    'shequ',
+    'bangong',
+    'bangongwenjian',
+    'xuexi',
+    'xuexiziliao',
+    'youxi',
+    'youxianzhuang',
+    'xiaoshuo',
+    'xiaoshuowenjian',
+    'admin',
+    'Admin',
+    'administrator',
+    'Administrator',
+    'Sharing',
+    'sharing',
   ];
 
   static String? _pickBrowsableSmbSharePath(List<RemoteFileItem> items) {
@@ -4987,7 +5350,9 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  static List<String> _buildSmbShareGuessNames(NetworkConnectionModel? connection) {
+  static List<String> _buildSmbShareGuessNames(
+    NetworkConnectionModel? connection,
+  ) {
     final ordered = <String>[];
     final seen = <String>{};
 
@@ -5040,9 +5405,16 @@ class FileManagerProvider extends ChangeNotifier {
     return ordered;
   }
 
-  static Future<String?> detectSmbShare(RemoteClient client, {NetworkConnectionModel? connection, bool forceRefresh = false}) async {
+  static Future<String?> detectSmbShare(
+    RemoteClient client, {
+    NetworkConnectionModel? connection,
+    bool forceRefresh = false,
+  }) async {
     try {
-      final rootItems = await client.listDirectory('/', forceRefresh: forceRefresh);
+      final rootItems = await client.listDirectory(
+        '/',
+        forceRefresh: forceRefresh,
+      );
       final detectedFromRoot = _pickBrowsableSmbSharePath(rootItems);
       if (detectedFromRoot != null) {
         return detectedFromRoot;
@@ -5097,49 +5469,55 @@ class FileManagerProvider extends ChangeNotifier {
     // 多台设备并行探测共享名：旧版逐台串行，每台最坏 4 组凭据 × 6s 超时，
     // 设备一多总等待线性累加。每台内部仍按候选链顺序串行（顺序有意义：
     // 用户凭据优先，且避免对同一服务器并发发起多次认证）。
-    final result = await Future.wait(smbDevices.map((d) async {
-      // 候选顺序与正式连接保持一致（见 kSmbAnonymousUsernames）：先按用户填写的
-      // 凭据（用户名为空即标准匿名），再依次兜底其余匿名身份 —— 不同固件的
-      // Samba 匿名账号名不同，只试 guest 会在部分 OpenWrt 固件上扫不出共享。
-      final attempts = <List<String>>[
-        <String>[username, password],
-        for (final candidate in kSmbAnonymousUsernames)
-          if (candidate != username) <String>[candidate, ''],
-      ];
-      List<String>? shares;
-      Object? lastErr;
-      for (final cred in attempts) {
-        final client = LanClient(
-          host: d.host,
-          port: d.port,
-          username: cred[0],
-          password: cred[1],
-        );
-        try {
-          await client.connect().timeout(const Duration(seconds: 6));
-          final list = await listSmbShares(client);
-          shares = list.map((s) => s.startsWith('/') ? s.substring(1) : s).toList();
-          break;
-        } catch (e) {
-          lastErr = e;
-        } finally {
+    final result = await Future.wait(
+      smbDevices.map((d) async {
+        // 候选顺序与正式连接保持一致（见 kSmbAnonymousUsernames）：先按用户填写的
+        // 凭据（用户名为空即标准匿名），再依次兜底其余匿名身份 —— 不同固件的
+        // Samba 匿名账号名不同，只试 guest 会在部分 OpenWrt 固件上扫不出共享。
+        final attempts = <List<String>>[
+          <String>[username, password],
+          for (final candidate in kSmbAnonymousUsernames)
+            if (candidate != username) <String>[candidate, ''],
+        ];
+        List<String>? shares;
+        Object? lastErr;
+        for (final cred in attempts) {
+          final client = LanClient(
+            host: d.host,
+            port: d.port,
+            username: cred[0],
+            password: cred[1],
+          );
           try {
-            await client.disconnect();
-          } catch (_) {
-            // 忽略断开异常
+            await client.connect().timeout(const Duration(seconds: 6));
+            final list = await listSmbShares(client);
+            shares = list
+                .map((s) => s.startsWith('/') ? s.substring(1) : s)
+                .toList();
+            break;
+          } catch (e) {
+            lastErr = e;
+          } finally {
+            try {
+              await client.disconnect();
+            } catch (_) {
+              // 忽略断开异常
+            }
           }
         }
-      }
-      if (shares == null && lastErr != null && username.isEmpty) {
-        debugPrint('[ZenFile] discoverSmbDevices: ${d.host} share list failed: $lastErr');
-      }
-      // 无论共享是否可列，只要 445 端口开放就展示该主机（不可列时为空列表）
-      return SmbDiscoveredDevice(
-        host: d.host,
-        hostName: d.hostName,
-        shares: shares ?? const <String>[],
-      );
-    }));
+        if (shares == null && lastErr != null && username.isEmpty) {
+          debugPrint(
+            '[ZenFile] discoverSmbDevices: ${d.host} share list failed: $lastErr',
+          );
+        }
+        // 无论共享是否可列，只要 445 端口开放就展示该主机（不可列时为空列表）
+        return SmbDiscoveredDevice(
+          host: d.host,
+          hostName: d.hostName,
+          shares: shares ?? const <String>[],
+        );
+      }),
+    );
     // 有主机名的排在前面，其余按 IP 末段排序，列表更稳定可读
     result.sort((a, b) {
       if (a.hasHostName != b.hasHostName) return a.hasHostName ? -1 : 1;
@@ -5236,7 +5614,10 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 重命名 remote:// 远程文件（仅改文件名）。
-  static Future<bool> renameRemotePath(String remotePathStr, String newName) async {
+  static Future<bool> renameRemotePath(
+    String remotePathStr,
+    String newName,
+  ) async {
     try {
       final parts = parseRemotePathParts(remotePathStr);
       if (parts == null) return false;
@@ -5248,7 +5629,9 @@ class FileManagerProvider extends ChangeNotifier {
       await client.connect();
       try {
         final parent = _remoteDirname(parts[1]);
-        final newPath = parent.endsWith('/') ? '$parent$newName' : '$parent/$newName';
+        final newPath = parent.endsWith('/')
+            ? '$parent$newName'
+            : '$parent/$newName';
         await client.rename(parts[1], newPath);
         return true;
       } finally {
@@ -5316,7 +5699,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 批量重命名多个 remote:// 文件（同一新名时自动加序号）。
   /// 返回成功重命名数量。
-  static Future<int> renameRemotePaths(List<String> remotePaths, String baseName) async {
+  static Future<int> renameRemotePaths(
+    List<String> remotePaths,
+    String baseName,
+  ) async {
     int renamed = 0;
     // 按 connectionId+parentDir 分组，避免同名。
     final groups = <String, List<String>>{};
@@ -5339,7 +5725,9 @@ class FileManagerProvider extends ChangeNotifier {
       try {
         await client.connect();
         final ext = pathExtension(baseName);
-        final nameNoExt = ext.isEmpty ? baseName : baseName.substring(0, baseName.length - ext.length);
+        final nameNoExt = ext.isEmpty
+            ? baseName
+            : baseName.substring(0, baseName.length - ext.length);
         for (int i = 0; i < entry.value.length; i++) {
           final rp = entry.value[i];
           final parts = parseRemotePathParts(rp);
@@ -5347,7 +5735,9 @@ class FileManagerProvider extends ChangeNotifier {
           final newName = entry.value.length == 1
               ? baseName
               : '$nameNoExt (${i + 1})$ext';
-          final newPath = parent.endsWith('/') ? '$parent$newName' : '$parent/$newName';
+          final newPath = parent.endsWith('/')
+              ? '$parent$newName'
+              : '$parent/$newName';
           try {
             await client.rename(parts[1], newPath);
             renamed++;
@@ -5624,7 +6014,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 为 [forPane] 找一个未被另一个 pane 占用的标签页索引。
   int _findFreeTabIndex(int forPane) {
     final other = forPane == 0 ? 1 : 0;
-    final used = (other >= 0 && other < _paneTabIndexes.length) ? _paneTabIndexes[other] : -1;
+    final used = (other >= 0 && other < _paneTabIndexes.length)
+        ? _paneTabIndexes[other]
+        : -1;
     if (_tabs.isEmpty) return 0;
     for (int i = 0; i < _tabs.length; i++) {
       if (i != used) return i;
@@ -5660,15 +6052,19 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   void _persistTabsNow() {
-    final list = _tabs.map((t) => {
-      'id': t.id,
-      'currentPath': t.currentPath,
-      'isPinned': t.isPinned,
-      // 持久化每个标签页的导航历史，避免重启后「后退/前进」全部变灰
-      // （v1.1.41 只存了 currentPath，恢复后历史栈为空）。
-      'pathHistory': t.pathHistory.take(60).toList(),
-      'historyIndex': t.historyIndex,
-    }).toList();
+    final list = _tabs
+        .map(
+          (t) => {
+            'id': t.id,
+            'currentPath': t.currentPath,
+            'isPinned': t.isPinned,
+            // 持久化每个标签页的导航历史，避免重启后「后退/前进」全部变灰
+            // （v1.1.41 只存了 currentPath，恢复后历史栈为空）。
+            'pathHistory': t.pathHistory.take(60).toList(),
+            'historyIndex': t.historyIndex,
+          },
+        )
+        .toList();
     PreferencesService.saveSavedTabs(list);
   }
 
@@ -5707,7 +6103,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// pane_browser 每次 build 都调用，数千文件 × 高频 notify 下无缓存的
   /// where().toList() 是 O(n) 扫描 + 整表分配。
   final Map<String, (List<FileItemModel>, int, List<FileItemModel>)>
-      _displayFilesCache = {};
+  _displayFilesCache = {};
 
   List<FileItemModel> getDisplayFilesForTab(FolderTab tab) {
     final items = tab.currentFiles;
@@ -5725,6 +6121,7 @@ class FileManagerProvider extends ChangeNotifier {
     _displayFilesCache[tab.id] = (items, version, result);
     return result;
   }
+
   String get currentPath => activeTab.currentPath;
   bool get isLoading => activeTab.isLoading;
   bool get isRestrictedMode => activeTab.isRestrictedMode;
@@ -5740,7 +6137,6 @@ class FileManagerProvider extends ChangeNotifier {
   bool get isPathEditing => _isPathEditing;
   void setPathEditing(bool value) => _isPathEditing = value;
   void exitPathEditing() => _isPathEditing = false;
-
 
   // --- Global Clipboard (multi-task) ---
   // 每次复制/剪切 = 一个任务（ClipboardTask），追加进 _clipboardTasks（上限 20，
@@ -5769,7 +6165,8 @@ class FileManagerProvider extends ChangeNotifier {
   bool get isCut => _isCut;
   bool get isRemoteClipboard => _isRemoteClipboard;
   List<RemoteFileItem> get remoteClipboardItems => _remoteClipboardItems;
-  NetworkConnectionModel? get remoteClipboardConnection => _remoteClipboardConnection;
+  NetworkConnectionModel? get remoteClipboardConnection =>
+      _remoteClipboardConnection;
 
   /// 把任务载入「活动剪贴板」字段（粘贴链路读取这些字段）。
   void _loadTaskIntoActive(ClipboardTask task) {
@@ -5808,24 +6205,37 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setClipboard(List<String> paths, {required bool isCut, String? sourceArchive, List<String>? internalSourcePaths}) {
-    _appendTask(ClipboardTask(
-      paths: List.of(paths),
-      isCut: isCut,
-      sourceArchive: sourceArchive,
-      internalSourcePaths: internalSourcePaths,
-      isRemote: false,
-    ));
+  void setClipboard(
+    List<String> paths, {
+    required bool isCut,
+    String? sourceArchive,
+    List<String>? internalSourcePaths,
+  }) {
+    _appendTask(
+      ClipboardTask(
+        paths: List.of(paths),
+        isCut: isCut,
+        sourceArchive: sourceArchive,
+        internalSourcePaths: internalSourcePaths,
+        isRemote: false,
+      ),
+    );
   }
 
-  void setRemoteClipboard(List<RemoteFileItem> items, {required bool isCut, required NetworkConnectionModel connection}) {
-    _appendTask(ClipboardTask(
-      paths: const [],
-      isCut: isCut,
-      isRemote: true,
-      remoteItems: List.of(items),
-      remoteConnection: connection,
-    ));
+  void setRemoteClipboard(
+    List<RemoteFileItem> items, {
+    required bool isCut,
+    required NetworkConnectionModel connection,
+  }) {
+    _appendTask(
+      ClipboardTask(
+        paths: const [],
+        isCut: isCut,
+        isRemote: true,
+        remoteItems: List.of(items),
+        remoteConnection: connection,
+      ),
+    );
   }
 
   /// 移除指定任务；若移除的是活动任务，活动字段回退到最新任务。
@@ -5857,7 +6267,12 @@ class FileManagerProvider extends ChangeNotifier {
     for (int i = 0; i < _tabs.length; i++) {
       if (!_tabs[i].isRemote && _tabs[i].currentPath == sourceDir) {
         try {
-          await loadDirectoryForTab(i, sourceDir, showLoading: false, clearCache: true);
+          await loadDirectoryForTab(
+            i,
+            sourceDir,
+            showLoading: false,
+            clearCache: true,
+          );
         } catch (e) {
           debugPrint('Failed to refresh local source tab: $e');
         }
@@ -5962,7 +6377,8 @@ class FileManagerProvider extends ChangeNotifier {
 
   bool get canGoForward {
     final tab = activeTab;
-    return tab.historyIndex >= 0 && tab.historyIndex < tab.pathHistory.length - 1;
+    return tab.historyIndex >= 0 &&
+        tab.historyIndex < tab.pathHistory.length - 1;
   }
 
   /// 返回 [path] 的父目录（不改变原对象）。'/' 与空串保持自身；本地路径不会
@@ -5975,7 +6391,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (path.startsWith('zip://')) {
       final (zipPath, internalDir) = FileUtils.parseZipVirtualPath(path);
       if (internalDir.isEmpty) return p.dirname(zipPath);
-      final segs = internalDir.substring(0, internalDir.length - 1).split('/')..removeLast();
+      final segs = internalDir.substring(0, internalDir.length - 1).split('/')
+        ..removeLast();
       return FileUtils.buildZipVirtualPath(zipPath, segs.join('/'));
     }
     // 远程/远程加密目录：父目录需在「连接根」之上截止，且始终落到合法的
@@ -6008,7 +6425,10 @@ class FileManagerProvider extends ChangeNotifier {
   static String? _remoteParentPath(String path) {
     final barIdx = path.indexOf('|');
     if (barIdx < 0) return null;
-    final schemePart = path.substring(0, barIdx); // 'remote://connId' / 'cryptremote://connId'
+    final schemePart = path.substring(
+      0,
+      barIdx,
+    ); // 'remote://connId' / 'cryptremote://connId'
     final at = schemePart.indexOf('://');
     if (at < 0) return null;
     final connId = schemePart.substring(at + 3);
@@ -6023,7 +6443,8 @@ class FileManagerProvider extends ChangeNotifier {
   /// 测试访问器：暴露 [_remoteParentPath] 的路径计算，供导航回归测试使用
   /// （远程加解密后「向上/返回」需落在合法 `remote://` 路径，否则会冻结）。
   @visibleForTesting
-  static String? remoteParentPathForTest(String path) => _remoteParentPath(path);
+  static String? remoteParentPathForTest(String path) =>
+      _remoteParentPath(path);
 
   /// 公开访问器：[path] 的「父级可导航路径」，zip:// 感知（内部委托 [_parentOf]）。
   ///
@@ -6066,6 +6487,7 @@ class FileManagerProvider extends ChangeNotifier {
     required String remoteRoot,
     String connName = '',
     String rootLabel = 'Root',
+
     /// 仅用于本地分支 **labels** 的显示路径。
     ///
     /// 冲突场景（密文目录与重建的同名明文目录并存）下 currentPath 会是
@@ -6076,7 +6498,8 @@ class FileManagerProvider extends ChangeNotifier {
     /// `resolvePhysicalPath` 的「明文已存在」短路劫持到明文目录上。
     String? displayPath,
   }) {
-    final bool isRemotePath = currentPath.startsWith('remote://') ||
+    final bool isRemotePath =
+        currentPath.startsWith('remote://') ||
         currentPath.startsWith('cryptremote://');
 
     // zip:// 虚拟路径：面包屑 = 压缩包文件名 + 各级内部目录，目标统一为合法
@@ -6091,7 +6514,10 @@ class FileManagerProvider extends ChangeNotifier {
         targets: [
           FileUtils.buildZipVirtualPath(zipPath, ''),
           for (int k = 0; k < segs.length; k++)
-            FileUtils.buildZipVirtualPath(zipPath, segs.sublist(0, k + 1).join('/')),
+            FileUtils.buildZipVirtualPath(
+              zipPath,
+              segs.sublist(0, k + 1).join('/'),
+            ),
         ],
       );
     }
@@ -6118,10 +6544,15 @@ class FileManagerProvider extends ChangeNotifier {
       final barIdx = currentPath.indexOf('|');
       final prefix = currentPath.substring(0, barIdx + 1);
       final serverPath = currentPath.substring(barIdx + 1);
-      final segs = rel(serverPath).split('/').where((n) => n.isNotEmpty).toList();
+      final segs = rel(
+        serverPath,
+      ).split('/').where((n) => n.isNotEmpty).toList();
       return (
         labels: [
-          if (connName.isNotEmpty) connName else currentPath.substring(0, barIdx),
+          if (connName.isNotEmpty)
+            connName
+          else
+            currentPath.substring(0, barIdx),
           ...segs,
         ],
         targets: [
@@ -6132,7 +6563,9 @@ class FileManagerProvider extends ChangeNotifier {
       );
     }
     if (isRemoteTab && !isRemotePath) {
-      final segs = rel(currentPath).split('/').where((n) => n.isNotEmpty).toList();
+      final segs = rel(
+        currentPath,
+      ).split('/').where((n) => n.isNotEmpty).toList();
       return (
         labels: [
           if (connName.isNotEmpty)
@@ -6187,7 +6620,8 @@ class FileManagerProvider extends ChangeNotifier {
       labels: [rootLabel, ...segs],
       targets: [
         '/',
-        for (int k = 0; k < segs.length; k++) '/${segs.sublist(0, k + 1).join('/')}',
+        for (int k = 0; k < segs.length; k++)
+          '/${segs.sublist(0, k + 1).join('/')}',
       ],
     );
   }
@@ -6227,7 +6661,9 @@ class FileManagerProvider extends ChangeNotifier {
     if (tab.pathHistory.length > maxHistory) {
       final removeCount = tab.pathHistory.length - maxHistory;
       tab.pathHistory.removeRange(0, removeCount);
-      tab.historyIndex = (tab.historyIndex - removeCount).clamp(0, tab.pathHistory.length - 1).toInt();
+      tab.historyIndex = (tab.historyIndex - removeCount)
+          .clamp(0, tab.pathHistory.length - 1)
+          .toInt();
     }
   }
 
@@ -6383,8 +6819,11 @@ class FileManagerProvider extends ChangeNotifier {
   int get usedStorageBytes => _usedStorageBytes;
   int get rawTotalStorageBytes => _rawTotalStorageBytes;
   int get rawUsedStorageBytes => _rawUsedStorageBytes;
-  double get storageUsedPercentage => _totalStorageBytes == 0 ? 0.0 : (_usedStorageBytes / _totalStorageBytes);
-  double get rawStorageUsedPercentage => _rawTotalStorageBytes == 0 ? 0.0 : (_rawUsedStorageBytes / _rawTotalStorageBytes);
+  double get storageUsedPercentage =>
+      _totalStorageBytes == 0 ? 0.0 : (_usedStorageBytes / _totalStorageBytes);
+  double get rawStorageUsedPercentage => _rawTotalStorageBytes == 0
+      ? 0.0
+      : (_rawUsedStorageBytes / _rawTotalStorageBytes);
 
   Future<void> updateStorageSpace() async {
     final space = await RootShizukuService.getStorageSpace();
@@ -6421,7 +6860,8 @@ class FileManagerProvider extends ChangeNotifier {
           marketingGb = rawTotalGb.roundToDouble();
         }
 
-        final int marketingTotalBytes = (marketingGb * 1024 * 1024 * 1024).toInt();
+        final int marketingTotalBytes = (marketingGb * 1024 * 1024 * 1024)
+            .toInt();
         final int systemReservedBytes = marketingTotalBytes - rawTotal;
         final int adjustedUsedBytes = rawUsed + systemReservedBytes;
 
@@ -6440,7 +6880,9 @@ class FileManagerProvider extends ChangeNotifier {
           vol.totalBytes = _rawTotalStorageBytes;
           vol.usedBytes = _rawUsedStorageBytes;
         } else {
-          final volSpace = await RootShizukuService.getStorageSpace(path: vol.path);
+          final volSpace = await RootShizukuService.getStorageSpace(
+            path: vol.path,
+          );
           if (volSpace != null) {
             vol.totalBytes = volSpace['totalBytes'] ?? 0;
             vol.usedBytes = volSpace['usedBytes'] ?? 0;
@@ -6534,7 +6976,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 5. 解析 /proc/mounts（最可靠方式，可检测 NTFS/exFAT/ext4 等非原生文件系统的 U 盘）
   /// 6. 枚举更多常见 U 盘挂载路径（不同 ROM 挂载点不同，如 /mnt/usb_storage、/mnt/udisk 等）
   Future<void> _detectStorageVolumes() async {
-    debugPrint('[ZenFile] _detectStorageVolumes: enter (isAndroid=${Platform.isAndroid})');
+    debugPrint(
+      '[ZenFile] _detectStorageVolumes: enter (isAndroid=${Platform.isAndroid})',
+    );
     final volumes = <StorageVolume>[];
     final seenPaths = <String>{};
 
@@ -6555,7 +6999,8 @@ class FileManagerProvider extends ChangeNotifier {
     bool isInternalStoragePath(String path) {
       final normalized = p.normalize(path);
       for (final alias in internalStorageAliases) {
-        if (normalized == alias || normalized.startsWith('$alias/')) return true;
+        if (normalized == alias || normalized.startsWith('$alias/'))
+          return true;
       }
       return false;
     }
@@ -6571,7 +7016,9 @@ class FileManagerProvider extends ChangeNotifier {
         return;
       }
       seenPaths.add(path);
-      volumes.add(StorageVolume(name: name, path: path, isInternal: isInternal));
+      volumes.add(
+        StorageVolume(name: name, path: path, isInternal: isInternal),
+      );
     }
 
     // ── 第一阶段：通过 StorageManager 反射 API 获取存储卷 ──
@@ -6635,9 +7082,12 @@ class FileManagerProvider extends ChangeNotifier {
             final path = dir.path;
             if (path.contains('/Android/')) {
               final root = path.substring(0, path.indexOf('/Android/'));
-              if (root != '/storage/emulated/0' && root != '/storage/emulated') {
+              if (root != '/storage/emulated/0' &&
+                  root != '/storage/emulated') {
                 final baseName = p.basename(root);
-                final name = baseName.contains('-') ? 'USB Drive ($baseName)' : 'SD Card / USB';
+                final name = baseName.contains('-')
+                    ? 'USB Drive ($baseName)'
+                    : 'SD Card / USB';
                 addVolume(name, root, false);
               }
             }
@@ -6653,8 +7103,13 @@ class FileManagerProvider extends ChangeNotifier {
           for (final entity in list) {
             if (entity is Directory) {
               final base = p.basename(entity.path);
-              if (base != 'emulated' && base != 'self' && base != 'enterprise' && base != 'runtime') {
-                final name = base.contains('-') ? 'USB Drive ($base)' : 'SD Card / USB ($base)';
+              if (base != 'emulated' &&
+                  base != 'self' &&
+                  base != 'enterprise' &&
+                  base != 'runtime') {
+                final name = base.contains('-')
+                    ? 'USB Drive ($base)'
+                    : 'SD Card / USB ($base)';
                 addVolume(name, entity.path, false);
               }
             }
@@ -6694,21 +7149,56 @@ class FileManagerProvider extends ChangeNotifier {
           final lines = mountsFile.readAsLinesSync();
           // 可移动存储常见的文件系统类型
           const removableFsTypes = {
-            'vfat', 'fat', 'fat32', 'ntfs', 'exfat', 'ext4', 'ext3', 'ext2',
-            'f2fs', 'fuseblk', 'fuse.ntfs', 'fuse.exfat', 'sdcardfs', 'esdfs',
+            'vfat',
+            'fat',
+            'fat32',
+            'ntfs',
+            'exfat',
+            'ext4',
+            'ext3',
+            'ext2',
+            'f2fs',
+            'fuseblk',
+            'fuse.ntfs',
+            'fuse.exfat',
+            'sdcardfs',
+            'esdfs',
           };
           // 可移动存储常见的挂载点前缀
           const removablePrefixes = [
-            '/storage/', '/mnt/media_rw/', '/mnt/usb', '/mnt/udisk',
-            '/mnt/usb_storage', '/mnt/usbhost', '/storage/usbdisk',
-            '/storage/usb', '/mnt/sdcard', '/mnt/extSdCard',
+            '/storage/',
+            '/mnt/media_rw/',
+            '/mnt/usb',
+            '/mnt/udisk',
+            '/mnt/usb_storage',
+            '/mnt/usbhost',
+            '/storage/usbdisk',
+            '/storage/usb',
+            '/mnt/sdcard',
+            '/mnt/extSdCard',
           ];
           // 内部存储挂载点（排除）
           const internalMounts = {
-            '/storage/emulated', '/storage/emulated/0', '/storage/self',
-            '/mnt/runtime', '/mnt/user', '/data', '/system', '/vendor',
-            '/product', '/metadata', '/misc', '/cache', '/dev', '/proc',
-            '/sys', '/apex', '/linkerconfig', '/odm', '/oem', '/persist',
+            '/storage/emulated',
+            '/storage/emulated/0',
+            '/storage/self',
+            '/mnt/runtime',
+            '/mnt/user',
+            '/data',
+            '/system',
+            '/vendor',
+            '/product',
+            '/metadata',
+            '/misc',
+            '/cache',
+            '/dev',
+            '/proc',
+            '/sys',
+            '/apex',
+            '/linkerconfig',
+            '/odm',
+            '/oem',
+            '/persist',
           };
 
           for (final line in lines) {
@@ -6718,20 +7208,29 @@ class FileManagerProvider extends ChangeNotifier {
             final fsType = parts[2];
 
             // 跳过内部存储和系统挂载点
-            if (internalMounts.any((m) => mountPoint == m || mountPoint.startsWith('$m/'))) continue;
+            if (internalMounts.any(
+              (m) => mountPoint == m || mountPoint.startsWith('$m/'),
+            ))
+              continue;
             // 只关注可移动存储的挂载点前缀
-            if (!removablePrefixes.any((p) => mountPoint.startsWith(p))) continue;
+            if (!removablePrefixes.any((p) => mountPoint.startsWith(p)))
+              continue;
             // 只关注常见的可移动存储文件系统
             if (!removableFsTypes.contains(fsType)) continue;
             // 跳过 /storage/emulated 下的子目录
             if (mountPoint.startsWith('/storage/emulated/')) continue;
 
             final baseName = p.basename(mountPoint);
-            if (baseName.isEmpty || baseName == 'emulated' || baseName == 'self') continue;
+            if (baseName.isEmpty ||
+                baseName == 'emulated' ||
+                baseName == 'self')
+              continue;
 
             // 根据文件系统类型和挂载点生成名称
             String name;
-            if (fsType == 'ntfs' || fsType == 'fuse.ntfs' || fsType == 'fuseblk') {
+            if (fsType == 'ntfs' ||
+                fsType == 'fuse.ntfs' ||
+                fsType == 'fuseblk') {
               name = 'USB Drive (NTFS)';
             } else if (fsType == 'exfat' || fsType == 'fuse.exfat') {
               name = 'USB Drive (exFAT)';
@@ -6745,7 +7244,9 @@ class FileManagerProvider extends ChangeNotifier {
           }
         }
       } catch (e) {
-        debugPrint('[ZenFile] _detectStorageVolumes /proc/mounts parse failed: $e');
+        debugPrint(
+          '[ZenFile] _detectStorageVolumes /proc/mounts parse failed: $e',
+        );
       }
 
       // 2.5 枚举更多常见 U 盘挂载路径（不同 ROM 挂载点不同）
@@ -6753,9 +7254,17 @@ class FileManagerProvider extends ChangeNotifier {
       // Android / Pictures / .config 等子目录），绝不能列在这里，否则 2.5 的
       // 子目录展开会把它们全部误报成「USB Drive (xxx)」。内部存储由前面单独添加。
       const extraMountPaths = [
-        '/mnt/usb_storage', '/mnt/udisk', '/mnt/usb0', '/mnt/usb1',
-        '/mnt/usbhost', '/storage/usbdisk', '/storage/usb0', '/storage/usb1',
-        '/mnt/extSdCard', '/mnt/extern_sd', '/mnt/usb_storage/USB_DISK0',
+        '/mnt/usb_storage',
+        '/mnt/udisk',
+        '/mnt/usb0',
+        '/mnt/usb1',
+        '/mnt/usbhost',
+        '/storage/usbdisk',
+        '/storage/usb0',
+        '/storage/usb1',
+        '/mnt/extSdCard',
+        '/mnt/extern_sd',
+        '/mnt/usb_storage/USB_DISK0',
       ];
       for (final path in extraMountPaths) {
         try {
@@ -6766,7 +7275,9 @@ class FileManagerProvider extends ChangeNotifier {
             if (subDirs.isNotEmpty) {
               for (final subDir in subDirs) {
                 final subBase = p.basename(subDir.path);
-                if (subBase != 'emulated' && subBase != 'self' && subBase.isNotEmpty) {
+                if (subBase != 'emulated' &&
+                    subBase != 'self' &&
+                    subBase.isNotEmpty) {
                   addVolume('USB Drive ($subBase)', subDir.path, false);
                 }
               }
@@ -6798,7 +7309,9 @@ class FileManagerProvider extends ChangeNotifier {
 
     _storageVolumes = volumes;
     await updateStorageSpace();
-    debugPrint('[ZenFile] _detectStorageVolumes: found ${volumes.length} volumes: ${volumes.map((v) => "${v.name}(${v.path})").join(", ")}');
+    debugPrint(
+      '[ZenFile] _detectStorageVolumes: found ${volumes.length} volumes: ${volumes.map((v) => "${v.name}(${v.path})").join(", ")}',
+    );
   }
 
   /// 公开方法：重新检测存储卷（用于 U 盘/SD 卡热插拔后刷新）
@@ -6820,14 +7333,16 @@ class FileManagerProvider extends ChangeNotifier {
         final dir = Directory(root);
         if (!dir.existsSync()) continue;
         final stat = dir.statSync();
-        drives.add(FileItemModel(
-          entity: dir,
-          name: '本地磁盘 ($letter:)',
-          path: root,
-          isDirectory: true,
-          size: 0,
-          modified: stat.modified,
-        ));
+        drives.add(
+          FileItemModel(
+            entity: dir,
+            name: '本地磁盘 ($letter:)',
+            path: root,
+            isDirectory: true,
+            size: 0,
+            modified: stat.modified,
+          ),
+        );
       } catch (_) {
         // 无权限或设备未就绪 → 跳过该盘符
       }
@@ -6836,7 +7351,9 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 存储卷变化事件通道（U 盘/SD 卡热插拔）
-  static const MethodChannel _storageChannel = MethodChannel('com.sequl.zenfile/storage');
+  static const MethodChannel _storageChannel = MethodChannel(
+    'com.sequl.zenfile/storage',
+  );
   bool _storageListenerRegistered = false;
 
   /// 注册存储卷热插拔监听
@@ -6894,149 +7411,180 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     try {
-    var homeLeft = PreferencesService.getHomeDirectoryLeft();
-    var homeRight = PreferencesService.getHomeDirectoryRight();
+      var homeLeft = PreferencesService.getHomeDirectoryLeft();
+      var homeRight = PreferencesService.getHomeDirectoryRight();
 
-    // Windows 一次性迁移：旧构建的默认初始路径是「文档目录」，持久化标签/
-    // 主目录偏好里可能还存着它（或被 POSIX 假设污染成 '/D:\...' 形态）。
-    // 只迁移「旧版默认值」，用户主动浏览过的其他路径一律不动，
-    // 让升级后第一次打开浏览页就看到虚拟「此电脑」（所有盘符）。
-    String? legacyWindowsDocs;
-    if (Platform.isWindows) {
-      try {
-        legacyWindowsDocs = (await getApplicationDocumentsDirectory()).path;
-      } catch (_) {}
-    }
-    String migrateWindowsLegacyPath(String path) {
-      final docs = legacyWindowsDocs;
-      if (docs == null || docs.isEmpty) return path;
-      if (path == docs || path == '/$docs') return '/';
-      return path;
-    }
-    if (homeLeft != null) homeLeft = migrateWindowsLegacyPath(homeLeft);
-    if (homeRight != null) homeRight = migrateWindowsLegacyPath(homeRight);
-
-    final savedTabsData = PreferencesService.getSavedTabs();
-    if (savedTabsData.isNotEmpty) {
-      final allTabs = savedTabsData.map((data) {
-        final hist = (data['pathHistory'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .where((e) => e.isNotEmpty)
-                .toList() ??
-            <String>[];
-        final rawIdx = data['historyIndex'];
-        final idx = rawIdx is int ? rawIdx : -1;
-        final maxIdx = hist.isEmpty ? -1 : hist.length - 1;
-        return FolderTab(
-          id: data['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
-          currentPath: data['currentPath']?.toString() ?? initialPath,
-          isPinned: data['isPinned'] ?? false,
-          pathHistory: hist,
-          historyIndex: idx.clamp(-1, maxIdx).toInt(),
-        );
-      }).toList();
-
-      if (_rememberLastFolder) {
-        _tabs = allTabs;
-      } else {
-        _tabs = allTabs.where((t) => t.isPinned).toList();
+      // Windows 一次性迁移：旧构建的默认初始路径是「文档目录」，持久化标签/
+      // 主目录偏好里可能还存着它（或被 POSIX 假设污染成 '/D:\...' 形态）。
+      // 只迁移「旧版默认值」，用户主动浏览过的其他路径一律不动，
+      // 让升级后第一次打开浏览页就看到虚拟「此电脑」（所有盘符）。
+      String? legacyWindowsDocs;
+      if (Platform.isWindows) {
+        try {
+          legacyWindowsDocs = (await getApplicationDocumentsDirectory()).path;
+        } catch (_) {}
       }
-      // Windows 迁移同样作用于恢复出的标签页路径。
-      for (final t in _tabs) {
-        t.currentPath = migrateWindowsLegacyPath(t.currentPath);
-        for (int i = 0; i < t.pathHistory.length; i++) {
-          t.pathHistory[i] = migrateWindowsLegacyPath(t.pathHistory[i]);
+      String migrateWindowsLegacyPath(String path) {
+        final docs = legacyWindowsDocs;
+        if (docs == null || docs.isEmpty) return path;
+        if (path == docs || path == '/$docs') return '/';
+        return path;
+      }
+
+      if (homeLeft != null) homeLeft = migrateWindowsLegacyPath(homeLeft);
+      if (homeRight != null) homeRight = migrateWindowsLegacyPath(homeRight);
+
+      final savedTabsData = PreferencesService.getSavedTabs();
+      if (savedTabsData.isNotEmpty) {
+        final allTabs = savedTabsData.map((data) {
+          final hist =
+              (data['pathHistory'] as List<dynamic>?)
+                  ?.map((e) => e.toString())
+                  .where((e) => e.isNotEmpty)
+                  .toList() ??
+              <String>[];
+          final rawIdx = data['historyIndex'];
+          final idx = rawIdx is int ? rawIdx : -1;
+          final maxIdx = hist.isEmpty ? -1 : hist.length - 1;
+          return FolderTab(
+            id:
+                data['id']?.toString() ??
+                DateTime.now().millisecondsSinceEpoch.toString(),
+            currentPath: data['currentPath']?.toString() ?? initialPath,
+            isPinned: data['isPinned'] ?? false,
+            pathHistory: hist,
+            historyIndex: idx.clamp(-1, maxIdx).toInt(),
+          );
+        }).toList();
+
+        if (_rememberLastFolder) {
+          _tabs = allTabs;
+        } else {
+          _tabs = allTabs.where((t) => t.isPinned).toList();
         }
-      }
+        // Windows 迁移同样作用于恢复出的标签页路径。
+        for (final t in _tabs) {
+          t.currentPath = migrateWindowsLegacyPath(t.currentPath);
+          for (int i = 0; i < t.pathHistory.length; i++) {
+            t.pathHistory[i] = migrateWindowsLegacyPath(t.pathHistory[i]);
+          }
+        }
 
-      if (_tabs.isEmpty) {
+        if (_tabs.isEmpty) {
+          _tabs = [
+            FolderTab(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              currentPath: initialPath,
+            ),
+          ];
+        }
+
+        if (homeLeft != null && homeLeft.isNotEmpty) {
+          if (_tabs.isNotEmpty) {
+            _tabs[0] = FolderTab(
+              id: _tabs[0].id,
+              currentPath: homeLeft,
+              isPinned: _tabs[0].isPinned,
+            );
+          } else {
+            _tabs = [
+              FolderTab(
+                id: DateTime.now().millisecondsSinceEpoch.toString(),
+                currentPath: homeLeft,
+              ),
+            ];
+          }
+        }
+
+        if (_enableSplitScreen) {
+          if (_tabs.length < 2) {
+            final rightPath = (homeRight != null && homeRight.isNotEmpty)
+                ? homeRight
+                : initialPath;
+            _tabs.add(
+              FolderTab(
+                id: (DateTime.now().millisecondsSinceEpoch + _tabs.length)
+                    .toString(),
+                currentPath: rightPath,
+              ),
+            );
+          } else if (homeRight != null && homeRight.isNotEmpty) {
+            _tabs[1] = FolderTab(
+              id: _tabs[1].id,
+              currentPath: homeRight,
+              isPinned: _tabs[1].isPinned,
+            );
+          }
+        }
+        _activeTabIndex = 0;
+      } else {
+        final leftPath = (homeLeft != null && homeLeft.isNotEmpty)
+            ? homeLeft
+            : initialPath;
         _tabs = [
           FolderTab(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
-            currentPath: initialPath,
-          )
+            currentPath: leftPath,
+          ),
         ];
-      }
-
-      if (homeLeft != null && homeLeft.isNotEmpty) {
-        if (_tabs.isNotEmpty) {
-          _tabs[0] = FolderTab(
-            id: _tabs[0].id,
-            currentPath: homeLeft,
-            isPinned: _tabs[0].isPinned,
-          );
-        } else {
-          _tabs = [FolderTab(id: DateTime.now().millisecondsSinceEpoch.toString(), currentPath: homeLeft)];
-        }
-      }
-
-      if (_enableSplitScreen) {
-        if (_tabs.length < 2) {
-          final rightPath = (homeRight != null && homeRight.isNotEmpty) ? homeRight : initialPath;
-          _tabs.add(FolderTab(
-            id: (DateTime.now().millisecondsSinceEpoch + _tabs.length).toString(),
-            currentPath: rightPath,
-          ));
-        } else if (homeRight != null && homeRight.isNotEmpty) {
-          _tabs[1] = FolderTab(
-            id: _tabs[1].id,
-            currentPath: homeRight,
-            isPinned: _tabs[1].isPinned,
+        if (_enableSplitScreen) {
+          final rightPath = (homeRight != null && homeRight.isNotEmpty)
+              ? homeRight
+              : initialPath;
+          _tabs.add(
+            FolderTab(
+              id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+              currentPath: rightPath,
+            ),
           );
         }
+        _activeTabIndex = 0;
       }
-      _activeTabIndex = 0;
-    } else {
-      final leftPath = (homeLeft != null && homeLeft.isNotEmpty) ? homeLeft : initialPath;
-      _tabs = [
-        FolderTab(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          currentPath: leftPath,
-        )
-      ];
-      if (_enableSplitScreen) {
-        final rightPath = (homeRight != null && homeRight.isNotEmpty) ? homeRight : initialPath;
-        _tabs.add(FolderTab(
-          id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
-          currentPath: rightPath,
-        ));
-      }
-      _activeTabIndex = 0;
-    }
 
-    // 恢复标签页后重置 pane 映射，保证双窗口下左右 pane 各指向一个存在的标签页
-    _activePaneIndex = 0;
-    _paneTabIndexes[0] = 0;
-    _paneTabIndexes[1] = _tabs.length > 1 ? 1 : 0;
+      // 恢复标签页后重置 pane 映射，保证双窗口下左右 pane 各指向一个存在的标签页
+      _activePaneIndex = 0;
+      _paneTabIndexes[0] = 0;
+      _paneTabIndexes[1] = _tabs.length > 1 ? 1 : 0;
 
-    await _detectStorageVolumes();
-    final path0 = _tabs.isNotEmpty ? _tabs[0].currentPath : (homeLeft ?? initialPath);
-    // 清除应用数据后权限状态可能不一致（系统显示已授权但实际被拒），
-    // 直接 loadDirectory 会抛异常导致闪退。这里做保护：加载失败仅记录，不崩溃。
-    try {
-      await loadDirectory(path0, showLoading: false);
-    } catch (e) {
-      debugPrint('[ZenFile] init loadDirectory 失败 (path=$path0): $e');
-    }
-    if (_enableSplitScreen) {
-      final path1 = _tabs.length > 1 ? _tabs[1].currentPath : (homeRight ?? initialPath);
+      await _detectStorageVolumes();
+      final path0 = _tabs.isNotEmpty
+          ? _tabs[0].currentPath
+          : (homeLeft ?? initialPath);
+      // 清除应用数据后权限状态可能不一致（系统显示已授权但实际被拒），
+      // 直接 loadDirectory 会抛异常导致闪退。这里做保护：加载失败仅记录，不崩溃。
       try {
-        await loadDirectoryForTab(1, path1, showLoading: false);
+        await loadDirectory(path0, showLoading: false);
       } catch (e) {
-        debugPrint('[ZenFile] init loadDirectoryForTab 失败 (path=$path1): $e');
+        debugPrint('[ZenFile] init loadDirectory 失败 (path=$path0): $e');
       }
-    }
+      if (_enableSplitScreen) {
+        final path1 = _tabs.length > 1
+            ? _tabs[1].currentPath
+            : (homeRight ?? initialPath);
+        try {
+          await loadDirectoryForTab(1, path1, showLoading: false);
+        } catch (e) {
+          debugPrint('[ZenFile] init loadDirectoryForTab 失败 (path=$path1): $e');
+        }
+      }
     } catch (e) {
       // 清除应用数据后各类偏好/存储状态可能不一致，任何异常都绝不让启动闪退：
       // 退化为单个本地 tab，由 loadDirectory 的逐次保护保证后续可用。
       debugPrint('[ZenFile] init 恢复 tab 异常，使用默认本地 tab: $e');
-      _tabs = [FolderTab(id: DateTime.now().millisecondsSinceEpoch.toString(), currentPath: initialPath)];
+      _tabs = [
+        FolderTab(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          currentPath: initialPath,
+        ),
+      ];
       _activeTabIndex = 0;
       _activePaneIndex = 0;
       _paneTabIndexes[0] = 0;
       _paneTabIndexes[1] = 0;
     }
-    debugPrint('[ZenFile] FileManagerProvider.init: done (tabs=${_tabs.length}, volumes=${_storageVolumes.length})');
+    debugPrint(
+      '[ZenFile] FileManagerProvider.init: done (tabs=${_tabs.length}, volumes=${_storageVolumes.length})',
+    );
   }
 
   bool isRestrictedPath(String path) {
@@ -7056,7 +7604,10 @@ class FileManagerProvider extends ChangeNotifier {
     if (normalized.startsWith('/sdcard')) {
       normalized = normalized.replaceFirst('/sdcard', '/storage/emulated/0');
     } else if (normalized.startsWith('/mnt/sdcard')) {
-      normalized = normalized.replaceFirst('/mnt/sdcard', '/storage/emulated/0');
+      normalized = normalized.replaceFirst(
+        '/mnt/sdcard',
+        '/storage/emulated/0',
+      );
     }
 
     // App's own private directories are always readable/writable by the app itself.
@@ -7080,7 +7631,9 @@ class FileManagerProvider extends ChangeNotifier {
       return true;
     }
     // Only /data (excluding /data/media and app's own private tree) is strictly restricted by default
-    if (normalized == '/data' || (normalized.startsWith('/data/') && !normalized.startsWith('/data/media'))) {
+    if (normalized == '/data' ||
+        (normalized.startsWith('/data/') &&
+            !normalized.startsWith('/data/media'))) {
       return true;
     }
     return false;
@@ -7140,7 +7693,8 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final status = await RootShizukuService.checkStatus();
       final rootOk = status.isRootAvailable;
-      final shizukuOk = status.isShizukuAvailable && status.shizukuPermissionGranted;
+      final shizukuOk =
+          status.isShizukuAvailable && status.shizukuPermissionGranted;
       if (rootOk || shizukuOk) {
         final items = await RootShizukuService.listFiles(
           dirPath,
@@ -7161,12 +7715,14 @@ class FileManagerProvider extends ChangeNotifier {
       final items = await _listViaDartIo(dotVariant, hidden);
       if (items != null) {
         return items
-            .map((it) => FileItemModel.fromCustom(
-                  path: it.path.replaceAll('/Android/./', '/Android/'),
-                  isDirectory: it.isDirectory,
-                  size: it.size,
-                  modified: it.modified,
-                ))
+            .map(
+              (it) => FileItemModel.fromCustom(
+                path: it.path.replaceAll('/Android/./', '/Android/'),
+                isDirectory: it.isDirectory,
+                size: it.size,
+                modified: it.modified,
+              ),
+            )
             .toList();
       }
     }
@@ -7175,17 +7731,22 @@ class FileManagerProvider extends ChangeNotifier {
       final items = await _listViaDartIo(variant, hidden);
       if (items == null) continue;
       return items
-          .map((it) => FileItemModel.fromCustom(
-                path: normalizeVariantChildPath(it.path, variant, dirPath),
-                isDirectory: it.isDirectory,
-                size: it.size,
-                modified: it.modified,
-              ))
+          .map(
+            (it) => FileItemModel.fromCustom(
+              path: normalizeVariantChildPath(it.path, variant, dirPath),
+              isDirectory: it.isDirectory,
+              size: it.size,
+              modified: it.modified,
+            ),
+          )
           .toList();
     }
     // ⑤ 底层路径
     try {
-      final raw = await RootShizukuService.listRawPath(dirPath, showHiddenFiles: hidden);
+      final raw = await RootShizukuService.listRawPath(
+        dirPath,
+        showHiddenFiles: hidden,
+      );
       if (raw != null) return raw;
     } catch (e) {
       debugPrint('[ZenFile] 枚举受限目录底层路径失败: $e');
@@ -7198,9 +7759,14 @@ class FileManagerProvider extends ChangeNotifier {
   /// 误当成「读不到」而继续回退到更弱的通道）。
   /// 受限条目 stat 会失败（FUSE 拒绝），此时 size/modified 退化为默认值，
   /// 不影响按名称搜索与递归遍历。
-  Future<List<FileItemModel>?> _listViaDartIo(String target, bool showHidden) async {
+  Future<List<FileItemModel>?> _listViaDartIo(
+    String target,
+    bool showHidden,
+  ) async {
     try {
-      final entities = await Directory(target).list(followLinks: false).toList();
+      final entities = await Directory(
+        target,
+      ).list(followLinks: false).toList();
       final items = <FileItemModel>[];
       for (final e in entities) {
         final name = p.basename(e.path);
@@ -7215,12 +7781,14 @@ class FileManagerProvider extends ChangeNotifier {
         } catch (_) {
           // 受限条目拿不到元数据：保留默认值，不阻断遍历
         }
-        items.add(FileItemModel.fromCustom(
-          path: e.path,
-          isDirectory: isDir,
-          size: size,
-          modified: modified,
-        ));
+        items.add(
+          FileItemModel.fromCustom(
+            path: e.path,
+            isDirectory: isDir,
+            size: size,
+            modified: modified,
+          ),
+        );
       }
       return items;
     } catch (e) {
@@ -7274,12 +7842,16 @@ class FileManagerProvider extends ChangeNotifier {
     final last = _remoteReconnectAt[conn.id];
     if (last != null && now.difference(last) < _remoteReconnectCooldown) {
       debugPrint('[ZenFile] 远程重连冷却中，跳过重建: ${conn.name}');
-      WebdavDebugLog.log('[smb] rebuild SKIP (cooldown ${now.difference(last).inMilliseconds}ms) conn=${conn.name}');
+      WebdavDebugLog.log(
+        '[smb] rebuild SKIP (cooldown ${now.difference(last).inMilliseconds}ms) conn=${conn.name}',
+      );
       return false;
     }
     _remoteReconnectAt[conn.id] = now;
     final old = tab.remoteClient;
-    WebdavDebugLog.log('[smb] rebuild START conn=${conn.name} host=${conn.host}');
+    WebdavDebugLog.log(
+      '[smb] rebuild START conn=${conn.name} host=${conn.host}',
+    );
     try {
       final fresh = NetworkConnectionsService.buildRemoteClient(conn);
       await fresh.connect();
@@ -7342,15 +7914,17 @@ class FileManagerProvider extends ChangeNotifier {
       WebdavDebugLog.log('[smb] resume checkAlive threw: $e');
       alive = false;
     }
-    WebdavDebugLog.log('[smb] resume checkAlive result=$alive conn=${tab.remoteConnection?.name}');
-    if (alive) return;
-    debugPrint(
-      '[ZenFile] 回前台体检：远程会话已失效，重建连接 ${tab.remoteConnection?.name}',
+    WebdavDebugLog.log(
+      '[smb] resume checkAlive result=$alive conn=${tab.remoteConnection?.name}',
     );
+    if (alive) return;
+    debugPrint('[ZenFile] 回前台体检：远程会话已失效，重建连接 ${tab.remoteConnection?.name}');
     final ok = await _rebuildRemoteClient(tab);
     if (ok) {
       // 重建后目录列表可能已过期，静默刷新一次（不打断用户）。
-      unawaited(loadDirectory(tab.currentPath, showLoading: false, clearCache: true));
+      unawaited(
+        loadDirectory(tab.currentPath, showLoading: false, clearCache: true),
+      );
     }
   }
 
@@ -7373,10 +7947,13 @@ class FileManagerProvider extends ChangeNotifier {
   /// 用于在远程 tab 中导航到本地路径时自动退出远程模式。
   bool _isPathOnLocalStorage(String path) {
     final normalized = path.replaceAll(RegExp(r'/+'), '/');
-    if (normalized == '/storage/emulated/0' || normalized.startsWith('/storage/emulated/0/')) return true;
+    if (normalized == '/storage/emulated/0' ||
+        normalized.startsWith('/storage/emulated/0/'))
+      return true;
     for (final volume in _storageVolumes) {
       final volPath = volume.path.replaceAll(RegExp(r'/+'), '/');
-      if (normalized == volPath || normalized.startsWith('$volPath/')) return true;
+      if (normalized == volPath || normalized.startsWith('$volPath/'))
+        return true;
     }
     return false;
   }
@@ -7443,7 +8020,9 @@ class FileManagerProvider extends ChangeNotifier {
     int? lastModTime,
   }) {
     return FileItemModel(
-      entity: isDirectory ? Directory('zip://$zipPath|$fullInternalPath') : File('zip://$zipPath|$fullInternalPath'),
+      entity: isDirectory
+          ? Directory('zip://$zipPath|$fullInternalPath')
+          : File('zip://$zipPath|$fullInternalPath'),
       name: name,
       // ⚠️ 目录用 buildZipVirtualPath（补尾斜杠，写链路靠尾斜杠识别目录树）；
       // 文件必须原样拼接**不带**尾斜杠 —— buildZipVirtualPath 会给任意非 `/` 结尾
@@ -7468,18 +8047,23 @@ class FileManagerProvider extends ChangeNotifier {
   /// 复杂度 O(当前目录项数)，不再随整包条目数增长。
   /// 隐藏文件过滤与本地目录分支一致（受「显示隐藏文件」开关控制）。
   List<FileItemModel> _buildZipEntries(
-      ArchiveIndex index, String zipPath, String internalDir) {
+    ArchiveIndex index,
+    String zipPath,
+    String internalDir,
+  ) {
     final items = <FileItemModel>[];
     for (final item in index.childrenOf(internalDir)) {
       if (!_showHiddenFiles && item.name.startsWith('.')) continue;
-      items.add(_zipEntryToFileItem(
-        zipPath: zipPath,
-        fullInternalPath: item.fullPath,
-        name: item.name,
-        isDirectory: item.isDirectory,
-        size: item.size,
-        lastModTime: item.lastModTime,
-      ));
+      items.add(
+        _zipEntryToFileItem(
+          zipPath: zipPath,
+          fullInternalPath: item.fullPath,
+          name: item.name,
+          isDirectory: item.isDirectory,
+          size: item.size,
+          lastModTime: item.lastModTime,
+        ),
+      );
     }
     return items;
   }
@@ -7520,7 +8104,12 @@ class FileManagerProvider extends ChangeNotifier {
   ///
   /// 刚 push 进历史栈的 zip:// 路径会被**替换**为父目录而不是再 push 一条：
   /// 否则用户按返回会重新进入打不开的 zip → 再次失败回退，形成循环体验。
-  Future<void> _fallbackZipToParent(FolderTab tab, String zipPath, {bool showLoading = true, bool recordHistory = true}) async {
+  Future<void> _fallbackZipToParent(
+    FolderTab tab,
+    String zipPath, {
+    bool showLoading = true,
+    bool recordHistory = true,
+  }) async {
     final parent = p.dirname(zipPath);
     if (recordHistory &&
         tab.pathHistory.isNotEmpty &&
@@ -7538,7 +8127,11 @@ class FileManagerProvider extends ChangeNotifier {
   /// 收尾严格仿照本地/远程分支：写 currentPath/currentFiles、恢复加载态、
   /// 持久化 + notifyListeners。zip 解析失败（文件被删/损坏/需密码）时提示并
   /// 回退到 zip 所在真实父目录，绝不把 tab 留在一个打不开的虚拟路径上。
-  Future<void> _loadZipDirectory(String virtualPath, {bool showLoading = true, bool recordHistory = true}) async {
+  Future<void> _loadZipDirectory(
+    String virtualPath, {
+    bool showLoading = true,
+    bool recordHistory = true,
+  }) async {
     final tab = activeTab;
     if (showLoading) {
       tab.isLoading = true;
@@ -7558,12 +8151,22 @@ class FileManagerProvider extends ChangeNotifier {
       if (index == null) {
         // zip 文件不存在/为空/解析失败：提示后回退到真实父目录。
         _showZipOpenFailedToast(zipPath);
-        await _fallbackZipToParent(tab, zipPath, showLoading: showLoading, recordHistory: recordHistory);
+        await _fallbackZipToParent(
+          tab,
+          zipPath,
+          showLoading: showLoading,
+          recordHistory: recordHistory,
+        );
         return;
       }
       if (index.hasEncryptedEntries) {
         _showZipPasswordRequiredToast();
-        await _fallbackZipToParent(tab, zipPath, showLoading: showLoading, recordHistory: recordHistory);
+        await _fallbackZipToParent(
+          tab,
+          zipPath,
+          showLoading: showLoading,
+          recordHistory: recordHistory,
+        );
         return;
       }
       tab.currentPath = virtualPath;
@@ -7602,8 +8205,17 @@ class FileManagerProvider extends ChangeNotifier {
       List<String> entries;
       if (isImage) {
         final siblingEntries = activeTab.currentFiles
-            .where((f) => !f.isDirectory && FileUtils.isImage(f.name) && f.path.startsWith('zip://$zipPath|'))
-            .map((f) => FileUtils.parseZipVirtualPath(f.path).$2.replaceAll(RegExp(r'/+$'), ''))
+            .where(
+              (f) =>
+                  !f.isDirectory &&
+                  FileUtils.isImage(f.name) &&
+                  f.path.startsWith('zip://$zipPath|'),
+            )
+            .map(
+              (f) => FileUtils.parseZipVirtualPath(
+                f.path,
+              ).$2.replaceAll(RegExp(r'/+$'), ''),
+            )
             .where((e) => e.isNotEmpty)
             .toList();
         if (!siblingEntries.contains(entryPath)) siblingEntries.add(entryPath);
@@ -7635,20 +8247,26 @@ class FileManagerProvider extends ChangeNotifier {
           context,
           MaterialPageRoute(
             builder: (_) => ImageViewerScreen(
-              imagePath: tempPaths[validEntries[initialIdx >= 0 ? initialIdx : 0]]!,
+              imagePath:
+                  tempPaths[validEntries[initialIdx >= 0 ? initialIdx : 0]]!,
               siblingPaths: validEntries.map((e) => tempPaths[e]!).toList(),
             ),
           ),
         );
       } else {
-        await openFileNatively(context, tempPaths[entryPath] ?? tempPaths[validEntries.first]!);
+        await openFileNatively(
+          context,
+          tempPaths[entryPath] ?? tempPaths[validEntries.first]!,
+        );
       }
     } catch (e) {
       debugPrint('[ZenFile] 打开压缩包内条目失败: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).archive_open_failed_with_reason(e.toString())),
+            content: Text(
+              L10n.of(context).archive_open_failed_with_reason(e.toString()),
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -7687,7 +8305,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 把 zip:// 条目（文件或目录树）解压到**指定**真实目录的共享实现。
   /// 只负责写盘不刷新视图（粘贴到真实目录 / 解压到父目录各自决定收尾）。
-  Future<bool> _extractZipEntriesToDir(List<String> virtualPaths, String destDir) async {
+  Future<bool> _extractZipEntriesToDir(
+    List<String> virtualPaths,
+    String destDir,
+  ) async {
     if (virtualPaths.isEmpty) return false;
     final (zipPath, _) = FileUtils.parseZipVirtualPath(virtualPaths.first);
     try {
@@ -7723,14 +8344,21 @@ class FileManagerProvider extends ChangeNotifier {
         return false;
       }
 
-      final map = await ArchiveService.extractEntriesToBytes(zipPath, fileEntries);
+      final map = await ArchiveService.extractEntriesToBytes(
+        zipPath,
+        fileEntries,
+      );
       for (final entry in map.entries) {
         final bytes = entry.value;
         if (bytes == null || bytes.isEmpty) continue;
         String? destPath;
         for (final root in dirRoots.keys) {
           if (entry.key.startsWith('$root/')) {
-            destPath = p.join(destDir, dirRoots[root]!, entry.key.substring(root.length + 1));
+            destPath = p.join(
+              destDir,
+              dirRoots[root]!,
+              entry.key.substring(root.length + 1),
+            );
             break;
           }
         }
@@ -7746,7 +8374,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (ctx != null && ctx.mounted) {
         ScaffoldMessenger.of(ctx).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(ctx).archive_extract_failed_with_reason(e.toString())),
+            content: Text(
+              L10n.of(ctx).archive_extract_failed_with_reason(e.toString()),
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -7789,7 +8419,10 @@ class FileManagerProvider extends ChangeNotifier {
       _showZipPasswordRequiredToast();
       return false;
     }
-    final tempPath = p.join(p.dirname(zipPath), '.${p.basename(zipPath)}.zftmp');
+    final tempPath = p.join(
+      p.dirname(zipPath),
+      '.${p.basename(zipPath)}.zftmp',
+    );
     final tempFile = File(tempPath);
     bool ok = false;
     Object? err;
@@ -7806,9 +8439,14 @@ class FileManagerProvider extends ChangeNotifier {
     }
     if (!ok) {
       if (tempFile.existsSync()) {
-        try { tempFile.deleteSync(); } catch (_) {}
+        try {
+          tempFile.deleteSync();
+        } catch (_) {}
       }
-      _showZipL10nToast((l10n) => '${l10n.msg5fa802be}: ${err ?? l10n.archive_unsupported_format}');
+      _showZipL10nToast(
+        (l10n) =>
+            '${l10n.msg5fa802be}: ${err ?? l10n.archive_unsupported_format}',
+      );
       return false;
     }
     // 原子替换：POSIX 直接 rename 覆盖；Windows/部分 FS 对已存在目标会失败，
@@ -7821,7 +8459,9 @@ class FileManagerProvider extends ChangeNotifier {
         }
       } catch (_) {
         if (File(zipPath).existsSync()) {
-          try { File(zipPath).deleteSync(); } catch (_) {}
+          try {
+            File(zipPath).deleteSync();
+          } catch (_) {}
         }
         tempFile.renameSync(zipPath);
       }
@@ -7829,10 +8469,14 @@ class FileManagerProvider extends ChangeNotifier {
       debugPrint('[ZenFile] zip 原子替换失败: $e');
       if (!File(zipPath).existsSync() && tempFile.existsSync()) {
         // 兜底恢复：原包已被删而替换失败，把重写结果拷回原路径
-        try { tempFile.copySync(zipPath); } catch (_) {}
+        try {
+          tempFile.copySync(zipPath);
+        } catch (_) {}
       }
       if (tempFile.existsSync()) {
-        try { tempFile.deleteSync(); } catch (_) {}
+        try {
+          tempFile.deleteSync();
+        } catch (_) {}
       }
       _showZipL10nToast((l10n) => '${l10n.msg5fa802be}: ${e.toString()}');
       return false;
@@ -7936,7 +8580,11 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// zip:// 条目重命名：文件改末段名；目录按子树前缀整树改名。
   /// 沿用真实路径重命名的同一套名称校验（[validateFileName]）。
-  Future<void> renameZipEntry(String oldVirtualPath, String newName, [BuildContext? context]) async {
+  Future<void> renameZipEntry(
+    String oldVirtualPath,
+    String newName, [
+    BuildContext? context,
+  ]) async {
     final nameProblem = validateFileName(newName);
     if (nameProblem != null) {
       debugPrint('[ZenFile] zip 内重命名被拒绝（$nameProblem）：$newName');
@@ -7951,7 +8599,9 @@ class FileManagerProvider extends ChangeNotifier {
       }
       return;
     }
-    final (zipPath, internalPath) = FileUtils.parseZipVirtualPath(oldVirtualPath);
+    final (zipPath, internalPath) = FileUtils.parseZipVirtualPath(
+      oldVirtualPath,
+    );
     final isDir = oldVirtualPath.endsWith('/');
     final entry = internalPath.replaceAll(RegExp(r'/+$'), '');
     if (entry.isEmpty) return; // zip 根没有「名字」可改
@@ -7987,7 +8637,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 同名覆盖：追加前把目标已有同名条目记入 deletePaths 一次完成。
   Future<void> _pasteIntoZipView({required bool clearAfterPaste}) async {
     if (_clipboardPaths.isEmpty) return;
-    final (zipPath, internalDir) = FileUtils.parseZipVirtualPath(activeTab.currentPath);
+    final (zipPath, internalDir) = FileUtils.parseZipVirtualPath(
+      activeTab.currentPath,
+    );
     final targetDir = internalDir.endsWith('/') ? internalDir : '$internalDir/';
     final isCut = _isCut;
 
@@ -8008,7 +8660,9 @@ class FileManagerProvider extends ChangeNotifier {
         final destKey = '$targetDir$name';
         if (srcZip == zipPath && isCut) {
           // 同包剪切 = 移动：整棵子树前缀改名
-          renamePaths[srcIsDir ? '$srcEntry/' : srcEntry] = srcIsDir ? '$destKey/' : destKey;
+          renamePaths[srcIsDir ? '$srcEntry/' : srcEntry] = srcIsDir
+              ? '$destKey/'
+              : destKey;
         } else {
           // 复制（同/跨包）或跨包剪切：解压 bytes 追加
           final index = await _getZipArchiveCached(srcZip);
@@ -8016,7 +8670,9 @@ class FileManagerProvider extends ChangeNotifier {
             _showZipOpenFailedToast(srcZip);
             continue;
           }
-          final files = srcIsDir ? _collectZipSubtreeFiles(index, srcEntry) : <String>[srcEntry];
+          final files = srcIsDir
+              ? _collectZipSubtreeFiles(index, srcEntry)
+              : <String>[srcEntry];
           if (files.isEmpty && !srcIsDir) continue;
           final map = await ArchiveService.extractEntriesToBytes(srcZip, files);
           for (final e in map.entries) {
@@ -8027,12 +8683,19 @@ class FileManagerProvider extends ChangeNotifier {
             deletePaths.add(key);
           }
           if (isCut && srcZip != zipPath) {
-            crossZipCut.putIfAbsent(srcZip, () => []).add(srcIsDir ? '$srcEntry/' : srcEntry);
+            crossZipCut
+                .putIfAbsent(srcZip, () => [])
+                .add(srcIsDir ? '$srcEntry/' : srcEntry);
           }
         }
       } else {
         // 真实文件/目录源：读 bytes 递归追加
-        await _collectRealEntriesForZip(src, targetDir, addEntries, deletePaths);
+        await _collectRealEntriesForZip(
+          src,
+          targetDir,
+          addEntries,
+          deletePaths,
+        );
         if (isCut) realCutPaths.add(src);
       }
     }
@@ -8052,7 +8715,11 @@ class FileManagerProvider extends ChangeNotifier {
         // 剪切收尾：真实源删除（走 deleteFile：回收站/受限路径语义一致），
         // 跨包源在源包内重写删除。
         for (final rp in realCutPaths) {
-          try { await deleteFile(rp); } catch (e) { debugPrint('[ZenFile] zip 内粘贴删除真实源失败: $e'); }
+          try {
+            await deleteFile(rp);
+          } catch (e) {
+            debugPrint('[ZenFile] zip 内粘贴删除真实源失败: $e');
+          }
         }
         for (final e in crossZipCut.entries) {
           await _rewriteZipFile(e.key, deletePaths: e.value);
@@ -8069,8 +8736,12 @@ class FileManagerProvider extends ChangeNotifier {
   /// zip:// 剪贴板条目粘贴到真实目录：解压写入（剪切成功后从源包删除条目）。
   /// 返回 true 表示剪贴板全部为 zip:// 条目（处理完毕）；混合源返回 false，
   /// 由 [_pasteFileToTab] 剔除 zip:// 后继续普通链路。
-  Future<bool> _pasteZipClipboardEntriesToRealDir({required bool clearAfterPaste}) async {
-    final zipSrc = _clipboardPaths.where((sp) => sp.startsWith('zip://')).toList();
+  Future<bool> _pasteZipClipboardEntriesToRealDir({
+    required bool clearAfterPaste,
+  }) async {
+    final zipSrc = _clipboardPaths
+        .where((sp) => sp.startsWith('zip://'))
+        .toList();
     if (zipSrc.isEmpty) return false;
     // 远程/加密目标目录不支持 zip 条目写入（上传链路未接 zip:// 源）
     if (activeTab.isRemote || activeTab.isCryptRemote) {
@@ -8094,7 +8765,9 @@ class FileManagerProvider extends ChangeNotifier {
           final (zp, ip) = FileUtils.parseZipVirtualPath(vp);
           final entry = ip.replaceAll(RegExp(r'/+$'), '');
           if (entry.isEmpty) continue;
-          byZip.putIfAbsent(zp, () => []).add(vp.endsWith('/') ? '$entry/' : entry);
+          byZip
+              .putIfAbsent(zp, () => [])
+              .add(vp.endsWith('/') ? '$entry/' : entry);
         }
         for (final e in byZip.entries) {
           await _rewriteZipFile(e.key, deletePaths: e.value);
@@ -8109,7 +8782,13 @@ class FileManagerProvider extends ChangeNotifier {
     return _clipboardPaths.every((sp) => sp.startsWith('zip://'));
   }
 
-  Future<void> loadDirectory(String path, {bool showLoading = true, bool clearCache = false, bool recordHistory = true, bool forceRefresh = false}) async {
+  Future<void> loadDirectory(
+    String path, {
+    bool showLoading = true,
+    bool clearCache = false,
+    bool recordHistory = true,
+    bool forceRefresh = false,
+  }) async {
     // 标记「本标签页已尝试列举过」。恢复出来的标签页（开启「记住上次打开文件夹」
     // 后从 SharedPreferences 还原）currentFiles 是空常量列表，但目录从未被列举 ——
     // 这与「这本来就是个空目录」必须区分开：前者要补一次列举，后者不必。
@@ -8128,7 +8807,11 @@ class FileManagerProvider extends ChangeNotifier {
     // 因此本分支写入 activeTab 的就是「发生点击的那个窗口」的 tab，另一窗口
     // 的路径/内容不受影响 —— 与进入普通子目录完全同一套机制。
     if (path.startsWith('zip://')) {
-      await _loadZipDirectory(path, showLoading: showLoading, recordHistory: recordHistory);
+      await _loadZipDirectory(
+        path,
+        showLoading: showLoading,
+        recordHistory: recordHistory,
+      );
       return;
     }
 
@@ -8136,7 +8819,9 @@ class FileManagerProvider extends ChangeNotifier {
     // 当当前 tab 处于远程模式，但请求的路径明显是本地存储路径时（例如从共
     // 享的历史栈退回到本地根目录），自动退出远程模式，避免远程客户端用本地
     // 路径请求返回空列表。
-    if (activeTab.isRemote && activeTab.remoteClient != null && _isPathOnLocalStorage(path)) {
+    if (activeTab.isRemote &&
+        activeTab.remoteClient != null &&
+        _isPathOnLocalStorage(path)) {
       // 传输（含取消后）过程中的重载不应把远程 Tab 翻转为本地，否则会出现
       // “正在浏览远程服务器却莫名变成本地浏览页”的现象。传输结束后再允许翻转。
       if (_isPasting) {
@@ -8235,7 +8920,10 @@ class FileManagerProvider extends ChangeNotifier {
         activeTab.isCryptRemote = true;
         activeTab.currentPath = path;
         final lister = RemoteCryptDirectoryLister(mount, client);
-        final entries = await lister.listDirectory(path, showHidden: _showHiddenFiles);
+        final entries = await lister.listDirectory(
+          path,
+          showHidden: _showHiddenFiles,
+        );
         final folders = <FileItemModel>[];
         final files = <FileItemModel>[];
         for (final e in entries) {
@@ -8249,8 +8937,10 @@ class FileManagerProvider extends ChangeNotifier {
         _sortList(folders, path);
         _sortList(files, path);
         activeTab.currentFiles = [...folders, ...files];
-        debugPrint('[ZenFile] 远程加密目录加载成功: $path，目录 ${folders.length} / 文件 ${files.length}'
-            '${files.isNotEmpty ? '，首项 ${files.first.name}' : ''}');
+        debugPrint(
+          '[ZenFile] 远程加密目录加载成功: $path，目录 ${folders.length} / 文件 ${files.length}'
+          '${files.isNotEmpty ? '，首项 ${files.first.name}' : ''}',
+        );
       } catch (e) {
         debugPrint('[ZenFile] 远程加密目录加载失败: $e');
         // 枚举失败绝不置空（用户会误以为文件丢失），保留上次列表或给空列表。
@@ -8269,7 +8959,9 @@ class FileManagerProvider extends ChangeNotifier {
       // 本机储存的 staging 中间态暴露给用户。最终化完成后 scheduleRemoteRefreshAfterUpload
       // 会主动揭示一次。
       if (_pendingFinalizePaths[_activeTabIndex]?.contains(path) == true) {
-        debugPrint('[ZenFile] loadDirectory suppressed for pending finalize: tab=$_activeTabIndex path=$path');
+        debugPrint(
+          '[ZenFile] loadDirectory suppressed for pending finalize: tab=$_activeTabIndex path=$path',
+        );
         return;
       }
       if (showLoading) {
@@ -8287,21 +8979,27 @@ class FileManagerProvider extends ChangeNotifier {
         activeTab.currentPath = path;
         List<RemoteFileItem> remoteItems;
         try {
-          remoteItems = await activeTab.remoteClient!.listDirectory(path, forceRefresh: forceRefresh);
+          remoteItems = await activeTab.remoteClient!.listDirectory(
+            path,
+            forceRefresh: forceRefresh,
+          );
         } catch (e) {
           // 会话被系统/服务器回收时（切后台、网络切换）自动重建连接并重试一次。
           // 否则用户回到应用看到的目录会一直加载失败，且只能退出连接重进。
-          final lost = !activeTab.isCryptRemote && isRemoteConnectionLostError(e);
-          WebdavDebugLog.log(
-            '[smb] load FAIL path=$path lost=$lost err=$e',
-          );
+          final lost =
+              !activeTab.isCryptRemote && isRemoteConnectionLostError(e);
+          WebdavDebugLog.log('[smb] load FAIL path=$path lost=$lost err=$e');
           if (!activeTab.isCryptRemote && lost) {
             final reconnected = await _rebuildRemoteClient(activeTab);
             if (!reconnected) rethrow;
             debugPrint('[ZenFile] 列目录失败已重建连接并重试: $path');
-            remoteItems = await activeTab.remoteClient!
-                .listDirectory(path, forceRefresh: true);
-            WebdavDebugLog.log('[smb] load RETRY OK after rebuild path=$path items=${remoteItems.length}');
+            remoteItems = await activeTab.remoteClient!.listDirectory(
+              path,
+              forceRefresh: true,
+            );
+            WebdavDebugLog.log(
+              '[smb] load RETRY OK after rebuild path=$path items=${remoteItems.length}',
+            );
           } else {
             rethrow;
           }
@@ -8350,14 +9048,20 @@ class FileManagerProvider extends ChangeNotifier {
             .map((r) => FileItemModel.fromRemoteFileItem(r))
             .toList();
         // 应用置顶逻辑（与本地目录一致）
-        final remoteFolders = activeTab.currentFiles.where((e) => e.isDirectory).toList();
-        final remoteFiles = activeTab.currentFiles.where((e) => !e.isDirectory).toList();
+        final remoteFolders = activeTab.currentFiles
+            .where((e) => e.isDirectory)
+            .toList();
+        final remoteFiles = activeTab.currentFiles
+            .where((e) => !e.isDirectory)
+            .toList();
         _sortList(remoteFolders, path);
         _sortList(remoteFiles, path);
         activeTab.currentFiles = [...remoteFolders, ...remoteFiles];
       } catch (e) {
         debugPrint('Error loading remote directory: $e');
-        WebdavDebugLog.log('[smb] load FINAL FAIL (keep-old-list + rollback path) path=$path err=$e');
+        WebdavDebugLog.log(
+          '[smb] load FINAL FAIL (keep-old-list + rollback path) path=$path err=$e',
+        );
         // 修复A（问题1）：取消/网络抖动/服务端临时错误不应清空已显示的远程目录，
         // 保留上次成功的列表，避免目录瞬间变空（用户可下拉重试）。isLoading 已在
         // 下方统一置 false 并 notifyListeners()，这里不再 currentFiles = []。
@@ -8389,9 +9093,15 @@ class FileManagerProvider extends ChangeNotifier {
     // Normalize legacy sdcard paths to canonical /storage/emulated/0
     String resolvedPath = path.replaceAll(RegExp(r'/+'), '/');
     if (resolvedPath.startsWith('/sdcard')) {
-      resolvedPath = resolvedPath.replaceFirst('/sdcard', '/storage/emulated/0');
+      resolvedPath = resolvedPath.replaceFirst(
+        '/sdcard',
+        '/storage/emulated/0',
+      );
     } else if (resolvedPath.startsWith('/mnt/sdcard')) {
-      resolvedPath = resolvedPath.replaceFirst('/mnt/sdcard', '/storage/emulated/0');
+      resolvedPath = resolvedPath.replaceFirst(
+        '/mnt/sdcard',
+        '/storage/emulated/0',
+      );
     }
     // Windows 本地路径去污染：持久化标签页可能带着 POSIX 假设拼接出的
     // 前导 `/`（如 `/D:\Users\...`），Directory.exists 必然失败并坠入受限模式。
@@ -8454,7 +9164,9 @@ class FileManagerProvider extends ChangeNotifier {
       Future<List<FileItemModel>?> tryStandardApi(String target) async {
         try {
           final entities = await Directory(target).list().toList();
-          debugPrint('[ZenFile] Standard API ($target) returned ${entities.length} items');
+          debugPrint(
+            '[ZenFile] Standard API ($target) returned ${entities.length} items',
+          );
           if (entities.isEmpty) {
             emptyButUsable = true; // opendir 被放行 ⇒ 目录存在且为空
             return null;
@@ -8464,8 +9176,11 @@ class FileManagerProvider extends ChangeNotifier {
           const batch = 200;
           for (var i = 0; i < entities.length; i += batch) {
             final chunk = entities.skip(i).take(batch);
-            items.addAll(await Future.wait(
-                chunk.map((e) => FileItemModel.fromEntityAsync(e))));
+            items.addAll(
+              await Future.wait(
+                chunk.map((e) => FileItemModel.fromEntityAsync(e)),
+              ),
+            );
             if (i + batch < entities.length) {
               await Future<void>.delayed(Duration.zero);
             }
@@ -8496,12 +9211,14 @@ class FileManagerProvider extends ChangeNotifier {
         if (stdItems != null) {
           debugPrint('[ZenFile] Dot variant path worked: $dotVariant');
           stdItems = stdItems
-              .map((it) => FileItemModel.fromCustom(
-                    path: it.path.replaceAll('/Android/./', '/Android/'),
-                    isDirectory: it.isDirectory,
-                    size: it.size,
-                    modified: it.modified,
-                  ))
+              .map(
+                (it) => FileItemModel.fromCustom(
+                  path: it.path.replaceAll('/Android/./', '/Android/'),
+                  isDirectory: it.isDirectory,
+                  size: it.size,
+                  modified: it.modified,
+                ),
+              )
               .toList();
         }
       }
@@ -8515,12 +9232,14 @@ class FileManagerProvider extends ChangeNotifier {
           if (variantItems == null) continue;
           debugPrint('[ZenFile] Zero-width variant path worked: $variant');
           stdItems = variantItems
-              .map((it) => FileItemModel.fromCustom(
-                    path: normalizeVariantChildPath(it.path, variant, path),
-                    isDirectory: it.isDirectory,
-                    size: it.size,
-                    modified: it.modified,
-                  ))
+              .map(
+                (it) => FileItemModel.fromCustom(
+                  path: normalizeVariantChildPath(it.path, variant, path),
+                  isDirectory: it.isDirectory,
+                  size: it.size,
+                  modified: it.modified,
+                ),
+              )
               .toList();
           break;
         }
@@ -8531,7 +9250,10 @@ class FileManagerProvider extends ChangeNotifier {
         final filteredFiles = _filterType == FileFilterType.all
             ? files
             : files.where((e) => _matchesFilter(e.path)).toList();
-        final filteredFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter) ? <FileItemModel>[] : folders;
+        final filteredFolders =
+            (_filterType != FileFilterType.all && _hideFoldersInFilter)
+            ? <FileItemModel>[]
+            : folders;
         _sortList(filteredFolders, path);
         _sortList(filteredFiles, path);
         _maybeWarmFolderSizesForSort(filteredFolders, path);
@@ -8547,8 +9269,13 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       // 2. 原始路径（/data/media/0/...）绕开 FUSE — Java File API（app 进程内）
-      final rawItems = await RootShizukuService.listRawPath(path, showHiddenFiles: _showHiddenFiles);
-      debugPrint('[ZenFile] Raw path (Kotlin) returned ${rawItems?.length ?? 'null'} items for $path');
+      final rawItems = await RootShizukuService.listRawPath(
+        path,
+        showHiddenFiles: _showHiddenFiles,
+      );
+      debugPrint(
+        '[ZenFile] Raw path (Kotlin) returned ${rawItems?.length ?? 'null'} items for $path',
+      );
       if (rawItems != null && rawItems.isNotEmpty) {
         activeTab.currentPath = path;
         activeTab.currentFiles = rawItems;
@@ -8606,7 +9333,9 @@ class FileManagerProvider extends ChangeNotifier {
         // 例外：Android/{data,obb} 根层几乎不可能为空（至少含各应用包名目录），
         // 那里的「空」是 ROM 拦截的假象，仍按权限处理（保留原有根治逻辑）。
         if (emptyButUsable && !_isAndroidDataObbRoot(path)) {
-          debugPrint('[ZenFile] Restricted dir confirmed empty (opendir ok): $path');
+          debugPrint(
+            '[ZenFile] Restricted dir confirmed empty (opendir ok): $path',
+          );
           activeTab.currentPath = path;
           activeTab.currentFiles = [];
           activeTab.isLoading = false;
@@ -8627,7 +9356,11 @@ class FileManagerProvider extends ChangeNotifier {
 
       try {
         activeTab.currentPath = path;
-        final items = await RootShizukuService.listFiles(path, useRoot: activeTab.useRootMode, showHiddenFiles: _showHiddenFiles);
+        final items = await RootShizukuService.listFiles(
+          path,
+          useRoot: activeTab.useRootMode,
+          showHiddenFiles: _showHiddenFiles,
+        );
         // Shizuku shell 双路径均返回空时（部分 ROM 如 vivo FUSE/SELinux 拦截
         // shell），尝试 SAF 授权访问作为最终兜底。
         if (items.isEmpty && _isRestrictedAndroidPath(path)) {
@@ -8645,7 +9378,9 @@ class FileManagerProvider extends ChangeNotifier {
           // ROM 拦截：展示受限提示页（含系统授权按钮）而非静默空目录，
           // 避免用户误以为目录为空（vivo 授权 Shizuku 后空目录问题的根治）。
           if (_isAndroidDataObbRoot(path)) {
-            debugPrint('[ZenFile] All access methods blocked for $path, showing restricted banner');
+            debugPrint(
+              '[ZenFile] All access methods blocked for $path, showing restricted banner',
+            );
             activeTab.currentFiles = [];
             activeTab.isLoading = false;
             activeTab.needsPermission = true;
@@ -8660,7 +9395,10 @@ class FileManagerProvider extends ChangeNotifier {
         final filteredFiles = _filterType == FileFilterType.all
             ? files
             : files.where((e) => _matchesFilter(e.path)).toList();
-        final filteredFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter) ? <FileItemModel>[] : folders;
+        final filteredFolders =
+            (_filterType != FileFilterType.all && _hideFoldersInFilter)
+            ? <FileItemModel>[]
+            : folders;
 
         _sortList(filteredFolders, path);
         _sortList(filteredFiles, path);
@@ -8753,14 +9491,18 @@ class FileManagerProvider extends ChangeNotifier {
           final filteredCryptFiles = _filterType == FileFilterType.all
               ? cryptFiles
               : cryptFiles.where((e) => _matchesFilter(e.path)).toList();
-          final filteredCryptFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter)
+          final filteredCryptFolders =
+              (_filterType != FileFilterType.all && _hideFoldersInFilter)
               ? <FileItemModel>[]
               : cryptFolders;
 
           _sortList(filteredCryptFolders, path);
           _sortList(filteredCryptFiles, path);
 
-          activeTab.currentFiles = [...filteredCryptFolders, ...filteredCryptFiles];
+          activeTab.currentFiles = [
+            ...filteredCryptFolders,
+            ...filteredCryptFiles,
+          ];
         } catch (cryptErr) {
           debugPrint('[ZenFile] CryptVFS directory load failed: $cryptErr');
           // 兜底：按普通目录枚举（最差也只是显示密文名）。
@@ -8796,7 +9538,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (path == '/' && (!plainLoaded || activeTab.currentFiles.isEmpty)) {
         final shellItems = await _listSystemRootViaShell();
         if (shellItems != null && shellItems.isNotEmpty) {
-          debugPrint('[ZenFile] system root listed via shell: ${shellItems.length} items');
+          debugPrint(
+            '[ZenFile] system root listed via shell: ${shellItems.length} items',
+          );
           activeTab.currentPath = path;
           activeTab.currentFiles = shellItems;
         }
@@ -8827,14 +9571,21 @@ class FileManagerProvider extends ChangeNotifier {
 
       try {
         activeTab.currentPath = path;
-        final items = await RootShizukuService.listFiles(path, useRoot: activeTab.useRootMode, showHiddenFiles: _showHiddenFiles);
+        final items = await RootShizukuService.listFiles(
+          path,
+          useRoot: activeTab.useRootMode,
+          showHiddenFiles: _showHiddenFiles,
+        );
         final folders = items.where((e) => e.isDirectory).toList();
         final files = items.where((e) => !e.isDirectory).toList();
 
         final filteredFiles = _filterType == FileFilterType.all
             ? files
             : files.where((e) => _matchesFilter(e.path)).toList();
-        final filteredFolders = (_filterType != FileFilterType.all && _hideFoldersInFilter) ? <FileItemModel>[] : folders;
+        final filteredFolders =
+            (_filterType != FileFilterType.all && _hideFoldersInFilter)
+            ? <FileItemModel>[]
+            : folders;
 
         _sortList(filteredFolders, path);
         _sortList(filteredFiles, path);
@@ -8906,102 +9657,142 @@ class FileManagerProvider extends ChangeNotifier {
   /// 已最终化；**只有**最终化完成时才做一次 [loadDirectoryForTab] 揭示。这样用户在整个
   /// 上传→落盘期间看到的始终是「旧目录」（或干脆完成后的最终目录），绝不会看到中间态，
   /// 也消除了 FTP 单连接高频 LIST 的并发竞争。
-  void scheduleRemoteRefreshAfterUpload(String dir, int? targetTabIndex, {String targetName = '', int expectedSize = 0}) {
-    debugPrint('scheduleRemoteRefreshAfterUpload: start for $dir target=$targetTabIndex expectedSize=$expectedSize');
-    unawaited(Future(() async {
-      const maxAttempts = 120;
-      const interval = Duration(milliseconds: 2000);
-      int? idx;
-      RemoteClient? client;
+  void scheduleRemoteRefreshAfterUpload(
+    String dir,
+    int? targetTabIndex, {
+    String targetName = '',
+    int expectedSize = 0,
+  }) {
+    debugPrint(
+      'scheduleRemoteRefreshAfterUpload: start for $dir target=$targetTabIndex expectedSize=$expectedSize',
+    );
+    unawaited(
+      Future(() async {
+        const maxAttempts = 120;
+        const interval = Duration(milliseconds: 2000);
+        int? idx;
+        RemoteClient? client;
 
-      void markPending(bool pending) {
-        if (idx == null) return;
-        if (pending) {
-          (_pendingFinalizePaths[idx] ??= {}).add(dir);
-        } else {
-          _pendingFinalizePaths[idx]?.remove(dir);
-          if (_pendingFinalizePaths[idx]?.isEmpty == true) {
-            _pendingFinalizePaths.remove(idx);
-          }
-        }
-      }
-
-      try {
-        for (int i = 0; i < maxAttempts; i++) {
-          // 正在新粘贴 / 操作已取消 → 停止轮询，避免与新的上传/加载相互干扰
-          if (_isPasting || _isOperationCancelled) {
-            debugPrint('scheduleRemoteRefreshAfterUpload: stop (pasting=$_isPasting, cancelled=$_isOperationCancelled)');
-            return;
-          }
-          // 定位目标远程 tab：优先使用上传目标 tabIndex，否则按 currentPath 匹配
-          idx = (targetTabIndex != null &&
-                  targetTabIndex >= 0 &&
-                  targetTabIndex < _tabs.length &&
-                  _tabs[targetTabIndex].isRemote)
-              ? targetTabIndex
-              : null;
-          if (idx == null) {
-            for (int t = 0; t < _tabs.length; t++) {
-              if (_tabs[t].isRemote && _tabs[t].currentPath == dir) {
-                idx = t;
-                break;
-              }
+        void markPending(bool pending) {
+          if (idx == null) return;
+          if (pending) {
+            (_pendingFinalizePaths[idx] ??= {}).add(dir);
+          } else {
+            _pendingFinalizePaths[idx]?.remove(dir);
+            if (_pendingFinalizePaths[idx]?.isEmpty == true) {
+              _pendingFinalizePaths.remove(idx);
             }
           }
-          if (idx == null) {
-            debugPrint('scheduleRemoteRefreshAfterUpload: no remote tab for $dir, stop');
-            return;
-          }
-          final tab = _tabs[idx];
-          client = tab.remoteClient;
-          if (client == null) {
-            debugPrint('scheduleRemoteRefreshAfterUpload: no client for tab$idx, stop');
-            return;
-          }
-          // 标记该 tab/path 正在最终化，抑制同路径的可见目录刷新（补充防御）。
-          markPending(true);
+        }
 
-          // 首轮立即检测（不延迟），让 WebDAV/SMB/网盘等原子上传立刻完成最终化，
-          // 避免额外的揭示延迟；FTP/SFTP 在 openlist 上一般尚未最终化，会进入等待。
-          if (i > 0) {
-            await Future.delayed(interval);
-          }
-          try {
-            // 只问服务端“是否已最终化”，**不刷新可见目录**（关键修复点）。
-            final ok = await client.finalizeUpload(dir, targetName, expectedSize);
-            if (ok) {
-              // 最终化完成：先取消 pending 标记，再一次性刷新可见目录（否则
-              // loadDirectory 的 pending 防御会把这次必要的揭示也跳过）。
-              markPending(false);
-              try {
-                await loadDirectoryForTab(idx, dir, showLoading: false, clearCache: true, forceRefresh: true);
-              } catch (e) {
-                debugPrint('scheduleRemoteRefreshAfterUpload: final refresh error $e');
-              }
-              notifyListeners();
-              debugPrint('scheduleRemoteRefreshAfterUpload: finalized after $i attempts, stop');
+        try {
+          for (int i = 0; i < maxAttempts; i++) {
+            // 正在新粘贴 / 操作已取消 → 停止轮询，避免与新的上传/加载相互干扰
+            if (_isPasting || _isOperationCancelled) {
+              debugPrint(
+                'scheduleRemoteRefreshAfterUpload: stop (pasting=$_isPasting, cancelled=$_isOperationCancelled)',
+              );
               return;
             }
-            debugPrint('scheduleRemoteRefreshAfterUpload: attempt $i not finalized yet');
-          } catch (e) {
-            // finalizeUpload 内部 LIST 失败（网络抖动/服务器忙）属正常，继续下一轮
-            debugPrint('scheduleRemoteRefreshAfterUpload: finalizeUpload error $e');
+            // 定位目标远程 tab：优先使用上传目标 tabIndex，否则按 currentPath 匹配
+            idx =
+                (targetTabIndex != null &&
+                    targetTabIndex >= 0 &&
+                    targetTabIndex < _tabs.length &&
+                    _tabs[targetTabIndex].isRemote)
+                ? targetTabIndex
+                : null;
+            if (idx == null) {
+              for (int t = 0; t < _tabs.length; t++) {
+                if (_tabs[t].isRemote && _tabs[t].currentPath == dir) {
+                  idx = t;
+                  break;
+                }
+              }
+            }
+            if (idx == null) {
+              debugPrint(
+                'scheduleRemoteRefreshAfterUpload: no remote tab for $dir, stop',
+              );
+              return;
+            }
+            final tab = _tabs[idx];
+            client = tab.remoteClient;
+            if (client == null) {
+              debugPrint(
+                'scheduleRemoteRefreshAfterUpload: no client for tab$idx, stop',
+              );
+              return;
+            }
+            // 标记该 tab/path 正在最终化，抑制同路径的可见目录刷新（补充防御）。
+            markPending(true);
+
+            // 首轮立即检测（不延迟），让 WebDAV/SMB/网盘等原子上传立刻完成最终化，
+            // 避免额外的揭示延迟；FTP/SFTP 在 openlist 上一般尚未最终化，会进入等待。
+            if (i > 0) {
+              await Future.delayed(interval);
+            }
+            try {
+              // 只问服务端“是否已最终化”，**不刷新可见目录**（关键修复点）。
+              final ok = await client.finalizeUpload(
+                dir,
+                targetName,
+                expectedSize,
+              );
+              if (ok) {
+                // 最终化完成：先取消 pending 标记，再一次性刷新可见目录（否则
+                // loadDirectory 的 pending 防御会把这次必要的揭示也跳过）。
+                markPending(false);
+                try {
+                  await loadDirectoryForTab(
+                    idx,
+                    dir,
+                    showLoading: false,
+                    clearCache: true,
+                    forceRefresh: true,
+                  );
+                } catch (e) {
+                  debugPrint(
+                    'scheduleRemoteRefreshAfterUpload: final refresh error $e',
+                  );
+                }
+                notifyListeners();
+                debugPrint(
+                  'scheduleRemoteRefreshAfterUpload: finalized after $i attempts, stop',
+                );
+                return;
+              }
+              debugPrint(
+                'scheduleRemoteRefreshAfterUpload: attempt $i not finalized yet',
+              );
+            } catch (e) {
+              // finalizeUpload 内部 LIST 失败（网络抖动/服务器忙）属正常，继续下一轮
+              debugPrint(
+                'scheduleRemoteRefreshAfterUpload: finalizeUpload error $e',
+              );
+            }
           }
+          // 达到最大轮询次数仍未最终化：做一次尽力刷新，避免 UI 停留在旧状态。
+          // 刷新前取消 pending 标记，否则会被 loadDirectory 的防御跳过。
+          markPending(false);
+          if (idx != null && client != null) {
+            try {
+              await loadDirectoryForTab(
+                idx,
+                dir,
+                showLoading: false,
+                clearCache: true,
+                forceRefresh: true,
+              );
+              notifyListeners();
+            } catch (_) {}
+          }
+          debugPrint('scheduleRemoteRefreshAfterUpload: maxAttempts reached');
+        } finally {
+          markPending(false);
         }
-      // 达到最大轮询次数仍未最终化：做一次尽力刷新，避免 UI 停留在旧状态。
-      // 刷新前取消 pending 标记，否则会被 loadDirectory 的防御跳过。
-      markPending(false);
-      if (idx != null && client != null) {
-        try {
-          await loadDirectoryForTab(idx, dir, showLoading: false, clearCache: true, forceRefresh: true);
-          notifyListeners();
-        } catch (_) {}
-      }
-      debugPrint('scheduleRemoteRefreshAfterUpload: maxAttempts reached');
-      } finally {
-        markPending(false);
-      }
-    }));
+      }),
+    );
   }
 
   void copyFile(String path) {
@@ -9021,7 +9812,11 @@ class FileManagerProvider extends ChangeNotifier {
         orElse: () => currentFiles.first,
       );
       if (item.remoteSource != null && activeTab.remoteConnection != null) {
-        setRemoteClipboard([item.remoteSource!], isCut: false, connection: activeTab.remoteConnection!);
+        setRemoteClipboard(
+          [item.remoteSource!],
+          isCut: false,
+          connection: activeTab.remoteConnection!,
+        );
         return;
       }
     }
@@ -9044,7 +9839,11 @@ class FileManagerProvider extends ChangeNotifier {
         orElse: () => currentFiles.first,
       );
       if (item.remoteSource != null && activeTab.remoteConnection != null) {
-        setRemoteClipboard([item.remoteSource!], isCut: true, connection: activeTab.remoteConnection!);
+        setRemoteClipboard(
+          [item.remoteSource!],
+          isCut: true,
+          connection: activeTab.remoteConnection!,
+        );
         return;
       }
     }
@@ -9067,7 +9866,11 @@ class FileManagerProvider extends ChangeNotifier {
           .map((f) => f.remoteSource!)
           .toList();
       if (items.isNotEmpty && activeTab.remoteConnection != null) {
-        setRemoteClipboard(items, isCut: false, connection: activeTab.remoteConnection!);
+        setRemoteClipboard(
+          items,
+          isCut: false,
+          connection: activeTab.remoteConnection!,
+        );
         selectedPaths.clear();
         notifyListeners();
         return;
@@ -9094,7 +9897,11 @@ class FileManagerProvider extends ChangeNotifier {
           .map((f) => f.remoteSource!)
           .toList();
       if (items.isNotEmpty && activeTab.remoteConnection != null) {
-        setRemoteClipboard(items, isCut: true, connection: activeTab.remoteConnection!);
+        setRemoteClipboard(
+          items,
+          isCut: true,
+          connection: activeTab.remoteConnection!,
+        );
         selectedPaths.clear();
         notifyListeners();
         return;
@@ -9111,7 +9918,9 @@ class FileManagerProvider extends ChangeNotifier {
     if (selectedPaths.isEmpty) return;
     // zip:// 条目（zip 视图内多选）：走 zip 重写删除（v2）。
     if (selectedPaths.any((p) => p.startsWith('zip://'))) {
-      final zipPaths = selectedPaths.where((p) => p.startsWith('zip://')).toList();
+      final zipPaths = selectedPaths
+          .where((p) => p.startsWith('zip://'))
+          .toList();
       selectedPaths.clear();
       notifyListeners();
       await deleteZipEntries(zipPaths);
@@ -9175,7 +9984,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 粘贴「活动剪贴板」（最新任务）。粘贴完成后按语义移除该任务：
   /// 剪切任务始终移除；复制任务仅 clearAfterPaste=true 时移除。
-  Future<void> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
+  Future<void> pasteFile(
+    BuildContext context, {
+    bool clearAfterPaste = true,
+  }) async {
     await _runPasteWithTaskRemoval(
       context,
       _activeTabIndex,
@@ -9183,7 +9995,11 @@ class FileManagerProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> pasteFileToTab(BuildContext context, int targetTabIndex, {bool clearAfterPaste = true}) async {
+  Future<void> pasteFileToTab(
+    BuildContext context,
+    int targetTabIndex, {
+    bool clearAfterPaste = true,
+  }) async {
     await _runPasteWithTaskRemoval(
       context,
       targetTabIndex,
@@ -9254,7 +10070,11 @@ class FileManagerProvider extends ChangeNotifier {
     unawaited(FileOperationProgressDialog.show(context, this));
   }
 
-  Future<void> _pasteFileToTab(BuildContext context, int targetTabIndex, {bool clearAfterPaste = true}) async {
+  Future<void> _pasteFileToTab(
+    BuildContext context,
+    int targetTabIndex, {
+    bool clearAfterPaste = true,
+  }) async {
     if (_clipboardPaths.isEmpty && !_isRemoteClipboard) return;
     if (targetTabIndex < 0 || targetTabIndex >= _tabs.length) return;
 
@@ -9272,8 +10092,9 @@ class FileManagerProvider extends ChangeNotifier {
     // —— zip:// 源（v2）：压缩包条目粘贴到真实目录 —— 先解压写入目标目录
     // （剪切成功后从源包删除），混合源时剔除 zip:// 后继续走普通链路。
     if (_clipboardPaths.any((sp) => sp.startsWith('zip://'))) {
-      final handledAll =
-          await _pasteZipClipboardEntriesToRealDir(clearAfterPaste: clearAfterPaste);
+      final handledAll = await _pasteZipClipboardEntriesToRealDir(
+        clearAfterPaste: clearAfterPaste,
+      );
       if (handledAll) return;
       _clipboardPaths.removeWhere((sp) => sp.startsWith('zip://'));
       if (_clipboardPaths.isEmpty) return;
@@ -9287,7 +10108,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (activeTab.isCryptRemote &&
         activeTab.remoteClient != null &&
         _isRemoteClipboard) {
-      final mount = CryptStreamServer.instance.findRemoteMount(activeTab.currentPath) ??
+      final mount =
+          CryptStreamServer.instance.findRemoteMount(activeTab.currentPath) ??
           await _buildRemoteMountForPath(activeTab.currentPath);
       if (mount != null) {
         // 剪贴板里存的是后端密文全路径，补回虚拟根前缀还原成 cryptremote:// 虚拟路径
@@ -9300,7 +10122,9 @@ class FileManagerProvider extends ChangeNotifier {
           isCut: _isCut,
           context: context,
           // 带上目录标记：源目录已不在目标页的 currentFiles 里
-          sourceIsDir: _remoteClipboardItems.map((it) => it.isDirectory).toList(),
+          sourceIsDir: _remoteClipboardItems
+              .map((it) => it.isDirectory)
+              .toList(),
         );
         if (clearAfterPaste) _clearActiveClipboard();
         return;
@@ -9366,26 +10190,89 @@ class FileManagerProvider extends ChangeNotifier {
       _showTransferProgressDialog(context);
       notifyListeners();
 
-    // 仅当「目标本身受限」或「源是非 Android/data|obb 的系统受限路径（如
-    // /data）」时才走整项 shell copy/move 的简单链路。源为 Android/{data,obb}
-    // （FUSE 受限）且目标为普通目录时必须落入下方精细链路：这里若提前拦截，
-    // 会使用导航到普通目录后已被重置为 false 的 useRootMode（走 Shizuku 读
-    // 底层路径无权限，或直接异常），导致「复制到本地其它目录报错」，且下方
-    // 的受限复制精细修复（statItem 判型 + 逐文件 cp + 进度）永远执行不到。
-    final legacyRestrictedPaste = isRestrictedPath(currentPath) ||
-        _clipboardPaths.any((sp) => isRestrictedPath(sp) && !_isRestrictedAndroidPath(sp));
-    if (legacyRestrictedPaste) {
-      // root 优先解析执行模式（不依赖导航后可能被重置的 tab 模式）
-      final legacyResolvedRoot = await _resolveBypassMode();
-      // ★ 纯 SAF 模式（无 root / 无 Shizuku）且目标为 Android/{data,obb}：shell
-      //   （runCommand）没有任何执行通道，原逻辑以 activeTab.useRootMode=false 兜底
-      //   执行 mv/cp 必然失败。目标在此类设备上通常已获 SAF 树授权（浏览层同源），
-      //   改走 SAF 写入通道（DocumentsContract 建目/写文件）。/data 等系统受限路径
-      //   的 SAF 树不可授权，不进此分支、维持原 shell 行为。
-      if (legacyResolvedRoot == null &&
-          _isRestrictedAndroidPath(currentPath) &&
-          await SafAndroidDataService.ensureTreeForPath(currentPath)) {
-        await _pasteLocalIntoRestrictedViaSaf(context);
+      // 仅当「目标本身受限」或「源是非 Android/data|obb 的系统受限路径（如
+      // /data）」时才走整项 shell copy/move 的简单链路。源为 Android/{data,obb}
+      // （FUSE 受限）且目标为普通目录时必须落入下方精细链路：这里若提前拦截，
+      // 会使用导航到普通目录后已被重置为 false 的 useRootMode（走 Shizuku 读
+      // 底层路径无权限，或直接异常），导致「复制到本地其它目录报错」，且下方
+      // 的受限复制精细修复（statItem 判型 + 逐文件 cp + 进度）永远执行不到。
+      final legacyRestrictedPaste =
+          isRestrictedPath(currentPath) ||
+          _clipboardPaths.any(
+            (sp) => isRestrictedPath(sp) && !_isRestrictedAndroidPath(sp),
+          );
+      if (legacyRestrictedPaste) {
+        // root 优先解析执行模式（不依赖导航后可能被重置的 tab 模式）
+        final legacyResolvedRoot = await _resolveBypassMode();
+        // ★ 纯 SAF 模式（无 root / 无 Shizuku）且目标为 Android/{data,obb}：shell
+        //   （runCommand）没有任何执行通道，原逻辑以 activeTab.useRootMode=false 兜底
+        //   执行 mv/cp 必然失败。目标在此类设备上通常已获 SAF 树授权（浏览层同源），
+        //   改走 SAF 写入通道（DocumentsContract 建目/写文件）。/data 等系统受限路径
+        //   的 SAF 树不可授权，不进此分支、维持原 shell 行为。
+        if (legacyResolvedRoot == null &&
+            _isRestrictedAndroidPath(currentPath) &&
+            await SafAndroidDataService.ensureTreeForPath(currentPath)) {
+          await _pasteLocalIntoRestrictedViaSaf(context);
+          if (clearAfterPaste) {
+            _clearActiveClipboard();
+          }
+          activeTab.isLoading = false;
+          await loadDirectory(
+            currentPath,
+            showLoading: false,
+            clearCache: true,
+          );
+          notifyListeners();
+          return;
+        }
+        final legacyUseRoot = legacyResolvedRoot ?? activeTab.useRootMode;
+        try {
+          for (final srcPath in _clipboardPaths) {
+            final name = p.basename(srcPath);
+            final destPath = p.join(currentPath, name);
+            if (_isCut) {
+              await RootShizukuService.moveItem(
+                srcPath,
+                destPath,
+                useRoot: legacyUseRoot,
+              );
+            } else {
+              await RootShizukuService.copyItem(
+                srcPath,
+                destPath,
+                useRoot: legacyUseRoot,
+              );
+            }
+          }
+
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  _isCut
+                      ? L10n.of(context).msg05d3c93c
+                      : L10n.of(context).msgb7e3a1c2,
+                ),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        } catch (e) {
+          debugPrint('Error pasting inside restricted directory: $e');
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(L10n.of(context).e1(e)),
+                backgroundColor: Colors.redAccent,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        } finally {
+          // 清理进度对话框和状态
+          progressNotifier.value = null;
+          _isPasting = false;
+        }
         if (clearAfterPaste) {
           _clearActiveClipboard();
         }
@@ -9394,534 +10281,607 @@ class FileManagerProvider extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final legacyUseRoot = legacyResolvedRoot ?? activeTab.useRootMode;
+
+      // 加密感知粘贴：源或目标任一处于加密目录时，逐条走 crypt 传输。
+      // 注意方向语义：**只有「明文写入加密目录」会加密**；「加密文件写入普通目录」
+      // 原样搬运密文、不自动解密（见 `_cryptAwareCopyOrMove` 的分支说明）。
+      // 两个方向都不产生明文输出（跨配置重加密的临时明文纯内部瞬态、即用即删），
+      // 因此不设保险箱会话闸门（闸门只守明文出口）。
+      if (!currIsRemote && !activeTab.isRemote && !targetIsRemote) {
+        final involvesCrypt = await _pasteInvolvesCrypt();
+        if (involvesCrypt) {
+          await _pasteCryptAware(context, clearAfterPaste);
+          return;
+        }
+      }
+
       try {
-        for (final srcPath in _clipboardPaths) {
-          final name = p.basename(srcPath);
-          final destPath = p.join(currentPath, name);
-          if (_isCut) {
-            await RootShizukuService.moveItem(srcPath, destPath, useRoot: legacyUseRoot);
-          } else {
-            await RootShizukuService.copyItem(srcPath, destPath, useRoot: legacyUseRoot);
-          }
-        }
-        
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(_isCut ? L10n.of(context).msg05d3c93c : L10n.of(context).msgb7e3a1c2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      } catch (e) {
-        debugPrint('Error pasting inside restricted directory: $e');
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(L10n.of(context).e1(e)),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      } finally {
-        // 清理进度对话框和状态
-        progressNotifier.value = null;
-        _isPasting = false;
-      }
-      if (clearAfterPaste) {
-        _clearActiveClipboard();
-      }
-      activeTab.isLoading = false;
-      await loadDirectory(currentPath, showLoading: false, clearCache: true);
-      notifyListeners();
-      return;
-    }
+        // 1. Calculate total size and gather all files
+        int totalBytes = 0;
+        final List<Map<String, dynamic>> itemsToProcess = [];
 
-    // 加密感知粘贴：源或目标任一处于加密目录时，逐条走 crypt 传输。
-    // 注意方向语义：**只有「明文写入加密目录」会加密**；「加密文件写入普通目录」
-    // 原样搬运密文、不自动解密（见 `_cryptAwareCopyOrMove` 的分支说明）。
-    // 两个方向都不产生明文输出（跨配置重加密的临时明文纯内部瞬态、即用即删），
-    // 因此不设保险箱会话闸门（闸门只守明文出口）。
-    if (!currIsRemote && !activeTab.isRemote && !targetIsRemote) {
-      final involvesCrypt = await _pasteInvolvesCrypt();
-      if (involvesCrypt) {
-        await _pasteCryptAware(context, clearAfterPaste);
-        return;
-      }
-    }
-
-    try {
-      // 1. Calculate total size and gather all files
-      int totalBytes = 0;
-      final List<Map<String, dynamic>> itemsToProcess = [];
-
-      // 受限源（其它应用的 Android/data|obb 文件）Dart IO 不可见，
-      // 改走 Root/Shizuku shell（与浏览层一致的 /data/media/0 底层路径绕过）
-      bool? bypassUseRoot;
-      // 含 Android/{data,obb} 受限源时一律提前解析 bypass 模式：部分 ROM 的
-      // FUSE 层对受限文件「元数据可见、内容读取被拦」（typeSync 正常但复制
-      // 出 0 字节），_needsBypass 的 notFound 条件识别不到，仍需 shell 兜底。
-      if (_clipboardPaths.any((sp) => _needsBypass(sp) || _isRestrictedAndroidPath(sp))) {
-        bypassUseRoot = await _resolveBypassMode();
-        if (bypassUseRoot == null) {
-          // ① 零宽 / '/./' 变体通道（与浏览层「无需授权直访」、删除通道 ④ 同源，
-          //    无需 root/Shizuku/SAF 任何授权）：逐源探测可达性，全部可达时整批
-          //    走变体直拷。v3.5.8 起受限判定会先剥离变体标记，剪贴板里的受限源
-          //    不再「漏判成普通路径」落回 Dart IO —— 那个（意外的）旧行为正是
-          //    v3.5.8 之前「无授权也能复制/剪切出来」的原因，这里把该通道显式补回。
-          final restrictedSources =
-              _clipboardPaths.where(_isRestrictedAndroidPath).toList();
-          var variantReady =
-              restrictedSources.isNotEmpty &&
-              restrictedSources.length == _clipboardPaths.length;
-          if (variantReady) {
+        // 受限源（其它应用的 Android/data|obb 文件）Dart IO 不可见，
+        // 改走 Root/Shizuku shell（与浏览层一致的 /data/media/0 底层路径绕过）
+        bool? bypassUseRoot;
+        // 含 Android/{data,obb} 受限源时一律提前解析 bypass 模式：部分 ROM 的
+        // FUSE 层对受限文件「元数据可见、内容读取被拦」（typeSync 正常但复制
+        // 出 0 字节），_needsBypass 的 notFound 条件识别不到，仍需 shell 兜底。
+        if (_clipboardPaths.any(
+          (sp) => _needsBypass(sp) || _isRestrictedAndroidPath(sp),
+        )) {
+          bypassUseRoot = await _resolveBypassMode();
+          if (bypassUseRoot == null) {
+            // ① 零宽 / '/./' 变体通道（与浏览层「无需授权直访」、删除通道 ④ 同源，
+            //    无需 root/Shizuku/SAF 任何授权）：逐源探测可达性，全部可达时整批
+            //    走变体直拷。v3.5.8 起受限判定会先剥离变体标记，剪贴板里的受限源
+            //    不再「漏判成普通路径」落回 Dart IO —— 那个（意外的）旧行为正是
+            //    v3.5.8 之前「无授权也能复制/剪切出来」的原因，这里把该通道显式补回。
+            final restrictedSources = _clipboardPaths
+                .where(_isRestrictedAndroidPath)
+                .toList();
+            var variantReady =
+                restrictedSources.isNotEmpty &&
+                restrictedSources.length == _clipboardPaths.length;
+            if (variantReady) {
+              for (final sp in restrictedSources) {
+                if (await _typeViaNoAuthVariants(
+                      stripRestrictedVariantMarkers(sp),
+                    ) ==
+                    null) {
+                  variantReady = false;
+                  break;
+                }
+              }
+            }
+            if (variantReady) {
+              if (context.mounted) {
+                await _pasteRestrictedAndroidViaVariants(
+                  context,
+                  clearAfterPaste: clearAfterPaste,
+                );
+              }
+              return;
+            }
+            // ② 变体不可达（如已修补内核的设备）：回退 SAF 树授权读取链路。
+            //    纯 SAF 模式（无 root / 无 Shizuku）：浏览、删除均可行，读取经
+            //    ContentResolver 完成；上方精细链路依赖 shell（statItem/copyItem），
+            //    无 Shizuku 时全部不可用。逐源预授权（未授权会弹选择器），全部
+            //    就绪后整批走 SAF 读取链路。
+            var safReady = true;
             for (final sp in restrictedSources) {
-              if (await _typeViaNoAuthVariants(
-                    stripRestrictedVariantMarkers(sp),
-                  ) ==
-                  null) {
-                variantReady = false;
+              if (!await SafAndroidDataService.ensureTreeForPath(sp)) {
+                safReady = false;
                 break;
               }
             }
-          }
-          if (variantReady) {
-            if (context.mounted) {
-              await _pasteRestrictedAndroidViaVariants(
+            // 多选实际同目录，混合「受限+普通」源不会出现；一旦出现（或授权被拒）
+            // 维持原报错，不让普通源走错通道。
+            if (safReady &&
+                restrictedSources.length == _clipboardPaths.length) {
+              await _pasteRestrictedAndroidViaSaf(
                 context,
                 clearAfterPaste: clearAfterPaste,
               );
+              return;
             }
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    L10n.of(context).e1(
+                      Exception('Restricted source requires ROOT or Shizuku'),
+                    ),
+                  ),
+                  backgroundColor: Colors.redAccent,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+            throw Exception('Restricted source requires ROOT or Shizuku');
+          }
+          // 纯 Shizuku（无 root）时 shell 两种路径都读不到其它应用 Android/{data,obb}
+          // 文件内容（FUSE 只给元数据、底层 0660 无权限），必须经 SAF（ContentResolver）
+          // 读取。复制前先确保已授权，避免逐个文件复制时反复弹系统选择器打断流程。
+          // 旧实现用 hasAndroidDataAccess()/getAndroidObbTreeUri() 判断「是否已授权」，
+          // 隐含假设「存在一个覆盖所有包名的 Android/data 授权」——Android 11+ 上
+          // 根层级不可授权、一个 tree 只覆盖自己那个包名目录，该假设不成立。
+          // 改为按每个受限源所属的包名目录精确预授权（仅纯 Shizuku 场景，
+          // root 模式 shell 可直接读写，不需要 SAF 也不该弹选择器）。
+          if (bypassUseRoot == false) {
+            for (final sp in _clipboardPaths) {
+              if (_isRestrictedAndroidPath(sp)) {
+                await SafAndroidDataService.ensureTreeForPath(sp);
+              }
+            }
+          }
+        }
+
+        // 冲突处理与高亮目标（提前声明：剪切目录原子 rename 成功路径也需写入高亮）
+        ConflictResult? cachedResolution;
+        final Set<String> skippedPaths = {};
+        final List<String> finalTopLevelDestPaths = [];
+
+        for (final srcPath in _clipboardPaths) {
+          var type = FileSystemEntity.typeSync(srcPath);
+          final isSameFolder = p.dirname(srcPath) == currentPath;
+
+          if (isSameFolder && _isCut) {
+            if (context.mounted) {
+              await FileActionDialogs.showWarningDialog(
+                context,
+                title: L10n.of(context).msga45bac47,
+                content: 'Cannot cut and paste a file into the same folder.',
+              );
+            }
+            _clearActiveClipboard();
+            activeTab.isLoading = false;
+            notifyListeners();
             return;
           }
-          // ② 变体不可达（如已修补内核的设备）：回退 SAF 树授权读取链路。
-          //    纯 SAF 模式（无 root / 无 Shizuku）：浏览、删除均可行，读取经
-          //    ContentResolver 完成；上方精细链路依赖 shell（statItem/copyItem），
-          //    无 Shizuku 时全部不可用。逐源预授权（未授权会弹选择器），全部
-          //    就绪后整批走 SAF 读取链路。
-          var safReady = true;
-          for (final sp in restrictedSources) {
-            if (!await SafAndroidDataService.ensureTreeForPath(sp)) {
-              safReady = false;
+
+          // 受限源：typeSync 被 FUSE 拦截返回 notFound，经 shell stat 判定。
+          // 注意：某些 ROM 上 FUSE 层"元数据可见、内容读取被拦"——typeSync 返回 file、
+          // lengthSync 返回元数据大小，但 openRead 读流为空（复制出 0 字节）。
+          // 因此只要是受限 Android 路径且 bypass 可用，一律标记 restricted 走 shell cp，
+          // 不经过 Dart IO 流复制，从根本上避免 0 字节静默失败。
+          FileItemModel? restrictedStat;
+          final bool isRestrictedAndroid =
+              bypassUseRoot != null && _isRestrictedAndroidPath(srcPath);
+          if (type == FileSystemEntityType.notFound && isRestrictedAndroid) {
+            restrictedStat = await RootShizukuService.statItem(
+              srcPath,
+              useRoot: bypassUseRoot,
+            );
+            if (restrictedStat == null) continue; // 源已被外部删除
+            type = restrictedStat.isDirectory
+                ? FileSystemEntityType.directory
+                : FileSystemEntityType.file;
+          } else if (isRestrictedAndroid &&
+              type != FileSystemEntityType.notFound) {
+            // 元数据可见但内容可能被拦：用 shell stat 获取真实大小（Dart lengthSync 可能也被拦）
+            restrictedStat = await RootShizukuService.statItem(
+              srcPath,
+              useRoot: bypassUseRoot,
+            );
+          }
+
+          if (type == FileSystemEntityType.file) {
+            final file = File(srcPath);
+            final size = restrictedStat?.size ?? file.lengthSync();
+            totalBytes += size;
+
+            String destPath = p.join(currentPath, p.basename(srcPath));
+            if (isSameFolder && !_isCut) {
+              destPath = _getCopyUniquePath(destPath, false);
+            }
+
+            itemsToProcess.add({
+              'source': file,
+              'destPath': destPath,
+              'size': size,
+              'isDir': false,
+              if (isRestrictedAndroid) 'restricted': true,
+            });
+          } else if (type == FileSystemEntityType.directory) {
+            final dir = Directory(srcPath);
+
+            String topDestPath = p.join(currentPath, p.basename(srcPath));
+            if (isSameFolder && !_isCut) {
+              topDestPath = _getCopyUniquePath(topDestPath, true);
+            }
+
+            // 剪切目录优先整目录原子 rename（同卷瞬时完成、数据零风险）：
+            // 旧链路「枚举子树→逐文件搬移→删源」在子树枚举失败/不完整时会
+            // 静默删源，造成「目标空目录 + 原文件夹被删」的数据丢失；且大
+            // 目录枚举+逐文件搬移极慢。目标无同名条目时 rename 必然可行，
+            // 跨卷（EXDEV）等失败才回退下方 copy+delete 链路。
+            if (_isCut &&
+                FileSystemEntity.typeSync(topDestPath) ==
+                    FileSystemEntityType.notFound) {
+              try {
+                await dir.rename(topDestPath);
+                finalTopLevelDestPaths.add(topDestPath);
+                continue;
+              } catch (renameErr) {
+                debugPrint(
+                  'Dir atomic rename failed, fallback to copy+delete: '
+                  '$renameErr',
+                );
+              }
+            }
+
+            itemsToProcess.add({
+              'source': dir,
+              'destPath': topDestPath,
+              'size': 0,
+              'isDir': true,
+              if (isRestrictedAndroid) 'restricted': true,
+            });
+
+            if (isRestrictedAndroid) {
+              // 受限目录：listSync 被 FUSE 拦截（或元数据可见内容被拦），经 shell listFiles 递归收集
+              await _collectRestrictedDir(
+                srcPath,
+                topDestPath,
+                itemsToProcess,
+                bypassUseRoot!,
+                () => totalBytes,
+                (v) => totalBytes = v,
+              );
+            } else {
+              // 整树枚举 + 逐文件 lengthSync 移到 isolate 执行：大目录下这段
+              // 同步代码曾阻塞 UI 线程 5s+ 触发 ANR（issue #62）。
+              List<List<Object?>>? entries;
+              Object? enumErr;
+              try {
+                entries = await Isolate.run(
+                  () => _enumerateDirSubtreeIsolate(srcPath, false),
+                );
+                if (_isOperationCancelled) throw Exception('Cancelled');
+              } catch (e) {
+                enumErr = e;
+                entries = null;
+              }
+              // 剪切防护：枚举失败（isolate 异常）或「枚举结果为空但源目录
+              // 实际非空」（walk 内 listSync 被拒返回空列表）时，子树不完整，
+              // 继续执行会以「目标空目录 + 删除源目录」收场 = 数据丢失。
+              // 直接终止整个粘贴：不搬移、不删源、不清剪贴板，用户可重试。
+              final bool subtreeIncomplete =
+                  entries == null ||
+                  (entries.isEmpty && _dirHasChildrenSync(srcPath));
+              if (subtreeIncomplete) {
+                debugPrint(
+                  'Dir subtree enumerate incomplete '
+                  '($srcPath): $enumErr',
+                );
+                throw Exception(
+                  'Directory enumerate failed, cut aborted to protect data',
+                );
+              }
+              for (final entry in entries) {
+                final entityPath = entry[0] as String;
+                final isDir = entry[1] as bool;
+                final size = entry[2] as int;
+                final relPath = p.relative(entityPath, from: srcPath);
+                final destPath = p.join(topDestPath, relPath);
+                itemsToProcess.add({
+                  'source': isDir ? Directory(entityPath) : File(entityPath),
+                  'destPath': destPath,
+                  'size': size,
+                  'isDir': isDir,
+                });
+                if (!isDir) totalBytes += size;
+              }
+            }
+          }
+        }
+
+        // 2. Initialize progress tracking variables
+        int bytesProcessed = 0;
+        final stopwatch = Stopwatch()..start();
+        final totalFiles = itemsToProcess.length;
+
+        progressNotifier.value = FileOperationProgress(
+          totalFiles: totalFiles,
+          currentFileIndex: 1,
+          currentFileName: 'Starting...',
+          percentage: 0.0,
+          speedMBs: 0.0,
+          eta: Duration.zero,
+          totalBytes: totalBytes > 0 ? totalBytes : 1,
+          bytesProcessed: 0,
+        );
+
+        // 3. Process items sequentially
+        for (int i = 0; i < itemsToProcess.length; i++) {
+          if (_isOperationCancelled) {
+            throw Exception('Cancelled');
+          }
+
+          final item = itemsToProcess[i];
+          final source = item['source'];
+          String destPath = item['destPath'];
+          final int size = item['size'];
+          final bool isDir = item['isDir'];
+
+          final fileName = p.basename(source.path);
+          // 当前文件已处理字节（内圈进度）：每个文件重置。
+          int currentFileBytes = 0;
+
+          // Check if this item is within a skipped directory tree
+          bool isSkipped = false;
+          for (final skipped in skippedPaths) {
+            if (p.isWithin(skipped, destPath) || destPath == skipped) {
+              isSkipped = true;
               break;
             }
           }
-          // 多选实际同目录，混合「受限+普通」源不会出现；一旦出现（或授权被拒）
-          // 维持原报错，不让普通源走错通道。
-          if (safReady && restrictedSources.length == _clipboardPaths.length) {
-            await _pasteRestrictedAndroidViaSaf(
-              context,
-              clearAfterPaste: clearAfterPaste,
-            );
-            return;
-          }
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(L10n.of(context)
-                    .e1(Exception('Restricted source requires ROOT or Shizuku'))),
-                backgroundColor: Colors.redAccent,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-          throw Exception('Restricted source requires ROOT or Shizuku');
-        }
-        // 纯 Shizuku（无 root）时 shell 两种路径都读不到其它应用 Android/{data,obb}
-        // 文件内容（FUSE 只给元数据、底层 0660 无权限），必须经 SAF（ContentResolver）
-        // 读取。复制前先确保已授权，避免逐个文件复制时反复弹系统选择器打断流程。
-        // 旧实现用 hasAndroidDataAccess()/getAndroidObbTreeUri() 判断「是否已授权」，
-        // 隐含假设「存在一个覆盖所有包名的 Android/data 授权」——Android 11+ 上
-        // 根层级不可授权、一个 tree 只覆盖自己那个包名目录，该假设不成立。
-        // 改为按每个受限源所属的包名目录精确预授权（仅纯 Shizuku 场景，
-        // root 模式 shell 可直接读写，不需要 SAF 也不该弹选择器）。
-        if (bypassUseRoot == false) {
-          for (final sp in _clipboardPaths) {
-            if (_isRestrictedAndroidPath(sp)) {
-              await SafAndroidDataService.ensureTreeForPath(sp);
+
+          if (isSkipped) {
+            if (!isDir) {
+              totalBytes -= size;
             }
-          }
-        }
-      }
-
-      // 冲突处理与高亮目标（提前声明：剪切目录原子 rename 成功路径也需写入高亮）
-      ConflictResult? cachedResolution;
-      final Set<String> skippedPaths = {};
-      final List<String> finalTopLevelDestPaths = [];
-
-      for (final srcPath in _clipboardPaths) {
-        var type = FileSystemEntity.typeSync(srcPath);
-        final isSameFolder = p.dirname(srcPath) == currentPath;
-
-        if (isSameFolder && _isCut) {
-          if (context.mounted) {
-            await FileActionDialogs.showWarningDialog(
-              context,
-              title: L10n.of(context).msga45bac47,
-              content: 'Cannot cut and paste a file into the same folder.',
-            );
-          }
-          _clearActiveClipboard();
-          activeTab.isLoading = false;
-          notifyListeners();
-          return;
-        }
-
-        // 受限源：typeSync 被 FUSE 拦截返回 notFound，经 shell stat 判定。
-        // 注意：某些 ROM 上 FUSE 层"元数据可见、内容读取被拦"——typeSync 返回 file、
-        // lengthSync 返回元数据大小，但 openRead 读流为空（复制出 0 字节）。
-        // 因此只要是受限 Android 路径且 bypass 可用，一律标记 restricted 走 shell cp，
-        // 不经过 Dart IO 流复制，从根本上避免 0 字节静默失败。
-        FileItemModel? restrictedStat;
-        final bool isRestrictedAndroid = bypassUseRoot != null && _isRestrictedAndroidPath(srcPath);
-        if (type == FileSystemEntityType.notFound && isRestrictedAndroid) {
-          restrictedStat = await RootShizukuService.statItem(srcPath, useRoot: bypassUseRoot);
-          if (restrictedStat == null) continue; // 源已被外部删除
-          type = restrictedStat.isDirectory
-              ? FileSystemEntityType.directory
-              : FileSystemEntityType.file;
-        } else if (isRestrictedAndroid && type != FileSystemEntityType.notFound) {
-          // 元数据可见但内容可能被拦：用 shell stat 获取真实大小（Dart lengthSync 可能也被拦）
-          restrictedStat = await RootShizukuService.statItem(srcPath, useRoot: bypassUseRoot);
-        }
-
-        if (type == FileSystemEntityType.file) {
-          final file = File(srcPath);
-          final size = restrictedStat?.size ?? file.lengthSync();
-          totalBytes += size;
-
-          String destPath = p.join(currentPath, p.basename(srcPath));
-          if (isSameFolder && !_isCut) {
-            destPath = _getCopyUniquePath(destPath, false);
+            continue;
           }
 
-          itemsToProcess.add({
-            'source': file,
-            'destPath': destPath,
-            'size': size,
-            'isDir': false,
-            if (isRestrictedAndroid) 'restricted': true,
-          });
-        } else if (type == FileSystemEntityType.directory) {
-          final dir = Directory(srcPath);
+          String finalDestPath = destPath;
+          bool shouldProcess = true;
 
-          String topDestPath = p.join(currentPath, p.basename(srcPath));
-          if (isSameFolder && !_isCut) {
-            topDestPath = _getCopyUniquePath(topDestPath, true);
-          }
+          // Check if there is a conflict
+          final destExists =
+              FileSystemEntity.typeSync(destPath) !=
+              FileSystemEntityType.notFound;
+          if (destExists) {
+            ConflictDialogResponse? response;
+            ConflictResult? resolution = cachedResolution;
 
-          // 剪切目录优先整目录原子 rename（同卷瞬时完成、数据零风险）：
-          // 旧链路「枚举子树→逐文件搬移→删源」在子树枚举失败/不完整时会
-          // 静默删源，造成「目标空目录 + 原文件夹被删」的数据丢失；且大
-          // 目录枚举+逐文件搬移极慢。目标无同名条目时 rename 必然可行，
-          // 跨卷（EXDEV）等失败才回退下方 copy+delete 链路。
-          if (_isCut &&
-              FileSystemEntity.typeSync(topDestPath) ==
-                  FileSystemEntityType.notFound) {
-            try {
-              await dir.rename(topDestPath);
-              finalTopLevelDestPaths.add(topDestPath);
-              continue;
-            } catch (renameErr) {
-              debugPrint(
-                  'Dir atomic rename failed, fallback to copy+delete: '
-                  '$renameErr');
-            }
-          }
+            if (resolution == null) {
+              if (context.mounted) {
+                response = await ConflictDialog.show(
+                  context,
+                  fileName: fileName,
+                  sourceFile: File(source.path),
+                  destFile: File(destPath),
+                );
 
-          itemsToProcess.add({
-            'source': dir,
-            'destPath': topDestPath,
-            'size': 0,
-            'isDir': true,
-            if (isRestrictedAndroid) 'restricted': true,
-          });
-
-          if (isRestrictedAndroid) {
-            // 受限目录：listSync 被 FUSE 拦截（或元数据可见内容被拦），经 shell listFiles 递归收集
-            await _collectRestrictedDir(
-              srcPath, topDestPath, itemsToProcess, bypassUseRoot!,
-              () => totalBytes, (v) => totalBytes = v,
-            );
-          } else {
-            // 整树枚举 + 逐文件 lengthSync 移到 isolate 执行：大目录下这段
-            // 同步代码曾阻塞 UI 线程 5s+ 触发 ANR（issue #62）。
-            List<List<Object?>>? entries;
-            Object? enumErr;
-            try {
-              entries = await Isolate.run(
-                () => _enumerateDirSubtreeIsolate(srcPath, false),
-              );
-              if (_isOperationCancelled) throw Exception('Cancelled');
-            } catch (e) {
-              enumErr = e;
-              entries = null;
-            }
-            // 剪切防护：枚举失败（isolate 异常）或「枚举结果为空但源目录
-            // 实际非空」（walk 内 listSync 被拒返回空列表）时，子树不完整，
-            // 继续执行会以「目标空目录 + 删除源目录」收场 = 数据丢失。
-            // 直接终止整个粘贴：不搬移、不删源、不清剪贴板，用户可重试。
-            final bool subtreeIncomplete = entries == null ||
-                (entries.isEmpty && _dirHasChildrenSync(srcPath));
-            if (subtreeIncomplete) {
-              debugPrint('Dir subtree enumerate incomplete '
-                  '($srcPath): $enumErr');
-              throw Exception(
-                  'Directory enumerate failed, cut aborted to protect data');
-            }
-            for (final entry in entries) {
-              final entityPath = entry[0] as String;
-              final isDir = entry[1] as bool;
-              final size = entry[2] as int;
-              final relPath = p.relative(entityPath, from: srcPath);
-              final destPath = p.join(topDestPath, relPath);
-              itemsToProcess.add({
-                'source': isDir ? Directory(entityPath) : File(entityPath),
-                'destPath': destPath,
-                'size': size,
-                'isDir': isDir,
-              });
-              if (!isDir) totalBytes += size;
-            }
-          }
-        }
-      }
-
-      // 2. Initialize progress tracking variables
-      int bytesProcessed = 0;
-      final stopwatch = Stopwatch()..start();
-      final totalFiles = itemsToProcess.length;
-
-      progressNotifier.value = FileOperationProgress(
-        totalFiles: totalFiles,
-        currentFileIndex: 1,
-        currentFileName: 'Starting...',
-        percentage: 0.0,
-        speedMBs: 0.0,
-        eta: Duration.zero,
-        totalBytes: totalBytes > 0 ? totalBytes : 1,
-        bytesProcessed: 0,
-      );
-
-      // 3. Process items sequentially
-      for (int i = 0; i < itemsToProcess.length; i++) {
-        if (_isOperationCancelled) {
-          throw Exception('Cancelled');
-        }
-
-        final item = itemsToProcess[i];
-        final source = item['source'];
-        String destPath = item['destPath'];
-        final int size = item['size'];
-        final bool isDir = item['isDir'];
-
-        final fileName = p.basename(source.path);
-        // 当前文件已处理字节（内圈进度）：每个文件重置。
-        int currentFileBytes = 0;
-
-        // Check if this item is within a skipped directory tree
-        bool isSkipped = false;
-        for (final skipped in skippedPaths) {
-          if (p.isWithin(skipped, destPath) || destPath == skipped) {
-            isSkipped = true;
-            break;
-          }
-        }
-
-        if (isSkipped) {
-          if (!isDir) {
-            totalBytes -= size;
-          }
-          continue;
-        }
-
-        String finalDestPath = destPath;
-        bool shouldProcess = true;
-
-        // Check if there is a conflict
-        final destExists = FileSystemEntity.typeSync(destPath) != FileSystemEntityType.notFound;
-        if (destExists) {
-          ConflictDialogResponse? response;
-          ConflictResult? resolution = cachedResolution;
-
-          if (resolution == null) {
-            if (context.mounted) {
-              response = await ConflictDialog.show(
-                context,
-                fileName: fileName,
-                sourceFile: File(source.path),
-                destFile: File(destPath),
-              );
-
-              if (response != null) {
-                resolution = response.result;
-                if (response.applyToAll &&
-                    (resolution == ConflictResult.overwrite ||
-                     resolution == ConflictResult.keepBoth ||
-                     resolution == ConflictResult.skip)) {
-                  cachedResolution = resolution;
+                if (response != null) {
+                  resolution = response.result;
+                  if (response.applyToAll &&
+                      (resolution == ConflictResult.overwrite ||
+                          resolution == ConflictResult.keepBoth ||
+                          resolution == ConflictResult.skip)) {
+                    cachedResolution = resolution;
+                  }
+                } else {
+                  resolution = ConflictResult.cancel;
                 }
               } else {
                 resolution = ConflictResult.cancel;
               }
+            }
+
+            if (resolution == ConflictResult.cancel) {
+              throw Exception('Cancelled');
+            } else if (resolution == ConflictResult.skip) {
+              shouldProcess = false;
+              skippedPaths.add(destPath);
+            } else if (resolution == ConflictResult.keepBoth) {
+              finalDestPath = _getUniquePath(destPath, isDir);
+              if (isDir) {
+                _updateSubsequentDestPaths(
+                  itemsToProcess,
+                  i + 1,
+                  destPath,
+                  finalDestPath,
+                );
+              }
+            } else if (resolution == ConflictResult.rename) {
+              final customName = response?.customName ?? fileName;
+              finalDestPath = p.join(p.dirname(destPath), customName);
+              finalDestPath = _getUniquePath(finalDestPath, isDir);
+              if (isDir) {
+                _updateSubsequentDestPaths(
+                  itemsToProcess,
+                  i + 1,
+                  destPath,
+                  finalDestPath,
+                );
+              }
+            } else if (resolution == ConflictResult.overwrite) {
+              // Overwrite: we do nothing to the path. If it's a file, it will overwrite it.
+              // If it's a folder, it will merge it.
+            }
+          }
+
+          if (!shouldProcess) {
+            if (!isDir) {
+              totalBytes -= size;
+            }
+            continue;
+          }
+
+          final isTopLevel = _clipboardPaths.contains(source.path);
+          if (isTopLevel) {
+            finalTopLevelDestPaths.add(finalDestPath);
+          }
+
+          double basePercent = totalBytes > 0
+              ? (bytesProcessed / totalBytes)
+              : (i / totalFiles);
+          progressNotifier.value = FileOperationProgress(
+            totalFiles: totalFiles,
+            currentFileIndex: i + 1,
+            currentFileName: fileName,
+            percentage: basePercent,
+            speedMBs: stopwatch.elapsedMilliseconds > 0
+                ? (bytesProcessed / (1024 * 1024)) /
+                      (stopwatch.elapsed.inMilliseconds / 1000.0)
+                : 0.0,
+            eta: Duration.zero,
+            totalBytes: totalBytes > 0 ? totalBytes : 1,
+            bytesProcessed: bytesProcessed,
+            currentFileBytes: 0,
+            currentFileTotal: size,
+          );
+
+          // 受限源（其它应用的 Android/data|obb）：Dart IO 读写均被 FUSE 拦截，
+          // 复制/删除改走 Root/Shizuku shell（cp/mv 一条命令，无逐块进度）。
+          // 移动（剪切）优先用原子 mv（同文件系统内其它文件管理器经 FUSE 路径
+          // 已验证可行），避免 copy+rm 在 rm 失败时留下副本；mv 失败（跨文件
+          // 系统 EXDEV 等）回退 copy + delete。
+          if (item['restricted'] == true && bypassUseRoot != null) {
+            final srcPath = source.path as String;
+            final parentDir = Directory(p.dirname(finalDestPath));
+            if (!parentDir.existsSync()) {
+              await parentDir.create(recursive: true);
+            }
+            if (_isCut) {
+              bool moved = false;
+              try {
+                await RootShizukuService.moveItem(
+                  srcPath,
+                  finalDestPath,
+                  useRoot: bypassUseRoot,
+                );
+                moved = true;
+              } catch (e) {
+                debugPrint(
+                  'Restricted moveItem failed, fallback copy+delete: $e',
+                );
+              }
+              if (!moved) {
+                if (isDir) {
+                  final destDir = Directory(finalDestPath);
+                  if (!destDir.existsSync()) {
+                    await destDir.create(recursive: true);
+                  }
+                } else {
+                  await RootShizukuService.copyItem(
+                    srcPath,
+                    finalDestPath,
+                    useRoot: bypassUseRoot,
+                  );
+                }
+                try {
+                  await RootShizukuService.deleteItem(
+                    srcPath,
+                    useRoot: bypassUseRoot,
+                  );
+                } catch (e) {
+                  debugPrint('Restricted source delete failed after cut: $e');
+                }
+              }
             } else {
-              resolution = ConflictResult.cancel;
-            }
-          }
-
-          if (resolution == ConflictResult.cancel) {
-            throw Exception('Cancelled');
-          } else if (resolution == ConflictResult.skip) {
-            shouldProcess = false;
-            skippedPaths.add(destPath);
-          } else if (resolution == ConflictResult.keepBoth) {
-            finalDestPath = _getUniquePath(destPath, isDir);
-            if (isDir) {
-              _updateSubsequentDestPaths(itemsToProcess, i + 1, destPath, finalDestPath);
-            }
-          } else if (resolution == ConflictResult.rename) {
-            final customName = response?.customName ?? fileName;
-            finalDestPath = p.join(p.dirname(destPath), customName);
-            finalDestPath = _getUniquePath(finalDestPath, isDir);
-            if (isDir) {
-              _updateSubsequentDestPaths(itemsToProcess, i + 1, destPath, finalDestPath);
-            }
-          } else if (resolution == ConflictResult.overwrite) {
-            // Overwrite: we do nothing to the path. If it's a file, it will overwrite it.
-            // If it's a folder, it will merge it.
-          }
-        }
-
-        if (!shouldProcess) {
-          if (!isDir) {
-            totalBytes -= size;
-          }
-          continue;
-        }
-
-        final isTopLevel = _clipboardPaths.contains(source.path);
-        if (isTopLevel) {
-          finalTopLevelDestPaths.add(finalDestPath);
-        }
-
-        double basePercent = totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles);
-        progressNotifier.value = FileOperationProgress(
-          totalFiles: totalFiles,
-          currentFileIndex: i + 1,
-          currentFileName: fileName,
-          percentage: basePercent,
-          speedMBs: stopwatch.elapsedMilliseconds > 0 
-              ? (bytesProcessed / (1024 * 1024)) / (stopwatch.elapsed.inMilliseconds / 1000.0)
-              : 0.0,
-          eta: Duration.zero,
-          totalBytes: totalBytes > 0 ? totalBytes : 1,
-          bytesProcessed: bytesProcessed,
-          currentFileBytes: 0,
-          currentFileTotal: size,
-        );
-
-        // 受限源（其它应用的 Android/data|obb）：Dart IO 读写均被 FUSE 拦截，
-        // 复制/删除改走 Root/Shizuku shell（cp/mv 一条命令，无逐块进度）。
-        // 移动（剪切）优先用原子 mv（同文件系统内其它文件管理器经 FUSE 路径
-        // 已验证可行），避免 copy+rm 在 rm 失败时留下副本；mv 失败（跨文件
-        // 系统 EXDEV 等）回退 copy + delete。
-        if (item['restricted'] == true && bypassUseRoot != null) {
-          final srcPath = source.path as String;
-          final parentDir = Directory(p.dirname(finalDestPath));
-          if (!parentDir.existsSync()) {
-            await parentDir.create(recursive: true);
-          }
-          if (_isCut) {
-            bool moved = false;
-            try {
-              await RootShizukuService.moveItem(srcPath, finalDestPath, useRoot: bypassUseRoot);
-              moved = true;
-            } catch (e) {
-              debugPrint('Restricted moveItem failed, fallback copy+delete: $e');
-            }
-            if (!moved) {
               if (isDir) {
                 final destDir = Directory(finalDestPath);
                 if (!destDir.existsSync()) {
                   await destDir.create(recursive: true);
                 }
               } else {
-                await RootShizukuService.copyItem(srcPath, finalDestPath, useRoot: bypassUseRoot);
+                await RootShizukuService.copyItem(
+                  srcPath,
+                  finalDestPath,
+                  useRoot: bypassUseRoot,
+                );
               }
-              try {
-                await RootShizukuService.deleteItem(srcPath, useRoot: bypassUseRoot);
-              } catch (e) {
-                debugPrint('Restricted source delete failed after cut: $e');
-              }
+            }
+            bytesProcessed += size;
+            final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
+            final speed = elapsedSeconds > 0
+                ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds
+                : 0.0;
+            progressNotifier.value = FileOperationProgress(
+              totalFiles: totalFiles,
+              currentFileIndex: i + 1,
+              currentFileName: fileName,
+              percentage: totalBytes > 0
+                  ? (bytesProcessed / totalBytes)
+                  : (i / totalFiles),
+              speedMBs: speed,
+              eta: Duration.zero,
+              totalBytes: totalBytes > 0 ? totalBytes : 1,
+              bytesProcessed: bytesProcessed,
+              currentFileBytes: size,
+              currentFileTotal: size,
+            );
+            continue;
+          }
+
+          if (isDir) {
+            final destDir = Directory(finalDestPath);
+            if (!destDir.existsSync()) {
+              await destDir.create(recursive: true);
             }
           } else {
-            if (isDir) {
-              final destDir = Directory(finalDestPath);
-              if (!destDir.existsSync()) {
-                await destDir.create(recursive: true);
+            final parentDir = Directory(p.dirname(finalDestPath));
+            if (!parentDir.existsSync()) {
+              await parentDir.create(recursive: true);
+            }
+
+            final srcFile = source as File;
+            final destFile = File(finalDestPath);
+
+            if (_isCut) {
+              try {
+                if (destFile.existsSync()) {
+                  await destFile.delete();
+                }
+                await srcFile.rename(finalDestPath);
+                bytesProcessed += size;
+              } catch (_) {
+                await _copyFileWithProgress(
+                  srcFile,
+                  destFile,
+                  onChunkCopied: (chunkSize) {
+                    bytesProcessed += chunkSize;
+                    currentFileBytes += chunkSize;
+                    final elapsedSeconds =
+                        stopwatch.elapsed.inMilliseconds / 1000.0;
+                    final speed = elapsedSeconds > 0
+                        ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds
+                        : 0.0;
+                    final remainingBytes = totalBytes - bytesProcessed;
+                    final etaSeconds = speed > 0
+                        ? (remainingBytes / (1024 * 1024)) / speed
+                        : 0.0;
+
+                    progressNotifier.value = FileOperationProgress(
+                      totalFiles: totalFiles,
+                      currentFileIndex: i + 1,
+                      currentFileName: fileName,
+                      percentage: totalBytes > 0
+                          ? (bytesProcessed / totalBytes)
+                          : (i / totalFiles),
+                      speedMBs: speed,
+                      eta: Duration(seconds: etaSeconds.round()),
+                      totalBytes: totalBytes > 0 ? totalBytes : 1,
+                      bytesProcessed: bytesProcessed,
+                      currentFileBytes: currentFileBytes,
+                      currentFileTotal: size,
+                    );
+                  },
+                );
+                // 受限源防护：FUSE 元数据可见但内容被拦时 Dart IO 会复制出
+                // 0 字节文件，校验大小并回退 shell copyItem 重试。
+                await _verifyAndRetryRestrictedCopy(
+                  srcFile.path,
+                  finalDestPath,
+                  size,
+                  bypassUseRoot,
+                );
+                // 源文件删除失败不应中断整个剪切流程（避免剪切变复制 + 剪贴板不消失）
+                try {
+                  await srcFile.delete();
+                } catch (delErr) {
+                  debugPrint(
+                    'Cut source file delete failed (already copied): $delErr',
+                  );
+                }
               }
             } else {
-              await RootShizukuService.copyItem(srcPath, finalDestPath, useRoot: bypassUseRoot);
-            }
-          }
-          bytesProcessed += size;
-          final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-          final speed = elapsedSeconds > 0 ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds : 0.0;
-          progressNotifier.value = FileOperationProgress(
-            totalFiles: totalFiles,
-            currentFileIndex: i + 1,
-            currentFileName: fileName,
-            percentage: totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles),
-            speedMBs: speed,
-            eta: Duration.zero,
-            totalBytes: totalBytes > 0 ? totalBytes : 1,
-            bytesProcessed: bytesProcessed,
-            currentFileBytes: size,
-            currentFileTotal: size,
-          );
-          continue;
-        }
-
-        if (isDir) {
-          final destDir = Directory(finalDestPath);
-          if (!destDir.existsSync()) {
-            await destDir.create(recursive: true);
-          }
-        } else {
-          final parentDir = Directory(p.dirname(finalDestPath));
-          if (!parentDir.existsSync()) {
-            await parentDir.create(recursive: true);
-          }
-
-          final srcFile = source as File;
-          final destFile = File(finalDestPath);
-
-          if (_isCut) {
-            try {
-              if (destFile.existsSync()) {
-                await destFile.delete();
-              }
-              await srcFile.rename(finalDestPath);
-              bytesProcessed += size;
-            } catch (_) {
               await _copyFileWithProgress(
                 srcFile,
                 destFile,
                 onChunkCopied: (chunkSize) {
                   bytesProcessed += chunkSize;
                   currentFileBytes += chunkSize;
-                  final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-                  final speed = elapsedSeconds > 0 ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds : 0.0;
+                  final elapsedSeconds =
+                      stopwatch.elapsed.inMilliseconds / 1000.0;
+                  final speed = elapsedSeconds > 0
+                      ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds
+                      : 0.0;
                   final remainingBytes = totalBytes - bytesProcessed;
-                  final etaSeconds = speed > 0 ? (remainingBytes / (1024 * 1024)) / speed : 0.0;
+                  final etaSeconds = speed > 0
+                      ? (remainingBytes / (1024 * 1024)) / speed
+                      : 0.0;
 
                   progressNotifier.value = FileOperationProgress(
                     totalFiles: totalFiles,
                     currentFileIndex: i + 1,
                     currentFileName: fileName,
-                    percentage: totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles),
+                    percentage: totalBytes > 0
+                        ? (bytesProcessed / totalBytes)
+                        : (i / totalFiles),
                     speedMBs: speed,
                     eta: Duration(seconds: etaSeconds.round()),
                     totalBytes: totalBytes > 0 ? totalBytes : 1,
@@ -9934,167 +10894,147 @@ class FileManagerProvider extends ChangeNotifier {
               // 受限源防护：FUSE 元数据可见但内容被拦时 Dart IO 会复制出
               // 0 字节文件，校验大小并回退 shell copyItem 重试。
               await _verifyAndRetryRestrictedCopy(
-                srcFile.path, finalDestPath, size, bypassUseRoot);
-              // 源文件删除失败不应中断整个剪切流程（避免剪切变复制 + 剪贴板不消失）
-              try {
-                await srcFile.delete();
-              } catch (delErr) {
-                debugPrint('Cut source file delete failed (already copied): $delErr');
-              }
+                srcFile.path,
+                finalDestPath,
+                size,
+                bypassUseRoot,
+              );
             }
-          } else {
-            await _copyFileWithProgress(
-              srcFile,
-              destFile,
-              onChunkCopied: (chunkSize) {
-                bytesProcessed += chunkSize;
-                currentFileBytes += chunkSize;
-                final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-                final speed = elapsedSeconds > 0 ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds : 0.0;
-                final remainingBytes = totalBytes - bytesProcessed;
-                final etaSeconds = speed > 0 ? (remainingBytes / (1024 * 1024)) / speed : 0.0;
+          }
+        }
 
-                progressNotifier.value = FileOperationProgress(
-                  totalFiles: totalFiles,
-                  currentFileIndex: i + 1,
-                  currentFileName: fileName,
-                  percentage: totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles),
-                  speedMBs: speed,
-                  eta: Duration(seconds: etaSeconds.round()),
-                  totalBytes: totalBytes > 0 ? totalBytes : 1,
-                  bytesProcessed: bytesProcessed,
-                  currentFileBytes: currentFileBytes,
-                  currentFileTotal: size,
+        if (_isCut) {
+          // 源目录删除采用容错策略：单个失败不应中断整个流程，
+          // 否则会导致剪切变复制且剪贴板不自动消失。
+          final cutSourcePaths = List<String>.from(_clipboardPaths);
+          for (final srcPath in _clipboardPaths) {
+            // 受限源目录：Dart IO typeSync 被 FUSE 拦截返回 notFound，走 shell rm
+            if (bypassUseRoot != null && _needsBypass(srcPath)) {
+              try {
+                await RootShizukuService.deleteItem(
+                  srcPath,
+                  useRoot: bypassUseRoot,
                 );
-              },
-            );
-            // 受限源防护：FUSE 元数据可见但内容被拦时 Dart IO 会复制出
-            // 0 字节文件，校验大小并回退 shell copyItem 重试。
-            await _verifyAndRetryRestrictedCopy(
-              srcFile.path, finalDestPath, size, bypassUseRoot);
-          }
-        }
-      }
-
-      if (_isCut) {
-        // 源目录删除采用容错策略：单个失败不应中断整个流程，
-        // 否则会导致剪切变复制且剪贴板不自动消失。
-        final cutSourcePaths = List<String>.from(_clipboardPaths);
-        for (final srcPath in _clipboardPaths) {
-          // 受限源目录：Dart IO typeSync 被 FUSE 拦截返回 notFound，走 shell rm
-          if (bypassUseRoot != null && _needsBypass(srcPath)) {
-            try {
-              await RootShizukuService.deleteItem(srcPath, useRoot: bypassUseRoot);
-            } catch (delErr) {
-              debugPrint('Cut restricted source dir delete failed: $delErr');
-            }
-            continue;
-          }
-          final type = FileSystemEntity.typeSync(srcPath);
-          if (type == FileSystemEntityType.directory) {
-            final dir = Directory(srcPath);
-            if (dir.existsSync()) {
-              try {
-                await dir.delete(recursive: true);
               } catch (delErr) {
-                debugPrint('Cut source dir delete failed (already copied): $delErr');
+                debugPrint('Cut restricted source dir delete failed: $delErr');
+              }
+              continue;
+            }
+            final type = FileSystemEntity.typeSync(srcPath);
+            if (type == FileSystemEntityType.directory) {
+              final dir = Directory(srcPath);
+              if (dir.existsSync()) {
+                try {
+                  await dir.delete(recursive: true);
+                } catch (delErr) {
+                  debugPrint(
+                    'Cut source dir delete failed (already copied): $delErr',
+                  );
+                }
               }
             }
           }
+          // 剪切完成后即时裁剪媒体列表，防止分类页残留已移走的文件
+          MediaProvider.instance?.pruneDeletedMediaPaths(cutSourcePaths);
         }
-        // 剪切完成后即时裁剪媒体列表，防止分类页残留已移走的文件
-        MediaProvider.instance?.pruneDeletedMediaPaths(cutSourcePaths);
-      }
 
-      if (_isCut && _sourceArchiveForCut != null && _internalSourcePathsForCut != null) {
-        try {
-          await ArchiveService.deleteItemsFromArchive(
-            archivePath: _sourceArchiveForCut!,
-            internalPathsToDelete: _internalSourcePathsForCut!,
-          );
-        } catch (delErr) {
-          debugPrint('Cut archive item delete failed: $delErr');
-        }
-      }
-
-      if (clearAfterPaste) {
-        _clearActiveClipboard();
-      }
-      
-      _highlightedPaths.clear();
-      _highlightedPaths.addAll(finalTopLevelDestPaths);
-      _shouldScrollToHighlight = true;
-
-      Timer(const Duration(milliseconds: 2000), () {
-        bool changed = false;
-        for (final path in finalTopLevelDestPaths) {
-          if (_highlightedPaths.remove(path)) {
-            changed = true;
+        if (_isCut &&
+            _sourceArchiveForCut != null &&
+            _internalSourcePathsForCut != null) {
+          try {
+            await ArchiveService.deleteItemsFromArchive(
+              archivePath: _sourceArchiveForCut!,
+              internalPathsToDelete: _internalSourcePathsForCut!,
+            );
+          } catch (delErr) {
+            debugPrint('Cut archive item delete failed: $delErr');
           }
         }
-        if (changed) {
-          notifyListeners();
-        }
-      });
 
-    } catch (e) {
-      debugPrint('Error pasting file: $e');
-      // 用户可见的失败反馈：此前只 debugPrint，剪切/复制失败时 UI 无任何
-      // 提示（用户无从得知操作未完成）。取消操作保持静默。
-      final isCancelled = e.toString().contains('Cancelled');
-      if (!isCancelled && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(L10n.of(context).e1(e)),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        if (clearAfterPaste) {
+          _clearActiveClipboard();
+        }
+
+        _highlightedPaths.clear();
+        _highlightedPaths.addAll(finalTopLevelDestPaths);
+        _shouldScrollToHighlight = true;
+
+        Timer(const Duration(milliseconds: 2000), () {
+          bool changed = false;
+          for (final path in finalTopLevelDestPaths) {
+            if (_highlightedPaths.remove(path)) {
+              changed = true;
+            }
+          }
+          if (changed) {
+            notifyListeners();
+          }
+        });
+      } catch (e) {
+        debugPrint('Error pasting file: $e');
+        // 用户可见的失败反馈：此前只 debugPrint，剪切/复制失败时 UI 无任何
+        // 提示（用户无从得知操作未完成）。取消操作保持静默。
+        final isCancelled = e.toString().contains('Cancelled');
+        if (!isCancelled && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).e1(e)),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } finally {
+        progressNotifier.value = null;
+        activeTab.isLoading = false;
+        _isPasting = false;
+        // 去掉500ms硬延迟，文件复制完成后立即刷新（文件系统已落盘）
+        await loadDirectory(currentPath, showLoading: false, clearCache: true);
+        // 如果是剪切操作，刷新本地源目录
+        final sourceDir = savedSourcePath != null
+            ? p.dirname(savedSourcePath)
+            : null;
+        if (sourceDir != null && sourceDir != currentPath) {
+          for (int i = 0; i < _tabs.length; i++) {
+            if (!_tabs[i].isRemote && _tabs[i].currentPath == sourceDir) {
+              await loadDirectoryForTab(
+                i,
+                sourceDir,
+                showLoading: false,
+                clearCache: true,
+              );
+              break;
+            }
+          }
+        }
+        notifyListeners();
       }
     } finally {
-      progressNotifier.value = null;
-      activeTab.isLoading = false;
-      _isPasting = false;
-      // 去掉500ms硬延迟，文件复制完成后立即刷新（文件系统已落盘）
-      await loadDirectory(currentPath, showLoading: false, clearCache: true);
-      // 如果是剪切操作，刷新本地源目录
-      final sourceDir = savedSourcePath != null ? p.dirname(savedSourcePath) : null;
-      if (sourceDir != null && sourceDir != currentPath) {
-        for (int i = 0; i < _tabs.length; i++) {
-          if (!_tabs[i].isRemote && _tabs[i].currentPath == sourceDir) {
-            await loadDirectoryForTab(i, sourceDir, showLoading: false, clearCache: true);
-            break;
-          }
-        }
+      // 远程粘贴/上传完成后，保持 activeTab 在目标远程 pane，使顶部地址栏
+      // 与当前查看的远程窗口保持一致。本地粘贴则恢复原来的 activeTab。
+      if (!targetIsRemote) {
+        _activeTabIndex = oldIndex;
       }
-      notifyListeners();
-    }
-  } finally {
-    // 远程粘贴/上传完成后，保持 activeTab 在目标远程 pane，使顶部地址栏
-    // 与当前查看的远程窗口保持一致。本地粘贴则恢复原来的 activeTab。
-    if (!targetIsRemote) {
-      _activeTabIndex = oldIndex;
     }
   }
-}
 
-// ── 无授权直访（变体）与纯 SAF 模式（无 root / 无 Shizuku）的受限目录粘贴链路 ──
-//
-// 背景一（变体通道，_pasteRestrictedAndroidViaVariants）：部分设备内核的
-// case-fold 会忽略零宽字符（U+200B），FUSE 对 /Android/{data,obb} 的访问控制
-// 按路径串匹配 ⇒ 注入零宽（或 '/./' 组件）的变体路径可用标准 Dart IO 直读。
-// 浏览层的「无需授权直访」与删除通道 ④ 一直依赖它；v3.5.8 之前复制/剪切也是
-// 靠剪贴板变体路径「漏判成普通路径」意外走通的（v3.5.8 修正判定后反而失效）。
-// 这里把它显式补回：无需任何授权，与浏览/删除同源。
-//
-// 背景二（SAF 通道，_pasteRestrictedAndroidViaSaf）：变体不可达的设备（如已
-// 修补内核）上，用户经系统选择器授权 Android/data/<包名> 目录树后，浏览
-// （原生 listDirectory）与删除（File.delete / 零宽变体通道）都可行，但复制/
-// 剪切此前硬性要求 root/Shizuku——读取链路只接了 shell（statItem/copyItem），
-// 没接 SAF 读取。以下方法补上 SAF 通道：源内容经 ContentResolver 读取
-// （downloadPathViaSaf，等价 openInputStream/openFileDescriptor → 落盘，
-// 文件/目录通吃、原生递归），落盘目标恒为普通目录（或已授权树内），与普通
-// 复制共用 Dart IO 写出。有 root/Shizuku 时仍优先走原精细链路，不经过这里。
+  // ── 无授权直访（变体）与纯 SAF 模式（无 root / 无 Shizuku）的受限目录粘贴链路 ──
+  //
+  // 背景一（变体通道，_pasteRestrictedAndroidViaVariants）：部分设备内核的
+  // case-fold 会忽略零宽字符（U+200B），FUSE 对 /Android/{data,obb} 的访问控制
+  // 按路径串匹配 ⇒ 注入零宽（或 '/./' 组件）的变体路径可用标准 Dart IO 直读。
+  // 浏览层的「无需授权直访」与删除通道 ④ 一直依赖它；v3.5.8 之前复制/剪切也是
+  // 靠剪贴板变体路径「漏判成普通路径」意外走通的（v3.5.8 修正判定后反而失效）。
+  // 这里把它显式补回：无需任何授权，与浏览/删除同源。
+  //
+  // 背景二（SAF 通道，_pasteRestrictedAndroidViaSaf）：变体不可达的设备（如已
+  // 修补内核）上，用户经系统选择器授权 Android/data/<包名> 目录树后，浏览
+  // （原生 listDirectory）与删除（File.delete / 零宽变体通道）都可行，但复制/
+  // 剪切此前硬性要求 root/Shizuku——读取链路只接了 shell（statItem/copyItem），
+  // 没接 SAF 读取。以下方法补上 SAF 通道：源内容经 ContentResolver 读取
+  // （downloadPathViaSaf，等价 openInputStream/openFileDescriptor → 落盘，
+  // 文件/目录通吃、原生递归），落盘目标恒为普通目录（或已授权树内），与普通
+  // 复制共用 Dart IO 写出。有 root/Shizuku 时仍优先走原精细链路，不经过这里。
 
   /// 受限源「无授权直访」变体探测：零宽变体 + '/./' 变体，任一可达即返回其
   /// 类型；全部不可达返回 null。与浏览层多级策略的 ③④ 通道同源。
@@ -10115,7 +11055,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 通吃，目录递归）。先试零宽变体（[tryCopyTreeViaRestrictedVariants] 既有
   /// 递归实现），再试 '/./' 变体。任一通道成功返回 true。
   Future<bool> _copyRestrictedViaNoAuthVariants(
-      String srcPath, String destPath) async {
+    String srcPath,
+    String destPath,
+  ) async {
     if (await tryCopyTreeViaRestrictedVariants(srcPath, destPath)) return true;
     final dot = _androidDotVariantPath(srcPath);
     if (dot == null) return false;
@@ -10161,8 +11103,9 @@ class FileManagerProvider extends ChangeNotifier {
     BuildContext context, {
     required bool clearAfterPaste,
   }) async {
-    final cutSources =
-        _isCut ? List<String>.from(_clipboardPaths) : const <String>[];
+    final cutSources = _isCut
+        ? List<String>.from(_clipboardPaths)
+        : const <String>[];
     final List<String> finalTopLevelDestPaths = [];
     Object? failure;
     bool cancelled = false;
@@ -10210,7 +11153,9 @@ class FileManagerProvider extends ChangeNotifier {
             continue;
           } else if (resolution == ConflictResult.keepBoth) {
             destPath = _getUniquePath(
-                destPath, destType == FileSystemEntityType.directory);
+              destPath,
+              destType == FileSystemEntityType.directory,
+            );
           } else if (resolution == ConflictResult.rename) {
             final customName = response?.customName ?? name;
             destPath = _getUniquePath(
@@ -10277,7 +11222,9 @@ class FileManagerProvider extends ChangeNotifier {
     BuildContext context, {
     required bool clearAfterPaste,
   }) async {
-    final cutSources = _isCut ? List<String>.from(_clipboardPaths) : const <String>[];
+    final cutSources = _isCut
+        ? List<String>.from(_clipboardPaths)
+        : const <String>[];
     final List<String> finalTopLevelDestPaths = [];
     Object? failure;
     bool cancelled = false;
@@ -10324,7 +11271,10 @@ class FileManagerProvider extends ChangeNotifier {
           } else if (resolution == ConflictResult.skip) {
             continue;
           } else if (resolution == ConflictResult.keepBoth) {
-            destPath = _getUniquePath(destPath, destType == FileSystemEntityType.directory);
+            destPath = _getUniquePath(
+              destPath,
+              destType == FileSystemEntityType.directory,
+            );
           } else if (resolution == ConflictResult.rename) {
             final customName = response?.customName ?? name;
             destPath = _getUniquePath(
@@ -10336,7 +11286,10 @@ class FileManagerProvider extends ChangeNotifier {
         }
 
         // SAF 读取通道：文件直接拷字节，目录原生递归整树落盘（含空目录）。
-        final ok = await SafAndroidDataService.downloadPathViaSaf(srcPath, destPath);
+        final ok = await SafAndroidDataService.downloadPathViaSaf(
+          srcPath,
+          destPath,
+        );
         if (!ok) {
           throw Exception('SAF copy failed: $srcPath -> $destPath');
         }
@@ -10388,9 +11341,13 @@ class FileManagerProvider extends ChangeNotifier {
   /// 同名非目录删除后整树写入。剪切成功后删除普通源（失败不中断）。
   Future<void> _pasteLocalIntoRestrictedViaSaf(BuildContext context) async {
     try {
-      final cutSources = _isCut ? List<String>.from(_clipboardPaths) : const <String>[];
+      final cutSources = _isCut
+          ? List<String>.from(_clipboardPaths)
+          : const <String>[];
       // 目标层同名快照只取一次（覆盖语义探测用），子层在各递归内自取。
-      List<FileItemModel>? existingInDest = await _safListRestrictedDir(currentPath);
+      List<FileItemModel>? existingInDest = await _safListRestrictedDir(
+        currentPath,
+      );
       for (final rawSrc in _clipboardPaths) {
         final srcPath = stripRestrictedVariantMarkers(rawSrc);
         final name = p.basename(srcPath);
@@ -10403,10 +11360,15 @@ class FileManagerProvider extends ChangeNotifier {
         } else {
           // 覆盖语义与 shell cp 保持一致：同名先删（SAF createDocument 遇同名
           // 会自动改名 "name (1)"，必须先清理旧条目再写入）。
-          if (existingInDest != null && existingInDest.any((it) => it.name == name)) {
+          if (existingInDest != null &&
+              existingInDest.any((it) => it.name == name)) {
             await SafAndroidDataService.deleteViaSaf(destPath);
           }
-          if (!await SafAndroidDataService.uploadFileViaSaf(srcPath, currentPath, name)) {
+          if (!await SafAndroidDataService.uploadFileViaSaf(
+            srcPath,
+            currentPath,
+            name,
+          )) {
             throw Exception('SAF write failed: $srcPath -> $destPath');
           }
         }
@@ -10429,7 +11391,11 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_isCut ? L10n.of(context).msg05d3c93c : L10n.of(context).msgb7e3a1c2),
+            content: Text(
+              _isCut
+                  ? L10n.of(context).msg05d3c93c
+                  : L10n.of(context).msgb7e3a1c2,
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -10455,20 +11421,28 @@ class FileManagerProvider extends ChangeNotifier {
   /// 目标同名目录已存在则合并写入；同名非目录先删再建（覆盖语义）。任一步
   /// 失败返回 false。SAF createDocument 遇同名会生成 "name (1)"，因此每层
   /// 先做同名快照、逐项覆盖前清理旧条目。
-  Future<bool> _safWriteTreeIntoRestricted(String srcDir, String restrictedDestDir) async {
+  Future<bool> _safWriteTreeIntoRestricted(
+    String srcDir,
+    String restrictedDestDir,
+  ) async {
     try {
-      final existing = await _safListRestrictedDir(p.dirname(restrictedDestDir));
+      final existing = await _safListRestrictedDir(
+        p.dirname(restrictedDestDir),
+      );
       final destName = p.basename(restrictedDestDir);
       final sameNameDir =
           existing?.any((it) => it.name == destName && it.isDirectory) ?? false;
       final sameNameOther =
-          existing?.any((it) => it.name == destName && !it.isDirectory) ?? false;
+          existing?.any((it) => it.name == destName && !it.isDirectory) ??
+          false;
       if (sameNameOther) {
         await SafAndroidDataService.deleteViaSaf(restrictedDestDir);
       }
       if (!sameNameDir) {
         if (!await SafAndroidDataService.createFolderViaSaf(
-            p.dirname(restrictedDestDir), destName)) {
+          p.dirname(restrictedDestDir),
+          destName,
+        )) {
           return false;
         }
       }
@@ -10477,14 +11451,24 @@ class FileManagerProvider extends ChangeNotifier {
       for (final entity in Directory(srcDir).listSync(followLinks: false)) {
         final name = p.basename(entity.path);
         if (entity is Directory) {
-          if (!await _safWriteTreeIntoRestricted(entity.path, p.join(restrictedDestDir, name))) {
+          if (!await _safWriteTreeIntoRestricted(
+            entity.path,
+            p.join(restrictedDestDir, name),
+          )) {
             return false;
           }
         } else if (entity is File) {
-          if (childExisting != null && childExisting.any((it) => it.name == name)) {
-            await SafAndroidDataService.deleteViaSaf(p.join(restrictedDestDir, name));
+          if (childExisting != null &&
+              childExisting.any((it) => it.name == name)) {
+            await SafAndroidDataService.deleteViaSaf(
+              p.join(restrictedDestDir, name),
+            );
           }
-          if (!await SafAndroidDataService.uploadFileViaSaf(entity.path, restrictedDestDir, name)) {
+          if (!await SafAndroidDataService.uploadFileViaSaf(
+            entity.path,
+            restrictedDestDir,
+            name,
+          )) {
             return false;
           }
         }
@@ -10500,7 +11484,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// [restrictedDir] 为用户可见标准路径（/storage/emulated/0/Android/...）。
   /// 与 [_trySafAccess] 的区别：隐藏文件始终列出（覆盖探测不能漏点名的条目），
   /// 且不做「未授权返回 null 之外」的额外语义。
-  Future<List<FileItemModel>?> _safListRestrictedDir(String restrictedDir) async {
+  Future<List<FileItemModel>?> _safListRestrictedDir(
+    String restrictedDir,
+  ) async {
     var rel = restrictedDir.replaceAll(RegExp(r'/+'), '/');
     const root = '/storage/emulated/0/';
     if (!rel.startsWith(root)) return null;
@@ -10524,10 +11510,12 @@ class FileManagerProvider extends ChangeNotifier {
   ///
   /// 部分协议/服务端（openlist、某些 WebDAV 实现）对未知 mtime 返回 epoch 0，
   /// 直接显示会变成「1970-01-01」，按**未知**处理（弹窗显示 `—`）更诚实。
-  ConflictFileInfo _conflictInfoFromRemote(RemoteFileItem item) => ConflictFileInfo(
+  ConflictFileInfo _conflictInfoFromRemote(RemoteFileItem item) =>
+      ConflictFileInfo(
         size: item.size >= 0 ? item.size : null,
-        modified:
-            item.modified.millisecondsSinceEpoch > 0 ? item.modified : null,
+        modified: item.modified.millisecondsSinceEpoch > 0
+            ? item.modified
+            : null,
       );
 
   /// 目标远程目录里「已有条目名 → 大小/时间」，作为重名判定与弹窗信息源。
@@ -10553,13 +11541,13 @@ class FileManagerProvider extends ChangeNotifier {
     if (cached != null) return cached;
 
     Map<String, ConflictFileInfo>? fromPageCache() {
-      if (!(activeTab.isRemote && activeTab.currentPath == dirPath)) return null;
+      if (!(activeTab.isRemote && activeTab.currentPath == dirPath))
+        return null;
       return {
         for (final f in activeTab.currentFiles)
           f.name: ConflictFileInfo(
             size: f.size,
-            modified:
-                f.modified.millisecondsSinceEpoch > 0 ? f.modified : null,
+            modified: f.modified.millisecondsSinceEpoch > 0 ? f.modified : null,
           ),
       };
     }
@@ -10601,7 +11589,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// [sourceInfo]/[destInfo] 用于远程侧（没有本地路径）：不给就对本地路径 stat，
   /// 拿不到（notFound）时弹窗显示 `—`。
   Future<({String destPath, bool shouldProcess, ConflictResult resolution})?>
-      _resolveTransferConflict({
+  _resolveTransferConflict({
     required BuildContext context,
     required String fileName,
     required String destPath,
@@ -10660,8 +11648,9 @@ class FileManagerProvider extends ChangeNotifier {
         );
       case ConflictResult.rename:
         final customName = response?.customName;
-        final desired =
-            (customName == null || customName.isEmpty) ? fileName : customName;
+        final desired = (customName == null || customName.isEmpty)
+            ? fileName
+            : customName;
         // 防注入：冲突对话框里用户可能输入含 '/' 的名称，直接 join 会拼出
         // 嵌套路径、下载时把中间目录建出来。清洗为单段名后再参与唯一化。
         final safeDesired = sanitizeFileName(desired) ?? fileName;
@@ -10679,7 +11668,10 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _pasteFromRemoteToLocal(BuildContext context, bool clearAfterPaste) async {
+  Future<void> _pasteFromRemoteToLocal(
+    BuildContext context,
+    bool clearAfterPaste,
+  ) async {
     final conn = _remoteClipboardConnection;
     if (conn == null) {
       progressNotifier.value = null;
@@ -10773,7 +11765,8 @@ class FileManagerProvider extends ChangeNotifier {
       final int averageFileSize = (topLevelFileCount > 0)
           ? (topLevelFileBytesSum / topLevelFileCount).round()
           : 1024 * 1024;
-      totalBytesAll = topLevelFileBytesSum + directoryFileCount * averageFileSize;
+      totalBytesAll =
+          topLevelFileBytesSum + directoryFileCount * averageFileSize;
       if (totalBytesAll <= 0) totalBytesAll = 1;
 
       progressNotifier.value = FileOperationProgress(
@@ -10813,14 +11806,17 @@ class FileManagerProvider extends ChangeNotifier {
           context: context,
           fileName: remoteItem.name,
           destPath: candidateDest,
-          destExists: FileSystemEntity.typeSync(candidateDest) !=
+          destExists:
+              FileSystemEntity.typeSync(candidateDest) !=
               FileSystemEntityType.notFound,
           destFile: File(candidateDest),
           sourceInfo: _conflictInfoFromRemote(remoteItem),
           cachedResolution: cachedResolution,
           onApplyToAll: (r) => cachedResolution = r,
-          uniquePathFor: (desired) =>
-              _getUniquePath(p.join(targetPath, desired), remoteItem.isDirectory),
+          uniquePathFor: (desired) => _getUniquePath(
+            p.join(targetPath, desired),
+            remoteItem.isDirectory,
+          ),
         );
         if (decision == null) throw Exception('Cancelled');
         if (!decision.shouldProcess) continue;
@@ -10839,7 +11835,8 @@ class FileManagerProvider extends ChangeNotifier {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                    '${L10n.of(context).msg_transfer_target_conflict}: ${remoteItem.name}'),
+                  '${L10n.of(context).msg_transfer_target_conflict}: ${remoteItem.name}',
+                ),
                 backgroundColor: Colors.orangeAccent,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -10857,13 +11854,18 @@ class FileManagerProvider extends ChangeNotifier {
             destPath,
             onFileStart: (fileName) {
               processedFileCount++;
-              bytesDone = previousFilesBytes + ((processedFileCount - dirStartFileCount) * averageFileSize).round();
+              bytesDone =
+                  previousFilesBytes +
+                  ((processedFileCount - dirStartFileCount) * averageFileSize)
+                      .round();
               final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
               final speedMBs = elapsedSeconds > 0 && totalBytesAll > 0
                   ? (bytesDone / (1024 * 1024)) / elapsedSeconds
                   : 0.0;
               final remainingBytes = totalBytesAll - bytesDone;
-              final etaSeconds = speedMBs > 0 ? (remainingBytes / (1024 * 1024)) / speedMBs : 0.0;
+              final etaSeconds = speedMBs > 0
+                  ? (remainingBytes / (1024 * 1024)) / speedMBs
+                  : 0.0;
 
               progressNotifier.value = FileOperationProgress(
                 totalFiles: totalFileCount,
@@ -10884,7 +11886,9 @@ class FileManagerProvider extends ChangeNotifier {
           bytesDone = previousFilesBytes;
         } else {
           // For single files, show byte-level progress within this file
-          final fileSize = remoteItem.size > 0 ? remoteItem.size : averageFileSize;
+          final fileSize = remoteItem.size > 0
+              ? remoteItem.size
+              : averageFileSize;
 
           bytesDone = previousFilesBytes;
           final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
@@ -10912,7 +11916,9 @@ class FileManagerProvider extends ChangeNotifier {
                 ? (bytesDone / (1024 * 1024)) / elapsedSeconds
                 : 0.0;
             final remainingBytes = totalBytesAll - bytesDone;
-            final etaSeconds = speedMBs > 0 ? (remainingBytes / (1024 * 1024)) / speedMBs : 0.0;
+            final etaSeconds = speedMBs > 0
+                ? (remainingBytes / (1024 * 1024)) / speedMBs
+                : 0.0;
 
             final currentProcessed = processedFileCount + prog;
             progressNotifier.value = FileOperationProgress(
@@ -10937,6 +11943,15 @@ class FileManagerProvider extends ChangeNotifier {
           previousFilesBytes += fileSize;
           bytesDone = previousFilesBytes;
           processedFileCount++;
+          // 顺序传输模式下每传完一个文件立即刷新目录（Issue #83 用户反馈）：
+          // 弱网批量下载时用户能马上看到已落盘的文件，而不是等整批结束。
+          if (PreferencesService.getTransferSequentialMode() &&
+              !activeTab.isRemote &&
+              !_isOperationCancelled) {
+            try {
+              await loadDirectory(activeTab.currentPath, showLoading: false);
+            } catch (_) {}
+          }
         }
 
         if (_isCut) {
@@ -10953,8 +11968,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().contains('Cancelled') ? L10n.of(context).msga45bac47 : L10n.of(context).e1(e)),
-            backgroundColor: e.toString().contains('Cancelled') ? null : Colors.redAccent,
+            content: Text(
+              e.toString().contains('Cancelled')
+                  ? L10n.of(context).msga45bac47
+                  : L10n.of(context).e1(e),
+            ),
+            backgroundColor: e.toString().contains('Cancelled')
+                ? null
+                : Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -10979,7 +12000,12 @@ class FileManagerProvider extends ChangeNotifier {
               final tabClient = createRemoteClient(_tabs[i].remoteConnection!);
               await tabClient.connect();
               _tabs[i].remoteClient = tabClient;
-              await loadDirectoryForTab(i, remoteSourceDir, showLoading: false, clearCache: true);
+              await loadDirectoryForTab(
+                i,
+                remoteSourceDir,
+                showLoading: false,
+                clearCache: true,
+              );
             } catch (e) {
               debugPrint('Failed to refresh remote source tab: $e');
             }
@@ -10988,13 +12014,18 @@ class FileManagerProvider extends ChangeNotifier {
         }
         // 广播给全屏 RemoteExplorerScreen（非 tab），使其刷新当前目录，
         // 避免“原文件残留 / 返回后页面丢失”。
-        _remoteSourceChangedController.add(RemoteSourceChanged(remoteSourceConn, remoteSourceDir));
+        _remoteSourceChangedController.add(
+          RemoteSourceChanged(remoteSourceConn, remoteSourceDir),
+        );
       }
       notifyListeners();
     }
   }
 
-  Future<void> _pasteLocalToRemote(BuildContext context, bool clearAfterPaste) async {
+  Future<void> _pasteLocalToRemote(
+    BuildContext context,
+    bool clearAfterPaste,
+  ) async {
     final client = activeTab.remoteClient;
     if (client == null) {
       progressNotifier.value = null;
@@ -11028,7 +12059,10 @@ class FileManagerProvider extends ChangeNotifier {
       // 精确统计总文件数和总字节数（递归遍历目录），替代原先「目录内文件用
       // 平均大小估算」的做法，使进度条分母准确。
       // 使用 compute() 将同步递归遍历移至独立 isolate，避免主线程卡顿。
-      final stats = await compute(_countLocalFilesAndBytesIsolate, List<String>.from(_clipboardPaths));
+      final stats = await compute(
+        _countLocalFilesAndBytesIsolate,
+        List<String>.from(_clipboardPaths),
+      );
       int totalFileCount = stats[0];
       int totalBytesAll = stats[1];
       // 受限源（其它应用的 Android/data|obb 文件）Dart IO 不可见，
@@ -11040,7 +12074,10 @@ class FileManagerProvider extends ChangeNotifier {
           throw Exception('Restricted source requires ROOT or Shizuku');
         }
         for (final path in _clipboardPaths.where(_needsBypass)) {
-          final st = await RootShizukuService.statItem(path, useRoot: bypassUseRoot);
+          final st = await RootShizukuService.statItem(
+            path,
+            useRoot: bypassUseRoot,
+          );
           if (st == null) continue;
           if (st.isDirectory) {
             final r = await _countRestrictedFilesAndBytes(path, bypassUseRoot);
@@ -11059,11 +12096,15 @@ class FileManagerProvider extends ChangeNotifier {
       int bytesDone = 0;
       // 并发上传进度聚合：每个文件独立记录已传字节，不再依赖「一次只传一个
       // 文件」的 previousFilesBytes 假设（详见 _UploadProgressTracker）。
-      late final _UploadProgressTracker _tracker =
-          _UploadProgressTracker(totalBytesAll, totalFileCount);
+      late final _UploadProgressTracker _tracker = _UploadProgressTracker(
+        totalBytesAll,
+        totalFileCount,
+      );
       int _lastTrackerBytes = 0;
       // 滑动窗口实时速率：避免累计平均速率在文件间停顿时持续衰减。
-      final speedTracker = _TransferSpeedTracker(window: const Duration(seconds: 2));
+      final speedTracker = _TransferSpeedTracker(
+        window: const Duration(seconds: 2),
+      );
       // 节流：WebDAV/FTP 的 onProgress 每 64KB 调用一次（千兆下每秒约 16000 次），
       // 若每次都 speedTracker.add 会触发 O(n) 的 _evict，2 秒窗口内累积数万样本
       // 导致 O(n²) 性能下降，拖慢事件循环，进度条和速率卡顿不准。
@@ -11073,18 +12114,28 @@ class FileManagerProvider extends ChangeNotifier {
 
       // 统一构造进度通知，保证 percentage / bytesProcessed / speed / eta 一致。
       // [key] 唯一标识一个文件（并发 job 传 remotePath）；省略时用文件名。
-      void emitProgress(String fileName, int currentFileSize, double currentFileProg,
-          {String? key}) {
+      void emitProgress(
+        String fileName,
+        int currentFileSize,
+        double currentFileProg, {
+        String? key,
+      }) {
         // 并发安全：每个文件独立累计，由 _tracker 聚合。tracker.touch 内部已
         // clamp 到 [0,1] 并同文件单调（重复 / 乱序回调不会让已上报进度回退）。
-        _tracker.touch(key ?? fileName, fileName, currentFileSize, currentFileProg);
+        _tracker.touch(
+          key ?? fileName,
+          fileName,
+          currentFileSize,
+          currentFileProg,
+        );
         final newBytes = _tracker.bytesDone;
         if (newBytes > _lastTrackerBytes) {
           pendingSpeedDelta += newBytes - _lastTrackerBytes;
           _lastTrackerBytes = newBytes;
           final now = DateTime.now();
           if (lastSpeedUpdate == null ||
-              now.difference(lastSpeedUpdate!) >= const Duration(milliseconds: 50)) {
+              now.difference(lastSpeedUpdate!) >=
+                  const Duration(milliseconds: 50)) {
             speedTracker.add(pendingSpeedDelta);
             pendingSpeedDelta = 0;
             lastSpeedUpdate = now;
@@ -11102,9 +12153,11 @@ class FileManagerProvider extends ChangeNotifier {
         // 切下一个，不再随任意文件的回调乱跳；名字与进度取自同一文件。
         progressNotifier.value = FileOperationProgress(
           totalFiles: totalFileCount,
-          currentFileIndex: processedFileCount + (_tracker.inFlight > 0 ? 1 : 0),
-          currentFileName:
-              _tracker.focusName.isEmpty ? fileName : _tracker.focusName,
+          currentFileIndex:
+              processedFileCount + (_tracker.inFlight > 0 ? 1 : 0),
+          currentFileName: _tracker.focusName.isEmpty
+              ? fileName
+              : _tracker.focusName,
           percentage: pct,
           speedMBs: speedMBs,
           eta: Duration(seconds: etaSeconds.round()),
@@ -11131,11 +12184,16 @@ class FileManagerProvider extends ChangeNotifier {
         final srcPath = _clipboardPaths[i];
         final name = p.basename(srcPath);
         String destPath = _buildRemotePath(currentPath, name);
-        var isDir = FileSystemEntity.typeSync(srcPath) == FileSystemEntityType.directory;
+        var isDir =
+            FileSystemEntity.typeSync(srcPath) ==
+            FileSystemEntityType.directory;
 
         // 受限源：typeSync 不可见，经 shell stat 判定（不存在则跳过）
         if (bypassUseRoot != null && _needsBypass(srcPath)) {
-          final st = await RootShizukuService.statItem(srcPath, useRoot: bypassUseRoot);
+          final st = await RootShizukuService.statItem(
+            srcPath,
+            useRoot: bypassUseRoot,
+          );
           if (st == null) continue;
           isDir = st.isDirectory;
         }
@@ -11186,13 +12244,13 @@ class FileManagerProvider extends ChangeNotifier {
                 client,
                 cryptSrc.physical,
                 destPath,
-              onFileProgress: (fileName, fileSize, prog, key) {
-                emitProgress(fileName, fileSize, prog, key: key);
-              },
-              onJobDone: (n, s) {
-                lastUploadedName = n;
-                lastUploadedSize = s;
-              },
+                onFileProgress: (fileName, fileSize, prog, key) {
+                  emitProgress(fileName, fileSize, prog, key: key);
+                },
+                onJobDone: (n, s) {
+                  lastUploadedName = n;
+                  lastUploadedSize = s;
+                },
               );
             } else {
               int fileSize = 0;
@@ -11233,8 +12291,11 @@ class FileManagerProvider extends ChangeNotifier {
         // 重名检测：对目标远程目录做一次真实 LIST（按目录缓存），不再只看页面
         // 缓存 activeTab.currentFiles —— 目录未加载 / 列表过期时旧写法判不出重名，
         // 会直接覆盖或又写一份（用户反馈：本地到远程没有弹窗）。
-        final destEntries =
-            await _remoteEntriesForConflict(client, currentPath, remoteEntriesCache);
+        final destEntries = await _remoteEntriesForConflict(
+          client,
+          currentPath,
+          remoteEntriesCache,
+        );
         final decision = await _resolveTransferConflict(
           context: context,
           fileName: name,
@@ -11263,20 +12324,22 @@ class FileManagerProvider extends ChangeNotifier {
             // 计数改在「文件完成」时推进（原先放在 onFileStart）：emitProgress 里
             // 用 `processedFileCount + 1` 表示当前文件序号，若提前自增，目录里的
             // 第一个文件会显示成 2/N。单文件分支本来就是完成后自增，两处必须一致。
-              onFileProgress: (fileName, fileSize, prog, key) {
-                emitProgress(fileName, fileSize, prog, key: key);
-              },
+            onFileProgress: (fileName, fileSize, prog, key) {
+              emitProgress(fileName, fileSize, prog, key: key);
+            },
             onJobDone: (n, s) {
               lastUploadedName = n;
               lastUploadedSize = s;
             },
           );
           if (_isCut) {
-            _pendingCutItems.add(_CutItem(
-              srcPath: srcPath,
-              isDir: true,
-              bypassUseRoot: bypassUseRoot,
-            ));
+            _pendingCutItems.add(
+              _CutItem(
+                srcPath: srcPath,
+                isDir: true,
+                bypassUseRoot: bypassUseRoot,
+              ),
+            );
           }
         } else {
           // 受限源：先经 shell cp 暂存到 app 外部缓存（app 可读），
@@ -11285,7 +12348,10 @@ class FileManagerProvider extends ChangeNotifier {
           String uploadSrc = srcPath;
           int fileSize;
           if (bypassUseRoot != null && _needsBypass(srcPath)) {
-            final st = await RootShizukuService.statItem(srcPath, useRoot: bypassUseRoot);
+            final st = await RootShizukuService.statItem(
+              srcPath,
+              useRoot: bypassUseRoot,
+            );
             if (st == null) continue;
             fileSize = st.size;
             stagedPath = await _stageRestrictedFile(srcPath, bypassUseRoot);
@@ -11306,22 +12372,25 @@ class FileManagerProvider extends ChangeNotifier {
           emitProgress(name, fileSize, 0.0, key: destPath);
           // 不在此处 await 上传：收集为作业，循环结束后统一并发上传
           // （见下方「批量并发上传顶级文件」段）。剪切源删除一并延后处理。
-          _pendingFileJobs.add(_UploadJob(
-            name: name,
-            localPath: uploadSrc,
-            remotePath: destPath,
-            size: fileSize,
-            stagedPath: stagedPath,
-            srcPath: srcPath,
-            isCut: _isCut,
-            bypassUseRoot: bypassUseRoot,
-          ));
+          _pendingFileJobs.add(
+            _UploadJob(
+              name: name,
+              localPath: uploadSrc,
+              remotePath: destPath,
+              size: fileSize,
+              stagedPath: stagedPath,
+              srcPath: srcPath,
+              isCut: _isCut,
+              bypassUseRoot: bypassUseRoot,
+            ),
+          );
         }
 
         // 记入目标目录缓存：同一次粘贴里若存在同名（来自不同源目录）的后续条目，
         // 也能正确判为冲突，而不是把前一个刚上传的覆盖掉。
-        destEntries[p.basename(destPath)] =
-            ConflictFileInfo(modified: DateTime.now());
+        destEntries[p.basename(destPath)] = ConflictFileInfo(
+          modified: DateTime.now(),
+        );
       }
 
       // ---- 批量并发上传顶级文件 ----
@@ -11350,7 +12419,9 @@ class FileManagerProvider extends ChangeNotifier {
           try {
             if (cut.bypassUseRoot != null && _needsBypass(cut.srcPath)) {
               await RootShizukuService.deleteItem(
-                  cut.srcPath, useRoot: cut.bypassUseRoot!);
+                cut.srcPath,
+                useRoot: cut.bypassUseRoot!,
+              );
             } else {
               await _deletePhysical(cut.srcPath, isDir: cut.isDir);
             }
@@ -11365,7 +12436,9 @@ class FileManagerProvider extends ChangeNotifier {
           try {
             if (job.bypassUseRoot != null && _needsBypass(job.srcPath!)) {
               await RootShizukuService.deleteItem(
-                  job.srcPath!, useRoot: job.bypassUseRoot!);
+                job.srcPath!,
+                useRoot: job.bypassUseRoot!,
+              );
             } else {
               await _deletePhysical(job.srcPath!, isDir: false);
             }
@@ -11383,8 +12456,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().contains('Cancelled') ? L10n.of(context).msga45bac47 : L10n.of(context).e1(e)),
-            backgroundColor: e.toString().contains('Cancelled') ? null : Colors.redAccent,
+            content: Text(
+              e.toString().contains('Cancelled')
+                  ? L10n.of(context).msga45bac47
+                  : L10n.of(context).e1(e),
+            ),
+            backgroundColor: e.toString().contains('Cancelled')
+                ? null
+                : Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -11478,15 +12557,15 @@ class FileManagerProvider extends ChangeNotifier {
       // 目标目录的真实条目（名字是**解密后**的真实名）——重名判定只信这次 LIST。
       final destEntries = <String, ConflictFileInfo>{};
       try {
-        final listed =
-            await RemoteCryptDirectoryLister(mount, client).listDirectory(
-          virtualDir,
-          showHidden: true,
-          onlyEncrypted: false,
-        );
+        final listed = await RemoteCryptDirectoryLister(
+          mount,
+          client,
+        ).listDirectory(virtualDir, showHidden: true, onlyEncrypted: false);
         for (final e in listed) {
-          destEntries[e.name] =
-              ConflictFileInfo(size: e.size, modified: e.modified);
+          destEntries[e.name] = ConflictFileInfo(
+            size: e.size,
+            modified: e.modified,
+          );
         }
       } catch (e) {
         debugPrint('[ZenFile] 加密上传：列出目标密文目录失败 $serverParent: $e');
@@ -11546,17 +12625,20 @@ class FileManagerProvider extends ChangeNotifier {
 
           // 真实名空间里的重名判定。密文条目的服务端名由真实名重新加密得到；
           // 明文条目原样上传，服务端名就是明文名本身（不加密）。
-          final desiredPlain =
-              _plainNameForCryptUpload(base, mount, isDirectory: isDir);
+          final desiredPlain = _plainNameForCryptUpload(
+            base,
+            mount,
+            isDirectory: isDir,
+          );
           var finalPlain = desiredPlain;
           String serverPathFor(String plain) => _joinRemotePath(
-                serverParent,
-                entryIsCipher
-                    ? (isDir
-                        ? mount.crypt.encryptDirName(plain)
-                        : mount.crypt.encryptFileName(plain))
-                    : plain,
-              );
+            serverParent,
+            entryIsCipher
+                ? (isDir
+                      ? mount.crypt.encryptDirName(plain)
+                      : mount.crypt.encryptFileName(plain))
+                : plain,
+          );
 
           // 弹窗需要 BuildContext：界面已销毁就把这次粘贴按「取消」处理
           // （否则会在已卸载的树上弹对话框）。
@@ -11677,7 +12759,10 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _pasteRemoteToRemote(BuildContext context, bool clearAfterPaste) async {
+  Future<void> _pasteRemoteToRemote(
+    BuildContext context,
+    bool clearAfterPaste,
+  ) async {
     final sourceClient = await _createRemoteClient(_remoteClipboardConnection!);
     final targetClient = activeTab.remoteClient;
     if (sourceClient == null || targetClient == null) {
@@ -11697,10 +12782,14 @@ class FileManagerProvider extends ChangeNotifier {
 
     // 同一远程服务器下的剪切：直接 rename 移动，避免先下载到本地再上传。
     // 复制（非剪切）仍走 download+upload；跨服务器剪切也必须实际传输。
-    final bool sameServerCut = _isCut &&
+    final bool sameServerCut =
+        _isCut &&
         _remoteClipboardConnection != null &&
         activeTab.remoteConnection != null &&
-        _isSameRemoteConnection(_remoteClipboardConnection!, activeTab.remoteConnection!);
+        _isSameRemoteConnection(
+          _remoteClipboardConnection!,
+          activeTab.remoteConnection!,
+        );
 
     progressNotifier.backgroundMode = false;
     _isOperationCancelled = false;
@@ -11708,7 +12797,9 @@ class FileManagerProvider extends ChangeNotifier {
     activeTab.isLoading = true;
     notifyListeners();
 
-    final tempDir = Directory('/storage/emulated/0/ZenFile/.temp_${DateTime.now().millisecondsSinceEpoch}');
+    final tempDir = Directory(
+      '/storage/emulated/0/ZenFile/.temp_${DateTime.now().millisecondsSinceEpoch}',
+    );
     if (!tempDir.existsSync()) tempDir.createSync(recursive: true);
 
     // 记录最后一个上传文件的信息，供 scheduleRemoteRefreshAfterUpload 主动最终化
@@ -11750,7 +12841,9 @@ class FileManagerProvider extends ChangeNotifier {
       // 目标远程目录的「已有条目」缓存（按目录），供重名判定与弹窗信息使用。
       final Map<String, Map<String, ConflictFileInfo>> remoteEntriesCache = {};
       // 滑动窗口实时速率：避免累计平均速率在文件间停顿时持续衰减。
-      final speedTracker = _TransferSpeedTracker(window: const Duration(seconds: 2));
+      final speedTracker = _TransferSpeedTracker(
+        window: const Duration(seconds: 2),
+      );
       // 节流：同 _pasteLocalToRemote，避免高频 onProgress 导致 O(n²) 性能问题。
       int pendingSpeedDelta = 0;
       DateTime? lastSpeedUpdate;
@@ -11758,14 +12851,20 @@ class FileManagerProvider extends ChangeNotifier {
       // 统一构造进度通知，保证 percentage / bytesProcessed / speed / eta 一致。
       // 远程→远程总字节数 = 真实字节数 ×2（下载+上传），previousFilesBytes
       // 在下载完成和上传完成时分别累加 fileSize，使 bytesDone 连续递增。
-      void emitProgress(String fileName, int currentFileSize, double currentFileProg) {
-        final newBytesDone = previousFilesBytes + (currentFileSize * currentFileProg).round();
+      void emitProgress(
+        String fileName,
+        int currentFileSize,
+        double currentFileProg,
+      ) {
+        final newBytesDone =
+            previousFilesBytes + (currentFileSize * currentFileProg).round();
         if (newBytesDone > bytesDone) {
           pendingSpeedDelta += newBytesDone - bytesDone;
           bytesDone = newBytesDone;
           final now = DateTime.now();
           if (lastSpeedUpdate == null ||
-              now.difference(lastSpeedUpdate!) >= const Duration(milliseconds: 50)) {
+              now.difference(lastSpeedUpdate!) >=
+                  const Duration(milliseconds: 50)) {
             speedTracker.add(pendingSpeedDelta);
             pendingSpeedDelta = 0;
             lastSpeedUpdate = now;
@@ -11774,7 +12873,9 @@ class FileManagerProvider extends ChangeNotifier {
         final pct = (bytesDone / totalBytesAll).clamp(0.0, 1.0);
         final speedMBs = speedTracker.currentMBs();
         final remainingBytes = totalBytesAll - bytesDone;
-        final etaSeconds = speedMBs > 0 ? (remainingBytes / (1024 * 1024)) / speedMBs : 0.0;
+        final etaSeconds = speedMBs > 0
+            ? (remainingBytes / (1024 * 1024)) / speedMBs
+            : 0.0;
         progressNotifier.value = FileOperationProgress(
           totalFiles: totalFileCount,
           currentFileIndex: processedFileCount + 1,
@@ -11814,8 +12915,11 @@ class FileManagerProvider extends ChangeNotifier {
         // 重名检测：与本地复制一致的弹窗（对目标远程目录做真实 LIST，见
         // _remoteEntriesForConflict）。旧实现只看页面缓存，且弹窗两侧都传
         // File('') → 大小显示 `0 B`、时间显示 `1970-01-01`，等于没有可用信息。
-        final destEntries =
-            await _remoteEntriesForConflict(targetClient, currentPath, remoteEntriesCache);
+        final destEntries = await _remoteEntriesForConflict(
+          targetClient,
+          currentPath,
+          remoteEntriesCache,
+        );
         final destExists = destEntries.containsKey(remoteItem.name);
         final decision = await _resolveTransferConflict(
           context: context,
@@ -11853,10 +12957,16 @@ class FileManagerProvider extends ChangeNotifier {
             }
             await targetClient.rename(remoteItem.path, destPath);
             processedFileCount++;
-            emitMoveProgress(remoteItem.name, processedFileCount, totalTopLevel);
+            emitMoveProgress(
+              remoteItem.name,
+              processedFileCount,
+              totalTopLevel,
+            );
             movedInPlace = true;
           } catch (e) {
-            debugPrint('Remote in-place move failed, fallback to download+upload: $e');
+            debugPrint(
+              'Remote in-place move failed, fallback to download+upload: $e',
+            );
           }
         }
 
@@ -11912,7 +13022,9 @@ class FileManagerProvider extends ChangeNotifier {
 
         // 记入目标目录缓存：同一次粘贴里若还有同名条目（来自不同源目录），
         // 也能正确判为冲突，而不是覆盖刚传输完的那一份。
-        destEntries[p.basename(destPath)] = ConflictFileInfo(modified: DateTime.now());
+        destEntries[p.basename(destPath)] = ConflictFileInfo(
+          modified: DateTime.now(),
+        );
 
         // Step 3: Delete source if cut（rename 路径已移动源文件，无需删除）
         if (_isCut && !movedInPlace) {
@@ -11930,7 +13042,11 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_isCut ? L10n.of(context).msg05d3c93c : L10n.of(context).msgb7e3a1c2),
+            content: Text(
+              _isCut
+                  ? L10n.of(context).msg05d3c93c
+                  : L10n.of(context).msgb7e3a1c2,
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -11940,8 +13056,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().contains('Cancelled') ? L10n.of(context).msga45bac47 : L10n.of(context).e1(e)),
-            backgroundColor: e.toString().contains('Cancelled') ? null : Colors.redAccent,
+            content: Text(
+              e.toString().contains('Cancelled')
+                  ? L10n.of(context).msga45bac47
+                  : L10n.of(context).e1(e),
+            ),
+            backgroundColor: e.toString().contains('Cancelled')
+                ? null
+                : Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -11957,7 +13079,12 @@ class FileManagerProvider extends ChangeNotifier {
       progressNotifier.value = null;
       if (clearAfterPaste) _clearActiveClipboard();
       // 精准刷新目标远程 tab，避免污染全局活跃面板。
-      await loadDirectoryForTab(targetTabIndex, currentPath, showLoading: false, clearCache: true);
+      await loadDirectoryForTab(
+        targetTabIndex,
+        currentPath,
+        showLoading: false,
+        clearCache: true,
+      );
       // 剪切操作：刷新远程源目录。_clearActiveClipboard() 已清空 _isCut/_remoteClipboardItems，
       // 故使用前面缓存的 r2rWasCut/r2rConn/r2rSourceDir。
       if (r2rWasCut && r2rConn != null) {
@@ -11967,7 +13094,12 @@ class FileManagerProvider extends ChangeNotifier {
               final tabClient = createRemoteClient(_tabs[i].remoteConnection!);
               await tabClient.connect();
               _tabs[i].remoteClient = tabClient;
-              await loadDirectoryForTab(i, r2rSourceDir, showLoading: false, clearCache: true);
+              await loadDirectoryForTab(
+                i,
+                r2rSourceDir,
+                showLoading: false,
+                clearCache: true,
+              );
             } catch (e) {
               debugPrint('Failed to refresh remote source tab: $e');
             }
@@ -11976,7 +13108,9 @@ class FileManagerProvider extends ChangeNotifier {
         }
         // 广播给全屏 RemoteExplorerScreen（非 tab），使其刷新当前目录，
         // 避免“原文件残留 / 返回后页面丢失”。
-        _remoteSourceChangedController.add(RemoteSourceChanged(r2rConn, r2rSourceDir));
+        _remoteSourceChangedController.add(
+          RemoteSourceChanged(r2rConn, r2rSourceDir),
+        );
       }
       activeTab.isLoading = false;
       _isPasting = false;
@@ -12002,7 +13136,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// 判断两个远程连接是否指向同一服务器（同协议/主机/端口/用户名）。
   /// rootPath 可能不同（同一服务器的不同挂载根）仍视为同服务器，
   /// 因为 rename 移动只需在同一服务器的任意两个路径间进行。
-  bool _isSameRemoteConnection(NetworkConnectionModel a, NetworkConnectionModel b) {
+  bool _isSameRemoteConnection(
+    NetworkConnectionModel a,
+    NetworkConnectionModel b,
+  ) {
     return a.type == b.type &&
         a.host == b.host &&
         a.port == b.port &&
@@ -12041,7 +13178,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// 返回 (fileCount, totalBytes)。需要多次 listDirectory 调用，
   /// 但只在传输前执行一次，换取进度条分母的准确性。
   Future<({int fileCount, int totalBytes})> _countRemoteFilesAndBytes(
-    RemoteClient client, String remotePath) async {
+    RemoteClient client,
+    String remotePath,
+  ) async {
     try {
       final items = await client.listDirectory(remotePath);
       int count = 0;
@@ -12069,7 +13208,6 @@ class FileManagerProvider extends ChangeNotifier {
   /// 取 4 是在「充分重叠」与「不压垮手机 / OpenList 本机代理」之间的折中。
   static const int _kMaxConcurrentUploads = 4;
 
-
   /// 递归收集本地目录子树的所有叶子文件（含受限源的暂存文件），写入 [jobs]，
   /// 同时把所有需要创建的远程目录路径写入 [dirs]。收集阶段不发起任何上传，
   /// 调用方随后统一建目录、再统一上传，从而把多文件并发跑满。
@@ -12084,23 +13222,33 @@ class FileManagerProvider extends ChangeNotifier {
     dirs.add(remoteDirPath);
     // 受限目录：listSync 被 FUSE 拦截，经 shell listFiles 遍历，文件暂存后上传
     if (bypassUseRoot != null && _needsBypass(localDirPath)) {
-      final children =
-          await RootShizukuService.listFiles(localDirPath, useRoot: bypassUseRoot);
+      final children = await RootShizukuService.listFiles(
+        localDirPath,
+        useRoot: bypassUseRoot,
+      );
       for (final child in children) {
         if (_isOperationCancelled) throw Exception('Cancelled');
         final remotePath = _buildRemotePath(remoteDirPath, child.name);
         if (child.isDirectory) {
-          await _collectLocalUploadJobs(client, child.path, remotePath, jobs, dirs,
-              bypassUseRoot: bypassUseRoot);
+          await _collectLocalUploadJobs(
+            client,
+            child.path,
+            remotePath,
+            jobs,
+            dirs,
+            bypassUseRoot: bypassUseRoot,
+          );
         } else {
           final staged = await _stageRestrictedFile(child.path, bypassUseRoot);
-          jobs.add(_UploadJob(
-            name: child.name,
-            localPath: staged,
-            remotePath: remotePath,
-            size: child.size,
-            stagedPath: staged,
-          ));
+          jobs.add(
+            _UploadJob(
+              name: child.name,
+              localPath: staged,
+              remotePath: remotePath,
+              size: child.size,
+              stagedPath: staged,
+            ),
+          );
         }
       }
       return;
@@ -12112,19 +13260,27 @@ class FileManagerProvider extends ChangeNotifier {
       final name = p.basename(item.path);
       final remotePath = _buildRemotePath(remoteDirPath, name);
       if (item is Directory) {
-        await _collectLocalUploadJobs(client, item.path, remotePath, jobs, dirs,
-            bypassUseRoot: bypassUseRoot);
+        await _collectLocalUploadJobs(
+          client,
+          item.path,
+          remotePath,
+          jobs,
+          dirs,
+          bypassUseRoot: bypassUseRoot,
+        );
       } else if (item is File) {
         int fileSize = 0;
         try {
           fileSize = item.lengthSync();
         } catch (_) {}
-        jobs.add(_UploadJob(
-          name: name,
-          localPath: item.path,
-          remotePath: remotePath,
-          size: fileSize,
-        ));
+        jobs.add(
+          _UploadJob(
+            name: name,
+            localPath: item.path,
+            remotePath: remotePath,
+            size: fileSize,
+          ),
+        );
       }
     }
   }
@@ -12144,7 +13300,7 @@ class FileManagerProvider extends ChangeNotifier {
     RemoteClient client,
     List<_UploadJob> jobs, {
     required void Function(String name, int size, double prog, String key)
-        onFileProgress,
+    onFileProgress,
     void Function(String name, int size)? onJobDone,
   }) async {
     if (jobs.isEmpty) return;
@@ -12182,6 +13338,21 @@ class FileManagerProvider extends ChangeNotifier {
       for (final j in jobs) {
         if (_isOperationCancelled) throw Exception('Cancelled');
         await runOne(j);
+        // 顺序传输模式下每传完一个文件立即刷新远程目录（Issue #83 用户反馈）：
+        // 上传目标 = 活跃远程 tab，逐个确认落盘后马上可见，弱网体验明显更好。
+        // 顺手摘掉 finalize 待定标记：文件已由服务器确认，无需再等轮询揭示。
+        if (!_isOperationCancelled && activeTab.isRemote) {
+          try {
+            _pendingFinalizePaths[_activeTabIndex]?.remove(
+              activeTab.currentPath,
+            );
+            await loadDirectoryForTab(
+              _activeTabIndex,
+              activeTab.currentPath,
+              showLoading: false,
+            );
+          } catch (_) {}
+        }
       }
       return;
     }
@@ -12233,14 +13404,20 @@ class FileManagerProvider extends ChangeNotifier {
     String remoteDirPath, {
     void Function(String fileName)? onFileStart,
     void Function(String fileName, int fileSize, double progress, String key)?
-        onFileProgress,
+    onFileProgress,
     void Function(String name, int size)? onJobDone,
     bool? bypassUseRoot,
   }) async {
     final jobs = <_UploadJob>[];
     final dirs = <String>[];
-    await _collectLocalUploadJobs(client, localDirPath, remoteDirPath, jobs, dirs,
-        bypassUseRoot: bypassUseRoot);
+    await _collectLocalUploadJobs(
+      client,
+      localDirPath,
+      remoteDirPath,
+      jobs,
+      dirs,
+      bypassUseRoot: bypassUseRoot,
+    );
     for (final d in dirs) {
       if (_isOperationCancelled) throw Exception('Cancelled');
       await client.createDirectory(d);
@@ -12249,16 +13426,23 @@ class FileManagerProvider extends ChangeNotifier {
     // onFileStart 每个文件只触发一次（原来每次进度回调都调用，补发的完成帧
     // 会让它多计一次；远程→远程链路用该回调推进 processedFileCount）。
     final startedKeys = <String>{};
-    await _runUploadJobs(client, jobs,
-        onFileProgress: (name, size, prog, key) {
-      if (startedKeys.add(key)) onFileStart?.call(name);
-      onFileProgress?.call(name, size, prog, key);
-    }, onJobDone: onJobDone);
+    await _runUploadJobs(
+      client,
+      jobs,
+      onFileProgress: (name, size, prog, key) {
+        if (startedKeys.add(key)) onFileStart?.call(name);
+        onFileProgress?.call(name, size, prog, key);
+      },
+      onJobDone: onJobDone,
+    );
   }
 
   /// 递归统计受限目录的文件数与总字节数（shell listFiles 替代 Dart 遍历），
   /// 用于上传进度分母修正。
-  Future<List<int>> _countRestrictedFilesAndBytes(String path, bool useRoot) async {
+  Future<List<int>> _countRestrictedFilesAndBytes(
+    String path,
+    bool useRoot,
+  ) async {
     int count = 0;
     int bytes = 0;
     final children = await RootShizukuService.listFiles(path, useRoot: useRoot);
@@ -12281,9 +13465,12 @@ class FileManagerProvider extends ChangeNotifier {
     String remoteDirPath,
     String localDirPath, {
     void Function(String fileName)? onFileStart,
-    void Function(String fileName, int fileSize, double progress)? onFileProgress,
+    void Function(String fileName, int fileSize, double progress)?
+    onFileProgress,
   }) async {
-    final List<RemoteFileItem> remoteItems = await client.listDirectory(remoteDirPath);
+    final List<RemoteFileItem> remoteItems = await client.listDirectory(
+      remoteDirPath,
+    );
     // 自指检测：个别 SMB 服务器对「文件路径」执行 list 会返回该文件自身
     // （父路径不可能是子路径，故条目路径与所查路径相等即自指）。此时
     // remoteDirPath 实际是文件而非目录——若按目录处理会先建出同名文件夹
@@ -12319,8 +13506,13 @@ class FileManagerProvider extends ChangeNotifier {
           debugPrint('跳过远程目录下载：目标已存在同名文件 $destPath');
           continue;
         }
-        await _downloadRemoteDirectory(client, item.path, destPath,
-            onFileStart: onFileStart, onFileProgress: onFileProgress);
+        await _downloadRemoteDirectory(
+          client,
+          item.path,
+          destPath,
+          onFileStart: onFileStart,
+          onFileProgress: onFileProgress,
+        );
       } else {
         // 防嵌套闸门：本地已存在同名文件夹时，不能把文件下载进去
         // （「X/X」嵌套）。直接跳过该文件。
@@ -12437,7 +13629,10 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 幂等地创建远程目录（逐段创建，已存在的段忽略）。
-  Future<void> _ensureRemoteDir(RemoteClient client, String serverDirPath) async {
+  Future<void> _ensureRemoteDir(
+    RemoteClient client,
+    String serverDirPath,
+  ) async {
     var clean = serverDirPath;
     if (!clean.startsWith('/')) clean = '/$clean';
     final parts = clean.split('/').where((s) => s.isNotEmpty).toList();
@@ -12518,7 +13713,8 @@ class FileManagerProvider extends ChangeNotifier {
 
     void upsertRecord(CategorySyncRecord rec) {
       keptRecords.removeWhere(
-          (r) => r.localPath == rec.localPath && r.toRemote == rec.toRemote);
+        (r) => r.localPath == rec.localPath && r.toRemote == rec.toRemote,
+      );
       keptRecords.add(rec);
       recordByLocal[rec.localPath] = rec;
     }
@@ -12543,8 +13739,9 @@ class FileManagerProvider extends ChangeNotifier {
         onStatus?.call('未找到远程连接: ${parsed.connectionId}');
         continue;
       }
-      final localFiles =
-          pair.localFiles.where((f) => !f.startsWith('remote://')).toList();
+      final localFiles = pair.localFiles
+          .where((f) => !f.startsWith('remote://'))
+          .toList();
       final localDir = pair.localDir;
       if (localDir.isEmpty && localFiles.isEmpty) {
         continue;
@@ -12563,8 +13760,11 @@ class FileManagerProvider extends ChangeNotifier {
             final rel = _localRelative(localFile, localDir);
             final remoteFilePath = _joinRemote(parsed.remotePath, rel);
             final localSize = _localFileSize(localFile);
-            final remoteSize =
-                await _remoteFileSize(client, remoteFilePath, dirCache);
+            final remoteSize = await _remoteFileSize(
+              client,
+              remoteFilePath,
+              dirCache,
+            );
             final rec = recordByLocal[localFile];
             // 远程副本已被删除 -> 撤销旧记录，重新上传（不再跳过）。
             // 原逻辑「远程副本被删就丢弃记录且不重传」导致远程目录删文件后
@@ -12574,15 +13774,19 @@ class FileManagerProvider extends ChangeNotifier {
               dropRecord(localFile);
               // fall-through to upload
             }
-            if (remoteSize != null && localSize >= 0 && remoteSize == localSize) {
+            if (remoteSize != null &&
+                localSize >= 0 &&
+                remoteSize == localSize) {
               // 已存在且一致 -> 保持云徽，跳过传输。
-              upsertRecord(CategorySyncRecord(
-                category: categoryLabel,
-                localPath: localFile,
-                remotePath: '${pair.remoteTargetPath}/$rel',
-                size: localSize,
-                toRemote: true,
-              ));
+              upsertRecord(
+                CategorySyncRecord(
+                  category: categoryLabel,
+                  localPath: localFile,
+                  remotePath: '${pair.remoteTargetPath}/$rel',
+                  size: localSize,
+                  toRemote: true,
+                ),
+              );
               syncedLocalPaths.add(localFile);
               continue;
             }
@@ -12592,13 +13796,15 @@ class FileManagerProvider extends ChangeNotifier {
             await client.uploadFile(localFile, remoteFilePath, (prog) {
               onProgress?.call(name, localSize, prog);
             });
-            upsertRecord(CategorySyncRecord(
-              category: categoryLabel,
-              localPath: localFile,
-              remotePath: '${pair.remoteTargetPath}/$rel',
-              size: localSize,
-              toRemote: true,
-            ));
+            upsertRecord(
+              CategorySyncRecord(
+                category: categoryLabel,
+                localPath: localFile,
+                remotePath: '${pair.remoteTargetPath}/$rel',
+                size: localSize,
+                toRemote: true,
+              ),
+            );
             syncedLocalPaths.add(localFile);
           }
         }
@@ -12608,7 +13814,11 @@ class FileManagerProvider extends ChangeNotifier {
           onStatus?.call('同步远程 → 本地');
           // 仅下载该类别识别的文件格式（与扫描过滤一致），不同步目录里其它格式文件。
           final categoryFilter = FileUtils.categoryFileFilter(categoryLabel);
-          Future<void> downloadDir(String remoteDir, String localDest, String relAcc) async {
+          Future<void> downloadDir(
+            String remoteDir,
+            String localDest,
+            String relAcc,
+          ) async {
             if (_isOperationCancelled) throw Exception('Cancelled');
             final localDirObj = Directory(localDest);
             if (!localDirObj.existsSync()) {
@@ -12616,8 +13826,11 @@ class FileManagerProvider extends ChangeNotifier {
                 localDirObj.createSync(recursive: true);
               } catch (_) {}
             }
-            final List<RemoteFileItem> items =
-                await _listRemoteDirCached(client, remoteDir, dirCache);
+            final List<RemoteFileItem> items = await _listRemoteDirCached(
+              client,
+              remoteDir,
+              dirCache,
+            );
             for (final item in items) {
               if (_isOperationCancelled) throw Exception('Cancelled');
               final destPath = p.join(localDest, item.name);
@@ -12637,13 +13850,15 @@ class FileManagerProvider extends ChangeNotifier {
               }
               final localSize = _localFileSize(destPath);
               if (localExists && localSize >= 0 && item.size == localSize) {
-                upsertRecord(CategorySyncRecord(
-                  category: categoryLabel,
-                  localPath: destPath,
-                  remotePath: '${pair.remoteTargetPath}/$rel',
-                  size: item.size,
-                  toRemote: false,
-                ));
+                upsertRecord(
+                  CategorySyncRecord(
+                    category: categoryLabel,
+                    localPath: destPath,
+                    remotePath: '${pair.remoteTargetPath}/$rel',
+                    size: item.size,
+                    toRemote: false,
+                  ),
+                );
                 syncedLocalPaths.add(destPath);
                 continue;
               }
@@ -12652,13 +13867,15 @@ class FileManagerProvider extends ChangeNotifier {
               await client.downloadFile(item.path, destPath, (prog) {
                 onProgress?.call(item.name, item.size, prog);
               });
-              upsertRecord(CategorySyncRecord(
-                category: categoryLabel,
-                localPath: destPath,
-                remotePath: '${pair.remoteTargetPath}/$rel',
-                size: item.size,
-                toRemote: false,
-              ));
+              upsertRecord(
+                CategorySyncRecord(
+                  category: categoryLabel,
+                  localPath: destPath,
+                  remotePath: '${pair.remoteTargetPath}/$rel',
+                  size: item.size,
+                  toRemote: false,
+                ),
+              );
               syncedLocalPaths.add(destPath);
             }
           }
@@ -12766,7 +13983,12 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  void _updateSubsequentDestPaths(List<Map<String, dynamic>> items, int startIndex, String oldParentPath, String newParentPath) {
+  void _updateSubsequentDestPaths(
+    List<Map<String, dynamic>> items,
+    int startIndex,
+    String oldParentPath,
+    String newParentPath,
+  ) {
     for (int j = startIndex; j < items.length; j++) {
       final subDest = items[j]['destPath'] as String;
       if (p.isWithin(oldParentPath, subDest) || subDest == oldParentPath) {
@@ -12792,19 +14014,29 @@ class FileManagerProvider extends ChangeNotifier {
     // （界面上不可见）漏判成普通路径、被交给 Dart IO 触发 EACCES。
     path = stripRestrictedVariantMarkers(path);
     if (!path.startsWith('/storage/emulated/0/Android/')) return false;
-    final sub = path.substring('/storage/emulated/0/Android/'.length).replaceAll(RegExp(r'/+$'), '');
+    final sub = path
+        .substring('/storage/emulated/0/Android/'.length)
+        .replaceAll(RegExp(r'/+$'), '');
     // 匹配 data 或 data/... 以及 obb 或 obb/...
-    if (sub != 'data' && !sub.startsWith('data/') && sub != 'obb' && !sub.startsWith('obb/')) return false;
+    if (sub != 'data' &&
+        !sub.startsWith('data/') &&
+        sub != 'obb' &&
+        !sub.startsWith('obb/'))
+      return false;
     // 自身外部目录（如 Android/data/com.sequl.zenfile2/cache）可正常访问
-    return !sub.startsWith('data/com.sequl.zenfile2') && !sub.startsWith('obb/com.sequl.zenfile2');
+    return !sub.startsWith('data/com.sequl.zenfile2') &&
+        !sub.startsWith('obb/com.sequl.zenfile2');
   }
 
   /// 是否为 Android/{data,obb} 根目录本身（非深层子路径）。
   /// 根层几乎不可能为空（至少包含各应用包名目录），用于区分「ROM 拦截」
   /// 与「目录真的为空」。
   bool _isAndroidDataObbRoot(String path) {
-    final normalized = path.replaceAll(RegExp(r'/+'), '/').replaceAll(RegExp(r'/+$'), '');
-    return normalized == '/storage/emulated/0/Android/data' || normalized == '/storage/emulated/0/Android/obb';
+    final normalized = path
+        .replaceAll(RegExp(r'/+'), '/')
+        .replaceAll(RegExp(r'/+$'), '');
+    return normalized == '/storage/emulated/0/Android/data' ||
+        normalized == '/storage/emulated/0/Android/obb';
   }
 
   /// 生成 '/./' 变体路径：'/storage/emulated/0/Android/data' →
@@ -12833,7 +14065,9 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     // 计算相对于 Android/data 或 Android/obb 的子路径
-    final marker = isObb ? '/storage/emulated/0/Android/obb' : '/storage/emulated/0/Android/data';
+    final marker = isObb
+        ? '/storage/emulated/0/Android/obb'
+        : '/storage/emulated/0/Android/data';
     String subPath = '';
     if (path.length > marker.length) {
       subPath = path.substring(marker.length).replaceAll(RegExp(r'^/+'), '');
@@ -12882,7 +14116,11 @@ class FileManagerProvider extends ChangeNotifier {
   /// 仅对受限源路径生效。注意：即便 expectedSize<=0（ROM 完全拦截导致 stat
   /// 也拿不到真实大小），只要目标为 0 字节仍要重取，否则会静默 0 字节。
   Future<void> _verifyAndRetryRestrictedCopy(
-      String srcPath, String destPath, int expectedSize, bool? bypassUseRoot) async {
+    String srcPath,
+    String destPath,
+    int expectedSize,
+    bool? bypassUseRoot,
+  ) async {
     if (bypassUseRoot == null) return;
     if (!_isRestrictedAndroidPath(srcPath)) return;
     try {
@@ -12898,7 +14136,11 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       await File(destPath).delete();
     } catch (_) {}
-    await RootShizukuService.copyItem(srcPath, destPath, useRoot: bypassUseRoot);
+    await RootShizukuService.copyItem(
+      srcPath,
+      destPath,
+      useRoot: bypassUseRoot,
+    );
   }
 
   /// 解析受限操作可用的执行模式：root 优先（对 FUSE 与底层路径均有完全
@@ -12908,7 +14150,8 @@ class FileManagerProvider extends ChangeNotifier {
   Future<bool?> _resolveBypassMode() async {
     final status = await RootShizukuService.checkStatus();
     final rootOk = status.isRootAvailable;
-    final shizukuOk = status.isShizukuAvailable && status.shizukuPermissionGranted;
+    final shizukuOk =
+        status.isShizukuAvailable && status.shizukuPermissionGranted;
     if (rootOk) return true;
     if (shizukuOk) return false;
     return null;
@@ -12930,7 +14173,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
-    final stageName = 'zenfile_stage_${DateTime.now().millisecondsSinceEpoch}_${p.basename(srcPath)}';
+    final stageName =
+        'zenfile_stage_${DateTime.now().millisecondsSinceEpoch}_${p.basename(srcPath)}';
     final stagedPath = p.join(stageDirPath, stageName);
     await RootShizukuService.copyItem(srcPath, stagedPath, useRoot: useRoot);
     return stagedPath;
@@ -12946,15 +14190,37 @@ class FileManagerProvider extends ChangeNotifier {
     int Function() getTotal,
     void Function(int) addTotal,
   ) async {
-    final children = await RootShizukuService.listFiles(srcPath, useRoot: useRoot);
+    final children = await RootShizukuService.listFiles(
+      srcPath,
+      useRoot: useRoot,
+    );
     for (final child in children) {
       final destPath = p.join(topDestPath, child.name);
       if (child.isDirectory) {
-        items.add({'source': Directory(child.path), 'destPath': destPath, 'size': 0, 'isDir': true, 'restricted': true});
-        await _collectRestrictedDir(child.path, destPath, items, useRoot, getTotal, addTotal);
+        items.add({
+          'source': Directory(child.path),
+          'destPath': destPath,
+          'size': 0,
+          'isDir': true,
+          'restricted': true,
+        });
+        await _collectRestrictedDir(
+          child.path,
+          destPath,
+          items,
+          useRoot,
+          getTotal,
+          addTotal,
+        );
       } else {
         addTotal(getTotal() + child.size);
-        items.add({'source': File(child.path), 'destPath': destPath, 'size': child.size, 'isDir': false, 'restricted': true});
+        items.add({
+          'source': File(child.path),
+          'destPath': destPath,
+          'size': child.size,
+          'isDir': false,
+          'restricted': true,
+        });
       }
     }
   }
@@ -13087,7 +14353,11 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> renameFile(String oldPath, String newName, [BuildContext? context]) async {
+  Future<void> renameFile(
+    String oldPath,
+    String newName, [
+    BuildContext? context,
+  ]) async {
     // zip://（压缩包内）重命名：文件改末段名 / 目录改子树前缀（v2 重写链路）。
     if (oldPath.startsWith('zip://')) {
       await renameZipEntry(oldPath, newName, context);
@@ -13125,7 +14395,9 @@ class FileManagerProvider extends ChangeNotifier {
               : cryptSrc.mount!.crypt.encryptFileName(newName);
           final newPhysical = p.join(parentPhysical, newPhysicalName);
           await _renameWithFallback(
-            cryptSrc.isDirectory ? Directory(cryptSrc.physical) : File(cryptSrc.physical),
+            cryptSrc.isDirectory
+                ? Directory(cryptSrc.physical)
+                : File(cryptSrc.physical),
             newPhysical,
           );
           await refreshCryptMountPoints();
@@ -13138,7 +14410,8 @@ class FileManagerProvider extends ChangeNotifier {
       // 远程加密重命名（cryptremote://）：密文名需用密码按「文件名/目录名」重加密。
       // 重命名不暴露内容（纯密文名操作），不设保险箱会话闸门。
       if (activeTab.isCryptRemote && activeTab.remoteClient != null) {
-        final mount = CryptStreamServer.instance.findRemoteMount(oldPath) ??
+        final mount =
+            CryptStreamServer.instance.findRemoteMount(oldPath) ??
             await _buildRemoteMountForPath(oldPath);
         if (mount == null) {
           debugPrint('[ZenFile] 远程加密重命名失败：未找到挂载点 $oldPath');
@@ -13151,8 +14424,9 @@ class FileManagerProvider extends ChangeNotifier {
         final encName = isDir
             ? mount.crypt.encryptDirName(newName)
             : mount.crypt.encryptFileName(newName);
-        final serverNew =
-            serverParent.endsWith('/') ? '$serverParent$encName' : '$serverParent/$encName';
+        final serverNew = serverParent.endsWith('/')
+            ? '$serverParent$encName'
+            : '$serverParent/$encName';
         await activeTab.remoteClient!.rename(serverOld, serverNew);
         await loadDirectory(currentPath, showLoading: false, clearCache: true);
         _evictImageCache(oldPath);
@@ -13171,7 +14445,11 @@ class FileManagerProvider extends ChangeNotifier {
         );
         finalNewPath = newPath;
       } else if (isRestrictedPath(oldPath)) {
-        await RootShizukuService.renameItem(oldPath, newName, useRoot: useRootMode);
+        await RootShizukuService.renameItem(
+          oldPath,
+          newName,
+          useRoot: useRootMode,
+        );
         finalNewPath = p.join(p.dirname(oldPath), newName);
       } else {
         final newPath = p.join(p.dirname(oldPath), newName);
@@ -13185,7 +14463,8 @@ class FileManagerProvider extends ChangeNotifier {
           // 仅大小写不同的改名（a.jpg → a.JPG）：Android 模拟存储（FUSE/sdcardfs）
           // 大小写不敏感，typeSync(newPath) 会命中源文件自身而误弹冲突框；
           // 此类改名在大小写不敏感存储上不可能撞到别的文件，直接执行不询问。
-          final isCaseOnlyRename = normalizedNew != normalizedOld &&
+          final isCaseOnlyRename =
+              normalizedNew != normalizedOld &&
               normalizedNew.toLowerCase() == normalizedOld.toLowerCase();
           if (targetType != FileSystemEntityType.notFound &&
               normalizedNew != normalizedOld &&
@@ -13202,7 +14481,10 @@ class FileManagerProvider extends ChangeNotifier {
               return; // 用户取消，不执行重命名
             }
             if (response.result == ConflictResult.keepBoth) {
-              finalNewPath = _getUniquePath(newPath, targetType == FileSystemEntityType.directory);
+              finalNewPath = _getUniquePath(
+                newPath,
+                targetType == FileSystemEntityType.directory,
+              );
             } else if (response.result == ConflictResult.rename &&
                 response.customName != null &&
                 response.customName!.isNotEmpty) {
@@ -13214,7 +14496,8 @@ class FileManagerProvider extends ChangeNotifier {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                          fileNameProblemText(L10n.of(context), customProblem)),
+                        fileNameProblemText(L10n.of(context), customProblem),
+                      ),
                       backgroundColor: Colors.redAccent,
                       behavior: SnackBarBehavior.floating,
                     ),
@@ -13235,7 +14518,8 @@ class FileManagerProvider extends ChangeNotifier {
         final normalizedFinal = p.normalize(finalNewPath);
         // 仅大小写不同的改名：FUSE/sdcardfs 会把 rename 当成同名操作而静默保留旧大小写，
         // 需要经临时名两步改名才能让新大小写真正落盘。
-        final isCaseOnlyRename = normalizedFinal != normalizedOld &&
+        final isCaseOnlyRename =
+            normalizedFinal != normalizedOld &&
             normalizedFinal.toLowerCase() == normalizedOld.toLowerCase();
         if (isCaseOnlyRename) {
           await _renameCasePreserving(entity, finalNewPath);
@@ -13260,8 +14544,15 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> _refreshTabForPath(String dirPath) async {
     final normalized = p.normalize(dirPath);
     for (int i = 0; i < _tabs.length; i++) {
-      if (!_tabs[i].isRemote && p.normalize(_tabs[i].currentPath) == normalized) {
-        await loadDirectoryForTab(i, _tabs[i].currentPath, showLoading: false, clearCache: true, recordHistory: false);
+      if (!_tabs[i].isRemote &&
+          p.normalize(_tabs[i].currentPath) == normalized) {
+        await loadDirectoryForTab(
+          i,
+          _tabs[i].currentPath,
+          showLoading: false,
+          clearCache: true,
+          recordHistory: false,
+        );
         return;
       }
     }
@@ -13281,22 +14572,27 @@ class FileManagerProvider extends ChangeNotifier {
   /// 仅大小写不同的改名（a.jpg → a.JPG）专用：在大小写不敏感的 FUSE/sdcardfs 上，
   /// 直接 rename 会被当作「同名改名」静默忽略，目录项仍保留旧大小写。
   /// 经同目录临时名两步改名，强制文件系统创建新目录项，让新大小写真正落盘。
-  Future<void> _renameCasePreserving(FileSystemEntity entity, String newPath) async {
+  Future<void> _renameCasePreserving(
+    FileSystemEntity entity,
+    String newPath,
+  ) async {
     final oldPath = entity.path;
     final dir = p.dirname(oldPath);
     String tmp;
     do {
       _caseRenameCounter++;
-      tmp = p.join(dir,
-          '.zenfile_case_${DateTime.now().microsecondsSinceEpoch}_$_caseRenameCounter.tmp');
+      tmp = p.join(
+        dir,
+        '.zenfile_case_${DateTime.now().microsecondsSinceEpoch}_$_caseRenameCounter.tmp',
+      );
     } while (FileSystemEntity.typeSync(tmp) != FileSystemEntityType.notFound);
 
     await _renameWithFallback(entity, tmp);
     // rename 后实体路径已变为 tmp，第二步要用新对象
     final FileSystemEntity tmpEntity =
         FileSystemEntity.typeSync(tmp) == FileSystemEntityType.directory
-            ? Directory(tmp)
-            : File(tmp);
+        ? Directory(tmp)
+        : File(tmp);
     try {
       await _renameWithFallback(tmpEntity, newPath);
     } catch (e) {
@@ -13310,7 +14606,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 重命名实体，若 rename() 失败（跨文件系统/路径过长/权限等），
   /// 回退到 复制 + 删除 以确保操作成功（与系统文件管理器行为一致）。
-  Future<void> _renameWithFallback(FileSystemEntity entity, String newPath) async {
+  Future<void> _renameWithFallback(
+    FileSystemEntity entity,
+    String newPath,
+  ) async {
     try {
       await entity.rename(newPath);
     } catch (e) {
@@ -13332,7 +14631,9 @@ class FileManagerProvider extends ChangeNotifier {
         try {
           await srcFile.delete();
         } catch (delErr) {
-          debugPrint('Source delete after copy failed (rename fallback): $delErr');
+          debugPrint(
+            'Source delete after copy failed (rename fallback): $delErr',
+          );
         }
       } else if (entity is Directory) {
         final srcDir = entity;
@@ -13348,7 +14649,9 @@ class FileManagerProvider extends ChangeNotifier {
         try {
           await srcDir.delete(recursive: true);
         } catch (delErr) {
-          debugPrint('Source dir delete after copy failed (rename fallback): $delErr');
+          debugPrint(
+            'Source dir delete after copy failed (rename fallback): $delErr',
+          );
         }
       }
     }
@@ -13388,23 +14691,30 @@ class FileManagerProvider extends ChangeNotifier {
       // 远程加密新建文件夹（cryptremote://）：目录名需用密码加密为密文
       if (activeTab.isCryptRemote && activeTab.remoteClient != null) {
         if (!await _ensureVaultSession(null)) return null;
-        final mount = CryptStreamServer.instance.findRemoteMount(currentPath) ??
+        final mount =
+            CryptStreamServer.instance.findRemoteMount(currentPath) ??
             await _buildRemoteMountForPath(currentPath);
         if (mount == null) return null;
         final serverParent = mount.virtualToRemoteServerPath(currentPath);
         final encName = mount.crypt.encryptDirName(name);
-        final serverNew =
-            serverParent.endsWith('/') ? '$serverParent$encName' : '$serverParent/$encName';
+        final serverNew = serverParent.endsWith('/')
+            ? '$serverParent$encName'
+            : '$serverParent/$encName';
         await activeTab.remoteClient!.createDirectory(serverNew);
         await loadDirectory(currentPath, showLoading: false, clearCache: true);
         return name;
       }
       String finalName = name;
-      final targetPath = currIsRemote ? _buildRemotePath(currentPath, name) : p.join(currentPath, name);
+      final targetPath = currIsRemote
+          ? _buildRemotePath(currentPath, name)
+          : p.join(currentPath, name);
       // 受限目录（其它应用 Android/{data,obb}）经 dart:io 无法 stat（FUSE 拒绝访问），
       // typeSync 会抛异常被外层 catch 静默吞掉导致创建“不起作用”；故跳过重名检查，
       // 直接走 SAF/root 创建。重名由底层（DocumentsContract 抛异常 / shell）自然处理。
-      if (!currIsRemote && !isRestrictedPath(currentPath) && FileSystemEntity.typeSync(targetPath) != FileSystemEntityType.notFound) {
+      if (!currIsRemote &&
+          !isRestrictedPath(currentPath) &&
+          FileSystemEntity.typeSync(targetPath) !=
+              FileSystemEntityType.notFound) {
         final uniquePath = _getUniquePath(targetPath, true);
         finalName = p.basename(uniquePath);
       }
@@ -13417,7 +14727,11 @@ class FileManagerProvider extends ChangeNotifier {
           tag: 'createFolder',
         );
       } else if (isRestrictedPath(currentPath)) {
-        await RootShizukuService.createFolder(currentPath, finalName, useRoot: useRootMode);
+        await RootShizukuService.createFolder(
+          currentPath,
+          finalName,
+          useRoot: useRootMode,
+        );
       } else {
         final newPath = p.join(currentPath, finalName);
         await Directory(newPath).create();
@@ -13470,9 +14784,14 @@ class FileManagerProvider extends ChangeNotifier {
     }
     try {
       String finalName = name;
-      final targetPath = currIsRemote ? _buildRemotePath(currentPath, name) : p.join(currentPath, name);
+      final targetPath = currIsRemote
+          ? _buildRemotePath(currentPath, name)
+          : p.join(currentPath, name);
       // 受限目录（其它应用 Android/{data,obb}）dart:io 无法 stat，跳过重名检查直接走 SAF/root 创建。
-      if (!currIsRemote && !isRestrictedPath(currentPath) && FileSystemEntity.typeSync(targetPath) != FileSystemEntityType.notFound) {
+      if (!currIsRemote &&
+          !isRestrictedPath(currentPath) &&
+          FileSystemEntity.typeSync(targetPath) !=
+              FileSystemEntityType.notFound) {
         final uniquePath = _getUniquePath(targetPath, false);
         finalName = p.basename(uniquePath);
       }
@@ -13485,7 +14804,11 @@ class FileManagerProvider extends ChangeNotifier {
           tag: 'createFile',
         );
       } else if (isRestrictedPath(currentPath)) {
-        await RootShizukuService.createFile(currentPath, finalName, useRoot: useRootMode);
+        await RootShizukuService.createFile(
+          currentPath,
+          finalName,
+          useRoot: useRootMode,
+        );
       } else {
         final newPath = p.join(currentPath, finalName);
         await File(newPath).create();
@@ -13517,7 +14840,9 @@ class FileManagerProvider extends ChangeNotifier {
         final stat = await file.stat();
         bool updated = false;
         for (var tab in _tabs) {
-          final index = tab.currentFiles.indexWhere((item) => item.path == filePath);
+          final index = tab.currentFiles.indexWhere(
+            (item) => item.path == filePath,
+          );
           if (index != -1) {
             final oldItem = tab.currentFiles[index];
             tab.currentFiles[index] = FileItemModel(
@@ -13551,7 +14876,9 @@ class FileManagerProvider extends ChangeNotifier {
     List<String>? targetPaths,
     BuildContext? context,
   }) async {
-    final paths = targetPaths ?? (selectedPaths.isNotEmpty ? selectedPaths.toList() : [currentPath]);
+    final paths =
+        targetPaths ??
+        (selectedPaths.isNotEmpty ? selectedPaths.toList() : [currentPath]);
     // v1 裁剪：zip://（压缩包内浏览）只读，不支持把压缩包内条目再压缩到压缩包
     // 内（虚拟路径无法参与真实压缩）。
     if (paths.any((p) => p.startsWith('zip://'))) return;
@@ -13569,13 +14896,19 @@ class FileManagerProvider extends ChangeNotifier {
         for (final src in restrictedSources) {
           await SafAndroidDataService.ensureTreeForPath(src);
         }
-        final tmpBase = await Directory.systemTemp.createTemp('zenfile_saf_src_');
+        final tmpBase = await Directory.systemTemp.createTemp(
+          'zenfile_saf_src_',
+        );
         final downloaded = <String>[];
         for (final src in paths) {
           if (_isRestrictedAndroidPath(src)) {
             final isObb = src.contains('/Android/obb/');
             final dest = p.join(tmpBase.path, p.basename(src));
-            if (await SafAndroidDataService.downloadPathViaSaf(src, dest, isObb: isObb)) {
+            if (await SafAndroidDataService.downloadPathViaSaf(
+              src,
+              dest,
+              isObb: isObb,
+            )) {
               downloaded.add(dest);
             }
           } else {
@@ -13586,7 +14919,9 @@ class FileManagerProvider extends ChangeNotifier {
         if (effectivePaths.isEmpty) {
           if (context != null && context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(L10n.of(context).restricted_dir_unauthorized)),
+              SnackBar(
+                content: Text(L10n.of(context).restricted_dir_unauthorized),
+              ),
             );
           }
           selectedPaths.clear();
@@ -13625,7 +14960,9 @@ class FileManagerProvider extends ChangeNotifier {
       // （Android 11+ 禁止授予 Android/data 根）。启动前先确认目标树可用：
       // 否则会出现「进度条跑完、目标目录里却找不到压缩包」——过去几轮反复反馈
       // 「压缩包不行」正是这个原因（写回失败只在后台 debugPrint，界面无感知）。
-      final treeReady = await SafAndroidDataService.ensureTreeForPath(currentPath);
+      final treeReady = await SafAndroidDataService.ensureTreeForPath(
+        currentPath,
+      );
       if (!treeReady) {
         final reason = RootShizukuService.isAndroidDataObbRoot(currentPath)
             ? 'Android/data 与 Android/obb 根目录不支持写入，请进入具体应用目录'
@@ -13758,7 +15095,10 @@ class FileManagerProvider extends ChangeNotifier {
           total += File(path).lengthSync();
         } else if (type == FileSystemEntityType.directory) {
           final dir = Directory(path);
-          await for (final entity in dir.list(recursive: true, followLinks: false)) {
+          await for (final entity in dir.list(
+            recursive: true,
+            followLinks: false,
+          )) {
             if (entity is File) {
               total += entity.lengthSync();
             }
@@ -13826,8 +15166,18 @@ class FileManagerProvider extends ChangeNotifier {
     final typePath = FileUtils.stripImAppendedSuffix(path);
     final mimeType = lookupMimeType(typePath) ?? '';
     final ext = FileUtils.effectiveExtensionWithDot(typePath);
-    const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'];
-    
+    const docExts = [
+      '.pdf',
+      '.doc',
+      '.docx',
+      '.xls',
+      '.xlsx',
+      '.ppt',
+      '.pptx',
+      '.epub',
+      '.odt',
+    ];
+
     if (FileUtils.isArchive(path)) return true;
     if (mimeType.startsWith('image/')) return true;
     if (mimeType.startsWith('video/')) return true;
@@ -13895,14 +15245,25 @@ class FileManagerProvider extends ChangeNotifier {
     final realName = await _realNameOfEncryptedFile(originalPath);
     // IM 追加后缀（`app.apk.1`）会骗过 MIME 嗅探与扩展名判定，统一按归一化路径判型：
     // 真实读写仍用原始 path，只有「这是什么类型」的判断走归一化名字。
-    final mimeType = lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ??
+    final mimeType =
+        lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ??
         lookupMimeType(FileUtils.stripImAppendedSuffix(originalPath)) ??
         (realName != null
             ? lookupMimeType(FileUtils.stripImAppendedSuffix(realName))
             : null) ??
         '';
     final ext = FileUtils.effectiveExtensionWithDot(realName ?? path);
-    const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'];
+    const docExts = [
+      '.pdf',
+      '.doc',
+      '.docx',
+      '.xls',
+      '.xlsx',
+      '.ppt',
+      '.pptx',
+      '.epub',
+      '.odt',
+    ];
 
     // 「是否按远程占位文件交给播放器」：只有**远程标签页下的远程路径**才需要播放器等缓存落盘。
     // ⚠️ 不能单看 `activeTab.isRemote`：用户停在远程标签页时，「最近」页 / 分类页 / 收藏夹 /
@@ -13910,7 +15271,8 @@ class FileManagerProvider extends ChangeNotifier {
     // 「等待下载完成」的轮询（video_player_screen.dart:428 / audio_player_screen.dart:389），
     // 而那个下载永远不会发生 ⇒ 本地音视频一直「缓存中」/ 黑屏（用户反馈的
     // 「视频和音频都是缓存/加载错误」）。本地存储卷上、或本机确实存在的文件一律按本地处理。
-    final isRemotePlaceholder = activeTab.isRemote &&
+    final isRemotePlaceholder =
+        activeTab.isRemote &&
         !_isPathOnLocalStorage(path) &&
         !File(path).existsSync();
 
@@ -13933,7 +15295,10 @@ class FileManagerProvider extends ChangeNotifier {
     if (FileUtils.isTextDespiteMediaMime(path) ||
         (realName != null && FileUtils.isTextDespiteMediaMime(realName))) {
       if (!context.mounted) return true;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)),
+      );
       return true;
     }
 
@@ -13944,16 +15309,15 @@ class FileManagerProvider extends ChangeNotifier {
       // 浏览页打开图片时把「同目录图片列表」一并交给查看器（视频分支一直这么做）。
       // ⚠️ 加密目录同样要传：列表按**原始路径**收集，其中加密条目会被逐个换成
       //    流式解密 URL（否则查看器拿密文路径解码失败，退化成「1 of 1」不能滑动）。
-      final siblingImages =
-          (siblingPaths != null && siblingPaths.isNotEmpty)
-              ? CryptImageSiblings(
-                  _withCurrentReplaced(siblingPaths, originalPath, path),
-                  siblingNames ?? const [],
-                )
-              : _siblingImagePathsInCurrentTab(
-                  originalPath,
-                  currentDisplayPath: path,
-                );
+      final siblingImages = (siblingPaths != null && siblingPaths.isNotEmpty)
+          ? CryptImageSiblings(
+              _withCurrentReplaced(siblingPaths, originalPath, path),
+              siblingNames ?? const [],
+            )
+          : _siblingImagePathsInCurrentTab(
+              originalPath,
+              currentDisplayPath: path,
+            );
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -13971,7 +15335,12 @@ class FileManagerProvider extends ChangeNotifier {
     if (mimeType.startsWith('video/')) {
       if (!context.mounted) return true;
       final folderVideoItems = activeTab.currentFiles
-          .where((f) => !f.isDirectory && (lookupMimeType(f.displayPath)?.startsWith('video/') == true || FileUtils.isVideo(f.displayPath)))
+          .where(
+            (f) =>
+                !f.isDirectory &&
+                (lookupMimeType(f.displayPath)?.startsWith('video/') == true ||
+                    FileUtils.isVideo(f.displayPath)),
+          )
           .toList();
       final folderVideoFiles = folderVideoItems.map((f) => f.path).toList();
       // 对播放列表中的加密文件也进行解密
@@ -14007,12 +15376,15 @@ class FileManagerProvider extends ChangeNotifier {
     if (mimeType.startsWith('audio/')) {
       if (!context.mounted) return true;
       final folderAudioFiles = activeTab.currentFiles
-          .where((f) =>
-              !f.isDirectory &&
-              (lookupMimeType(FileUtils.stripImAppendedSuffix(f.path))
-                      ?.startsWith('audio/') ==
-                  true ||
-                  FileUtils.isAudio(f.path)))
+          .where(
+            (f) =>
+                !f.isDirectory &&
+                (lookupMimeType(
+                          FileUtils.stripImAppendedSuffix(f.path),
+                        )?.startsWith('audio/') ==
+                        true ||
+                    FileUtils.isAudio(f.path)),
+          )
           .toList();
 
       // 对播放列表中的加密文件也进行解密
@@ -14027,7 +15399,8 @@ class FileManagerProvider extends ChangeNotifier {
       // ⚠️ 必须用 originalPath 匹配：此时 path 已经是解密后的临时文件/流式 URL，
       // 与列表里的（虚拟/物理）路径永远不相等，导致 allSongs 一直是 null，
       // 播放器只能自行扫描目录 → 播放列表显示密文名且播放失败。
-      if (folderAudioFiles.isNotEmpty && folderAudioFiles.any((f) => f.path == originalPath)) {
+      if (folderAudioFiles.isNotEmpty &&
+          folderAudioFiles.any((f) => f.path == originalPath)) {
         allSongs = [];
         for (int i = 0; i < folderAudioFiles.length; i++) {
           final file = folderAudioFiles[i];
@@ -14070,19 +15443,28 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (FileUtils.isTextOrCode(path)) {
       if (!context.mounted) return true;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)),
+      );
       return true;
     }
 
     if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) {
       if (!context.mounted) return true;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => DatabaseReaderScreen(filePath: path)));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => DatabaseReaderScreen(filePath: path)),
+      );
       return true;
     }
 
     if (docExts.contains(ext)) {
       if (!context.mounted) return true;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentViewerScreen(filePath: path)));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => DocumentViewerScreen(filePath: path)),
+      );
       return true;
     }
 
@@ -14090,7 +15472,10 @@ class FileManagerProvider extends ChangeNotifier {
       if (!context.mounted) return true;
       if (PreferencesService.getApkOpenMode() == 'chooser') {
         // 系统选择器模式：允许 InstallerX / InstallWithOptions 等第三方安装器接管
-        await openWithSystemChooser(path, mimeType: 'application/vnd.android.package-archive');
+        await openWithSystemChooser(
+          path,
+          mimeType: 'application/vnd.android.package-archive',
+        );
       } else {
         await ApkInstallerService.installApk(context, path);
       }
@@ -14117,10 +15502,8 @@ class FileManagerProvider extends ChangeNotifier {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => PickFileTypeSheet(
-        fileName: p.basename(path),
-        fileExtension: ext,
-      ),
+      builder: (ctx) =>
+          PickFileTypeSheet(fileName: p.basename(path), fileExtension: ext),
     );
 
     if (builtInType == null || !context.mounted) return;
@@ -14144,10 +15527,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// 其实是文本」的文件会被 [_tryOpenBuiltInDirectly] 直接接管（判成音频），
   /// 用户没有机会指定「我就是想编辑文本」；本入口显式给出这个选择，并绕开
   /// 已保存的默认打开方式偏好（GitHub issue #43）。
-  Future<void> openFileWithTextEditor(
-    BuildContext context,
-    String path,
-  ) async {
+  Future<void> openFileWithTextEditor(BuildContext context, String path) async {
     final target = await _decryptCryptFileIfNeeded(path);
     if (!context.mounted) return;
     Navigator.push(
@@ -14278,6 +15658,7 @@ class FileManagerProvider extends ChangeNotifier {
     BuildContext context,
     String path,
     String type, {
+
     /// 调用方已知的同目录图片列表（加密目录 / 保险箱沙盒 / 远程加密目录）。
     /// ⚠️ 必须透传：`_siblingImagePathsInCurrentTab` 只认 `activeTab.currentFiles`，
     /// 而加密浏览页的条目根本不在浏览页标签的列表里 ⇒ 丢弃它等于「打开后只有 1 张」。
@@ -14290,12 +15671,16 @@ class FileManagerProvider extends ChangeNotifier {
     // 「等待下载完成」的轮询（video_player_screen.dart:428 / audio_player_screen.dart:389），
     // 而那个下载永远不会发生 ⇒ 本地音视频一直「缓存中」/ 黑屏（用户反馈的
     // 「视频和音频都是缓存/加载错误」）。本地存储卷上、或本机确实存在的文件一律按本地处理。
-    final isRemotePlaceholder = activeTab.isRemote &&
+    final isRemotePlaceholder =
+        activeTab.isRemote &&
         !_isPathOnLocalStorage(path) &&
         !File(path).existsSync();
     switch (type) {
       case 'text':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)),
+        );
         break;
       case 'image':
         final decPath = await _decryptCryptFileIfNeeded(path);
@@ -14311,10 +15696,7 @@ class FileManagerProvider extends ChangeNotifier {
                 _withCurrentReplaced(siblingPaths, path, decPath),
                 siblingNames ?? const [],
               )
-            : _siblingImagePathsInCurrentTab(
-                path,
-                currentDisplayPath: decPath,
-              );
+            : _siblingImagePathsInCurrentTab(path, currentDisplayPath: decPath);
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -14329,7 +15711,9 @@ class FileManagerProvider extends ChangeNotifier {
         break;
       case 'video':
         // 远程标签页且文件未在本地缓存：启动流式播放
-        if (activeTab.isRemote && activeTab.remoteClient != null && !File(path).existsSync()) {
+        if (activeTab.isRemote &&
+            activeTab.remoteClient != null &&
+            !File(path).existsSync()) {
           final streamUrl = await _setupRemoteMediaStream(path);
           if (streamUrl != null && context.mounted) {
             final conn = activeTab.remoteConnection;
@@ -14344,8 +15728,13 @@ class FileManagerProvider extends ChangeNotifier {
                 isVideo: true,
               );
             } else {
-              Navigator.push(context, MaterialPageRoute(
-                builder: (_) => VideoPlayerScreen(videoPath: streamUrl, isRemote: true)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      VideoPlayerScreen(videoPath: streamUrl, isRemote: true),
+                ),
+              );
             }
             break;
           }
@@ -14353,9 +15742,17 @@ class FileManagerProvider extends ChangeNotifier {
           if (context.mounted) {
             final localPath = await _downloadRemoteFileToCache(path);
             if (localPath != null) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlayerScreen(
-                videoPath: localPath, playlist: [localPath], initialIndex: 0, isRemote: true,
-              )));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => VideoPlayerScreen(
+                    videoPath: localPath,
+                    playlist: [localPath],
+                    initialIndex: 0,
+                    isRemote: true,
+                  ),
+                ),
+              );
               break;
             }
           }
@@ -14374,7 +15771,9 @@ class FileManagerProvider extends ChangeNotifier {
         break;
       case 'audio':
         // 远程标签页且文件未在本地缓存：启动流式播放
-        if (activeTab.isRemote && activeTab.remoteClient != null && !File(path).existsSync()) {
+        if (activeTab.isRemote &&
+            activeTab.remoteClient != null &&
+            !File(path).existsSync()) {
           final streamUrl = await _setupRemoteMediaStream(path);
           if (streamUrl != null && context.mounted) {
             final conn = activeTab.remoteConnection;
@@ -14389,9 +15788,16 @@ class FileManagerProvider extends ChangeNotifier {
                 isVideo: false,
               );
             } else {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => AudioPlayerScreen(
-                audioPath: streamUrl, title: p.basenameWithoutExtension(path), isRemote: true,
-              )));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AudioPlayerScreen(
+                    audioPath: streamUrl,
+                    title: p.basenameWithoutExtension(path),
+                    isRemote: true,
+                  ),
+                ),
+              );
             }
             break;
           }
@@ -14399,9 +15805,16 @@ class FileManagerProvider extends ChangeNotifier {
           if (context.mounted) {
             final localPath = await _downloadRemoteFileToCache(path);
             if (localPath != null) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => AudioPlayerScreen(
-                audioPath: localPath, title: p.basenameWithoutExtension(path), isRemote: true,
-              )));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AudioPlayerScreen(
+                    audioPath: localPath,
+                    title: p.basenameWithoutExtension(path),
+                    isRemote: true,
+                  ),
+                ),
+              );
               break;
             }
           }
@@ -14419,13 +15832,18 @@ class FileManagerProvider extends ChangeNotifier {
         break;
       default:
         // 兜底：以文本方式打开
-        Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)),
+        );
     }
   }
 
   /// 通过系统选择器（Intent.createChooser）打开文件或 URL
   /// 支持本地文件路径和 HTTP(S) URL（远程流式播放）
-  static const _platformChannel = MethodChannel('com.sequl.zenfile/root_shizuku');
+  static const _platformChannel = MethodChannel(
+    'com.sequl.zenfile/root_shizuku',
+  );
 
   /// 列出远程目录中与当前文件同类型的媒体文件，构建播放列表。
   ///
@@ -14453,8 +15871,9 @@ class FileManagerProvider extends ChangeNotifier {
 
     // 1) 页面缓存（仅当能证明缓存就是当前文件所在目录时使用）
     final cached = selectRemoteMediaFiles(
-      activeTab.currentFiles
-          .map((f) => (path: f.path, name: f.name, isDirectory: f.isDirectory)),
+      activeTab.currentFiles.map(
+        (f) => (path: f.path, name: f.name, isDirectory: f.isDirectory),
+      ),
       isVideo: isVideo,
     );
     if (cached.any((f) => f.path == remotePath)) {
@@ -14467,8 +15886,9 @@ class FileManagerProvider extends ChangeNotifier {
         final parent = p.dirname(remotePath);
         final entries = await client.listDirectory(parent);
         files = selectRemoteMediaFiles(
-          entries
-              .map((e) => (path: e.path, name: e.name, isDirectory: e.isDirectory)),
+          entries.map(
+            (e) => (path: e.path, name: e.name, isDirectory: e.isDirectory),
+          ),
           isVideo: isVideo,
         );
       } catch (e) {
@@ -14572,12 +15992,18 @@ class FileManagerProvider extends ChangeNotifier {
         }
       } finally {
         // getStreamUrl 不需要 connect，但创建了 client 需要断开以防泄漏
-        try { await directClient.disconnect(); } catch (_) {}
+        try {
+          await directClient.disconnect();
+        } catch (_) {}
       }
 
       // 非 HTTP 流协议（FTP/SFTP 等）：通过本地代理服务器
-      final fileItem = currentFiles.where((f) => f.path == remotePath).firstOrNull;
-      final knownSize = (fileItem != null && fileItem.size > 0) ? fileItem.size : null;
+      final fileItem = currentFiles
+          .where((f) => f.path == remotePath)
+          .firstOrNull;
+      final knownSize = (fileItem != null && fileItem.size > 0)
+          ? fileItem.size
+          : null;
 
       final downloadClient = createRemoteClient(conn);
       await downloadClient.connect();
@@ -14585,7 +16011,9 @@ class FileManagerProvider extends ChangeNotifier {
       await seekClient.connect();
 
       final proxyUrl = await RemoteStreamingService.instance.startStreaming(
-        downloadClient, remotePath, p.basename(remotePath),
+        downloadClient,
+        remotePath,
+        p.basename(remotePath),
         fileSize: knownSize,
         seekClient: seekClient,
       );
@@ -14626,12 +16054,30 @@ class FileManagerProvider extends ChangeNotifier {
   /// / 已下载字节 + 取消按钮）。此前打开远程 .apk（100~200 MB，尤其移动网络
   /// / VPN 下）全程无任何提示，用户会误以为点击没生效（Issue #83 反馈）。
   /// 小文件弹窗一闪而过，属可接受代价；取消后删除半截缓存并抛出 Cancelled。
+  /// 取消远程缓存下载时置位：catch 里静音报错 SnackBar（手动取消不是错误，
+  /// 不该再弹红色提示惊扰用户）。
+  bool _isRemoteCacheCancelled = false;
+
   Future<String> _downloadRemoteFileVerified(
     RemoteClient client,
     String remotePath,
     String fileName, {
     BuildContext? progressContext,
   }) async {
+    // 上一次下载取消后 isCancelled 残留在客户端（及连接池）上，再次点击
+    // 同一个 .apk 会立刻失败并报「本地 0 字节」（Issue #83 用户反馈）。
+    // 进入下载前统一重置；已经取消过的客户端还要断开重连，清掉连接池里的
+    // 半截会话。
+    client.resetCancel();
+    if (client.isCancelled) {
+      try {
+        await client.disconnect();
+      } catch (_) {}
+      try {
+        await client.connect();
+      } catch (_) {}
+    }
+
     final cacheDir = Directory('/storage/emulated/0/ZenFile');
     if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
     final cachePath = p.join(cacheDir.path, fileName);
@@ -14643,17 +16089,30 @@ class FileManagerProvider extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // 总大小优先取当前目录列表（远程 tab 已 LIST 过的条目）；getFileSize
+    // 走网络且部分服务器不支持，取不到时弹窗会卡在「0 B」不动——目录列表
+    // 兜底让总大小与实时字节从一开始就可见（Issue #83 用户反馈）。
     int? remoteSize;
-    try {
-      remoteSize = await client.getFileSize(remotePath).timeout(const Duration(seconds: 5));
-    } catch (_) {
-      remoteSize = null;
+    final listedItem = currentFiles
+        .where((f) => f.path == remotePath || f.name == fileName)
+        .firstOrNull;
+    if (listedItem != null && listedItem.size > 0) {
+      remoteSize = listedItem.size;
+    } else {
+      try {
+        remoteSize = await client
+            .getFileSize(remotePath)
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        remoteSize = null;
+      }
     }
 
     // —— 进度弹窗（可取消）——
     ValueNotifier<double>? progressNotifier;
     ValueNotifier<int>? bytesNotifier;
     ProgressDialogHandle? dialogHandle;
+    _isRemoteCacheCancelled = false;
     var downloadCancelled = false;
     if (progressContext != null && progressContext.mounted) {
       progressNotifier = ValueNotifier<double>(-1); // -1 = 总大小未知（不定态）
@@ -14663,7 +16122,12 @@ class FileManagerProvider extends ChangeNotifier {
         context: progressContext,
         barrierDismissible: false,
         builder: (dialogContext) {
-          dialogHandle!.attach(dialogContext);
+          dialogHandle?.attach(dialogContext);
+          // builder 内捕获局部引用：关闭动画期间外层变量可能已被置 null，
+          // 直接用 `progressNotifier!` 会在 150ms 关闭动画里撞 Null check
+          // 闪灰屏（ErrorWidget）。
+          final pNotifier = progressNotifier!;
+          final bNotifier = bytesNotifier!;
           final l10n = L10n.of(dialogContext);
           return PopScope(
             canPop: false,
@@ -14681,21 +16145,26 @@ class FileManagerProvider extends ChangeNotifier {
                   ),
                   const SizedBox(height: 16),
                   ValueListenableBuilder<double>(
-                    valueListenable: progressNotifier!,
+                    valueListenable: pNotifier,
                     builder: (_, prog, __) => LinearProgressIndicator(
                       value: prog < 0 ? null : prog.clamp(0.0, 1.0),
                     ),
                   ),
                   const SizedBox(height: 8),
                   ValueListenableBuilder<int>(
-                    valueListenable: bytesNotifier!,
-                    builder: (_, bytes, __) => Text(
-                      progressNotifier!.value >= 0
-                          ? '${(progressNotifier!.value * 100).toStringAsFixed(1)}%  ·  '
-                              '${FileUtils.formatBytes(bytes, 1)}'
-                          : FileUtils.formatBytes(bytes, 1),
-                      style: Theme.of(dialogContext).textTheme.bodySmall,
-                    ),
+                    valueListenable: bNotifier,
+                    builder: (_, bytes, __) {
+                      final totalStr = (remoteSize != null && remoteSize > 0)
+                          ? ' / ${FileUtils.formatBytes(remoteSize, 1)}'
+                          : '';
+                      return Text(
+                        pNotifier.value >= 0
+                            ? '${(pNotifier.value * 100).toStringAsFixed(1)}%  ·  '
+                                  '${FileUtils.formatBytes(bytes, 1)}$totalStr'
+                            : '${FileUtils.formatBytes(bytes, 1)}$totalStr',
+                        style: Theme.of(dialogContext).textTheme.bodySmall,
+                      );
+                    },
                   ),
                 ],
               ),
@@ -14703,7 +16172,12 @@ class FileManagerProvider extends ChangeNotifier {
                 TextButton(
                   onPressed: () {
                     downloadCancelled = true;
+                    _isRemoteCacheCancelled = true;
                     client.cancel();
+                    // 立即关弹窗：等 finally 的 closeDialog 要等下载循环
+                    // 收尾（断连等），取消后多挂几秒体验很差。
+                    dialogHandle?.close();
+                    dialogHandle = null;
                   },
                   child: Text(l10n.ui_cancel),
                 ),
@@ -14715,22 +16189,50 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     void closeDialog() {
-      // 先关弹窗（builder 不再监听），再 dispose 通知器，避免「dispose 后仍被监听」。
       dialogHandle?.close();
       dialogHandle = null;
-      progressNotifier?.dispose();
-      bytesNotifier?.dispose();
+      // 不在这里同步 dispose 通知器：AlertDialog 关闭自带约 150ms 退场动画，
+      // 动画期间 ValueListenableBuilder 仍在监听，同步 dispose 会撞
+      // 「disposed 后仍被监听」直接灰屏（ErrorWidget）。置 null 交由 GC 回收。
       progressNotifier = null;
       bytesNotifier = null;
     }
 
     try {
       for (int attempt = 0; attempt < 2; attempt++) {
+        // 重试前重置取消标志并重建连接：上次尝试可能已把客户端置为取消态，
+        // 不重置的话第二次尝试会立刻失败。
+        if (attempt > 0 && !downloadCancelled) {
+          client.resetCancel();
+          try {
+            await client.disconnect();
+          } catch (_) {}
+          try {
+            await client.connect();
+          } catch (_) {}
+        }
         try {
           await client.downloadFile(remotePath, cachePath, (progress) {
-            progressNotifier?.value = progress;
+            // 实时字节直接读缓存文件大小：部分协议 progress 抖动或
+            // fileSize 为 null 时仍能显示真实进度，避免卡在「0 B」。
+            int currentBytes = 0;
+            try {
+              final f = File(cachePath);
+              if (f.existsSync()) currentBytes = f.lengthSync();
+            } catch (_) {}
+
             if (remoteSize != null && remoteSize > 0) {
-              bytesNotifier?.value = (progress * remoteSize).round();
+              final estBytes = (progress * remoteSize).round();
+              final actualBytes = currentBytes > 0 ? currentBytes : estBytes;
+              bytesNotifier?.value = actualBytes;
+              progressNotifier?.value = progress > 0
+                  ? progress
+                  : (actualBytes / remoteSize).clamp(0.0, 1.0);
+            } else {
+              progressNotifier?.value = progress;
+              if (currentBytes > 0) {
+                bytesNotifier?.value = currentBytes;
+              }
             }
           });
         } catch (e) {
@@ -14747,7 +16249,9 @@ class FileManagerProvider extends ChangeNotifier {
         if (await f.exists()) {
           final sz = await f.length();
           bytesNotifier?.value = sz;
-          final ok = sz > 0 && (remoteSize == null || remoteSize <= 0 || sz == remoteSize);
+          final ok =
+              sz > 0 &&
+              (remoteSize == null || remoteSize <= 0 || sz == remoteSize);
           if (ok) return cachePath;
         }
         // 校验失败：删除后重试
@@ -14756,9 +16260,14 @@ class FileManagerProvider extends ChangeNotifier {
         } catch (_) {}
       }
 
-      final finalSize = File(cachePath).existsSync() ? await File(cachePath).length() : 0;
-      throw Exception('远程文件下载不完整（本地 ${finalSize} 字节'
-          '${remoteSize != null && remoteSize > 0 ? ' / 远程 $remoteSize 字节' : ''}），无法打开');
+      if (downloadCancelled) throw Exception('Cancelled');
+      final finalSize = File(cachePath).existsSync()
+          ? await File(cachePath).length()
+          : 0;
+      throw Exception(
+        '远程文件下载不完整（本地 ${finalSize} 字节'
+        '${remoteSize != null && remoteSize > 0 ? ' / 远程 $remoteSize 字节' : ''}），无法打开',
+      );
     } finally {
       closeDialog();
     }
@@ -14773,7 +16282,10 @@ class FileManagerProvider extends ChangeNotifier {
     String? packageName,
   }) async {
     // IM 追加后缀（`app.apk.1`）也要给出正确的系统 MIME，否则系统选择器认不出。
-    final mime = mimeType ?? lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ?? '*/*';
+    final mime =
+        mimeType ??
+        lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ??
+        '*/*';
     // 系统选择器是原生 UI，拿不到「应用内语言」（该语言只作用于 Flutter 层），
     // 标题必须由这里传入，否则永远是硬编码中文。取不到 context 时传 null，
     // 由系统使用自带的本地化标题兜底。
@@ -14788,7 +16300,9 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       await invoke(packageName);
     } catch (e) {
-      debugPrint('[openWithSystemChooser] $path (${packageName ?? 'chooser'}): $e');
+      debugPrint(
+        '[openWithSystemChooser] $path (${packageName ?? 'chooser'}): $e',
+      );
       if (packageName != null) {
         // 记住的应用已不可用（卸载/停用等）：回退系统选择器，别让文件打不开
         try {
@@ -14805,9 +16319,14 @@ class FileManagerProvider extends ChangeNotifier {
     String? mimeType,
   }) async {
     try {
-      final mime = mimeType ?? lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ?? '*/*';
-      final raw = await _platformChannel
-          .invokeMethod<List<dynamic>>('getOpenWithApps', {'mimeType': mime, 'path': path});
+      final mime =
+          mimeType ??
+          lookupMimeType(FileUtils.stripImAppendedSuffix(path)) ??
+          '*/*';
+      final raw = await _platformChannel.invokeMethod<List<dynamic>>(
+        'getOpenWithApps',
+        {'mimeType': mime, 'path': path},
+      );
       if (raw == null) return const <ExternalOpenWithApp>[];
       return raw
           .map((e) => ExternalOpenWithApp.fromMap(e))
@@ -14863,12 +16382,14 @@ class FileManagerProvider extends ChangeNotifier {
   /// 返回：`(mount 挂载点, physical 磁盘真实物理路径, isEncrypted 是否加密实体,
   /// isDirectory 是否目录)`。挂载点为 null 且 isEncrypted 为 false 表示普通明文。
   Future<
-      ({
-        CryptMountPoint? mount,
-        String physical,
-        bool isEncrypted,
-        bool isDirectory,
-      })> _analyzeCryptSource(String path) async {
+    ({
+      CryptMountPoint? mount,
+      String physical,
+      bool isEncrypted,
+      bool isDirectory,
+    })
+  >
+  _analyzeCryptSource(String path) async {
     // 受限路径（其它应用的 Android/{data,obb}）短路：app 进程的 Dart IO 连
     // stat 都会被 FUSE 拒绝（`PathAccessException: Exists failed`），下面每一步
     // 加密判定都跑不动 —— 而本函数在删除/重命名链路上**位于 try 之外**，
@@ -14880,7 +16401,8 @@ class FileManagerProvider extends ChangeNotifier {
         mount: null,
         physical: path,
         isEncrypted: false,
-        isDirectory: await typeViaRestrictedVariants(path) ==
+        isDirectory:
+            await typeViaRestrictedVariants(path) ==
             FileSystemEntityType.directory,
       );
     }
@@ -14891,7 +16413,12 @@ class FileManagerProvider extends ChangeNotifier {
         await File(path).exists() &&
         !await _isEncryptedPhysicalFile(path)) {
       final isDir = await FileSystemEntity.isDirectory(path);
-      return (mount: null, physical: path, isEncrypted: false, isDirectory: isDir);
+      return (
+        mount: null,
+        physical: path,
+        isEncrypted: false,
+        isDirectory: isDir,
+      );
     }
     mount ??= await _ephemeralMountForDir(p.dirname(path));
     mount ??= await _ancestorCryptMountFor(path);
@@ -14914,11 +16441,20 @@ class FileManagerProvider extends ChangeNotifier {
     // 「把用户文件静默加密」的风险；反过来若源方向也只看目录名，从「夹带密文
     // 文件的普通目录」复制出去的密文文件会原样落到明文目标，往加密目录里复制
     // 时还会走「整目录加密」分支把已有密文二次加密。
-    final isEncrypted = mount != null &&
+    final isEncrypted =
+        mount != null &&
         (isDir
-            ? await CryptOperations.dirNeedsCryptTransfer(physical, mount: mount)
+            ? await CryptOperations.dirNeedsCryptTransfer(
+                physical,
+                mount: mount,
+              )
             : await _isEncryptedPhysicalFile(physical));
-    return (mount: mount, physical: physical, isEncrypted: isEncrypted, isDirectory: isDir);
+    return (
+      mount: mount,
+      physical: physical,
+      isEncrypted: isEncrypted,
+      isDirectory: isDir,
+    );
   }
 
   /// 解析目标目录的加密上下文（[folder] 为虚拟目录路径）。
@@ -14959,7 +16495,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (mount == null) return (mount: null, physicalDir: folder);
 
     final resolved = await mount.resolvePhysicalPath(folder);
-    final isSamePath = CryptMountService.normalizePosix(resolved) ==
+    final isSamePath =
+        CryptMountService.normalizePosix(resolved) ==
         CryptMountService.normalizePosix(folder);
     if (!isSamePath) {
       // 磁盘上的真实名字是密文名 → 目录实体本身就是一个加密目录
@@ -15083,7 +16620,8 @@ class FileManagerProvider extends ChangeNotifier {
       String physical,
       bool isEncrypted,
       bool isDirectory,
-    }) src,
+    })
+    src,
     required ({CryptMountPoint? mount, String physicalDir}) dst,
     required String plainName,
     required bool isCut,
@@ -15102,17 +16640,20 @@ class FileManagerProvider extends ChangeNotifier {
       // `VaultCryptService.decryptInPlace`；远程 = `decryptRemoteInPlace`）。
       // 远端方向同理：远程加密文件复制到本地也是原样搬运密文，见 `_pasteFileToTab`。
       final diskName = p.basename(src.physical);
-      await _plainCopyPhysical(src.physical, dst.physicalDir, diskName, isDir: false);
+      await _plainCopyPhysical(
+        src.physical,
+        dst.physicalDir,
+        diskName,
+        isDir: false,
+      );
       if (isCut) await _deletePhysical(src.physical, isDir: false);
     } else if (!src.isEncrypted && dst.mount != null) {
       // 明文 → 密文：用目标目录配置加密到目标
       final encName = dst.mount!.crypt.encryptFileName(plainName);
       final destEnc = p.join(dst.physicalDir, encName);
-      await CryptOperations(dst.mount!).encryptFileTo(
-        src.physical,
-        destEnc,
-        onFileProgress: onProgress,
-      );
+      await CryptOperations(
+        dst.mount!,
+      ).encryptFileTo(src.physical, destEnc, onFileProgress: onProgress);
       if (isCut) await _deletePhysical(src.physical, isDir: false);
     } else if (src.isEncrypted && dst.mount != null) {
       // 密文 → 密文：跨配置重加密（先解密到临时明文，再加密到目标）。
@@ -15122,24 +16663,24 @@ class FileManagerProvider extends ChangeNotifier {
       void Function(int, int)? secondPass;
       if (onProgress != null) {
         final report = onProgress;
-        firstPass = (bytes, total) => report(total > 0 ? bytes ~/ 2 : 0, total ~/ 2);
+        firstPass = (bytes, total) =>
+            report(total > 0 ? bytes ~/ 2 : 0, total ~/ 2);
         secondPass = (bytes, total) =>
             report(total > 0 ? total ~/ 2 + bytes ~/ 2 : 0, total);
       }
       final tempDir = await _getCryptTempDir();
-      final tmpPlain = p.join(tempDir, '${DateTime.now().millisecondsSinceEpoch}_$plainName');
-      await CryptOperations(src.mount!).decryptFileTo(
-        src.physical,
-        tmpPlain,
-        onFileProgress: firstPass,
+      final tmpPlain = p.join(
+        tempDir,
+        '${DateTime.now().millisecondsSinceEpoch}_$plainName',
       );
+      await CryptOperations(
+        src.mount!,
+      ).decryptFileTo(src.physical, tmpPlain, onFileProgress: firstPass);
       final encName = dst.mount!.crypt.encryptFileName(plainName);
       final destEnc = p.join(dst.physicalDir, encName);
-      await CryptOperations(dst.mount!).encryptFileTo(
-        tmpPlain,
-        destEnc,
-        onFileProgress: secondPass,
-      );
+      await CryptOperations(
+        dst.mount!,
+      ).encryptFileTo(tmpPlain, destEnc, onFileProgress: secondPass);
       try {
         await File(tmpPlain).delete();
       } catch (_) {}
@@ -15148,7 +16689,12 @@ class FileManagerProvider extends ChangeNotifier {
       // 两端皆明文（源是挂载点内未加密的普通文件 / 目标也是明文目录）：
       // 按普通复制处理。⚠️ 绝不能只删源 —— `_pasteCryptAware` 会把剪贴板里的
       // 每个条目都送进本方法（只要其中有一个涉及加密），只删不复制＝静默丢文件。
-      await _plainCopyPhysical(src.physical, dst.physicalDir, plainName, isDir: false);
+      await _plainCopyPhysical(
+        src.physical,
+        dst.physicalDir,
+        plainName,
+        isDir: false,
+      );
       if (isCut) await _deletePhysical(src.physical, isDir: false);
     }
   }
@@ -15178,7 +16724,8 @@ class FileManagerProvider extends ChangeNotifier {
       String physical,
       bool isEncrypted,
       bool isDirectory,
-    }) src,
+    })
+    src,
     required ({CryptMountPoint? mount, String physicalDir}) dst,
     required String plainName,
     required bool isCut,
@@ -15188,7 +16735,12 @@ class FileManagerProvider extends ChangeNotifier {
       // 密文目录 → 明文目标：整棵树**原样搬运密文，不自动解密**（同文件分支）。
       // 磁盘上的密文目录名与各层密文名都保留，目标里得到一份等价的密文目录。
       final diskName = p.basename(src.physical);
-      await _plainCopyPhysical(src.physical, dst.physicalDir, diskName, isDir: true);
+      await _plainCopyPhysical(
+        src.physical,
+        dst.physicalDir,
+        diskName,
+        isDir: true,
+      );
       if (isCut) await _deletePhysical(src.physical, isDir: true);
     } else if (!src.isEncrypted && dst.mount != null) {
       await _encryptDirPlainToCrypt(
@@ -15202,7 +16754,10 @@ class FileManagerProvider extends ChangeNotifier {
     } else if (src.isEncrypted && dst.mount != null) {
       // 跨配置重加密：解密到临时目录，再加密到目标
       final tempDir = await _getCryptTempDir();
-      final tmpPlainDir = p.join(tempDir, '${DateTime.now().millisecondsSinceEpoch}_$plainName');
+      final tmpPlainDir = p.join(
+        tempDir,
+        '${DateTime.now().millisecondsSinceEpoch}_$plainName',
+      );
       await _decryptDirCryptToPlain(
         srcMount: src.mount!,
         srcPhysicalDir: src.physical,
@@ -15223,7 +16778,12 @@ class FileManagerProvider extends ChangeNotifier {
     } else {
       // 两端皆明文（源是挂载点内未加密的普通目录 / 目标也是明文目录）：
       // 按普通复制处理，同样不能只删源（见 [_plainCopyPhysical] 注释）。
-      await _plainCopyPhysical(src.physical, dst.physicalDir, plainName, isDir: true);
+      await _plainCopyPhysical(
+        src.physical,
+        dst.physicalDir,
+        plainName,
+        isDir: true,
+      );
       if (isCut) await _deletePhysical(src.physical, isDir: true);
     }
   }
@@ -15239,7 +16799,10 @@ class FileManagerProvider extends ChangeNotifier {
     final plainDir = Directory(p.join(destParentDir, plainDirName));
     if (!await plainDir.exists()) await plainDir.create(recursive: true);
     final lister = CryptDirectoryLister(srcMount);
-    final entries = await lister.listDirectory(srcPhysicalDir, onlyEncrypted: false);
+    final entries = await lister.listDirectory(
+      srcPhysicalDir,
+      onlyEncrypted: false,
+    );
     for (final entry in entries) {
       final childPlain = p.join(plainDir.path, entry.name);
       if (entry.isDirectory) {
@@ -15317,7 +16880,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (type == FileSystemEntityType.directory) {
         var bytes = 0;
         var files = 0;
-        await for (final e in Directory(path).list(recursive: true, followLinks: false)) {
+        await for (final e in Directory(
+          path,
+        ).list(recursive: true, followLinks: false)) {
           if (e is File) {
             files++;
             try {
@@ -15347,7 +16912,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// `currentFileBytes: 0`），而 crypt 传输是流式逐块读写、单条目可能要几十秒，
   /// 于是弹窗里外圈只在文件间跳变、内圈恒为 0、速率恒为「—」
   /// （用户反馈：复制文件进加密文件夹时进度条没有实时进度）。
-  Future<void> _pasteCryptAware(BuildContext context, bool clearAfterPaste) async {
+  Future<void> _pasteCryptAware(
+    BuildContext context,
+    bool clearAfterPaste,
+  ) async {
     final srcs = List<String>.from(_clipboardPaths);
     final isCut = _isCut;
     activeTab.isLoading = true;
@@ -15375,7 +16943,9 @@ class FileManagerProvider extends ChangeNotifier {
     int processedFileCount = 0;
     int bytesDone = 0;
     // 滑动窗口实时速率：与远程复制链路一致，避免累计平均速率在文件间停顿处衰减。
-    final speedTracker = _TransferSpeedTracker(window: const Duration(seconds: 2));
+    final speedTracker = _TransferSpeedTracker(
+      window: const Duration(seconds: 2),
+    );
     // 节流：64KiB 分块下 onFileProgress 调用极密（大文件每秒上千次），
     // speedTracker.add 限制为每 50ms 一次，避免窗口内样本爆炸拖慢事件循环。
     int pendingSpeedDelta = 0;
@@ -15394,14 +16964,17 @@ class FileManagerProvider extends ChangeNotifier {
 
         // 统一构造进度通知，保证 percentage / bytesProcessed / speed / eta 一致。
         void emit(int currentFileBytes, int currentFileTotal) {
-          final newBytesDone =
-              (baseBytes + currentFileBytes).clamp(0, totalBytes);
+          final newBytesDone = (baseBytes + currentFileBytes).clamp(
+            0,
+            totalBytes,
+          );
           if (newBytesDone > bytesDone) {
             pendingSpeedDelta += newBytesDone - bytesDone;
             bytesDone = newBytesDone;
             final now = DateTime.now();
             if (lastSpeedUpdate == null ||
-                now.difference(lastSpeedUpdate!) >= const Duration(milliseconds: 50)) {
+                now.difference(lastSpeedUpdate!) >=
+                    const Duration(milliseconds: 50)) {
               speedTracker.add(pendingSpeedDelta);
               pendingSpeedDelta = 0;
               lastSpeedUpdate = now;
@@ -15410,8 +16983,9 @@ class FileManagerProvider extends ChangeNotifier {
           final pct = (bytesDone / totalBytes).clamp(0.0, 1.0);
           final speedMBs = speedTracker.currentMBs();
           final remainingBytes = totalBytes - bytesDone;
-          final etaSeconds =
-              speedMBs > 0 ? (remainingBytes / (1024 * 1024)) / speedMBs : 0.0;
+          final etaSeconds = speedMBs > 0
+              ? (remainingBytes / (1024 * 1024)) / speedMBs
+              : 0.0;
           progressNotifier.value = FileOperationProgress(
             totalFiles: totalFileCount,
             currentFileIndex: processedFileCount + 1,
@@ -15469,9 +17043,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(cancelled
-                ? L10n.of(context).msga45bac47
-                : L10n.of(context).e1(e)),
+            content: Text(
+              cancelled ? L10n.of(context).msga45bac47 : L10n.of(context).e1(e),
+            ),
             backgroundColor: cancelled ? null : Colors.redAccent,
           ),
         );
@@ -15497,9 +17071,11 @@ class FileManagerProvider extends ChangeNotifier {
     String path, {
     bool forceNative = false,
     bool isRemoteStream = false,
+
     /// 同目录图片列表（原始路径/虚拟路径均可）。用于加密目录：查看器会经
     /// `displayPathResolver` 逐张解密后渲染，从而支持左右滑动切换。
     List<String>? siblingPaths,
+
     /// 与 [siblingPaths] 等长的显示名（加密条目传解密后的真实文件名）。
     List<String>? siblingNames,
   }) async {
@@ -15526,7 +17102,8 @@ class FileManagerProvider extends ChangeNotifier {
     // 用本应用的内置压缩浏览器）——选本应用才进入 zip 虚拟视图，选外部应用则
     // 按包名/系统选择器交给外部；「始终」按扩展名记住，下次不再弹。
     // （必须在本分支内判断：本分支在尾部统一弹窗分支之前 return。）
-    final bool isLocalArchive = !isRemoteStream &&
+    final bool isLocalArchive =
+        !isRemoteStream &&
         !path.startsWith('remote://') &&
         !path.startsWith('cryptremote://') &&
         !path.startsWith('http') &&
@@ -15554,14 +17131,18 @@ class FileManagerProvider extends ChangeNotifier {
         if (choice.isNative) {
           if (choice.always) {
             await PreferencesService.saveDefaultOpenAction(
-                archiveExt, 'native');
+              archiveExt,
+              'native',
+            );
           }
           // 选本应用：继续走下方 zip 虚拟视图（本应用对压缩包的内置打开方式）
         } else {
           final pkg = choice.app!.packageName;
           if (choice.always) {
             await PreferencesService.saveDefaultOpenAction(
-                archiveExt, 'external:$pkg');
+              archiveExt,
+              'external:$pkg',
+            );
           }
           await openWithSystemChooser(path, packageName: pkg);
           return;
@@ -15608,7 +17189,8 @@ class FileManagerProvider extends ChangeNotifier {
         !path.startsWith('remote://') &&
         !path.startsWith('http') &&
         !activeTab.isRemote) {
-      if (await _needsLocalCryptAccess(path) && !await _ensureVaultSession(context)) {
+      if (await _needsLocalCryptAccess(path) &&
+          !await _ensureVaultSession(context)) {
         return;
       }
     }
@@ -15621,7 +17203,11 @@ class FileManagerProvider extends ChangeNotifier {
       // 放进去的普通文件）：它们的名字解密不出往返一致的结果，硬走「密文流式
       // 解密」只会失败。这种情况退回普通远程文件打开链路（远程流式/下载打开）。
       if (!_remoteCryptPathIsCiphertext(path)) {
-        await openFile(context, _asPlainRemotePath(path), forceNative: forceNative);
+        await openFile(
+          context,
+          _asPlainRemotePath(path),
+          forceNative: forceNative,
+        );
         return;
       }
       await _openRemoteCryptFile(
@@ -15643,9 +17229,23 @@ class FileManagerProvider extends ChangeNotifier {
       final streamExt = FileUtils.effectiveExtensionWithDot(path);
       final streamMime = lookupMimeType(streamExt) ?? '';
       if (streamMime.startsWith('video/')) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoPath: path, isRemote: true)));
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => VideoPlayerScreen(videoPath: path, isRemote: true),
+          ),
+        );
       } else if (streamMime.startsWith('audio/')) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => AudioPlayerScreen(audioPath: path, title: p.basenameWithoutExtension(path), isRemote: true)));
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AudioPlayerScreen(
+              audioPath: path,
+              title: p.basenameWithoutExtension(path),
+              isRemote: true,
+            ),
+          ),
+        );
       } else {
         await openFileNatively(
           context,
@@ -15713,7 +17313,11 @@ class FileManagerProvider extends ChangeNotifier {
           if (streamUrl != null) {
             if (openAction == 'external') {
               // 外部打开：记住的「始终」应用直达，否则弹系统选择器
-              await openWithSystemChooser(streamUrl, mimeType: fileMime, packageName: defaultExternalPkg);
+              await openWithSystemChooser(
+                streamUrl,
+                mimeType: fileMime,
+                packageName: defaultExternalPkg,
+              );
               await remoteClient.disconnect();
               return;
             }
@@ -15742,20 +17346,28 @@ class FileManagerProvider extends ChangeNotifier {
             // 取文件大小以支持可 seek 流式（进度条/拖动进度条所需）。
             int? fileSize;
             try {
-              final size = await remoteClient.getFileSize(remotePath)
+              final size = await remoteClient
+                  .getFileSize(remotePath)
                   .timeout(const Duration(seconds: 5));
               if (size > 0) fileSize = size;
             } catch (_) {
               fileSize = null;
             }
-            final proxyUrl = await RemoteStreamingService.instance.startStreaming(
-              remoteClient, remotePath, fileName,
-              fileSize: fileSize,
-              seekClient: seekClient,
-            );
+            final proxyUrl = await RemoteStreamingService.instance
+                .startStreaming(
+                  remoteClient,
+                  remotePath,
+                  fileName,
+                  fileSize: fileSize,
+                  seekClient: seekClient,
+                );
             if (openAction == 'external') {
               // 外部打开（VLC 等可流式播放）：记住的应用直达，否则弹系统选择器
-              await openWithSystemChooser(proxyUrl, mimeType: fileMime, packageName: defaultExternalPkg);
+              await openWithSystemChooser(
+                proxyUrl,
+                mimeType: fileMime,
+                packageName: defaultExternalPkg,
+              );
               return;
             }
             // 视频/音频统一入口：同目录列表一并传入（此前此处视频也是裸传，属漏改）
@@ -15771,7 +17383,11 @@ class FileManagerProvider extends ChangeNotifier {
             return;
           } catch (e) {
             debugPrint('远程流式代理启动失败，回退到下载模式: $e');
-            if (seekClient != null) { try { await seekClient.disconnect(); } catch (_) {} }
+            if (seekClient != null) {
+              try {
+                await seekClient.disconnect();
+              } catch (_) {}
+            }
           }
         }
 
@@ -15806,10 +17422,13 @@ class FileManagerProvider extends ChangeNotifier {
             return;
           } catch (e) {
             await remoteClient.disconnect();
+            // 手动取消不是错误：静音，不弹红色 SnackBar（Issue #83 用户反馈）。
+            if (_isRemoteCacheCancelled || e.toString().contains('Cancelled'))
+              return;
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(L10n.of(context).e26(e))),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(L10n.of(context).e26(e))));
             }
             return;
           }
@@ -15830,7 +17449,8 @@ class FileManagerProvider extends ChangeNotifier {
     // 本地真实存在的文件一律走本地链路（远程路径形如 /media/... ，本地不会存在）。
     // 判据 = 「语义上是本地存储卷」（复用 `_isPathOnLocalStorage`，与 loadDirectory
     // 的远程→本地翻转护栏同一套口径）**或**「本机确实存在这个文件」。
-    final isLocalFile = _isPathOnLocalStorage(path) ||
+    final isLocalFile =
+        _isPathOnLocalStorage(path) ||
         (!path.startsWith('remote://') &&
             !path.startsWith('http') &&
             File(path).existsSync());
@@ -15848,7 +17468,11 @@ class FileManagerProvider extends ChangeNotifier {
           if (streamUrl != null) {
             if (openAction == 'external') {
               // 外部打开：记住的「始终」应用直达，否则弹系统选择器
-              await openWithSystemChooser(streamUrl, mimeType: fileMime, packageName: defaultExternalPkg);
+              await openWithSystemChooser(
+                streamUrl,
+                mimeType: fileMime,
+                packageName: defaultExternalPkg,
+              );
               return;
             }
             // 直接流式播放 — 无需下载。
@@ -15866,9 +17490,24 @@ class FileManagerProvider extends ChangeNotifier {
                 title: p.basenameWithoutExtension(path),
               );
             } else if (isVideoFile) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoPath: streamUrl, isRemote: true)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      VideoPlayerScreen(videoPath: streamUrl, isRemote: true),
+                ),
+              );
             } else {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => AudioPlayerScreen(audioPath: streamUrl, title: p.basenameWithoutExtension(path), isRemote: true)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AudioPlayerScreen(
+                    audioPath: streamUrl,
+                    title: p.basenameWithoutExtension(path),
+                    isRemote: true,
+                  ),
+                ),
+              );
             }
             return;
           }
@@ -15878,8 +17517,12 @@ class FileManagerProvider extends ChangeNotifier {
           RemoteClient? seekClient;
           try {
             // 从当前文件列表获取文件大小，避免 getFileSize 网络调用（可耗 10-15s）
-            final fileItem = currentFiles.where((f) => f.path == path).firstOrNull;
-            final knownSize = (fileItem != null && fileItem.size > 0) ? fileItem.size : null;
+            final fileItem = currentFiles
+                .where((f) => f.path == path)
+                .firstOrNull;
+            final knownSize = (fileItem != null && fileItem.size > 0)
+                ? fileItem.size
+                : null;
             // 使用独立连接（download + seek 各一）做流式传输，避免播放器关闭时
             // 代理 dispose 断开当前标签页（activeTab）的浏览会话，导致返回后
             // 远程文件列表变空。
@@ -15888,14 +17531,21 @@ class FileManagerProvider extends ChangeNotifier {
             await downloadClient.connect();
             seekClient = createRemoteClient(conn);
             await seekClient.connect();
-            final proxyUrl = await RemoteStreamingService.instance.startStreaming(
-              downloadClient, path, p.basename(path),
-              fileSize: knownSize,
-              seekClient: seekClient,
-            );
+            final proxyUrl = await RemoteStreamingService.instance
+                .startStreaming(
+                  downloadClient,
+                  path,
+                  p.basename(path),
+                  fileSize: knownSize,
+                  seekClient: seekClient,
+                );
             if (openAction == 'external') {
               // 外部打开：记住的应用直达，否则弹系统选择器
-              await openWithSystemChooser(proxyUrl, mimeType: fileMime, packageName: defaultExternalPkg);
+              await openWithSystemChooser(
+                proxyUrl,
+                mimeType: fileMime,
+                packageName: defaultExternalPkg,
+              );
               return;
             }
             // SMB / FTP / SFTP 走代理流式，视频/音频统一入口
@@ -15912,8 +17562,16 @@ class FileManagerProvider extends ChangeNotifier {
           } catch (e) {
             debugPrint('流式代理启动失败，回退到下载模式: $e');
             // 回退前断开已建立的独立连接，避免连接泄漏
-            if (downloadClient != null) { try { await downloadClient.disconnect(); } catch (_) {} }
-            if (seekClient != null) { try { await seekClient.disconnect(); } catch (_) {} }
+            if (downloadClient != null) {
+              try {
+                await downloadClient.disconnect();
+              } catch (_) {}
+            }
+            if (seekClient != null) {
+              try {
+                await seekClient.disconnect();
+              } catch (_) {}
+            }
           }
         }
 
@@ -15926,7 +17584,9 @@ class FileManagerProvider extends ChangeNotifier {
             final fileExt = FileUtils.effectiveExtensionWithDot(path);
 
             // 读取用户已保存的默认打开动作（按扩展名）
-            final savedAction = PreferencesService.getDefaultOpenAction(fileExt);
+            final savedAction = PreferencesService.getDefaultOpenAction(
+              fileExt,
+            );
 
             String selectedType; // 'external' or 'native'
             String? builtInType;
@@ -15961,14 +17621,18 @@ class FileManagerProvider extends ChangeNotifier {
               if (choice.isNative) {
                 if (choice.always) {
                   await PreferencesService.saveDefaultOpenAction(
-                      fileExt, 'native');
+                    fileExt,
+                    'native',
+                  );
                 }
                 selectedType = 'native';
               } else {
                 final pkg = choice.app!.packageName;
                 if (choice.always) {
                   await PreferencesService.saveDefaultOpenAction(
-                      fileExt, 'external:$pkg');
+                    fileExt,
+                    'external:$pkg',
+                  );
                 }
                 selectedType = 'external';
                 savedExternalPkg = pkg;
@@ -16029,14 +17693,24 @@ class FileManagerProvider extends ChangeNotifier {
               final conn = activeTab.remoteConnection;
               if (conn != null) {
                 const imageExts = [
-                  '.jpg', '.jpeg', '.png', '.gif', '.bmp',
-                  '.webp', '.heic', '.heif', '.avif',
+                  '.jpg',
+                  '.jpeg',
+                  '.png',
+                  '.gif',
+                  '.bmp',
+                  '.webp',
+                  '.heic',
+                  '.heif',
+                  '.avif',
                 ];
                 final remoteImages = currentFiles
-                    .where((f) =>
-                        !f.isDirectory &&
-                        imageExts.contains(
-                            FileUtils.effectiveExtensionWithDot(f.path)))
+                    .where(
+                      (f) =>
+                          !f.isDirectory &&
+                          imageExts.contains(
+                            FileUtils.effectiveExtensionWithDot(f.path),
+                          ),
+                    )
                     .map((f) => 'remote://${conn.id}|${f.path}')
                     .toList();
                 final currentRemote = 'remote://${conn.id}|$path';
@@ -16067,11 +17741,14 @@ class FileManagerProvider extends ChangeNotifier {
             }
             return;
           } catch (e) {
+            // 手动取消不是错误：静音，不弹红色 SnackBar（Issue #83 用户反馈）。
+            if (_isRemoteCacheCancelled || e.toString().contains('Cancelled'))
+              return;
             debugPrint('远程非媒体文件下载/打开失败: $e');
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(L10n.of(context).e26(e))),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(L10n.of(context).e26(e))));
             }
             return;
           }
@@ -16087,10 +17764,17 @@ class FileManagerProvider extends ChangeNotifier {
         if (!tempDir.existsSync()) {
           tempDir.createSync(recursive: true);
         }
-        final tempPath = p.join(tempDir.path, 'temp_restricted_${DateTime.now().millisecondsSinceEpoch}_${p.basename(path)}');
+        final tempPath = p.join(
+          tempDir.path,
+          'temp_restricted_${DateTime.now().millisecondsSinceEpoch}_${p.basename(path)}',
+        );
         var shellCopied = false;
         try {
-          await RootShizukuService.copyItem(path, tempPath, useRoot: activeTab.useRootMode);
+          await RootShizukuService.copyItem(
+            path,
+            tempPath,
+            useRoot: activeTab.useRootMode,
+          );
           shellCopied = File(tempPath).existsSync();
         } catch (e) {
           debugPrint('Shell/SAF copy failed for restricted file: $e');
@@ -16120,8 +17804,10 @@ class FileManagerProvider extends ChangeNotifier {
         !path.startsWith('http') &&
         !path.startsWith('remote://') &&
         !path.startsWith('cryptremote://')) {
-      final materialized =
-          await _materializeLocalCryptFileWithFeedback(context, targetPath);
+      final materialized = await _materializeLocalCryptFileWithFeedback(
+        context,
+        targetPath,
+      );
       if (materialized == null) {
         // 解密失败：已经提示过用户，这里必须**中止**——继续往下会把一个不存在的
         // 路径丢给安装器/外部应用，症状是「安装包解析失败」，会被误判成包坏了。
@@ -16134,7 +17820,10 @@ class FileManagerProvider extends ChangeNotifier {
     if (openAction == 'external') {
       if (defaultExternalPkg != null) {
         // 「始终」记住的外部应用：直达（应用不可用时内部自动回退系统选择器）
-        await openWithSystemChooser(targetPath, packageName: defaultExternalPkg);
+        await openWithSystemChooser(
+          targetPath,
+          packageName: defaultExternalPkg,
+        );
       } else {
         // 旧版本存下的纯 external 值：仅弹系统选择器（不记默认）
         await openWithSystemChooser(targetPath);
@@ -16193,7 +17882,10 @@ class FileManagerProvider extends ChangeNotifier {
         } else {
           final pkg = choice.app!.packageName;
           if (choice.always) {
-            await PreferencesService.saveDefaultOpenAction(ext, 'external:$pkg');
+            await PreferencesService.saveDefaultOpenAction(
+              ext,
+              'external:$pkg',
+            );
           }
           await openWithSystemChooser(targetPath, packageName: pkg);
         }
@@ -16206,7 +17898,10 @@ class FileManagerProvider extends ChangeNotifier {
     if (ApkInstallerService.isApk(targetPath)) {
       if (PreferencesService.getApkOpenMode() == 'chooser') {
         // 系统选择器模式：交给第三方安装器（批量安装等场景更顺手）
-        await openWithSystemChooser(targetPath, mimeType: 'application/vnd.android.package-archive');
+        await openWithSystemChooser(
+          targetPath,
+          mimeType: 'application/vnd.android.package-archive',
+        );
       } else {
         await ApkInstallerService.installApk(context, targetPath);
       }
@@ -16222,7 +17917,12 @@ class FileManagerProvider extends ChangeNotifier {
           siblingNames: siblingNames,
         );
         return;
-      } else if (const ['text', 'audio', 'video', 'image'].contains(defaultAction)) {
+      } else if (const [
+        'text',
+        'audio',
+        'video',
+        'image',
+      ].contains(defaultAction)) {
         // 已保存的具体内置类型：直接以该类型用应用内查看器打开
         // ⚠️ 必须继续透传 siblingPaths：用户若把图片默认打开方式存成 image，
         // 这条分支就是唯一入口，丢掉列表 = 加密图片又变成「1 of 1」。
@@ -16246,14 +17946,20 @@ class FileManagerProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> moveItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
+  Future<void> moveItem(
+    BuildContext context,
+    String sourcePath,
+    String destFolderPath, {
+    bool showToast = true,
+  }) async {
     final name = p.basename(sourcePath);
     final destPath = p.join(destFolderPath, name);
 
-    if (sourcePath == destPath || destFolderPath.startsWith(sourcePath + p.separator)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法将文件夹移动到自身或相同位置')),
-      );
+    if (sourcePath == destPath ||
+        destFolderPath.startsWith(sourcePath + p.separator)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('无法将文件夹移动到自身或相同位置')));
       return;
     }
 
@@ -16261,7 +17967,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (!activeTab.isRemote) {
       final cryptSrc = await _analyzeCryptSource(sourcePath);
       final cryptDst = await _analyzeCryptDestDir(destFolderPath);
-      if ((cryptSrc.mount != null && cryptSrc.isEncrypted) || cryptDst.mount != null) {
+      if ((cryptSrc.mount != null && cryptSrc.isEncrypted) ||
+          cryptDst.mount != null) {
         // 只在「明文出口」（源是密文、要落到非加密区）设保险箱会话闸门；
         // 搬入加密目录会触发自动加密，属「保护方向」，免验证（2026-10-02 拍板），
         // 与各加密入口的口径一致。源、目标都在加密区内时保守起见仍验证。
@@ -16273,9 +17980,9 @@ class FileManagerProvider extends ChangeNotifier {
           isCut: true,
         );
         if (showToast && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(L10n.of(context).msg05d3c93c)),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(L10n.of(context).msg05d3c93c)));
         }
         return;
       }
@@ -16293,7 +18000,11 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
-        await RootShizukuService.moveItem(sourcePath, destPath, useRoot: activeTab.useRootMode);
+        await RootShizukuService.moveItem(
+          sourcePath,
+          destPath,
+          useRoot: activeTab.useRootMode,
+        );
       } else {
         if (isDir) {
           final sourceDir = Directory(sourcePath);
@@ -16321,21 +18032,21 @@ class FileManagerProvider extends ChangeNotifier {
           }
         }
       }
-      
+
       // 移动成功后即时裁剪媒体列表，防止分类页残留已移走的文件
       MediaProvider.instance?.pruneDeletedMediaPaths([sourcePath]);
 
       if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('成功移动 $name')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('成功移动 $name')));
       }
     } catch (e) {
       debugPrint('Error moving item: $e');
       if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).e5(e))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(L10n.of(context).e5(e))));
       }
     }
 
@@ -16345,7 +18056,12 @@ class FileManagerProvider extends ChangeNotifier {
     // 刷新目标目录所在的tab
     for (int i = 0; i < _tabs.length; i++) {
       if (_tabs[i].currentPath == destFolderPath) {
-        await loadDirectoryForTab(i, destFolderPath, showLoading: false, clearCache: true);
+        await loadDirectoryForTab(
+          i,
+          destFolderPath,
+          showLoading: false,
+          clearCache: true,
+        );
         break;
       }
     }
@@ -16354,7 +18070,12 @@ class FileManagerProvider extends ChangeNotifier {
     if (sourceDir != destFolderPath) {
       for (int i = 0; i < _tabs.length; i++) {
         if (_tabs[i].currentPath == sourceDir) {
-          await loadDirectoryForTab(i, sourceDir, showLoading: false, clearCache: true);
+          await loadDirectoryForTab(
+            i,
+            sourceDir,
+            showLoading: false,
+            clearCache: true,
+          );
           break;
         }
       }
@@ -16364,7 +18085,9 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> _copyDirectory(Directory source, Directory destination) async {
     await for (var entity in source.list(recursive: false)) {
       if (entity is Directory) {
-        final newDirectory = Directory(p.join(destination.absolute.path, p.basename(entity.path)));
+        final newDirectory = Directory(
+          p.join(destination.absolute.path, p.basename(entity.path)),
+        );
         await newDirectory.create();
         await _copyDirectory(entity.absolute, newDirectory);
       } else if (entity is File) {
@@ -16373,14 +18096,20 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> copyItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
+  Future<void> copyItem(
+    BuildContext context,
+    String sourcePath,
+    String destFolderPath, {
+    bool showToast = true,
+  }) async {
     final name = p.basename(sourcePath);
     final destPath = p.join(destFolderPath, name);
 
-    if (sourcePath == destPath || destFolderPath.startsWith(sourcePath + p.separator)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法将文件夹复制到自身或相同位置')),
-      );
+    if (sourcePath == destPath ||
+        destFolderPath.startsWith(sourcePath + p.separator)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('无法将文件夹复制到自身或相同位置')));
       return;
     }
 
@@ -16388,7 +18117,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (!activeTab.isRemote) {
       final cryptSrc = await _analyzeCryptSource(sourcePath);
       final cryptDst = await _analyzeCryptDestDir(destFolderPath);
-      if ((cryptSrc.mount != null && cryptSrc.isEncrypted) || cryptDst.mount != null) {
+      if ((cryptSrc.mount != null && cryptSrc.isEncrypted) ||
+          cryptDst.mount != null) {
         // 只在「明文出口」（源是密文、要落到非加密区）设保险箱会话闸门；
         // 搬入加密目录会触发自动加密，属「保护方向」，免验证（2026-10-02 拍板），
         // 与各加密入口的口径一致。源、目标都在加密区内时保守起见仍验证。
@@ -16400,9 +18130,9 @@ class FileManagerProvider extends ChangeNotifier {
           isCut: false,
         );
         if (showToast && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(L10n.of(context).msgb7e3a1c2)),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(L10n.of(context).msgb7e3a1c2)));
         }
         return;
       }
@@ -16420,7 +18150,11 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
-        await RootShizukuService.copyItem(sourcePath, destPath, useRoot: activeTab.useRootMode);
+        await RootShizukuService.copyItem(
+          sourcePath,
+          destPath,
+          useRoot: activeTab.useRootMode,
+        );
       } else {
         if (isDir) {
           final sourceDir = Directory(sourcePath);
@@ -16438,18 +18172,18 @@ class FileManagerProvider extends ChangeNotifier {
           await sourceFile.copy(destPath);
         }
       }
-      
+
       if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('成功复制 $name')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('成功复制 $name')));
       }
     } catch (e) {
       debugPrint('Error copying item: $e');
       if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).e6(e))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(L10n.of(context).e6(e))));
       }
     }
 
@@ -16459,7 +18193,12 @@ class FileManagerProvider extends ChangeNotifier {
     // 刷新目标目录所在的tab
     for (int i = 0; i < _tabs.length; i++) {
       if (_tabs[i].currentPath == destFolderPath) {
-        await loadDirectoryForTab(i, destFolderPath, showLoading: false, clearCache: true);
+        await loadDirectoryForTab(
+          i,
+          destFolderPath,
+          showLoading: false,
+          clearCache: true,
+        );
         break;
       }
     }
@@ -16474,16 +18213,15 @@ class FileManagerProvider extends ChangeNotifier {
     _quickActionRequestNotifier.dispose();
     super.dispose();
   }
-
 }
-
 
 /// 后台模式感知的进度通知器。
 ///
 /// 当 [backgroundMode] 为 true（用户点击"后台"后），所有非 null 的进度赋值
 /// 都会被忽略，避免进度对话框重新弹出。设置 null 始终生效以关闭对话框。
 /// 新传输开始时需将 [backgroundMode] 重置为 false。
-class _BackgroundAwareProgressNotifier extends ValueNotifier<FileOperationProgress?> {
+class _BackgroundAwareProgressNotifier
+    extends ValueNotifier<FileOperationProgress?> {
   bool backgroundMode = false;
   VoidCallback? onClosed;
 
@@ -16498,7 +18236,6 @@ class _BackgroundAwareProgressNotifier extends ValueNotifier<FileOperationProgre
     if (newValue == null) onClosed?.call();
   }
 }
-
 
 class FileOperationProgress {
   final int totalFiles;
@@ -16538,9 +18275,11 @@ class _TransferSpeedTracker {
   _TransferSpeedTracker({this.window = const Duration(seconds: 2)});
 
   final Duration window;
+
   /// Queue 替代 List：removeFirst() 是 O(1)，避免 removeAt(0) 的 O(n) 开销。
   final Queue<_Sample> _samples = Queue();
   int _totalBytes = 0;
+
   /// 窗口内有效字节累计，替代 currentMBs() 中的 O(n) fold 遍历。
   int _windowBytes = 0;
 
@@ -16597,8 +18336,10 @@ enum SyncDirection { localToRemote, remoteToLocal, bidirectional }
 class CategorySyncPair {
   /// 本地基准目录（相对路径基准 / 远程→本地下载落地目录）。
   final String localDir;
+
   /// 需要同步的实际本地分类文件路径列表（仅这些文件，而非整文件夹）。
   final List<String> localFiles;
+
   /// 远程基准路径，形如 `remote://{connectionId}|{serverPath}`。
   final String remoteTargetPath;
   const CategorySyncPair({

@@ -7024,6 +7024,25 @@ class L10nJa extends L10n {
   String get vault_config_password => 'パスワード設定';
 
   @override
+  String get ui_playback_resume_group => '再生と再開';
+
+  @override
+  String get ui_show_player_controller_desc => 'リスト上部に「続きから再生」バーを表示';
+
+  @override
+  String get ui_remember_playback_position => '再生位置を記憶';
+
+  @override
+  String get ui_remember_playback_position_desc =>
+      'オフにすると再生位置は記憶されませんが、最後に再生したファイルは記録されます（最初から再生）';
+
+  @override
+  String get dual_host_test_direct => '直接接続';
+
+  @override
+  String get dual_host_test_fallback => '代替回線';
+
+  @override
   String get transfer_mode_title => '逐次転送（1ファイルずつ）';
 
   @override

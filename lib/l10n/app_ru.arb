@@ -7154,6 +7154,30 @@
   "@crypt_settings_title": {
     "description": "crypt: crypt_settings_title"
   },
+  "ui_playback_resume_group": "Воспроизведение и продолжение",
+  "@ui_playback_resume_group": {
+    "description": "media category settings: ui_playback_resume_group"
+  },
+  "ui_show_player_controller_desc": "Показывать панель продолжения вверху списка",
+  "@ui_show_player_controller_desc": {
+    "description": "media category settings: ui_show_player_controller_desc"
+  },
+  "ui_remember_playback_position": "Запоминать позицию воспроизведения",
+  "@ui_remember_playback_position": {
+    "description": "media category settings: ui_remember_playback_position"
+  },
+  "ui_remember_playback_position_desc": "При выключении позиция не запоминается, но последний воспроизведённый файл сохраняется (воспроизведение с начала)",
+  "@ui_remember_playback_position_desc": {
+    "description": "media category settings: ui_remember_playback_position_desc"
+  },
+  "dual_host_test_direct": "Напрямую",
+  "@dual_host_test_direct": {
+    "description": "issue 83 dual route test: dual_host_test_direct"
+  },
+  "dual_host_test_fallback": "Резервный канал",
+  "@dual_host_test_fallback": {
+    "description": "issue 83 dual route test: dual_host_test_fallback"
+  },
   "dual_host_title": "Двойной маршрут (Удаленный доступ)",
   "@dual_host_title": {
     "description": "issue 83 dual route: dual_host_title"

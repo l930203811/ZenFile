@@ -16,9 +16,7 @@ class _StreamTarget {
   /// 跟随重定向后的最终网盘直链；仅当该直链支持 Range(206) 时非空。
   final String? finalUrl;
 
-  _StreamTarget.direct()
-      : isRedirect = false,
-        finalUrl = null;
+  _StreamTarget.direct() : isRedirect = false, finalUrl = null;
 
   _StreamTarget.redirect(this.finalUrl) : isRedirect = true;
 }
@@ -106,7 +104,10 @@ class WebDavRemoteClient extends RemoteClient {
             } catch (_) {}
           });
         }
-        return ConnectionTask.fromSocket(Future.value(sock), () => sock.destroy());
+        return ConnectionTask.fromSocket(
+          Future.value(sock),
+          () => sock.destroy(),
+        );
       };
     }
     return client;
@@ -173,7 +174,9 @@ class WebDavRemoteClient extends RemoteClient {
       // 301/302/303/307/308 重定向：不支持直连，走代理服务
       if (detectResponse.statusCode >= 300 && detectResponse.statusCode < 400) {
         _supportsDirectStreaming = false;
-        debugPrint('[WebDAV] Detected ${detectResponse.statusCode} redirect, will use streaming proxy instead of direct URL');
+        debugPrint(
+          '[WebDAV] Detected ${detectResponse.statusCode} redirect, will use streaming proxy instead of direct URL',
+        );
       } else {
         _supportsDirectStreaming = true;
         debugPrint('[WebDAV] No redirect detected, direct streaming supported');
@@ -183,7 +186,9 @@ class WebDavRemoteClient extends RemoteClient {
     } catch (e) {
       // HEAD 请求失败（服务器不支持 HEAD / 超时等），默认支持直连（保持原有行为）
       _supportsDirectStreaming = true;
-      debugPrint('[WebDAV] Redirect detection failed, default to direct streaming: $e');
+      debugPrint(
+        '[WebDAV] Redirect detection failed, default to direct streaming: $e',
+      );
     }
   }
 
@@ -207,10 +212,17 @@ class WebDavRemoteClient extends RemoteClient {
   void resetCancel() {
     super.resetCancel();
     _activeUploadRequest = null;
+    try {
+      _httpClient.close(force: true);
+    } catch (_) {}
+    _httpClient = _createHttpClient();
   }
 
   @override
-  Future<List<RemoteFileItem>> listDirectory(String path, {bool forceRefresh = false}) async {
+  Future<List<RemoteFileItem>> listDirectory(
+    String path, {
+    bool forceRefresh = false,
+  }) async {
     var normalizedPath = path;
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
@@ -248,11 +260,11 @@ class WebDavRemoteClient extends RemoteClient {
     // 只记录长度，需要正文时走 WebdavDebugLog 受控开关。
     WebdavDebugLog.log('[webdav] PROPFIND body ${body.length} bytes');
     final document = xml.XmlDocument.parse(body);
-    
+
     // Find response tags under any namespace prefix case-insensitively
-    final responses = document.descendants
-        .whereType<xml.XmlElement>()
-        .where((element) => element.name.local.toLowerCase() == 'response');
+    final responses = document.descendants.whereType<xml.XmlElement>().where(
+      (element) => element.name.local.toLowerCase() == 'response',
+    );
 
     final list = <RemoteFileItem>[];
 
@@ -262,21 +274,22 @@ class WebDavRemoteClient extends RemoteClient {
           .where((el) => el.name.local.toLowerCase() == 'href')
           .firstOrNull;
       if (hrefElement == null) continue;
-      
+
       var href = Uri.decodeFull(hrefElement.innerText);
       if (href.startsWith('http://') || href.startsWith('https://')) {
         final uri = Uri.parse(href);
         href = uri.path;
       }
-      
-      if (href == normalizedPath || href == normalizedPath.substring(0, normalizedPath.length - 1)) {
+
+      if (href == normalizedPath ||
+          href == normalizedPath.substring(0, normalizedPath.length - 1)) {
         continue;
       }
 
-      final propstats = element.children
-          .whereType<xml.XmlElement>()
-          .where((el) => el.name.local.toLowerCase() == 'propstat');
-      
+      final propstats = element.children.whereType<xml.XmlElement>().where(
+        (el) => el.name.local.toLowerCase() == 'propstat',
+      );
+
       var isCollection = false;
       var size = 0;
       var modified = DateTime.now();
@@ -312,19 +325,21 @@ class WebDavRemoteClient extends RemoteClient {
         }
       }
 
-      final name = href.endsWith('/') 
-          ? href.substring(0, href.length - 1).split('/').last 
+      final name = href.endsWith('/')
+          ? href.substring(0, href.length - 1).split('/').last
           : href.split('/').last;
 
       if (name.isEmpty) continue;
 
-      list.add(RemoteFileItem(
-        name: name,
-        path: href,
-        isDirectory: isCollection,
-        size: size,
-        modified: modified,
-      ));
+      list.add(
+        RemoteFileItem(
+          name: name,
+          path: href,
+          isDirectory: isCollection,
+          size: size,
+          modified: modified,
+        ),
+      );
     }
     return list;
   }
@@ -429,7 +444,8 @@ class WebDavRemoteClient extends RemoteClient {
     }
     // 所有重试都失败，抛出最后一个错误
     throw Exception(
-        'WebDAV delete failed after $maxRetries attempts: $lastError');
+      'WebDAV delete failed after $maxRetries attempts: $lastError',
+    );
   }
 
   @override
@@ -456,7 +472,10 @@ class WebDavRemoteClient extends RemoteClient {
   /// 的随机读退化成整文件重新下载（大视频表现为卡死/极慢）。这里手动跟随可在云盘
   /// 直链上重新带上 Range，让 206 随机读正常工作。跨域跳转不再携带 Authorization
   /// （避免向第三方云盘直链泄露凭据，且与 HttpClient 默认行为一致）。
-  Future<HttpClientResponse> _followRedirectGet(String urlStr, {String? range}) async {
+  Future<HttpClientResponse> _followRedirectGet(
+    String urlStr, {
+    String? range,
+  }) async {
     var url = Uri.parse(urlStr);
     String? auth = _authHeader();
     for (int i = 0; i <= 3; i++) {
@@ -480,7 +499,9 @@ class WebDavRemoteClient extends RemoteClient {
       final status = response.statusCode;
       if (status >= 300 && status < 400) {
         final location = response.headers.value(HttpHeaders.locationHeader);
-        try { await response.drain(); } catch (_) {}
+        try {
+          await response.drain();
+        } catch (_) {}
         if (location == null) return response;
         // 跨域跳转：不再携带 Authorization；Range 下一轮会重新设置
         auth = null;
@@ -540,8 +561,14 @@ class WebDavRemoteClient extends RemoteClient {
   }
 
   @override
-  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress) async {
-    final response = await _followRedirectGet(_baseUrl + Uri.encodeFull(remotePath));
+  Future<void> downloadFile(
+    String remotePath,
+    String localPath,
+    Function(double progress) onProgress,
+  ) async {
+    final response = await _followRedirectGet(
+      _baseUrl + Uri.encodeFull(remotePath),
+    );
     if (response.statusCode >= 400) {
       throw Exception('WebDAV download error: ${response.statusCode}');
     }
@@ -577,13 +604,20 @@ class WebDavRemoteClient extends RemoteClient {
     }
     if (isCancelled) {
       // 取消下载：删除本地未完成的半截文件，避免留下虚假文件。
-      try { await file.delete(); } catch (_) {}
+      try {
+        await file.delete();
+      } catch (_) {}
       throw Exception('Cancelled');
     }
   }
 
   @override
-  Future<void> downloadRange(String remotePath, String localPath, int startByte, int length) async {
+  Future<void> downloadRange(
+    String remotePath,
+    String localPath,
+    int startByte,
+    int length,
+  ) async {
     final response = await _followRedirectGet(
       _baseUrl + Uri.encodeFull(remotePath),
       range: 'bytes=$startByte-${startByte + length - 1}',
@@ -621,7 +655,8 @@ class WebDavRemoteClient extends RemoteClient {
     Function(double progress) onProgress,
   ) async {
     final localFile = File(localPath);
-    if (!localFile.existsSync()) throw Exception('Local file not found: $localPath');
+    if (!localFile.existsSync())
+      throw Exception('Local file not found: $localPath');
 
     final totalSize = await localFile.length();
 
@@ -650,7 +685,9 @@ class WebDavRemoteClient extends RemoteClient {
             request.abort();
           } catch (_) {}
           // 取消上传：删除服务端尚未完成的半截目标文件，避免留下残缺文件。
-          try { await delete(remotePath, false); } catch (_) {}
+          try {
+            await delete(remotePath, false);
+          } catch (_) {}
           throw Exception('Cancelled');
         }
         request.add(chunk);
@@ -711,7 +748,10 @@ class WebDavRemoteClient extends RemoteClient {
     try {
       final startUrl = Uri.parse(_baseUrl + Uri.encodeFull(remotePath));
       final auth = _authHeader();
-      final target = await _resolveStreamTarget(startUrl, auth.isEmpty ? null : auth);
+      final target = await _resolveStreamTarget(
+        startUrl,
+        auth.isEmpty ? null : auth,
+      );
       if (target.isRedirect) {
         // 【重要决策】302 模式一律走本地代理，不再把网盘直链交给播放器。
         //
@@ -732,8 +772,10 @@ class WebDavRemoteClient extends RemoteClient {
         // 原样透传 206，实现真正的边下边播（开播只等首段缓冲，拖动即时响应）。
         // 启动失败则退回 null，由调用方走 RemoteStreamingService（顺序下载兜底）。
         try {
-          final proxyUrl = await HttpRangeProxyService.instance
-              .start(this, remotePath);
+          final proxyUrl = await HttpRangeProxyService.instance.start(
+            this,
+            remotePath,
+          );
           WebdavDebugLog.log('getStreamUrl -> 走 Range 反代 $proxyUrl');
           return proxyUrl;
         } catch (e) {
@@ -753,7 +795,9 @@ class WebDavRemoteClient extends RemoteClient {
     final url = '$_baseUrl${Uri.encodeFull(normalizedPath)}';
     final auth2 = _authHeader();
     if (auth2.isEmpty) {
-      WebdavDebugLog.log('getStreamUrl -> WebDAV 直连(无认证) ${WebdavDebugLog.mask(url)}');
+      WebdavDebugLog.log(
+        'getStreamUrl -> WebDAV 直连(无认证) ${WebdavDebugLog.mask(url)}',
+      );
       return url;
     }
     // Embed credentials in URL for media_kit (format: http://user:pass@host:port/path)
@@ -761,11 +805,14 @@ class WebDavRemoteClient extends RemoteClient {
     final cleanHost = sanitizedHost
         .replaceFirst('http://', '')
         .replaceFirst('https://', '')
-        .split('/').first;
+        .split('/')
+        .first;
     // media_kit / libmpv supports HTTP Basic Auth via URL credentials
     final streamUrl =
         '$protocol://$username:$password@$cleanHost:$port${Uri.encodeFull(normalizedPath)}';
-    WebdavDebugLog.log('getStreamUrl -> WebDAV 直连(带认证) ${WebdavDebugLog.mask(streamUrl)}');
+    WebdavDebugLog.log(
+      'getStreamUrl -> WebDAV 直连(带认证) ${WebdavDebugLog.mask(streamUrl)}',
+    );
     return streamUrl;
   }
 
@@ -803,10 +850,13 @@ class WebDavRemoteClient extends RemoteClient {
         final status = resp.statusCode;
         final location = resp.headers.value(HttpHeaders.locationHeader);
         WebdavDebugLog.log(
-            'hop=$i url=${WebdavDebugLog.mask(url.toString())} status=$status location=${WebdavDebugLog.mask(location ?? "(none)")}');
+          'hop=$i url=${WebdavDebugLog.mask(url.toString())} status=$status location=${WebdavDebugLog.mask(location ?? "(none)")}',
+        );
 
         if (status >= 300 && status < 400) {
-          try { await resp.drain(); } catch (_) {}
+          try {
+            await resp.drain();
+          } catch (_) {}
           if (location == null) {
             WebdavDebugLog.log('结果: $status 但无 Location -> 走本地代理');
             return _StreamTarget.redirect(null);
@@ -824,7 +874,9 @@ class WebDavRemoteClient extends RemoteClient {
           // 注意：200 时响应体是【整个文件】，绝不能 drain，否则会把整文件下下来。
           final rangeOk = status == 206;
           if (rangeOk) {
-            try { await resp.drain(); } catch (_) {}
+            try {
+              await resp.drain();
+            } catch (_) {}
           }
           if (!sawRedirect) {
             WebdavDebugLog.log('结果: 无重定向 -> 直连 WebDAV URL');
@@ -832,7 +884,8 @@ class WebDavRemoteClient extends RemoteClient {
           }
           if (rangeOk) {
             WebdavDebugLog.log(
-                '结果: 302 已解析为直链(支持Range) url=${WebdavDebugLog.mask(url.toString())}');
+              '结果: 302 已解析为直链(支持Range) url=${WebdavDebugLog.mask(url.toString())}',
+            );
             return _StreamTarget.redirect(url.toString());
           }
           WebdavDebugLog.log('结果: 302 但直链不支持 Range(返回200) -> 走本地代理');
@@ -840,7 +893,9 @@ class WebDavRemoteClient extends RemoteClient {
         }
 
         // 其他状态码（4xx/5xx 等）：探测失败，走本地代理
-        try { await resp.drain(); } catch (_) {}
+        try {
+          await resp.drain();
+        } catch (_) {}
         WebdavDebugLog.log('结果: 探测返回 $status -> 走本地代理');
         return _StreamTarget.redirect(null);
       }
@@ -874,7 +929,8 @@ class WebDavRemoteClient extends RemoteClient {
       final response = await request.close();
       if (response.statusCode >= 400) {
         WebdavDebugLog.log(
-            'getFileSize: PROPFIND 返回 ${response.statusCode} path=$normalizedPath');
+          'getFileSize: PROPFIND 返回 ${response.statusCode} path=$normalizedPath',
+        );
         return -1;
       }
       final body = await response.transform(utf8.decoder).join();
@@ -889,7 +945,8 @@ class WebDavRemoteClient extends RemoteClient {
         return int.tryParse(sizeText) ?? -1;
       }
       WebdavDebugLog.log(
-          'getFileSize: 207 响应里没有 getcontentlength path=$normalizedPath');
+        'getFileSize: 207 响应里没有 getcontentlength path=$normalizedPath',
+      );
     } catch (e) {
       debugPrint('[WebDAV] getFileSize 失败: $e');
       WebdavDebugLog.log('getFileSize 异常 path=$normalizedPath: $e');

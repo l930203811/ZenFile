@@ -64,7 +64,6 @@ enum _ViewMenuAction {
   sortSizeSmallest,
   viewList,
   viewGrid,
-  togglePlayerController,
   toggleShowRemoteFiles,
 }
 
@@ -1282,9 +1281,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               newName,
             );
             if (!ok && mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(L10n.of(context).rename_failed)));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(L10n.of(context).rename_failed)),
+              );
               return;
             }
           } else {
@@ -1295,9 +1294,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               );
             } catch (e) {
               if (mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(L10n.of(context).e25(e))));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(L10n.of(context).e25(e))),
+                );
               }
               return;
             }
@@ -1500,13 +1499,16 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   SnackBar(content: Text(L10n.of(context).name(name))),
                 );
               } else if (mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(L10n.of(context).delete_failed)));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(L10n.of(context).delete_failed)),
+                );
               }
               return;
             }
-            final (confirm, toTrash) = await FileActionDialogs.showDeleteConfirmDialog(
+            final (
+              confirm,
+              toTrash,
+            ) = await FileActionDialogs.showDeleteConfirmDialog(
               context,
               content: L10n.of(context).msgee14ee27,
               items: DeleteConfirmItems.from([
@@ -1572,9 +1574,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       forceRefresh: true,
                     );
                   } else if (mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(L10n.of(context).rename_failed)));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(L10n.of(context).rename_failed)),
+                    );
                   }
                 }
                 return;
@@ -1595,9 +1597,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   );
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(L10n.of(context).e25(e))));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(L10n.of(context).e25(e))),
+                    );
                   }
                   return;
                 }
@@ -1993,16 +1995,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   );
                 },
               ),
-              // 查看与排序综合菜单：排序选项 + 列表/网格视图 + 播放器控制器显隐
+              // 查看与排序综合菜单：排序选项 + 列表/网格视图
+              // （「显示播放器控制器」「记住播放位置」已迁至类别设置页）
               Consumer<MediaProvider>(
                 builder: (context, provider, child) {
-                  final showPlayerController =
-                      widget.mediaType == MediaType.audios
-                      ? _showResumeAudio
-                      : widget.mediaType == MediaType.videos
-                      ? _showResumeVideo
-                      : null;
-
                   return PopupMenuButton<_ViewMenuAction>(
                     icon: const Icon(Icons.sort),
                     tooltip: L10n.of(context).ui_sort_options,
@@ -2063,21 +2059,6 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             widget.mediaType.name,
                             true,
                           );
-                          break;
-                        case _ViewMenuAction.togglePlayerController:
-                          if (widget.mediaType == MediaType.audios) {
-                            final newValue = !_showResumeAudio;
-                            await PreferencesService.saveShowResumeAudio(
-                              newValue,
-                            );
-                            setState(() => _showResumeAudio = newValue);
-                          } else if (widget.mediaType == MediaType.videos) {
-                            final newValue = !_showResumeVideo;
-                            await PreferencesService.saveShowResumeVideo(
-                              newValue,
-                            );
-                            setState(() => _showResumeVideo = newValue);
-                          }
                           break;
                         case _ViewMenuAction.toggleShowRemoteFiles:
                           final newValue = !_showRemoteFiles;
@@ -2166,22 +2147,6 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                           ],
                         ),
                       ),
-                      if (showPlayerController != null) ...[
-                        const PopupMenuDivider(),
-                        // 修复：与「显示远程文件」菜单项一致，去掉 Row 里随状态翻转的
-                        // toggle_on/off 图标和「显示/隐藏」翻转标题，改用单一信号：
-                        // 固定标题（显示播放器控制器）+ checked ✓
-                        // （✓ = 当前正在显示控制器）。不再画 toggle 图标，标题也不再
-                        // 翻转，避免「状态」与「下一步动作」语义混淆。
-                        // 音频 / 视频类别共用本方法，故两种菜单一并修复。
-                        CheckedPopupMenuItem(
-                          value: _ViewMenuAction.togglePlayerController,
-                          checked: showPlayerController,
-                          child: Text(
-                            L10n.of(context).ui_show_player_controller,
-                          ),
-                        ),
-                      ],
                       if (_supportsRemoteSync) ...[
                         const PopupMenuDivider(),
                         // 修复：原先同时叠了「左侧 ✓（checked）」「Row 里的
@@ -2255,7 +2220,16 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                         mediaType: widget.mediaType,
                       ),
                     ),
-                  );
+                  ).then((_) {
+                    // 设置页可能改过「显示播放器控制器」，返回后刷新
+                    if (!mounted) return;
+                    setState(() {
+                      _showResumeAudio =
+                          PreferencesService.getShowResumeAudio();
+                      _showResumeVideo =
+                          PreferencesService.getShowResumeVideo();
+                    });
+                  });
                 },
               ),
             ],
@@ -2338,7 +2312,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       });
                       return GridView.builder(
                         padding: EdgeInsets.fromLTRB(
-                          12, 12, 12, 12 + MediaQuery.paddingOf(context).bottom,
+                          12,
+                          12,
+                          12,
+                          12 + MediaQuery.paddingOf(context).bottom,
                         ),
                         physics: const BouncingScrollPhysics(),
                         gridDelegate:
@@ -2669,7 +2646,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         return SafeArea(
           top: false,
           child: Material(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
@@ -3307,12 +3286,14 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withValues(alpha: 
-                          0.35,
+                        color: theme.colorScheme.primaryContainer.withValues(
+                          alpha: 0.35,
                         ),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.15),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.15,
+                          ),
                         ),
                       ),
                       child: Text(
@@ -3340,8 +3321,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Divider(
-                        color: theme.colorScheme.outlineVariant.withValues(alpha: 
-                          0.3,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.3,
                         ),
                         thickness: 1,
                       ),
@@ -3382,8 +3363,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                     children: [
                       const SizedBox(height: 12),
                       Divider(
-                        color: theme.colorScheme.outlineVariant.withValues(alpha: 
-                          0.15,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.15,
                         ),
                         thickness: 1.5,
                         indent: 16,
@@ -3732,7 +3713,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (isGridView) {
       return GridView.builder(
         padding: EdgeInsets.fromLTRB(
-          6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom,
+          6,
+          6,
+          6,
+          6 + MediaQuery.paddingOf(context).bottom,
         ),
         physics: const BouncingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -4238,7 +4222,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (isGridView) {
       return GridView.builder(
         padding: EdgeInsets.fromLTRB(
-          6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom,
+          6,
+          6,
+          6,
+          6 + MediaQuery.paddingOf(context).bottom,
         ),
         physics: const BouncingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -4558,7 +4545,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 1),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.9),
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.9,
+                ),
                 borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(10),
                   bottomRight: Radius.circular(10),
@@ -4709,7 +4698,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (isGridView) {
       return GridView.builder(
         padding: EdgeInsets.fromLTRB(
-          6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom,
+          6,
+          6,
+          6,
+          6 + MediaQuery.paddingOf(context).bottom,
         ),
         physics: const BouncingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -5097,7 +5089,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (isGridView) {
       return GridView.builder(
         padding: EdgeInsets.fromLTRB(
-          6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom,
+          6,
+          6,
+          6,
+          6 + MediaQuery.paddingOf(context).bottom,
         ),
         physics: const BouncingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -5484,7 +5479,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (isGridView) {
       return GridView.builder(
         padding: EdgeInsets.fromLTRB(
-          6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom,
+          6,
+          6,
+          6,
+          6 + MediaQuery.paddingOf(context).bottom,
         ),
         physics: const BouncingScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -5828,8 +5826,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               decoration: BoxDecoration(
                 color: isLocal
                     ? theme.colorScheme.primary
-                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 
-                        0.4,
+                    : theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.4,
                       ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
@@ -5897,8 +5895,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               decoration: BoxDecoration(
                 color: !isLocal
                     ? theme.colorScheme.primary
-                    : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 
-                        0.4,
+                    : theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.4,
                       ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
@@ -6044,7 +6042,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       child: Container(
         height: 30,
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.25,
+          ),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -6230,23 +6230,26 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                         strokeWidth: 3,
                         radius: 16,
                         color: theme.colorScheme.primary,
-                        backgroundColor: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.1),
+                        backgroundColor: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.1,
+                        ),
                       ),
                     ),
                   ),
                   Material(
-                    color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
+                    color: theme.colorScheme.primaryContainer.withValues(
+                      alpha: 0.5,
+                    ),
                     borderRadius: BorderRadius.circular(13),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(13),
                       onTap: () => _openAudioPlayerFromResume(
-                            path,
-                            title,
-                            artist,
-                            startPaused: true,
-                          ),
+                        path,
+                        title,
+                        artist,
+                        startPaused: true,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -6312,8 +6315,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             ),
                             Icon(
                               Icons.chevron_right_rounded,
-                              color: theme.colorScheme.onSurface.withValues(alpha: 
-                                0.4,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.4,
                               ),
                               size: 24,
                             ),
@@ -6380,7 +6383,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: () => _openVideoPlayerFromResume(path, startPaused: false),
+                      onTap: () =>
+                          _openVideoPlayerFromResume(path, startPaused: false),
                       child: Icon(
                         Icons.play_arrow_rounded,
                         color: theme.colorScheme.onPrimary,
@@ -6415,7 +6419,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                         ),
                       ],
@@ -6534,12 +6540,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
 
     if (!handler.hasActivePlayer || !isCurrentTrack) {
       // 没有播放器或播放的不是当前歌曲：打开播放器并开始播放
-      _openAudioPlayerFromResume(
-        path,
-        title,
-        artist,
-        startPaused: false,
-      );
+      _openAudioPlayerFromResume(path, title, artist, startPaused: false);
       return;
     }
 
@@ -6881,7 +6882,10 @@ class _RemoteImageThumbState extends State<_RemoteImageThumb> {
                             height: double.infinity,
                           )
                         : Image(
-                            image: imageProviderForFile(_cached!, cacheWidth: 300),
+                            image: imageProviderForFile(
+                              _cached!,
+                              cacheWidth: 300,
+                            ),
                             fit: BoxFit.cover,
                             width: double.infinity,
                             height: double.infinity,
@@ -7099,7 +7103,10 @@ class _RemoteVideoTileWidgetState extends State<_RemoteVideoTileWidget> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black.withValues(alpha: 0.5)],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.5),
+                    ],
                   ),
                 ),
               ),
@@ -7240,13 +7247,15 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
                 cacheWidth: 512,
                 cacheHeight: 512,
                 errorBuilder: (context, error, stackTrace) => Container(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                  color: theme.colorScheme.primaryContainer.withValues(
+                    alpha: 0.3,
+                  ),
                   child: Center(
                     child: Icon(
                       Broken.video,
                       size: 20,
-                      color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 
-                        0.6,
+                      color: theme.colorScheme.onPrimaryContainer.withValues(
+                        alpha: 0.6,
                       ),
                     ),
                   ),
@@ -7254,20 +7263,24 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
               )
             else if (_loaded)
               Container(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.3,
+                ),
                 child: Center(
                   child: Icon(
                     Broken.video,
                     size: 20,
-                    color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 
-                      0.6,
+                    color: theme.colorScheme.onPrimaryContainer.withValues(
+                      alpha: 0.6,
                     ),
                   ),
                 ),
               )
             else
               Container(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.3,
+                ),
                 child: const Center(
                   child: SizedBox(
                     width: 14,
@@ -7402,7 +7415,10 @@ class _CachedVideoTileState extends State<_CachedVideoTile> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black.withValues(alpha: 0.5)],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.5),
+                    ],
                   ),
                 ),
               ),
@@ -7532,7 +7548,10 @@ class _LocalVideoTileState extends State<_LocalVideoTile> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black.withValues(alpha: 0.5)],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.5),
+                  ],
                 ),
               ),
             ),
@@ -7697,7 +7716,9 @@ class _FolderGridItemState extends State<FolderGridItem> {
         borderRadius: BorderRadius.circular(20),
         child: Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.3,
+            ),
             border: Border.all(
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
             ),
@@ -7903,7 +7924,9 @@ class _MediaFolderTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         child: Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.3,
+            ),
             border: Border.all(
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
             ),
