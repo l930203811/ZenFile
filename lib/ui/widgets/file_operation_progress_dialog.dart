@@ -7,10 +7,7 @@ import 'progress_ring_shell.dart';
 class FileOperationProgressDialog extends StatelessWidget {
   final FileManagerProvider provider;
 
-  const FileOperationProgressDialog({
-    super.key,
-    required this.provider,
-  });
+  const FileOperationProgressDialog({super.key, required this.provider});
 
   static Future<void> show(BuildContext context, FileManagerProvider provider) {
     return showDialog<void>(
@@ -51,21 +48,17 @@ class FileOperationProgressDialog extends StatelessWidget {
             progress.totalFiles,
           );
 
-          // 内圈只在「能提供独立信息」时渲染：当前文件占整批字节 ≥80% 时
-          // （含单文件操作），「当前文件进度」与「整体进度」数学上必然几乎
-          // 重合（单文件=恒等；一大带小时差值 < 数度环角，肉眼不可分），
-          // 此时画两个一样的环只会被当成 bug —— 直接隐藏内圈，外圈即唯一
-          // 真实指标。多文件体积均衡时内圈照常显示，且与外圈明显不同。
-          final bool innerRedundant = progress.currentFileTotal > 0 &&
-              progress.totalBytes > 0 &&
-              progress.currentFileTotal * 5 >= progress.totalBytes * 4;
-
+          // 内圈=当前文件字节进度。单文件操作时它与外圈（整体进度）数值相同，
+          // 但仍是两个半径不同的同心环，保留内圈以与多文件场景视觉一致（用户
+          // 明确要求单文件也有内外双环）。只有 currentFileTotal=0（首帧未就绪
+          // 或非字节操作）时才不渲染内圈。
           return ProgressRingShell(
             overall: progress.percentage,
-            // 内圈=当前文件字节进度；total 为 0（非字节操作）时显示空环。
-            inner: progress.currentFileTotal > 0 && !innerRedundant
-                ? (progress.currentFileBytes / progress.currentFileTotal)
-                    .clamp(0.0, 1.0)
+            inner: progress.currentFileTotal > 0
+                ? (progress.currentFileBytes / progress.currentFileTotal).clamp(
+                    0.0,
+                    1.0,
+                  )
                 : null,
             children: [
               // 顶部后台按钮（文字）
@@ -109,7 +102,9 @@ class FileOperationProgressDialog extends StatelessWidget {
 
               // 标题
               Text(
-                provider.isCut ? L10n.of(context).msg9d69d7a0 : L10n.of(context).msg108feeed,
+                provider.isCut
+                    ? L10n.of(context).msg9d69d7a0
+                    : L10n.of(context).msg108feeed,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -209,7 +204,9 @@ class FileOperationProgressDialog extends StatelessWidget {
                     Navigator.of(context).pop();
                   },
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    foregroundColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.6,
+                    ),
                     side: BorderSide(
                       color: theme.colorScheme.outline.withValues(alpha: 0.2),
                     ),

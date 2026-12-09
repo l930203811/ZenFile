@@ -940,14 +940,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             : theme.colorScheme.surfaceVariant.withValues(
                                 alpha: 0.25,
                               ),
-                        border: Border(
-                          top: isActive
-                              ? BorderSide(
-                                  color: theme.colorScheme.primary,
-                                  width: 3.5,
-                                )
-                              : BorderSide.none,
-                        ),
+                        // 2026-12-09：移除激活窗格顶部的 3.5px 纯主色实线
+                        // （用户反馈太突兀）；仅保留上方 0.28 透明度的半高亮
+                        // 底色 + 可点击窗格的边框/阴影作为激活态区分。
+                        border: const Border(),
                       ),
                       child: Stack(
                         children: [
@@ -1017,6 +1013,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                   },
                                 ),
                                 // 中间：文件/文件夹计数（开启「显示文件名和文件计数标题」且非多选时显示）
+                                // 2026-12-10：图标已表意，去掉「文件夹：/文件：」文字标题，
+                                // 把空间全部让给数字，避免低 dpi 设备 + 千位计数被 ellipsis
+                                // 截断。数字用 tabularFigures 等宽，位数变化时宽度稳定。
                                 if (provider.showFolderFileCount &&
                                     !isSelectionMode) ...[
                                   const SizedBox(width: 10),
@@ -1026,53 +1025,40 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                     color: theme.colorScheme.onSurface
                                         .withValues(alpha: 0.65),
                                   ),
-                                  const SizedBox(width: 4),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 80,
-                                    ),
-                                    child: Text(
-                                      L10n.of(context).ui_folders_count(
-                                        tab.currentFiles
-                                            .where((e) => e.isDirectory)
-                                            .length,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.75),
-                                      ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '${tab.currentFiles.where((e) => e.isDirectory).length}',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.75),
                                     ),
                                   ),
-                                  const SizedBox(width: 10),
+                                  // 文件夹靠左、文件靠右，均匀分布（不再挤在一起）
+                                  const Spacer(),
                                   Icon(
                                     Broken.document,
                                     size: 12,
                                     color: theme.colorScheme.onSurface
                                         .withValues(alpha: 0.65),
                                   ),
-                                  const SizedBox(width: 4),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 80,
-                                    ),
-                                    child: Text(
-                                      L10n.of(context).ui_files_count(
-                                        tab.currentFiles
-                                            .where((e) => !e.isDirectory)
-                                            .length,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.75),
-                                      ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '${tab.currentFiles.where((e) => !e.isDirectory).length}',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.75),
                                     ),
                                   ),
                                 ],

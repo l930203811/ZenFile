@@ -159,8 +159,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   // 变化自动重算 scale，但用户捏合过的页面处于 zoomed 态会**跳过重算**——
   // 切换显示模式时手动 reset() 强制从当前缩放回放到新模式的 initialScale
   // （issue #77：切「原始大小」没反应的原因之一）。
-  final Map<int, PhotoViewScaleStateController> _pageScaleStateControllers =
-      {};
+  final Map<int, PhotoViewScaleStateController> _pageScaleStateControllers = {};
 
   // 顶部信息条
   String? _currentDims;
@@ -181,7 +180,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     _findSiblings();
     _pageController = PageController(initialPage: _currentIndex);
     _preloadAdjacent(_currentIndex);
-    _refreshMeta();    _fitMode = PreferencesService.getImageFitMode();
+    _refreshMeta();
+    _fitMode = PreferencesService.getImageFitMode();
     // 模式 1 需要「屏高 / 图高」；模式 2 的「原始大小」也要用真实尺寸推导
     // photo_view 的 childSize —— 未解析尺寸时两种模式都会退化成 contained。
     if (_fitMode == 1 || _fitMode == 2) {
@@ -255,7 +255,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     try {
       // 列目录 + 逐文件读魔数放入 isolate：DCIM 这类几千文件的目录在主
       // isolate 同步执行会形成 IO 风暴，打开图片时明显卡顿。
-      sorted = await Isolate.run(() => _collectImageSiblings(dirPath, currentPath));
+      sorted = await Isolate.run(
+        () => _collectImageSiblings(dirPath, currentPath),
+      );
     } catch (_) {
       // isolate 不可用（沙盒/权限/平台差异）：交给主 isolate 兜底，
       // 宁可慢一点，也绝不退化成「1 of 1」。
@@ -278,7 +280,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     _imageList = sorted;
     // 用归一化路径比较：`a/b` 与 `a\b` 指向同一文件，混用会让 indexOf 失配 ⇒
     // 列表里出现重复项且当前页被错定到第 0 张（又一次退化成「1 of N」）。
-    final idx = sorted.indexWhere((e) => _normPath(e) == _normPath(currentPath));
+    final idx = sorted.indexWhere(
+      (e) => _normPath(e) == _normPath(currentPath),
+    );
     if (idx == -1) {
       _imageList = [currentPath];
       _currentIndex = 0;
@@ -332,7 +336,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   /// 纯函数（供 isolate 执行）：列出 [dirPath] 下的所有图片文件（按名排序），
   /// 并确保 [currentPath] 在结果中。
-  static Future<List<String>> _collectImageSiblings(String dirPath, String currentPath) async {
+  static Future<List<String>> _collectImageSiblings(
+    String dirPath,
+    String currentPath,
+  ) async {
     final images = <String>[];
     for (final f in Directory(dirPath).listSync()) {
       if (f is File && _looksLikeImage(f.path)) images.add(f.path);
@@ -343,7 +350,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   /// 主 isolate 兜底扫描（isolate 起不来时）：用异步 `list()` 逐条处理，
   /// 每一条都会让出事件循环，不会像 `listSync()` 那样把 UI 顶死。
-  static Future<List<String>> _collectImageSiblingsOnMain(String dirPath, String currentPath) async {
+  static Future<List<String>> _collectImageSiblingsOnMain(
+    String dirPath,
+    String currentPath,
+  ) async {
     final images = <String>[];
     try {
       await for (final f in Directory(dirPath).list(followLinks: false)) {
@@ -388,20 +398,36 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       // JPEG
       if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) return true;
       // PNG
-      if (bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) return true;
+      if (bytes[0] == 0x89 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x4E &&
+          bytes[3] == 0x47)
+        return true;
       // GIF
-      if (bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x38) return true;
+      if (bytes[0] == 0x47 &&
+          bytes[1] == 0x49 &&
+          bytes[2] == 0x46 &&
+          bytes[3] == 0x38)
+        return true;
       // BMP
       if (bytes[0] == 0x42 && bytes[1] == 0x4D) return true;
       // WebP (RIFF....WEBP)
-      if (bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
-          bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50) {
+      if (bytes[0] == 0x52 &&
+          bytes[1] == 0x49 &&
+          bytes[2] == 0x46 &&
+          bytes[3] == 0x46 &&
+          bytes[8] == 0x57 &&
+          bytes[9] == 0x45 &&
+          bytes[10] == 0x42 &&
+          bytes[11] == 0x50) {
         return true;
       }
       // HEIC/HEIF (ftyp box 后接 brand)
       final brand = bytes.sublist(4, 12);
       final brandStr = String.fromCharCodes(brand);
-      if (brandStr.contains('heic') || brandStr.contains('heix') || brandStr.contains('mif1')) {
+      if (brandStr.contains('heic') ||
+          brandStr.contains('heix') ||
+          brandStr.contains('mif1')) {
         return true;
       }
       return false;
@@ -670,7 +696,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       final resolved = info;
       if (resolved != null && mounted) {
         setState(() {
-          _imageSize = Size(resolved.width.toDouble(), resolved.height.toDouble());
+          _imageSize = Size(
+            resolved.width.toDouble(),
+            resolved.height.toDouble(),
+          );
         });
         return;
       }
@@ -697,12 +726,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       final stream = provider.resolve(ImageConfiguration.empty);
       stream.addListener(listener);
       try {
-        final info = await completer.future
-            .timeout(const Duration(seconds: 3));
+        final info = await completer.future.timeout(const Duration(seconds: 3));
         if (mounted) {
           setState(() {
-            _imageSize =
-                Size(info.image.width.toDouble(), info.image.height.toDouble());
+            _imageSize = Size(
+              info.image.width.toDouble(),
+              info.image.height.toDouble(),
+            );
           });
         }
         info.dispose();
@@ -760,8 +790,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final double want =
         math.max(size.width, size.height) * (dpr > 2.0 ? 2.0 : dpr);
     final double side = want.clamp(720.0, _kMaxDecodeSide.toDouble());
-    final factor =
-        math.min(1.0, side / math.max(original.width, original.height));
+    final factor = math.min(
+      1.0,
+      side / math.max(original.width, original.height),
+    );
     return Size(original.width * factor, original.height * factor);
   }
 
@@ -1119,6 +1151,52 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
   }
 
+  /// 删除「正在查看器里展示」的本地图片。
+  ///
+  /// ⚠️ 查看器用 FileImage 展示当前图片，引擎会持有该文件的句柄。Android
+  /// FUSE/MediaProvider（华为畅享 e20 / MLD-AL00 实机，2026-12-09 用户截图）
+  /// 在删除被占用的媒体文件时可能 unlink 已成功、却返回
+  /// `FileSystemException: Owner died, errno = 130` —— 真机进一步确认：系统
+  /// 提示「成功拦截」并把文件移入**相册回收站**（vivo 无此拦截层，直接删除
+  /// 成功不报错）。若按异常直接中断，
+  /// 后面的 pruneDeletedMediaPaths / 列表移除全被跳过，用户看到红条报错且
+  /// 返回列表还残留已删图片（刷新后才消失）。
+  /// 对策：① 删前剔除 FileImage 缓存，尽量释放占用句柄；
+  /// ② 异常后**先按错误码识别华为的 Owner died(errno=130)**：该错误的语义
+  ///    就是 FUSE 拦截了 unlink 并自行转交相册回收站，必须无条件视为删除成功。
+  ///    2026-12-09 二次真机反馈：仅用 existsSync 兜底仍失败——华为转移后
+  ///    MediaProvider 的存在性缓存没刷新，existsSync 仍报 true → 继续抛错。
+  /// ③ 其他异常才用「文件是否仍存在」兜底判定，真权限错误照常抛出。
+  Future<void> _deleteDisplayedFile(File file, {required bool toTrash}) async {
+    try {
+      PaintingBinding.instance.imageCache.evict(FileImage(file));
+    } catch (_) {}
+    try {
+      if (toTrash) {
+        await RecycleBinService.moveToTrash(file.path);
+      } else {
+        await file.delete();
+      }
+    } catch (e) {
+      // EOWNERDEAD / "Owner died"：华为拦截删除并转入相册回收站，删除已生效。
+      final ownerDied =
+          (e is FileSystemException && e.osError?.errorCode == 130) ||
+          e.toString().contains('Owner died');
+      final stillThere = !ownerDied && tryExistsSync(file);
+      if (stillThere) rethrow;
+      debugPrint('[ImageViewer] 删除返回异常但删除已生效（ownerDied=$ownerDied），按成功处理: $e');
+    }
+  }
+
+  /// existsSync 本身也可能被 FUSE 拒绝，读不到一律视为「文件已不在」。
+  bool tryExistsSync(File file) {
+    try {
+      return file.existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _deleteCurrentImage() async {
     final l10n = L10n.of(context);
     final file = _getCurrentFile();
@@ -1136,16 +1214,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
     if (file == null && asset == null) return;
 
-    final (confirmed, toTrash) = await FileActionDialogs.showDeleteConfirmDialog(
+    final (
+      confirmed,
+      toTrash,
+    ) = await FileActionDialogs.showDeleteConfirmDialog(
       context,
       content: l10n.msgee14ee27,
       // 名称复用标题栏的 [_titleOf]：加密条目拿的是解密后的真实文件名，
       // 流式 URL 也已还原，与用户此刻看到的界面文字对得上。
       items: DeleteConfirmItems.from([
-        DeleteConfirmItem(
-          name: _titleOf(_currentIndex),
-          isDirectory: false,
-        ),
+        DeleteConfirmItem(name: _titleOf(_currentIndex), isDirectory: false),
       ]),
     );
 
@@ -1162,11 +1240,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         await PhotoManager.editor.deleteWithIds([asset.id]);
       } else if (file != null && file.existsSync()) {
         // 勾选「移入回收站」→ 移入应用回收站；否则直接删除
-        if (toTrash == true) {
-          await RecycleBinService.moveToTrash(file.path);
-        } else {
-          await file.delete();
-        }
+        await _deleteDisplayedFile(file, toTrash: toTrash == true);
       }
       if (!mounted) return;
 
@@ -1283,7 +1357,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           '$label: ',
           style: TextStyle(
             fontSize: 13,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.6),
           ),
         ),
         Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
@@ -1309,7 +1385,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       }
     } else if (widget.siblingAssets != null &&
         _currentIndex < widget.siblingAssets!.length) {
-      currentTitle = widget.siblingAssets![_currentIndex].title ?? L10n.of(context).image_fallback_title;
+      currentTitle =
+          widget.siblingAssets![_currentIndex].title ??
+          L10n.of(context).image_fallback_title;
     } else if (_imageList.isNotEmpty && _currentIndex < _imageList.length) {
       currentTitle = _titleOf(_currentIndex);
     }
@@ -1381,8 +1459,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                         _fitMode == 1
                             ? Icons.height_rounded
                             : _fitMode == 2
-                                ? Icons.crop_original_rounded
-                                : Icons.fit_screen_rounded,
+                            ? Icons.crop_original_rounded
+                            : Icons.fit_screen_rounded,
                         color: Colors.white,
                       ),
                       color: const Color(0xFF1E1E2E),
@@ -1461,213 +1539,224 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     : const Duration(milliseconds: 220),
                 scale: _swipeDownPx <= 0 || _swipeClosing
                     ? 1.0
-                    : (1.0 - 0.15 * (_swipeDownPx / screenH))
-                        .clamp(0.85, 1.0),
+                    : (1.0 - 0.15 * (_swipeDownPx / screenH)).clamp(0.85, 1.0),
                 child: GestureDetector(
                   onTap: () {
                     _toggleShellUI();
                   },
-                  onVerticalDragStart:
-                      _swipeCloseEnabled ? _onSwipeDownStart : null,
-                  onVerticalDragUpdate:
-                      _swipeCloseEnabled ? _onSwipeDownUpdate : null,
-                  onVerticalDragEnd: _swipeCloseEnabled ? _onSwipeDownEnd : null,
+                  onVerticalDragStart: _swipeCloseEnabled
+                      ? _onSwipeDownStart
+                      : null,
+                  onVerticalDragUpdate: _swipeCloseEnabled
+                      ? _onSwipeDownUpdate
+                      : null,
+                  onVerticalDragEnd: _swipeCloseEnabled
+                      ? _onSwipeDownEnd
+                      : null,
                   child: PhotoViewGallery.builder(
-                  scrollPhysics: _isZoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : const BouncingScrollPhysics(),
-                  pageController: _pageController,
-                  itemCount: totalCount,
-                  onPageChanged: (index) {
-                    setState(() {
-                      _currentIndex = index;
-                      _rotation = 0.0; // 切换图片重置查看态旋转
-                      _imageSize = null;
-                    });
-                    if (_fitMode == 1 || _fitMode == 2) {
-                      _resolveCurrentImageSize();
-                    }
-                    _preloadAdjacent(index);
-                    _refreshMeta();
-                  },
-                  scaleStateChangedCallback: (state) {
-                    setState(() {
-                      _isZoomed = state != PhotoViewScaleState.initial;
-                    });
-                  },
-                  builder: (context, index) {
-                    File? imgFile;
-                    Uint8List? thumbData;
-                    String tagKey = 'img_$index';
+                    scrollPhysics: _isZoomed
+                        ? const NeverScrollableScrollPhysics()
+                        : const BouncingScrollPhysics(),
+                    pageController: _pageController,
+                    itemCount: totalCount,
+                    onPageChanged: (index) {
+                      setState(() {
+                        _currentIndex = index;
+                        _rotation = 0.0; // 切换图片重置查看态旋转
+                        _imageSize = null;
+                      });
+                      if (_fitMode == 1 || _fitMode == 2) {
+                        _resolveCurrentImageSize();
+                      }
+                      _preloadAdjacent(index);
+                      _refreshMeta();
+                    },
+                    scaleStateChangedCallback: (state) {
+                      setState(() {
+                        _isZoomed = state != PhotoViewScaleState.initial;
+                      });
+                    },
+                    builder: (context, index) {
+                      File? imgFile;
+                      Uint8List? thumbData;
+                      String tagKey = 'img_$index';
 
-                    // 加密图片：按**页索引**取各自的流式解密 URL 渲染。
-                    // ⚠️ 不能整段统一用 widget.streamUrl：那样 N 页会渲染同一张，
-                    //    左右滑过去画面纹丝不动（看着像翻页其实没翻）。
-                    final cryptPath = _pathAtIndex(index);
-                    if (cryptPath != null && cryptPath.startsWith('http://')) {
-                      // 保险箱流式解密出来的 HEIC 同样不能交给 NetworkImage：
-                      // engine 还是会走 AndroidImageGenerator → 可能 SIGABRT。
-                      // 先落成本地临时文件，再走原生安全解码。
-                      final bool streamHeif = _isHeifName(_titleOf(index));
+                      // 加密图片：按**页索引**取各自的流式解密 URL 渲染。
+                      // ⚠️ 不能整段统一用 widget.streamUrl：那样 N 页会渲染同一张，
+                      //    左右滑过去画面纹丝不动（看着像翻页其实没翻）。
+                      final cryptPath = _pathAtIndex(index);
+                      if (cryptPath != null &&
+                          cryptPath.startsWith('http://')) {
+                        // 保险箱流式解密出来的 HEIC 同样不能交给 NetworkImage：
+                        // engine 还是会走 AndroidImageGenerator → 可能 SIGABRT。
+                        // 先落成本地临时文件，再走原生安全解码。
+                        final bool streamHeif = _isHeifName(_titleOf(index));
+                        return PhotoViewGalleryPageOptions.customChild(
+                          child: Transform.rotate(
+                            angle: _rotation,
+                            child: streamHeif
+                                ? _HeifStreamImage(
+                                    url: cryptPath,
+                                    targetSide: _kMaxDecodeSide,
+                                  )
+                                : Image(
+                                    image: NetworkImage(cryptPath),
+                                    fit: BoxFit.contain,
+                                    loadingBuilder: (ctx, child, loading) {
+                                      if (loading == null) return child;
+                                      return const Center(
+                                        child: CircularProgressIndicator(
+                                          color: Colors.white70,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                          initialScale: PhotoViewComputedScale.contained,
+                          minScale: PhotoViewComputedScale.contained,
+                          maxScale: PhotoViewComputedScale.covered * 4,
+                          // hero tag 必须逐页唯一：固定值会让所有页共用同一个 tag。
+                          heroAttributes: PhotoViewHeroAttributes(
+                            tag: cryptPath,
+                          ),
+                          onTapUp: (context, details, controllerValue) {
+                            _toggleShellUI();
+                          },
+                        );
+                      }
+
+                      if (widget.siblingItems != null) {
+                        final item = widget.siblingItems![index];
+                        if (item is AssetEntity) {
+                          tagKey = item.id;
+                          imgFile = _fileCache[index];
+                          thumbData = ThumbnailCache.getCached(item.id);
+                        } else if (item is FileSystemEntity) {
+                          tagKey = item.path;
+                          if (item.path.startsWith('remote://')) {
+                            imgFile = _remoteCache[index];
+                            if (imgFile == null) _loadRemoteFile(index);
+                          } else {
+                            imgFile = File(item.path);
+                          }
+                        }
+                      } else if (widget.siblingAssets != null) {
+                        final asset = widget.siblingAssets![index];
+                        tagKey = asset.id;
+                        imgFile = _fileCache[index];
+                        thumbData = ThumbnailCache.getCached(asset.id);
+                      } else {
+                        final path = _imageList[index];
+                        tagKey = path;
+                        if (path.startsWith('remote://')) {
+                          imgFile = _remoteCache[index];
+                          if (imgFile == null) _loadRemoteFile(index);
+                        } else {
+                          imgFile = File(path);
+                        }
+                      }
+
+                      // 远程图片下载中：显示加载指示，避免空白。
+                      if (imgFile == null &&
+                          _pathAtIndex(index)?.startsWith('remote://') ==
+                              true) {
+                        return PhotoViewGalleryPageOptions.customChild(
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white70,
+                            ),
+                          ),
+                          heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
+                        );
+                      }
+
+                      final bool isValidFile =
+                          imgFile != null &&
+                          imgFile.existsSync() &&
+                          imgFile.lengthSync() > 16;
+                      final bool isAvif =
+                          imgFile != null &&
+                          imgFile.path.toLowerCase().endsWith('.avif');
+                      final bool isSvg =
+                          imgFile != null && FileUtils.isSvg(imgFile.path);
+
+                      if (isSvg) {
+                        return PhotoViewGalleryPageOptions.customChild(
+                          child: SvgPicture.file(imgFile, fit: BoxFit.contain),
+                          initialScale: PhotoViewComputedScale.contained,
+                          minScale: PhotoViewComputedScale.contained,
+                          maxScale: PhotoViewComputedScale.covered * 4,
+                          heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
+                        );
+                      }
+
+                      final ImageProvider provider = isValidFile
+                          ? _viewerProvider(imgFile, isAvif, context)
+                          : (thumbData != null
+                                ? MemoryImage(thumbData)
+                                : MemoryImage(_kTransparentImage));
+
+                      // 显示模式：0=适应宽度(contained) 1=适应高度(屏高/图高) 2=原始大小(1.0)
+                      //
+                      // childSize 必须传**位图解码后的实际尺寸**：photo_view 的
+                      // contained / 原始大小都以 childSize 为基准计算；旧实现不传，
+                      // photo_view 退回视口尺寸 ⇒ contained == 1.0 == 「原始大小」，
+                      // 三种模式全部塌缩成「适应窗口」（issue #77「切原始大小没
+                      // 反应」的根因）。尺寸未解析 / 缩略图兜底时为 null，回退
+                      // contained（与旧行为一致）。
+                      final Size? childSize = isValidFile
+                          ? _decodedChildSize(imgFile, isAvif, context)
+                          : null;
+                      final double? fitScale = _fitMode == 0
+                          ? null
+                          : (_fitMode == 2
+                                ? 1.0
+                                : (childSize != null && childSize.height > 0
+                                      ? MediaQuery.sizeOf(context).height /
+                                            childSize.height
+                                      : null));
+                      // 模式 2 的下限放宽到 min(1.0, contained)：大图允许捏合缩小
+                      // 回适应窗口（旧实现 minScale 锁死 1.0 无法缩小）；小图的
+                      // contained > 1，取 1.0 避免「打开就小于下限」。
+                      // photo_view 的 minScale 形参是 dynamic（数值或
+                      // PhotoViewComputedScale 符号常量均可），这里保持同型。
+                      final dynamic minScale;
+                      if (childSize == null) {
+                        minScale = fitScale ?? PhotoViewComputedScale.contained;
+                      } else {
+                        final viewport = MediaQuery.sizeOf(context);
+                        final contained = math.min(
+                          viewport.width / childSize.width,
+                          viewport.height / childSize.height,
+                        );
+                        minScale = _fitMode == 2
+                            ? math.min(1.0, contained)
+                            : contained;
+                      }
                       return PhotoViewGalleryPageOptions.customChild(
                         child: Transform.rotate(
                           angle: _rotation,
-                          child: streamHeif
-                              ? _HeifStreamImage(
-                                  url: cryptPath,
-                                  targetSide: _kMaxDecodeSide,
-                                )
-                              : Image(
-                                  image: NetworkImage(cryptPath),
-                                  fit: BoxFit.contain,
-                                  loadingBuilder: (ctx, child, loading) {
-                                    if (loading == null) return child;
-                                    return const Center(
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white70,
-                                      ),
-                                    );
-                                  },
-                                ),
+                          child: Image(image: provider, fit: BoxFit.contain),
                         ),
-                        initialScale: PhotoViewComputedScale.contained,
-                        minScale: PhotoViewComputedScale.contained,
+                        childSize: childSize,
+                        initialScale:
+                            fitScale ?? PhotoViewComputedScale.contained,
+                        minScale: minScale,
                         maxScale: PhotoViewComputedScale.covered * 4,
-                        // hero tag 必须逐页唯一：固定值会让所有页共用同一个 tag。
-                        heroAttributes: PhotoViewHeroAttributes(tag: cryptPath),
+                        heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
+                        scaleStateController: _pageScaleStateControllers
+                            .putIfAbsent(
+                              index,
+                              PhotoViewScaleStateController.new,
+                            ),
                         onTapUp: (context, details, controllerValue) {
                           _toggleShellUI();
                         },
                       );
-                    }
-
-                    if (widget.siblingItems != null) {
-                      final item = widget.siblingItems![index];
-                      if (item is AssetEntity) {
-                        tagKey = item.id;
-                        imgFile = _fileCache[index];
-                        thumbData = ThumbnailCache.getCached(item.id);
-                      } else if (item is FileSystemEntity) {
-                        tagKey = item.path;
-                        if (item.path.startsWith('remote://')) {
-                          imgFile = _remoteCache[index];
-                          if (imgFile == null) _loadRemoteFile(index);
-                        } else {
-                          imgFile = File(item.path);
-                        }
-                      }
-                    } else if (widget.siblingAssets != null) {
-                      final asset = widget.siblingAssets![index];
-                      tagKey = asset.id;
-                      imgFile = _fileCache[index];
-                      thumbData = ThumbnailCache.getCached(asset.id);
-                    } else {
-                      final path = _imageList[index];
-                      tagKey = path;
-                      if (path.startsWith('remote://')) {
-                        imgFile = _remoteCache[index];
-                        if (imgFile == null) _loadRemoteFile(index);
-                      } else {
-                        imgFile = File(path);
-                      }
-                    }
-
-                    // 远程图片下载中：显示加载指示，避免空白。
-                    if (imgFile == null &&
-                        _pathAtIndex(index)?.startsWith('remote://') == true) {
-                      return PhotoViewGalleryPageOptions.customChild(
-                        child: const Center(
-                          child: CircularProgressIndicator(
-                            color: Colors.white70,
-                          ),
-                        ),
-                        heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
-                      );
-                    }
-
-                    final bool isValidFile =
-                        imgFile != null &&
-                        imgFile.existsSync() &&
-                        imgFile.lengthSync() > 16;
-                    final bool isAvif =
-                        imgFile != null &&
-                        imgFile.path.toLowerCase().endsWith('.avif');
-                    final bool isSvg =
-                        imgFile != null && FileUtils.isSvg(imgFile.path);
-
-                    if (isSvg) {
-                      return PhotoViewGalleryPageOptions.customChild(
-                        child: SvgPicture.file(imgFile, fit: BoxFit.contain),
-                        initialScale: PhotoViewComputedScale.contained,
-                        minScale: PhotoViewComputedScale.contained,
-                        maxScale: PhotoViewComputedScale.covered * 4,
-                        heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
-                      );
-                    }
-
-                    final ImageProvider provider = isValidFile
-                        ? _viewerProvider(imgFile, isAvif, context)
-                        : (thumbData != null
-                              ? MemoryImage(thumbData)
-                              : MemoryImage(_kTransparentImage));
-
-                    // 显示模式：0=适应宽度(contained) 1=适应高度(屏高/图高) 2=原始大小(1.0)
-                    //
-                    // childSize 必须传**位图解码后的实际尺寸**：photo_view 的
-                    // contained / 原始大小都以 childSize 为基准计算；旧实现不传，
-                    // photo_view 退回视口尺寸 ⇒ contained == 1.0 == 「原始大小」，
-                    // 三种模式全部塌缩成「适应窗口」（issue #77「切原始大小没
-                    // 反应」的根因）。尺寸未解析 / 缩略图兜底时为 null，回退
-                    // contained（与旧行为一致）。
-                    final Size? childSize = isValidFile
-                        ? _decodedChildSize(imgFile, isAvif, context)
-                        : null;
-                    final double? fitScale = _fitMode == 0
-                        ? null
-                        : (_fitMode == 2
-                            ? 1.0
-                            : (childSize != null && childSize.height > 0
-                                ? MediaQuery.sizeOf(context).height /
-                                      childSize.height
-                                : null));
-                    // 模式 2 的下限放宽到 min(1.0, contained)：大图允许捏合缩小
-                    // 回适应窗口（旧实现 minScale 锁死 1.0 无法缩小）；小图的
-                    // contained > 1，取 1.0 避免「打开就小于下限」。
-                    // photo_view 的 minScale 形参是 dynamic（数值或
-                    // PhotoViewComputedScale 符号常量均可），这里保持同型。
-                    final dynamic minScale;
-                    if (childSize == null) {
-                      minScale = fitScale ?? PhotoViewComputedScale.contained;
-                    } else {
-                      final viewport = MediaQuery.sizeOf(context);
-                      final contained = math.min(
-                        viewport.width / childSize.width,
-                        viewport.height / childSize.height,
-                      );
-                      minScale = _fitMode == 2
-                          ? math.min(1.0, contained)
-                          : contained;
-                    }
-                    return PhotoViewGalleryPageOptions.customChild(
-                      child: Transform.rotate(
-                        angle: _rotation,
-                        child: Image(image: provider, fit: BoxFit.contain),
-                      ),
-                      childSize: childSize,
-                      initialScale: fitScale ?? PhotoViewComputedScale.contained,
-                      minScale: minScale,
-                      maxScale: PhotoViewComputedScale.covered * 4,
-                      heroAttributes: PhotoViewHeroAttributes(tag: tagKey),
-                      scaleStateController: _pageScaleStateControllers
-                          .putIfAbsent(index, PhotoViewScaleStateController.new),
-                      onTapUp: (context, details, controllerValue) {
-                        _toggleShellUI();
-                      },
-                    );
-                  },
+                    },
+                  ),
                 ),
               ),
-            ),
             ),
             if (_showUI) ...[
               // 顶部元信息条（EXIF + 尺寸 / 大小 / 格式）
@@ -2000,8 +2089,11 @@ class _HeifStreamImageState extends State<_HeifStreamImage> {
     if (_failed || file == null) {
       return Center(
         child: _failed
-            ? const Icon(Icons.broken_image_outlined,
-                color: Colors.white54, size: 48)
+            ? const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white54,
+                size: 48,
+              )
             : const CircularProgressIndicator(color: Colors.white70),
       );
     }
@@ -2009,8 +2101,11 @@ class _HeifStreamImageState extends State<_HeifStreamImage> {
       image: HeifImage(file, targetSide: widget.targetSide),
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => const Center(
-        child: Icon(Icons.broken_image_outlined,
-            color: Colors.white54, size: 48),
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: Colors.white54,
+          size: 48,
+        ),
       ),
     );
   }

@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.8.9';
+  static const String _latestChangelogVersion = 'v3.9.0';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v390,
     _v389,
     _v388,
     _v387,
@@ -1082,7 +1083,51 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.8.9 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.0 ────────────────────────────────────────────────
+  static const _Changelog _v390 = _Changelog(
+    version: 'v3.9.0',
+    date: '2026-12-10',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        'zip 压缩包内的图片和视频现在支持缩略图预览：图片直接显示、50MB 以内的小视频显示首帧，加密压缩包保持类型图标；缩略图有磁盘缓存，二次打开秒显',
+        '文件浏览页（单窗口）右侧新增快滚滑块：进入目录时短暂显示、滑动列表后再次出现，按住上下拖动即可快速定位；分类页各类别列表同步支持',
+        '浏览页与分类页长按多选时，若两端都已勾选，再次长按中间文件会自动填充这段区间的选择，普通点击仍只切换单个文件',
+        '在文件属性中复制的地址若带文件名，粘贴到面包屑后会跳转到该文件所在目录并自动滚动、高亮定位',
+        '双窗口激活窗格顶部的纯色高亮线改为柔和的半透明底色，视觉更清爽；顶部文件夹 / 文件计数改为左右分布并去掉文字标签，低 dpi 设备上千位计数也不会被截断',
+        '文件传输进度弹窗优化：单文件传输同样显示内外双环（外圈整体、内圈当前文件），与多文件视觉一致',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复 vivo 智慧小窗分享文件到 QQ 等应用时选择会话黑屏 / 发送失败的问题：分享改用原生通道并为文件附加 ClipData 授权，小窗转发后依然有效',
+        '修复 SMB 远程连接闲置或切换网络后进入共享目录报错、需要重启应用的问题：补充传输层断连的识别关键词，自动重建会话并重试',
+        '修复部分华为设备在图片查看器中删除图片时提示「Owner died」错误、返回列表仍残留已删图片的问题：现在按错误码正确判定删除结果并即时清理列表',
+        '修复双窗口右缘快滚滑块在部分场景导致文件列表白屏的问题',
+        '修复图片查看器下滑关闭手势与其他操作冲突的问题',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Images and videos inside zip archives now show thumbnails: images display directly, videos under 50MB show their first frame, and encrypted archives keep the generic icon; thumbnails are cached on disk so reopening is instant',
+        'Added a fast-scroll thumb on the right edge of the browse screen (single-window mode): it appears briefly when entering a folder, reappears after you scroll, and can be dragged to jump quickly through the list; category lists support it too',
+        'In browse and category screens, long-pressing a file while two selected items exist now fills the selection across the whole range; a normal tap still toggles just one file',
+        'Pasting a copied file path that includes a filename into the breadcrumb bar now opens its parent folder and scrolls to highlight the file',
+        'Softened the active-pane highlight in split-screen mode; folder/file counts at the top are now spread to the left and right and shortened so four-digit counts stay readable on low-dpi devices',
+        'The transfer progress dialog now shows both rings even for a single file (outer = overall, inner = current file), consistent with multi-file transfers',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed black screens / failed sends when sharing files to QQ and other apps from vivo Smart Sidebar: sharing now uses a native channel with ClipData URI grants that survive the sidebar handoff',
+        'Fixed SMB shared folders failing to open after the connection idles or the network changes: transport-level disconnects are now recognised so the session is rebuilt and retried automatically',
+        'Fixed an "Owner died" error and stale thumbnails when deleting images in the viewer on some Huawei devices: deletion results are now correctly interpreted and the list is cleaned immediately',
+        'Fixed the new fast-scroll thumb causing a blank file list in some cases',
+        'Fixed conflicts between the image viewer swipe-to-close gesture and other actions',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.8.9（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v389 = _Changelog(
     version: 'v3.8.9',
     date: '2026-12-08',

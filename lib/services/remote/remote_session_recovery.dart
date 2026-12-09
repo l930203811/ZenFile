@@ -79,6 +79,17 @@ const List<String> kRemoteConnectionLostMarkers = <String>[
   // 万一原生自愈没拦住，走重建客户端 + 重试也能恢复，不再冻结页面。
   'has already been closed',
   'share has been closed',
+  // smbj TransportException（传输层异常）。2026-12-09 用户截图实锤：
+  // "Failed to list directory '/E: com.hierynomus.protocol.transport
+  // .TransportException: Cannot write Signed(SMB2_TREE_CONNECT with message
+  // id <<16721>>) as transport is disconnected" —— 空闲回收/网络切换后 TCP
+  // 已死，原生 getShare 自愈只重建树连接（TREE_CONNECT），写请求仍发往死
+  // transport。文案是 "transport is disconnected"，既不含 'transport closed'
+  // 也不含 'not connected'，旧表全部漏配 → 自愈分支不触发，错误直接抛给用户。
+  // 'transportexception' 兜住 smbj 传输层异常的全部变体（按定义都是连接层
+  // 故障，重建可救；服务器真不可达时重建失败会原样抛错，只多一次握手代价）。
+  'transport is disconnected',
+  'transportexception',
 ];
 
 /// 该错误是否属于「连接/会话已失效」类（重连可能救回来）。

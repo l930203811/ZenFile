@@ -70,6 +70,29 @@ void main() {
       );
     });
 
+    test('smbj TransportException（transport is disconnected）→ 命中（2026-12-09 用户截图实锤）', () {
+      // 用户实际收到的完整 PlatformException 文案（SMB2_TREE_CONNECT 写入
+      // 死 transport）。旧表漏配导致自愈分支不触发、错误直接抛给用户。
+      expect(
+        isRemoteConnectionLostError(
+          Exception(
+            "PlatformException(SMB_ERROR, Failed to list directory '/E: "
+            'com.hierynomus.protocol.transport.TransportException: Cannot '
+            'write Signed(SMB2_TREE_CONNECT with message id <<16721>>) as '
+            'transport is disconnected, null, null)',
+          ),
+        ),
+        isTrue,
+      );
+      // 传输层异常的其他变体（不含完整短语）也要兜住。
+      expect(
+        isRemoteConnectionLostError(
+          Exception('TransportException: Cannot write packet as transport is disconnected'),
+        ),
+        isTrue,
+      );
+    });
+
     test('认证失败 / 权限不足 / 文件不存在 → 不命中（重连救不了，别白等）', () {
       expect(
         isRemoteConnectionLostError(
