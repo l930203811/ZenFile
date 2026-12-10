@@ -1478,17 +1478,15 @@ class SmbService {
     }
 
     fun uploadFile(sessionId: String, localPath: String, remotePath: String): Boolean {
-        // 直接使用单线程顺序写入（streamed），与 downloadFile 对称。
+        // 使用流水线写入（window=4）替代单线程同步写入。
         //
-        // 原实现的 uploadFilePipelined 使用 window=16 的 writeAsync 窗口化写入，
-        // 导致 16 个 WRITE 请求同时在途（4MB 数据堆积），服务器需要回送大量
-        // WRITE 响应。在飞牛等 NAS 上实测：客户端以 70MB/s 发送数据，但服务器
-        // 实际只接收写入 7-8MB/s，其余带宽被协议开销/响应/重传吞掉，且占用
-        // 服务器上行带宽（正常上传时服务器应只显示下行）。
+        // 单线程 file.write() 的问题：每次 WRITE 请求需等待服务器响应后才发下一个，
+        // 在高延迟网络（Wi-Fi RTT 2-5ms）下吞吐被限制在 ~200-500MB/s，无法跑满千兆。
         //
-        // 单线程顺序写入（1MB buffer + getOutputStream）每次只发一个 WRITE 请求，
-        // 等响应后再发下一个，避免堆积，与下载的 streamed 架构一致。
-        return uploadFileStreamed(sessionId, localPath, remotePath)
+        // 流水线 window=4 允许 4 个 WRITE 请求同时在途（4MB 数据），理论吞吐提升 4 倍，
+        // 同时避免 window=16 时服务器响应洪峰导致的带宽浪费（飞牛 NAS 实测 window=16
+        // 时服务器上行被协议开销吞掉 90%）。
+        return uploadFilePipelined(sessionId, localPath, remotePath)
     }
 
     private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String): Boolean {
@@ -1507,8 +1505,10 @@ class SmbService {
             null
         )
         val maxWrite = entry.connection.getNegotiatedProtocol().getMaxWriteSize()
-        val chunkSize = if (maxWrite < 256 * 1024) maxWrite else 256 * 1024
-        val window = 16
+        // chunkSize 用 1MB（而非 256KB），与 window=4 配合实现 4MB 在途数据。
+        // 更大的 chunk 减少请求次数，降低协议开销；window=4 在吞吐与服务器负载间平衡。
+        val chunkSize = if (maxWrite < 1024 * 1024) maxWrite else 1024 * 1024
+        val window = 4
         val raf = localFile.inputStream().buffered(chunkSize * 2)
         val pending = java.util.ArrayDeque<Future<Long>>()
         val buf = ByteArray(chunkSize)

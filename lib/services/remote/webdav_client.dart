@@ -677,8 +677,15 @@ class WebDavRemoteClient extends RemoteClient {
     int sinceFlush = 0;
     onProgress(0.0);
 
+    // 用 4MB 大块读取替代 openRead() 默认的 64KB 分块。
+    // 更大的块减少 request.add() 调用次数和 TCP 小包数量，提升上传吞吐。
+    // flush 间隔也从 512KB 增大到 4MB，与读取块对齐，减少 flush 阻塞打断发送循环。
+    const blockSize = 4 * 1024 * 1024; // 4MB
+    final raf = await localFile.open();
+    final readBuffer = Uint8List(blockSize);
+
     try {
-      await for (final chunk in localFile.openRead()) {
+      while (true) {
         if (isCancelled) {
           // 立即中断底层 socket，停止上传，避免"取消后仍传输十几秒"与挂起连接。
           try {
@@ -690,14 +697,18 @@ class WebDavRemoteClient extends RemoteClient {
           } catch (_) {}
           throw Exception('Cancelled');
         }
+        final n = await raf.readInto(readBuffer);
+        if (n <= 0) break;
+        // 仅发送实际读取到的字节（最后一块可能不足 4MB）
+        final chunk = n < blockSize ? Uint8List.sublistView(readBuffer, 0, n) : readBuffer;
         request.add(chunk);
-        uploaded += chunk.length;
-        sinceFlush += chunk.length;
-        // 每 512KB flush 一次，确保数据从 Dart IOSink 内部缓冲区真正发送到
+        uploaded += n;
+        sinceFlush += n;
+        // 每 4MB flush 一次，确保数据从 Dart IOSink 内部缓冲区真正发送到
         // 网络 socket。不 flush 时 add() 只写入内存缓冲区，uploaded 以本地
         // SSD 读取速率增长（约 800MB/s），远快于网络发送（约 110MB/s），
         // 导致进度条过早完成、实时速率虚高约 2-7 倍。
-        if (sinceFlush >= 512 * 1024) {
+        if (sinceFlush >= blockSize) {
           await request.flush();
           sinceFlush = 0;
         }
@@ -718,6 +729,7 @@ class WebDavRemoteClient extends RemoteClient {
       }
       onProgress(1.0);
     } finally {
+      await raf.close();
       _activeUploadRequest = null;
     }
   }

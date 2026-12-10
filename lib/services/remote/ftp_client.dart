@@ -972,11 +972,11 @@ class FtpRemoteClient extends RemoteClient {
       int uploaded = 0;
       int sinceFlush = 0;
 
-      // 用 1MB readBuffer 通过 RandomAccessFile 读取，替代 openRead() 的 64KB 默认分块。
+      // 用 4MB readBuffer 通过 RandomAccessFile 读取，替代 1MB 块。
       // 更大的读取块减少 dataSocket.add() 调用次数和 TCP 小包数量，提升上传吞吐。
-      // flush 间隔也从 512KB 增大到 1MB，与下载路径对称，减少 flush 阻塞打断发送循环。
+      // flush 间隔也从 1MB 增大到 4MB，与读取块对齐，减少 flush 阻塞打断发送循环。
       final raf = await localFile.open();
-      const chunkSize = 1024 * 1024; // 1MB
+      const chunkSize = 4 * 1024 * 1024; // 4MB
       final readBuffer = Uint8List(chunkSize);
       try {
         while (true) {
@@ -988,12 +988,12 @@ class FtpRemoteClient extends RemoteClient {
           }
           final n = await raf.readInto(readBuffer);
           if (n <= 0) break;
-          // 仅发送实际读取到的字节（最后一块可能不足 1MB）
+          // 仅发送实际读取到的字节（最后一块可能不足 4MB）
           final chunk = n < chunkSize ? Uint8List.sublistView(readBuffer, 0, n) : readBuffer;
           dataSocket.add(chunk);
           uploaded += n;
           sinceFlush += n;
-          // 每 1MB flush 一次，确保数据从 Dart Socket 缓冲区真正发送到网络。
+          // 每 4MB flush 一次，确保数据从 Dart Socket 缓冲区真正发送到网络。
           if (sinceFlush >= chunkSize) {
             await dataSocket.flush();
             sinceFlush = 0;

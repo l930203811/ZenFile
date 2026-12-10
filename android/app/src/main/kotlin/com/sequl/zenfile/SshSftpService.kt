@@ -439,8 +439,32 @@ class SshSftpService {
         val monitor = makeMonitor(id)
         var cancelled = false
         try {
+            // 放弃 JSch put(InputStream) 的整体传输（内部固定 16KB 分包，效率极低）。
+            // 改为手动分块写入：4MB 大块读取 + ChannelSftp.put 的流式接口，
+            // 与 Dart 侧 dartssh2 的 4MB 块策略对齐，减少分包数量与系统调用。
+            val ch = sftp(id)
             FileInputStream(localPath).use { fis ->
-                sftp(id).put(fis, remotePath, monitor, ChannelSftp.OVERWRITE)
+                // JSch put(src, dst) 的 InputStream 版本内部用 16KB 缓冲；
+                // 改用 put(src) 返回 OutputStream，手动写入 4MB 块。
+                ch.put(remotePath, ChannelSftp.OVERWRITE).use { remote ->
+                    val buf = ByteArray(4 * 1024 * 1024) // 4MB
+                    var sinceFlush: Long = 0
+                    while (true) {
+                        if (cancelFlags[id] ?: false) break
+                        val n = fis.read(buf)
+                        if (n < 0) break
+                        remote.write(buf, 0, n)
+                        sinceFlush += n
+                        // 每约 4MB flush 一次，确保数据从 JSch 缓冲发送到网络。
+                        if (sinceFlush >= 4 * 1024 * 1024) {
+                            remote.flush()
+                            sinceFlush = 0
+                        }
+                        // 进度由 monitor.count 统一累计；返回 false 表示被取消，立即中止。
+                        if (!(monitor.count(n.toLong()))) break
+                    }
+                    remote.flush()
+                }
             }
         } catch (e: Throwable) {
             // 仅在“被取消”时清理远端残留的部分文件；其它异常（网络/权限）不删，
