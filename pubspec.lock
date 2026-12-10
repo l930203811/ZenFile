@@ -794,6 +794,22 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "0.9.0"
+  koni_jxl:
+    dependency: transitive
+    description:
+      name: koni_jxl
+      sha256: "16835e98bf138fce787a9ce75c2b58fe467b771e860ad607ba4fa8848e6be75a"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.1.4"
+  koni_jxl_flutter:
+    dependency: "direct main"
+    description:
+      name: koni_jxl_flutter
+      sha256: "1884f911945aea212ce39461d8c8c2fd756e44e21f6b361af60a26ffed26d66f"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.1.4"
   koni_rar:
     dependency: transitive
     description:

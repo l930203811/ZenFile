@@ -1389,7 +1389,7 @@
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "Show system files and folders starting with dot(.)",
+  "msg7e7765b6": "Show system files and folders starting with dot(.); also applies to category pages",
   "@msg86f3d70f": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3598,8 +3598,6 @@
   "ui_filter_by_category": "Filter by Category",
   "ui_all_files": "All",
   "ui_filter_others": "Others",
-  "ui_filter_dot_prefixed_title": "Exclude dot-prefixed files (trash)",
-  "ui_filter_dot_prefixed_desc": "Filter files and folders whose names start with a dot (e.g. recycle bins). Turn off to view hidden items as usual.",
   "ui_remember_filter": "Remember filter",
   "msg_remember_filter_desc": "Effective only for this session when off",
   "ui_app_icon": "App Icon",

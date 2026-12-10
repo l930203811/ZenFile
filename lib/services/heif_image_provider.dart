@@ -17,6 +17,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_avif/flutter_avif.dart';
+import 'package:koni_jxl_flutter/koni_jxl_flutter.dart';
 
 class HeifDecodeResult {
   const HeifDecodeResult(this.bytes, this.width, this.height);
@@ -34,10 +36,16 @@ class HeifDecoder {
   static final Map<String, HeifDecodeResult> _cache = {};
   static const int _kCacheLimit = 12;
 
-  static Future<HeifDecodeResult?> decode(String path, int targetSide) async {
+  static Future<HeifDecodeResult?> decode(
+    String path,
+    int targetSide, {
+    bool lossless = false,
+  }) async {
     if (!Platform.isAndroid) return null;
     final side = targetSide.clamp(64, 4096);
-    final key = '$path|$side';
+    // PNG 与 JPEG 输出不能共用缓存 key，否则全屏查看会命中缩略图的 JPEG
+    // 有损结果（或反之，缩略图命中大 PNG 拖慢滚动）。
+    final key = '$path|$side|${lossless ? 'png' : 'jpg'}';
     final hit = _cache.remove(key);
     if (hit != null) {
       _cache[key] = hit; // 命中即刷新 LRU 位置
@@ -48,7 +56,7 @@ class HeifDecoder {
       // 直接声明 Map<dynamic, dynamic> 在部分版本上会触发类型转换失败。
       final dynamic reply = await _channel.invokeMethod<dynamic>(
         'decode',
-        <String, dynamic>{'path': path, 'side': side},
+        <String, dynamic>{'path': path, 'side': side, 'lossless': lossless},
       );
       if (reply is! Map) return null;
       final bytes = reply['bytes'];
@@ -85,16 +93,28 @@ class HeifDecoder {
     }
     return null;
   }
+
+  /// 清除某路径的全部解码缓存（key 形如 `$path|$side|png`）。
+  ///
+  /// 编辑器覆盖保存后路径不变、内容已变，旧解码结果必须失效——否则
+  /// 分类页/查看器会继续显示保存前的旧图（缓存 key 不含 mtime，无法自动
+  /// 判别内容变化）。
+  static void evictPath(String path) {
+    final prefix = '$path|';
+    _cache.removeWhere((key, _) => key.startsWith(prefix));
+  }
 }
 
 /// 供 `Image(image: ...)` 使用的 HEIF provider。
 ///
 /// key 只由路径 + 目标边长构成，保证 Flutter imageCache 能复用同一张图的解码结果。
 class HeifImage extends ImageProvider<HeifImage> {
-  const HeifImage(this.file, {this.targetSide = 2048});
+  const HeifImage(this.file, {this.targetSide = 2048, this.lossless = false});
 
   final File file;
   final int targetSide;
+  /// 全屏查看时为 true：原生桥输出 PNG，避免 JPEG 二次有损压缩。
+  final bool lossless;
 
   @override
   Future<HeifImage> obtainKey(ImageConfiguration configuration) =>
@@ -117,7 +137,11 @@ class HeifImage extends ImageProvider<HeifImage> {
     HeifImage key,
     ImageDecoderCallback decode,
   ) async {
-    final result = await HeifDecoder.decode(file.path, targetSide);
+    final result = await HeifDecoder.decode(
+      file.path,
+      targetSide,
+      lossless: lossless,
+    );
     if (result == null) {
       // 让下次进入页面能重试，而不是把失败结果永久留在 imageCache 里。
       PaintingBinding.instance.imageCache.evict(key);
@@ -133,10 +157,11 @@ class HeifImage extends ImageProvider<HeifImage> {
   bool operator ==(Object other) =>
       other is HeifImage &&
       other.file.path == file.path &&
-      other.targetSide == targetSide;
+      other.targetSide == targetSide &&
+      other.lossless == lossless;
 
   @override
-  int get hashCode => Object.hash(file.path, targetSide);
+  int get hashCode => Object.hash(file.path, targetSide, lossless);
 }
 
 /// 同步判断文件是否为 HEIF 家族（含加密条目那种没有扩展名的文件）。
@@ -220,19 +245,167 @@ bool _detectHeifSync(File file) {
   }
 }
 
+/// 同步判断文件是否为 AVIF（含无扩展名 / 改名文件）。
+/// 只读 ftyp box 的 12 字节 brand，结果按路径 LRU 缓存。
+bool isAvifFile(File file) {
+  final key = file.path;
+  final cached = _avifFlagCache.remove(key);
+  if (cached != null) {
+    _avifFlagCache[key] = cached;
+    return cached;
+  }
+  final value = _detectAvifSync(file);
+  if (_avifFlagCache.length >= 1024) {
+    _avifFlagCache.remove(_avifFlagCache.keys.first);
+  }
+  _avifFlagCache[key] = value;
+  return value;
+}
+
+final Map<String, bool> _avifFlagCache = <String, bool>{};
+
+bool _detectAvifSync(File file) {
+  final lower = file.path.toLowerCase();
+  if (lower.endsWith('.avif') || lower.endsWith('.avis')) return true;
+  // 与 JXL 同样的短路：避免每张普通图都多开一次文件。
+  if (lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.gif') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.bmp') ||
+      lower.endsWith('.svg') ||
+      lower.endsWith('.ico') ||
+      lower.endsWith('.tif') ||
+      lower.endsWith('.tiff') ||
+      lower.endsWith('.heic') ||
+      lower.endsWith('.heif') ||
+      lower.endsWith('.jxl')) {
+    return false;
+  }
+  RandomAccessFile? raf;
+  try {
+    raf = file.openSync(mode: FileMode.read);
+    final head = raf.readSync(12);
+    if (head.length < 12) return false;
+    if (head[4] != 0x66 || head[5] != 0x74 || head[6] != 0x79 || head[7] != 0x70) {
+      return false;
+    }
+    final brand = String.fromCharCodes(head.sublist(8, 12));
+    return brand == 'avif' || brand == 'avis' || brand == 'avio';
+  } catch (_) {
+    return false;
+  } finally {
+    try {
+      raf?.closeSync();
+    } catch (_) {}
+  }
+}
+
+/// 同步判断文件是否为 JPEG XL（含无扩展名 / 改扩展名的封面图）。
+///
+/// JXL 有两种容器：
+///  1. 裸 codestream：FF 0A；
+///  2. ISO BMFF：`....ftypjxl `（12 字节处 brand 为 `jxl `）。
+/// 只读前 16 字节，结果按路径缓存；与 [isHeifFile] 同一套 LRU 策略避免
+/// 大目录滚动时反复同步开文件。
+bool isJxlFile(File file) {
+  final key = file.path;
+  final cached = _jxlFlagCache.remove(key);
+  if (cached != null) {
+    _jxlFlagCache[key] = cached;
+    return cached;
+  }
+  final value = _detectJxlSync(file);
+  if (_jxlFlagCache.length >= 1024) {
+    _jxlFlagCache.remove(_jxlFlagCache.keys.first);
+  }
+  _jxlFlagCache[key] = value;
+  return value;
+}
+
+final Map<String, bool> _jxlFlagCache = <String, bool>{};
+
+bool _detectJxlSync(File file) {
+  if (file.path.toLowerCase().endsWith('.jxl')) return true;
+  // 常见非 JXL 格式短路：避免每张 jpg/png 缩略图都在 build 路径上多开一次文件。
+  final lower = file.path.toLowerCase();
+  if (lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.gif') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.bmp') ||
+      lower.endsWith('.svg') ||
+      lower.endsWith('.ico') ||
+      lower.endsWith('.tif') ||
+      lower.endsWith('.tiff') ||
+      lower.endsWith('.heic') ||
+      lower.endsWith('.heif') ||
+      lower.endsWith('.avif')) {
+    return false;
+  }
+  RandomAccessFile? raf;
+  try {
+    raf = file.openSync(mode: FileMode.read);
+    final head = raf.readSync(16);
+    if (head.length < 12) return false;
+    // 裸 JXL codestream 签名 FF 0A
+    if (head[0] == 0xFF && head[1] == 0x0A) return true;
+    // ISO BMFF 容器：....ftypjxl （brand 在 8..12）
+    if (head[4] == 0x66 &&
+        head[5] == 0x74 &&
+        head[6] == 0x79 &&
+        head[7] == 0x70 &&
+        head[8] == 0x6A && // j
+        head[9] == 0x78 && // x
+        head[10] == 0x6C && // l
+        head[11] == 0x20) {
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  } finally {
+    try {
+      raf?.closeSync();
+    } catch (_) {}
+  }
+}
+
 /// 统一的图片 provider 工厂。
 ///
-/// 非 HEIF 走 `ResizeImage.resizeIfNeeded` —— 与 `Image.file(cacheWidth: …)`
-/// 的行为完全一致，普通图片零行为变化；HEIF 走 [HeifImage] 安全解码。
-/// 桌面端没有原生桥，全部按原逻辑走 Skia（不会触发 engine 的 abort）。
+/// - HEIF：走 [HeifImage] 原生桥安全解码（绕开 engine 的 SIGABRT）；
+/// - JXL：走 [JxlImageProvider] 纯 Dart 解码（Android 全版本都不支持 JXL）；
+/// - AVIF：走 flutter_avif 自带 libavif 解码；
+/// - 其他：`ResizeImage.resizeIfNeeded`，与普通 `Image.file(cacheWidth:…)` 等价。
+/// 桌面端没有原生桥，HEIF 按原逻辑走 Skia（不会触发 engine 的 abort）。
 ImageProvider imageProviderForFile(
   File file, {
   int? cacheWidth,
   int? cacheHeight,
+  bool lossless = false,
 }) {
+  // JXL 优先：它既可能是 .jxl 扩展名，也可能是无扩展名封面；先判可避免
+  // 被当成普通 FileImage 交给 engine（engine 不认识 → 空白/报错图标）。
+  // JxlImageProvider 的 cacheWidth/Height 会真正降采样解码，不是包一层 ResizeImage。
+  if (isJxlFile(file)) {
+    return JxlImageProvider.file(
+      file,
+      cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
+    );
+  }
+  // AVIF 同为 ftyp 容器，交给 flutter_avif 的 provider（含 libavif）。
+  // 用 provider 形式而非 widget，保证分类页/查看器等只接收 ImageProvider 的
+  // 调用点也能显示 AVIF。扩展名优先，无扩展名/改名文件再读魔数（brand）。
+  final lowerPath = file.path.toLowerCase();
+  if (lowerPath.endsWith('.avif') || lowerPath.endsWith('.avis') || isAvifFile(file)) {
+    return FileAvifImage(file);
+  }
   if (Platform.isAndroid && isHeifFile(file)) {
     final side = (cacheWidth ?? cacheHeight ?? 2048).clamp(64, 4096);
-    return HeifImage(file, targetSide: side);
+    return HeifImage(file, targetSide: side, lossless: lossless);
   }
   // cacheWidth 与 cacheHeight **同时**给出时，ResizeImage 默认 policy=exact
   // 会把位图硬拉成给定的宽×高（BoxFit.fill 类行为、比例失真）——查看器全屏

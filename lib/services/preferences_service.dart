@@ -11,8 +11,6 @@ class PreferencesService {
   static const String _keyThemeMode = 'theme_mode';
   static const String _keyAppLocale = 'app_locale';
   static const String _keyShowHiddenFiles = 'show_hidden_files';
-  static const String _keyExcludeDotPrefixedFiles =
-      'exclude_dot_prefixed_files';
   // 剪切板胶囊悬浮位置：{scope: {dx,dy}}，scope = single / pane0 / pane1。
   // 坐标是相对所属窗口区域左上角的「中心点」局部坐标，窗口尺寸变化后 clamp 即可。
   static const String _keyClipboardFabPositions = 'clipboard_fab_positions';
@@ -126,17 +124,6 @@ class PreferencesService {
 
   static Future<void> saveShowHiddenFiles(bool val) async {
     await _prefs?.setBool(_keyShowHiddenFiles, val);
-  }
-
-  /// 独立于「显示隐藏文件」的点开头文件过滤开关，默认开启。
-  /// 开启后浏览页与分类页一律过滤名称以 . 开头的文件/目录（回收站常见来源）；
-  /// 关闭后仍受 showHiddenFiles 控制，用户可照常查看隐藏项。
-  static bool getExcludeDotPrefixedFiles() {
-    return _prefs?.getBool(_keyExcludeDotPrefixedFiles) ?? true;
-  }
-
-  static Future<void> saveExcludeDotPrefixedFiles(bool val) async {
-    await _prefs?.setBool(_keyExcludeDotPrefixedFiles, val);
   }
 
   /// 读取某个 scope 的剪切板悬浮按钮位置（相对所属窗口区域左上角的中心点局部坐标）。

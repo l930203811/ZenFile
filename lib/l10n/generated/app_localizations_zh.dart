@@ -1151,7 +1151,7 @@ class L10nZh extends L10n {
   String get msg11b1ec65 => '在浏览页显示操作按钮栏，含后退、前进、新建、复制标签页、向上';
 
   @override
-  String get msg7e7765b6 => '显示以点(.)开头的系统文件和文件夹';
+  String get msg7e7765b6 => '显示以点(.)开头的系统文件和文件夹，分类页同步生效';
 
   @override
   String get msg86f3d70f => '显示文件夹和文件计数标题';
@@ -3170,13 +3170,6 @@ class L10nZh extends L10n {
 
   @override
   String get ui_filter_others => '其它';
-
-  @override
-  String get ui_filter_dot_prefixed_title => '排除点开头文件（回收站）';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      '过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。';
 
   @override
   String get ui_remember_filter => '记住过滤';
@@ -10070,7 +10063,7 @@ class L10nZhTw extends L10nZh {
   String get msg11b1ec65 => '在瀏覽頁顯示操作按鈕欄，含後退、前進、新建、複製標籤頁、向上';
 
   @override
-  String get msg7e7765b6 => '顯示以點(.)開頭的系統檔案和資料夾';
+  String get msg7e7765b6 => '顯示以點(.)開頭的系統檔案和資料夾，分類頁同步生效';
 
   @override
   String get msg86f3d70f => '顯示資料夾和檔案計數標題';
@@ -12080,13 +12073,6 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_filter_others => '其它';
-
-  @override
-  String get ui_filter_dot_prefixed_title => '排除開頭為 . 的檔案（資源回收筒）';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      '過濾名稱以 . 開頭的檔案與資料夾（資源回收筒常見來源）；關閉後可照常查看隱藏項目。';
 
   @override
   String get ui_remember_filter => '記住過濾';

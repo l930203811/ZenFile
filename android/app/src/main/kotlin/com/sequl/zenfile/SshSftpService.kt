@@ -336,7 +336,10 @@ class SshSftpService {
             // flush，与 downloadRange 风格一致：数据每落盘一批立即可被代理读到。
             ch.get(remotePath).use { remote ->
                 FileOutputStream(localPath).use { fos ->
-                    val buf = ByteArray(256 * 1024)
+                    // 读缓冲 256KB → 1MB：JSch 的 get(InputStream) 已通过 setBulkRequests(128)
+                    // 让多笔 READ 在途（约 4MB），这里放大应用读缓冲可减少循环次数与
+                    // FileOutputStream.write 调用次数，与上传侧 4MB 写入策略对齐。
+                    val buf = ByteArray(1024 * 1024)
                     var sinceFlush: Long = 0
                     while (true) {
                         if (cancelFlags[id] ?: false) break
@@ -345,7 +348,7 @@ class SshSftpService {
                         fos.write(buf, 0, n)
                         sinceFlush += n
                         // 每约 1MB 强制刷盘一次，缩短「已下载但仍在 OS page cache」的窗口。
-                        // 256KB 缓冲 + 1MB 刷盘平衡了吞吐与数据可见性：更大的读缓冲
+                        // 1MB 读缓冲 + 1MB 刷盘平衡了吞吐与数据可见性：更大的读缓冲
                         // 减少系统调用次数，提升 SFTP 吞吐（尤其高延迟链路）；1MB 刷盘
                         // 保证代理 lengthSync 能及时看到新落盘字节，避免播放器饥饿。
                         if (sinceFlush >= 1024 * 1024) {

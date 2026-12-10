@@ -1382,7 +1382,7 @@
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "Mostrar archivos y carpetas del sistema que comienzan con punto(.)",
+  "msg7e7765b6": "Mostrar archivos y carpetas del sistema que comienzan con punto(.); también se aplica a las páginas de categorías",
   "@msg86f3d70f": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3591,8 +3591,6 @@
   "ui_filter_by_category": "Filtrar por categoría",
   "ui_all_files": "Todos",
   "ui_filter_others": "Otros",
-  "ui_filter_dot_prefixed_title": "Excluir archivos que empiezan por punto (papelera)",
-  "ui_filter_dot_prefixed_desc": "Filtra archivos y carpetas cuyo nombre empieza por un punto (p. ej., papeleras). Desactívalo para ver elementos ocultos como siempre.",
   "ui_remember_filter": "Recordar filtro",
   "msg_remember_filter_desc": "Solo efectivo para esta sesión si está desactivado",
   "ui_app_icon": "Icono de la App",

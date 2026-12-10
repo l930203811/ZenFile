@@ -89,14 +89,12 @@ class FileOperationProgressDialog extends StatelessWidget {
               ),
               const SizedBox(height: 8),
 
-              // 分隔线：宽度贴合内圈进度环内缘（两端距圆边 20px，内圈环内缘
-              // 17px），视觉贴边但不与进度环重叠。
-              SizedBox(
-                width: 260,
-                child: Container(
-                  height: 1,
-                  color: theme.colorScheme.outline.withValues(alpha: 0.15),
-                ),
+              // 分隔线：占满内容区宽度（232）。画在进度环**下层**（环在
+              // ProgressRingShell 的 Stack 顶层），横穿环路径的交叠处被
+              // 环盖住，线端自然融入环体——无需按 y 精确计算弦宽。
+              Container(
+                height: 1,
+                color: theme.colorScheme.outline.withValues(alpha: 0.15),
               ),
               const SizedBox(height: 14),
 
@@ -183,14 +181,12 @@ class FileOperationProgressDialog extends StatelessWidget {
               ),
               const SizedBox(height: 10),
 
-              // 分隔线：宽度贴合内圈进度环内缘（两端距圆边 20px，内圈环内缘
-              // 17px），视觉贴边但不与进度环重叠。
-              SizedBox(
-                width: 260,
-                child: Container(
-                  height: 1,
-                  color: theme.colorScheme.outline.withValues(alpha: 0.15),
-                ),
+              // 分隔线：占满内容区宽度（232）。画在进度环**下层**（环在
+              // ProgressRingShell 的 Stack 顶层），横穿环路径的交叠处被
+              // 环盖住，线端自然融入环体——无需按 y 精确计算弦宽。
+              Container(
+                height: 1,
+                color: theme.colorScheme.outline.withValues(alpha: 0.15),
               ),
               const SizedBox(height: 12),
 

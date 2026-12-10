@@ -286,6 +286,8 @@ class NetworkConnectionsService {
       current.add(conn);
     }
     await _prefs?.setString(_keyConnections, _scrubbedJson(current));
+    DualHostRouteTracker.invalidateConnection(conn);
+    onConnectionUpdated?.call(conn);
   }
 
   static Future<void> deleteConnection(String id) async {
@@ -341,8 +343,14 @@ class NetworkConnectionsService {
   /// （本项目的约定：不要靠加日志让用户反复复现，给关键类留注入点本机验证）。
   /// 生产环境恒为 null，走下方真实协议分支。
   static RemoteClient Function(NetworkConnectionModel conn)? builderForTest;
+  static void Function(NetworkConnectionModel conn)? onConnectionUpdated;
+  static void Function()? onAbortedUploadCleaned;
 
   static RemoteClient buildRemoteClient(NetworkConnectionModel conn) {
+    if (conn.hasDualHost) {
+      DualHostRouteTracker.seedConnectionIfAbsent(conn);
+      conn = DualHostRouteTracker.latestConnectionFor(conn.id) ?? conn;
+    }
     final fake = builderForTest;
     if (fake != null) return fake(conn);
 

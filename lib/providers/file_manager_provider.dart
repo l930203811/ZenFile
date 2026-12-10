@@ -28,6 +28,7 @@ import '../ui/screens/text_editor_screen.dart';
 import '../ui/screens/document_viewer_screen.dart';
 import '../ui/screens/database_reader_screen.dart';
 import '../services/archive_service.dart';
+import '../services/media_scanner_service.dart';
 import '../services/apk_installer_service.dart';
 import '../services/crypt_auto_encrypt_service.dart';
 import '../ui/widgets/extract_archive_dialog.dart';
@@ -374,7 +375,6 @@ class FileManagerProvider extends ChangeNotifier {
     _iconScale = PreferencesService.getIconScale();
     _itemPaddingMultiplier = PreferencesService.getItemPaddingMultiplier();
     _showHiddenFiles = PreferencesService.getShowHiddenFiles();
-    _excludeDotPrefixedFiles = PreferencesService.getExcludeDotPrefixedFiles();
     _autoOpenCreatedFolder = PreferencesService.getAutoOpenCreatedFolder();
     _showFloatingAddButton = PreferencesService.getShowFloatingAddButton();
     _showRemoteCloudBadge = PreferencesService.getShowRemoteCloudBadge();
@@ -583,6 +583,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 设置活跃传输客户端，供 remote_explorer_screen 的上传流程使用，
   /// 使 cancelOperation() 能正确中断 _uploadFromLocalClipboard 中的传输。
+  bool get hasActiveTransfer => _activeTransferClient != null;
+  VoidCallback? _dismissCancelSnackBar;
+  bool _abortedUploadCleanupDone = false;
+
   void setActiveTransferClient(RemoteClient? client) {
     _activeTransferClient = client;
   }
@@ -1284,12 +1288,12 @@ class FileManagerProvider extends ChangeNotifier {
   bool _showHiddenFiles = false;
   bool get showHiddenFiles => _showHiddenFiles;
 
-  /// 独立于「显示隐藏文件」的点开头过滤开关（默认开启）。
-  /// 开启后即使 showHiddenFiles 被打开，浏览页也不显示 . 开头的文件/目录
-  /// （回收站常见来源）；关闭后恢复原来的隐藏文件行为。
-  bool _excludeDotPrefixedFiles = true;
-  bool get excludeDotPrefixedFiles => _excludeDotPrefixedFiles;
-  int _excludeDotVersion = 0;
+  /// 点开头文件（回收站等常见来源）的唯一过滤裁判是「显示隐藏文件」开关：
+  /// 关 = 浏览页与分类页一律过滤 . 开头项；开 = 两处同步显示。
+  /// 历史上的独立「排除点开头文件」开关已移除（与显示隐藏文件语义重复且
+  /// 两开关可组合出矛盾状态：开了隐藏文件却仍被排除过滤拦住）。
+  /// 分类页 MediaProvider 通过 toggleHiddenFiles 里的 applyDotFilterPreference
+  /// 联动保持一致。
 
   /// 底部导航槽位配置版本号：选择/关闭/恢复默认槽位入口后 +1。
   /// 槽位配置存在 PreferencesService（磁盘）而非 provider 字段，HomeScreen 与
@@ -1301,16 +1305,6 @@ class FileManagerProvider extends ChangeNotifier {
   /// 槽位配置已落盘，通知底栏重建（拿到最新的槽位可见性/入口配置）。
   void refreshBottomTabSlots() {
     _bottomTabSlotsVersion++;
-    notifyListeners();
-  }
-
-  void setExcludeDotPrefixedFiles(bool value) {
-    if (_excludeDotPrefixedFiles == value) return;
-    _excludeDotPrefixedFiles = value;
-    _excludeDotVersion++;
-    PreferencesService.saveExcludeDotPrefixedFiles(value);
-    // 分类页与浏览页共用同一个开关，避免两处设置互相矛盾。
-    MediaProvider.instance?.applyDotFilterPreference(value);
     notifyListeners();
   }
 
@@ -1333,6 +1327,8 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleHiddenFiles() {
     _showHiddenFiles = !_showHiddenFiles;
     PreferencesService.saveShowHiddenFiles(_showHiddenFiles);
+    // 分类页与浏览页共用「显示隐藏文件」这一唯一裁判：dot 过滤 = !showHidden。
+    MediaProvider.instance?.applyDotFilterPreference(!_showHiddenFiles);
     notifyListeners();
     if (_tabs.isNotEmpty && currentPath.isNotEmpty) {
       loadDirectory(currentPath, showLoading: false);
@@ -3229,6 +3225,7 @@ class FileManagerProvider extends ChangeNotifier {
       '.heic',
       '.heif',
       '.avif',
+      '.jxl',
       '.svg',
       '.tiff',
       '.tif',
@@ -4631,10 +4628,15 @@ class FileManagerProvider extends ChangeNotifier {
           await _downloadRemoteDirectory(client, realServerPath, localTmp);
           emitOverall(0.5);
         } else {
-          await client.downloadFile(realServerPath, localTmp, (prog) {
-            emitOverall(0.5 * prog);
-            emitBytes((prog * itemBytes).round(), 0);
-          });
+          await client.downloadFile(
+            realServerPath,
+            localTmp,
+            (prog) {
+              emitOverall(0.5 * prog);
+              emitBytes((prog * itemBytes).round(), 0);
+            },
+            expectedSize: itemBytes > 0 ? itemBytes : null,
+          );
           emitOverall(0.5);
           emitBytes(itemBytes, 0);
         }
@@ -6058,6 +6060,7 @@ class FileManagerProvider extends ChangeNotifier {
             'id': t.id,
             'currentPath': t.currentPath,
             'isPinned': t.isPinned,
+            if (t.remoteConnection != null) 'remoteConnectionId': t.remoteConnection!.id,
             // 持久化每个标签页的导航历史，避免重启后「后退/前进」全部变灰
             // （v1.1.41 只存了 currentPath，恢复后历史栈为空）。
             'pathHistory': t.pathHistory.take(60).toList(),
@@ -6078,18 +6081,16 @@ class FileManagerProvider extends ChangeNotifier {
 
   List<FileItemModel> get currentFiles {
     final items = activeTab.currentFiles;
-    if (_categoryFilter.isEmpty && !_excludeDotPrefixedFiles) return items;
-    final version = Object.hash(_categoryFilterVersion, _excludeDotVersion);
+    if (_categoryFilter.isEmpty) return items;
+    final version = _categoryFilterVersion;
     if (identical(_filteredFilesCacheSource, items) &&
         _filteredFilesCacheVersion == version &&
         _filteredFilesCacheResult != null) {
       return _filteredFilesCacheResult!;
     }
-    final result = items.where((f) {
-      if (matchesAnyCategory(_categoryFilter, f) == false) return false;
-      if (_excludeDotPrefixedFiles && isDotPrefixedPath(f.path)) return false;
-      return true;
-    }).toList();
+    final result = items
+        .where((f) => matchesAnyCategory(_categoryFilter, f) != false)
+        .toList();
     _filteredFilesCacheSource = items;
     _filteredFilesCacheVersion = version;
     _filteredFilesCacheResult = result;
@@ -6107,17 +6108,15 @@ class FileManagerProvider extends ChangeNotifier {
 
   List<FileItemModel> getDisplayFilesForTab(FolderTab tab) {
     final items = tab.currentFiles;
-    if (_categoryFilter.isEmpty && !_excludeDotPrefixedFiles) return items;
-    final version = Object.hash(_categoryFilterVersion, _excludeDotVersion);
+    if (_categoryFilter.isEmpty) return items;
+    final version = _categoryFilterVersion;
     final cached = _displayFilesCache[tab.id];
     if (cached != null && identical(cached.$1, items) && cached.$2 == version) {
       return cached.$3;
     }
-    final result = items.where((f) {
-      if (matchesAnyCategory(_categoryFilter, f) == false) return false;
-      if (_excludeDotPrefixedFiles && isDotPrefixedPath(f.path)) return false;
-      return true;
-    }).toList();
+    final result = items
+        .where((f) => matchesAnyCategory(_categoryFilter, f) != false)
+        .toList();
     _displayFilesCache[tab.id] = (items, version, result);
     return result;
   }
@@ -7434,9 +7433,52 @@ class FileManagerProvider extends ChangeNotifier {
       if (homeLeft != null) homeLeft = migrateWindowsLegacyPath(homeLeft);
       if (homeRight != null) homeRight = migrateWindowsLegacyPath(homeRight);
 
+      NetworkConnectionsService.onAbortedUploadCleaned = () {
+        _abortedUploadCleanupDone = true;
+        _dismissCancelSnackBar?.call();
+        if (activeTab.isRemote && !activeTab.isLoading) {
+          unawaited(loadDirectory(
+            activeTab.currentPath,
+            showLoading: false,
+            recordHistory: false,
+            forceRefresh: true,
+          ));
+        }
+      };
+
+      NetworkConnectionsService.onConnectionUpdated = (updatedConn) {
+        if (_remoteClipboardConnection?.id == updatedConn.id) {
+          _remoteClipboardConnection = updatedConn;
+        }
+        for (final t in _tabs) {
+          if (t.remoteConnection?.id == updatedConn.id) {
+            t.remoteConnection = updatedConn;
+            final old = t.remoteClient;
+            t.remoteClient = NetworkConnectionsService.buildRemoteClient(updatedConn);
+            if (old != null) {
+              unawaited(old.disconnect().catchError((_) {}));
+            }
+          }
+        }
+        notifyListeners();
+      };
+
       final savedTabsData = PreferencesService.getSavedTabs();
       if (savedTabsData.isNotEmpty) {
-        final allTabs = savedTabsData.map((data) {
+        final availableConns = NetworkConnectionsService.getConnections();
+        final allTabs = <FolderTab>[];
+        for (final data in savedTabsData) {
+          final remoteConnId = data['remoteConnectionId']?.toString();
+          final rawPath = data['currentPath']?.toString() ?? initialPath;
+          NetworkConnectionModel? matchedConn;
+          if (remoteConnId != null && remoteConnId.isNotEmpty) {
+            for (final c in availableConns) {
+              if (c.id == remoteConnId) { matchedConn = c; break; }
+            }
+            if (matchedConn == null) continue;
+          } else if (rawPath.startsWith('cryptremote://')) {
+            continue;
+          }
           final hist =
               (data['pathHistory'] as List<dynamic>?)
                   ?.map((e) => e.toString())
@@ -7446,16 +7488,17 @@ class FileManagerProvider extends ChangeNotifier {
           final rawIdx = data['historyIndex'];
           final idx = rawIdx is int ? rawIdx : -1;
           final maxIdx = hist.isEmpty ? -1 : hist.length - 1;
-          return FolderTab(
-            id:
-                data['id']?.toString() ??
-                DateTime.now().millisecondsSinceEpoch.toString(),
-            currentPath: data['currentPath']?.toString() ?? initialPath,
+          allTabs.add(FolderTab(
+            id: data['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+            currentPath: rawPath,
             isPinned: data['isPinned'] ?? false,
+            isRemote: matchedConn != null,
+            remoteConnection: matchedConn,
+            remoteClient: matchedConn != null ? NetworkConnectionsService.buildRemoteClient(matchedConn) : null,
             pathHistory: hist,
             historyIndex: idx.clamp(-1, maxIdx).toInt(),
-          );
-        }).toList();
+          ));
+        }
 
         if (_rememberLastFolder) {
           _tabs = allTabs;
@@ -7464,6 +7507,7 @@ class FileManagerProvider extends ChangeNotifier {
         }
         // Windows 迁移同样作用于恢复出的标签页路径。
         for (final t in _tabs) {
+          if (t.isRemote) continue;
           t.currentPath = migrateWindowsLegacyPath(t.currentPath);
           for (int i = 0; i < t.pathHistory.length; i++) {
             t.pathHistory[i] = migrateWindowsLegacyPath(t.pathHistory[i]);
@@ -7836,7 +7880,12 @@ class FileManagerProvider extends ChangeNotifier {
   ///   「丢弃缓存客户端后重试」逻辑），这里重建会与它抢连接。
   Future<bool> _rebuildRemoteClient(FolderTab tab) async {
     if (tab.isCryptRemote) return false;
-    final conn = tab.remoteConnection;
+    var conn = tab.remoteConnection;
+    if (conn != null) {
+      for (final latest in NetworkConnectionsService.getConnections()) {
+        if (latest.id == conn?.id) { conn = latest; tab.remoteConnection = latest; break; }
+      }
+    }
     if (conn == null) return false;
     final now = DateTime.now();
     final last = _remoteReconnectAt[conn.id];
@@ -8295,31 +8344,83 @@ class FileManagerProvider extends ChangeNotifier {
     if (virtualPaths.isEmpty) return false;
     final (zipPath, _) = FileUtils.parseZipVirtualPath(virtualPaths.first);
     final destDir = p.dirname(zipPath);
-    final ok = await _extractZipEntriesToDir(virtualPaths, destDir);
-    if (ok) {
-      // 刷新解压目标目录：视图会从 zip 内部跳到真实目录，用户可直接看到结果。
-      await loadDirectory(destDir, showLoading: false);
+    final extracted = await _extractZipEntriesToDir(virtualPaths, destDir);
+    if (extracted != null && extracted.isNotEmpty) {
+      // v2：不再自动 loadDirectory(destDir) 把用户从 zip 内视图拽走——v1 表现
+      // 为「解压完直接被退出压缩包」，且没有任何完成提示（分类页进入压缩包
+      // 解压后尤为明显）。改为与浏览页普通解压（BackgroundArchiveService）
+      // 一致的收尾：留在原地 + 弹「解压成功，是否打开所在位置？」，点确定
+      // 经 pending 导航跳到结果目录并高亮解压产物。
+      _offerOpenExtractLocation(destDir, extracted);
+      return true;
     }
-    return ok;
+    return false;
+  }
+
+  /// zip:// 条目解压完成后的统一收尾：弹「是否打开所在位置」（与后台解压链路
+  /// 同文案同交互）。点「确定」经 pending 导航跳到结果目录并高亮解压产物；
+  /// 点「取消」/超时自动消失则停留在当前（zip 内）视图。
+  void _offerOpenExtractLocation(String destDir, List<String> extractedPaths) {
+    try {
+      final ctx = _gateContext(null);
+      if (ctx == null || !ctx.mounted) return;
+      final l10n = L10n.of(ctx);
+      final messenger = ScaffoldMessenger.of(ctx);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Expanded(child: Text(l10n.msgc18fb099)),
+              TextButton(
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  // 与「打开所在位置」惯例一致：pending 导航内部包含
+                  // setNavigateToBrowseTab(true)，由 HomeScreen 消费后
+                  // loadDirectory(destDir) 并高亮解压出的文件。
+                  setPendingBrowseNavigation(destDir, extractedPaths);
+                },
+                child: Text(
+                  l10n.ui_confirm,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              TextButton(
+                onPressed: () => messenger.hideCurrentSnackBar(),
+                child: Text(
+                  l10n.ui_cancel,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 8),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {}
   }
 
   /// 把 zip:// 条目（文件或目录树）解压到**指定**真实目录的共享实现。
   /// 只负责写盘不刷新视图（粘贴到真实目录 / 解压到父目录各自决定收尾）。
-  Future<bool> _extractZipEntriesToDir(
+  ///
+  /// 返回解压写盘的**真实文件路径列表**（供「打开所在位置」高亮解压产物）；
+  /// 失败（含失败 toast 已弹）返回 null。
+  Future<List<String>?> _extractZipEntriesToDir(
     List<String> virtualPaths,
     String destDir,
   ) async {
-    if (virtualPaths.isEmpty) return false;
+    if (virtualPaths.isEmpty) return null;
     final (zipPath, _) = FileUtils.parseZipVirtualPath(virtualPaths.first);
     try {
       if (_zipPasswordRequired(zipPath)) {
         _showZipPasswordRequiredToast();
-        return false;
+        return null;
       }
       final index = await _getZipArchiveCached(zipPath);
       if (index == null) {
         _showZipOpenFailedToast(zipPath);
-        return false;
+        return null;
       }
       // 展开选中项：文件直接收集；目录条目收集其子树内全部文件条目，
       // 并记录「内部根 → 目标目录名」映射用于还原目录结构。
@@ -8341,13 +8442,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (fileEntries.isEmpty) {
         // 正常不会到这（路径格式修复后文件/目录判定准确）；留日志便于诊断。
         debugPrint('[ZenFile] 解压 zip 条目：未收集到可解压的文件条目 $virtualPaths');
-        return false;
+        return null;
       }
 
       final map = await ArchiveService.extractEntriesToBytes(
         zipPath,
         fileEntries,
       );
+      final extractedPaths = <String>[];
       for (final entry in map.entries) {
         final bytes = entry.value;
         if (bytes == null || bytes.isEmpty) continue;
@@ -8366,8 +8468,11 @@ class FileManagerProvider extends ChangeNotifier {
         final destFile = File(destPath);
         await destFile.create(recursive: true);
         await destFile.writeAsBytes(bytes);
+        extractedPaths.add(destPath);
       }
-      return true;
+      // 解压产物写盘完成：主动触发系统媒体扫描，否则相册不显示新图片/视频。
+      unawaited(MediaScannerService.scanPaths(extractedPaths));
+      return extractedPaths;
     } catch (e) {
       debugPrint('[ZenFile] 解压 zip 条目失败: $e');
       final ctx = _gateContext(null);
@@ -8381,7 +8486,7 @@ class FileManagerProvider extends ChangeNotifier {
           ),
         );
       }
-      return false;
+      return null;
     }
   }
 
@@ -8755,10 +8860,10 @@ class FileManagerProvider extends ChangeNotifier {
     final destDir = activeTab.currentPath;
     activeTab.isLoading = true;
     notifyListeners();
-    final bool ok;
+    List<String>? extracted;
     try {
-      ok = await _extractZipEntriesToDir(zipSrc, destDir);
-      if (ok && _isCut) {
+      extracted = await _extractZipEntriesToDir(zipSrc, destDir);
+      if (extracted != null && _isCut) {
         // 剪切：成功后逐源包删除对应条目
         final byZip = <String, List<String>>{};
         for (final vp in zipSrc) {
@@ -8777,6 +8882,9 @@ class FileManagerProvider extends ChangeNotifier {
       activeTab.isLoading = false;
       notifyListeners();
     }
+    // 粘贴场景 destDir 就是当前目录，刷新让粘贴结果立刻可见（与解压到父目录
+    // 的「留在原地 + 弹窗」收尾不同：粘贴本来就是发生在当前目录的操作）。
+    final ok = extracted != null;
     if (ok) await loadDirectory(destDir, showLoading: false);
     if (ok && (_isCut || clearAfterPaste)) _clearActiveClipboard();
     return _clipboardPaths.every((sp) => sp.startsWith('zip://'));
@@ -8979,6 +9087,7 @@ class FileManagerProvider extends ChangeNotifier {
         activeTab.currentPath = path;
         List<RemoteFileItem> remoteItems;
         try {
+          if (activeTab.remoteClient == null && activeTab.remoteConnection != null) { await _rebuildRemoteClient(activeTab); }
           remoteItems = await activeTab.remoteClient!.listDirectory(
             path,
             forceRefresh: forceRefresh,
@@ -10770,6 +10879,57 @@ class FileManagerProvider extends ChangeNotifier {
             if (!parentDir.existsSync()) {
               await parentDir.create(recursive: true);
             }
+            // 受限源 shell 复制（cp 一条命令）没有逐块进度回调：整个复制期间
+            // 内圈会停在 0（与 SMB 下载「内圈消失」同类症状）。轮询目标文件
+            // 长度上报内圈进度，结束后由下方 bytesProcessed += size 收尾。
+            void emitShellCopyProgress(int currentBytes) {
+              if (size <= 0 || currentBytes <= 0) return;
+              final current = currentBytes.clamp(0, size);
+              final elapsedSeconds =
+                  stopwatch.elapsed.inMilliseconds / 1000.0;
+              final speed = elapsedSeconds > 0
+                  ? ((bytesProcessed + current) / (1024 * 1024)) /
+                        elapsedSeconds
+                  : 0.0;
+              progressNotifier.value = FileOperationProgress(
+                totalFiles: totalFiles,
+                currentFileIndex: i + 1,
+                currentFileName: fileName,
+                percentage: totalBytes > 0
+                    ? ((bytesProcessed + current) / totalBytes)
+                          .clamp(0.0, 1.0)
+                    : (i / totalFiles),
+                speedMBs: speed,
+                eta: Duration.zero,
+                totalBytes: totalBytes > 0 ? totalBytes : 1,
+                bytesProcessed: bytesProcessed + current,
+                currentFileBytes: current,
+                currentFileTotal: size,
+              );
+            }
+
+            // 闭包不参与外层的空值提升：先用一个局部 final 固化非空值。
+            final useRoot = bypassUseRoot;
+            Future<void> shellCopyWithProgress() async {
+              final timer = Timer.periodic(
+                const Duration(milliseconds: 200),
+                (_) {
+                  try {
+                    final f = File(finalDestPath);
+                    if (f.existsSync()) emitShellCopyProgress(f.lengthSync());
+                  } catch (_) {}
+                },
+              );
+              try {
+                await RootShizukuService.copyItem(
+                  srcPath,
+                  finalDestPath,
+                  useRoot: useRoot,
+                );
+              } finally {
+                timer.cancel();
+              }
+            }
             if (_isCut) {
               bool moved = false;
               try {
@@ -10791,11 +10951,7 @@ class FileManagerProvider extends ChangeNotifier {
                     await destDir.create(recursive: true);
                   }
                 } else {
-                  await RootShizukuService.copyItem(
-                    srcPath,
-                    finalDestPath,
-                    useRoot: bypassUseRoot,
-                  );
+                  await shellCopyWithProgress();
                 }
                 try {
                   await RootShizukuService.deleteItem(
@@ -10813,11 +10969,7 @@ class FileManagerProvider extends ChangeNotifier {
                   await destDir.create(recursive: true);
                 }
               } else {
-                await RootShizukuService.copyItem(
-                  srcPath,
-                  finalDestPath,
-                  useRoot: bypassUseRoot,
-                );
+                await shellCopyWithProgress();
               }
             }
             bytesProcessed += size;
@@ -11013,6 +11165,8 @@ class FileManagerProvider extends ChangeNotifier {
         _highlightedPaths.clear();
         _highlightedPaths.addAll(finalTopLevelDestPaths);
         _shouldScrollToHighlight = true;
+        // 粘贴产物主动触发系统媒体扫描（普通 File I/O 写入不会自动进相册索引）。
+        unawaited(MediaScannerService.scanPaths(finalTopLevelDestPaths));
 
         Timer(const Duration(milliseconds: 2000), () {
           bool changed = false;
@@ -11266,6 +11420,8 @@ class FileManagerProvider extends ChangeNotifier {
     _highlightedPaths.clear();
     _highlightedPaths.addAll(finalTopLevelDestPaths);
     _shouldScrollToHighlight = true;
+    // 粘贴产物主动触发系统媒体扫描（普通 File I/O 写入不会自动进相册索引）。
+    unawaited(MediaScannerService.scanPaths(finalTopLevelDestPaths));
   }
 
   /// 把 Android/{data,obb} 受限源（调用方已确保 SAF 树就绪且剪贴板全部为受限源）
@@ -11389,6 +11545,8 @@ class FileManagerProvider extends ChangeNotifier {
     _highlightedPaths.clear();
     _highlightedPaths.addAll(finalTopLevelDestPaths);
     _shouldScrollToHighlight = true;
+    // 粘贴产物主动触发系统媒体扫描（普通 File I/O 写入不会自动进相册索引）。
+    unawaited(MediaScannerService.scanPaths(finalTopLevelDestPaths));
   }
 
   /// 纯 SAF 模式：把普通剪贴板条目写入受限目标目录（Android/{data,obb} 树内，
@@ -11963,38 +12121,45 @@ class FileManagerProvider extends ChangeNotifier {
             currentFileTotal: fileSize,
           );
 
-          await client.downloadFile(remoteItem.path, destPath, (prog) {
-            if (dialogClosedEarly) return;
-            bytesDone = previousFilesBytes + (fileSize * prog).round();
-            final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-            final speedMBs = elapsedSeconds > 0 && totalBytesAll > 0
-                ? (bytesDone / (1024 * 1024)) / elapsedSeconds
-                : 0.0;
-            final remainingBytes = totalBytesAll - bytesDone;
-            final etaSeconds = speedMBs > 0
-                ? (remainingBytes / (1024 * 1024)) / speedMBs
-                : 0.0;
+          await client.downloadFile(
+            remoteItem.path,
+            destPath,
+            (prog) {
+              if (dialogClosedEarly) return;
+              bytesDone = previousFilesBytes + (fileSize * prog).round();
+              final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
+              final speedMBs = elapsedSeconds > 0 && totalBytesAll > 0
+                  ? (bytesDone / (1024 * 1024)) / elapsedSeconds
+                  : 0.0;
+              final remainingBytes = totalBytesAll - bytesDone;
+              final etaSeconds = speedMBs > 0
+                  ? (remainingBytes / (1024 * 1024)) / speedMBs
+                  : 0.0;
 
-            final currentProcessed = processedFileCount + prog;
-            progressNotifier.value = FileOperationProgress(
-              totalFiles: totalFileCount,
-              currentFileIndex: processedFileCount + 1,
-              currentFileName: remoteItem.name,
-              percentage: currentProcessed / totalFileCount,
-              speedMBs: speedMBs,
-              eta: Duration(seconds: etaSeconds.round()),
-              totalBytes: totalBytesAll,
-              bytesProcessed: bytesDone,
-              currentFileBytes: (fileSize * prog).round(),
-              currentFileTotal: fileSize,
-            );
-            // issue #83：最后一包到达即关对话框，flush/disconnect/目录刷新
-            // 在后台继续；不让用户对着 100% 的进度环比等 20–30 秒。
-            if (prog >= 1.0 && i == _remoteClipboardItems.length - 1) {
-              dialogClosedEarly = true;
-              progressNotifier.value = null;
-            }
-          });
+              final currentProcessed = processedFileCount + prog;
+              progressNotifier.value = FileOperationProgress(
+                totalFiles: totalFileCount,
+                currentFileIndex: processedFileCount + 1,
+                currentFileName: remoteItem.name,
+                percentage: currentProcessed / totalFileCount,
+                speedMBs: speedMBs,
+                eta: Duration(seconds: etaSeconds.round()),
+                totalBytes: totalBytesAll,
+                bytesProcessed: bytesDone,
+                currentFileBytes: (fileSize * prog).round(),
+                currentFileTotal: fileSize,
+              );
+              // issue #83：最后一包到达即关对话框，flush/disconnect/目录刷新
+              // 在后台继续；不让用户对着 100% 的进度环比等 20–30 秒。
+              if (prog >= 1.0 && i == _remoteClipboardItems.length - 1) {
+                dialogClosedEarly = true;
+                progressNotifier.value = null;
+              }
+            },
+            // 列表已带文件大小：SMB/FTP 免去传输中再查一次大小（该查询与
+            // 下载共用会话，偶发超时会让整个文件进度冻结——内圈消失根因）。
+            expectedSize: remoteItem.size > 0 ? remoteItem.size : null,
+          );
           previousFilesBytes += fileSize;
           bytesDone = previousFilesBytes;
           processedFileCount++;
@@ -12509,19 +12674,41 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error pasting local to remote: $e');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e.toString().contains('Cancelled')
-                  ? L10n.of(context).msga45bac47
-                  : L10n.of(context).e1(e),
+        final isCancel = e.toString().contains('Cancelled');
+        if (isCancel) {
+          final messenger = ScaffoldMessenger.of(context);
+          final shownAt = DateTime.now();
+          _abortedUploadCleanupDone = false;
+          messenger.hideCurrentSnackBar();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msga45bac47),
+              duration: const Duration(seconds: 25),
+              behavior: SnackBarBehavior.floating,
             ),
-            backgroundColor: e.toString().contains('Cancelled')
-                ? null
-                : Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+          );
+          _dismissCancelSnackBar = () {
+            _dismissCancelSnackBar = null;
+            final elapsed = DateTime.now().difference(shownAt).inMilliseconds;
+            final waitMs = elapsed < 1200 ? (1200 - elapsed) : 0;
+            Future.delayed(Duration(milliseconds: waitMs), () {
+              try {
+                messenger.hideCurrentSnackBar();
+              } catch (_) {}
+            });
+          };
+          if (_abortedUploadCleanupDone) {
+            _dismissCancelSnackBar?.call();
+          }
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).e1(e)),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
       }
     } finally {
       _activeTransferClient = null;
@@ -13060,9 +13247,14 @@ class FileManagerProvider extends ChangeNotifier {
           } else {
             final fileSize = remoteItem.size > 0 ? remoteItem.size : 0;
             // 下载阶段
-            await sourceClient.downloadFile(remoteItem.path, tempPath, (prog) {
-              emitProgress(remoteItem.name, fileSize, prog);
-            });
+            await sourceClient.downloadFile(
+              remoteItem.path,
+              tempPath,
+              (prog) {
+                emitProgress(remoteItem.name, fileSize, prog);
+              },
+              expectedSize: remoteItem.size > 0 ? remoteItem.size : null,
+            );
             previousFilesBytes += fileSize;
             // 上传阶段
             await targetClient.uploadFile(tempPath, destPath, (prog) {
@@ -13545,7 +13737,7 @@ class FileManagerProvider extends ChangeNotifier {
       onFileProgress?.call(self.name, self.size, 0.0);
       await client.downloadFile(self.path, localDirPath, (prog) {
         onFileProgress?.call(self.name, self.size, prog);
-      });
+      }, expectedSize: self.size > 0 ? self.size : null);
       return;
     }
     final localDir = Directory(localDirPath);
@@ -13579,7 +13771,7 @@ class FileManagerProvider extends ChangeNotifier {
         onFileProgress?.call(item.name, item.size, 0.0);
         await client.downloadFile(item.path, destPath, (prog) {
           onFileProgress?.call(item.name, item.size, prog);
-        });
+        }, expectedSize: item.size > 0 ? item.size : null);
       }
     }
   }
@@ -13919,9 +14111,14 @@ class FileManagerProvider extends ChangeNotifier {
               }
               onStatus?.call('下载 ${item.name}');
               onProgress?.call(item.name, item.size, 0.0);
-              await client.downloadFile(item.path, destPath, (prog) {
-                onProgress?.call(item.name, item.size, prog);
-              });
+              await client.downloadFile(
+                item.path,
+                destPath,
+                (prog) {
+                  onProgress?.call(item.name, item.size, prog);
+                },
+                expectedSize: item.size > 0 ? item.size : null,
+              );
               upsertRecord(
                 CategorySyncRecord(
                   category: categoryLabel,
@@ -17757,6 +17954,7 @@ class FileManagerProvider extends ChangeNotifier {
                   '.heic',
                   '.heif',
                   '.avif',
+                  '.jxl',
                 ];
                 final remoteImages = currentFiles
                     .where(

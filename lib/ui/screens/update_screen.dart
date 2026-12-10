@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.0';
+  static const String _latestChangelogVersion = 'v3.9.1';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v391,
     _v390,
     _v389,
     _v388,
@@ -1083,7 +1084,55 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.0 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.1 ────────────────────────────────────────────────
+  static const _Changelog _v391 = _Changelog(
+    version: 'v3.9.1',
+    date: '2026-12-10',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '视频截图预览按钮优化：编辑按钮不再放大高亮，与其他按钮样式一致；保存和编辑位置互换，保存更顺手',
+        '竖屏播放时倍速按钮改为独立一行靠右显示，不再挤压视频标题',
+        '视频顶栏副行显示真实媒体信息：编码格式（H264/HEVC）、音频格式与分辨率（4K/2K/1080p…），取自 mpv 解码器，仅有数据时显示',
+        'MP4/MKV 视频缩略图支持内嵌封面：MP4 从元数据区读取 covr 封面；MKV 新增 EBML 附件直读解析（系统提取器不支持 MKV 内嵌封面），带封面的视频不再只显示首帧',
+        '「显示隐藏文件」与「排除点开头文件」合并为一个开关：只保留「显示隐藏文件」，显示与排除状态双向同步，分类页同步生效',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复文件传输进度弹窗分隔线与内外圈轨道重叠的问题：分隔线沉到底层，轨道改为不透明预混色盖住分隔线',
+        '修复从远程批量复制文件时偶发当前文件内圈进度消失的问题：已知文件大小后不再经同一会话重复查询（SMB/FTP/WebDAV/SFTP 均适配），进度全程不再冻结',
+        '修复 Android/data 等受限目录文件复制时内圈进度不动的问题：复制期间实时显示已复制字节',
+        '修复双宿主（局域网 + 隧道）连接的相关问题：编辑连接后路由状态与指示器立即生效，远程标签页自动切换到新配置；远程标签页现在会连同所属连接一起记忆并在重启后恢复',
+        'SOCKS5 隧道下 WebDAV 传输吞吐明显提升：优化 HTTP 连接复用与代理判定，隧道上传实测最高约 2 倍提速',
+        '修复取消 WebDAV 上传后服务器残留半截文件的问题：取消后异步重试清理远端半成品，清理完成后自动刷新目录',
+        '修复路由切换把 401/403/404 等业务错误误判为网络故障的问题；传输期间暂停路由探测，指示器不再抖动',
+        '修复视频播放后顶栏倍速按钮位置漂移的问题',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Refined the screenshot preview buttons: the Edit button is no longer enlarged or highlighted and matches the other buttons; Save and Edit swapped places for easier access',
+        'In portrait mode the playback-speed button now sits on its own row aligned to the right, leaving more room for the video title',
+        'The top bar subtitle now shows real media info: codec (H264/HEVC), audio format and resolution (4K/2K/1080p…), read from the mpv decoder and only displayed when available',
+        'Video thumbnails now support embedded cover art: MP4 covers are read from the metadata box; MKV gains a direct EBML attachment parser (the system extractor does not support MKV cover art), so videos with covers no longer fall back to the first frame',
+        'Merged "Show hidden files" and "Exclude dot-prefixed files" into a single toggle: only "Show hidden files" remains, with both states kept in sync, applying to category pages as well',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed divider lines in the transfer progress dialog overlapping the ring tracks: dividers now sit underneath while the tracks use opaque pre-blended colors to cover them',
+        'Fixed the inner per-file progress ring occasionally disappearing when copying multiple files from a remote server: known file sizes are now reused instead of re-querying over the same session (SMB/FTP/WebDAV/SFTP all covered), keeping progress live throughout the transfer',
+        'Fixed the inner progress ring staying still while copying files from restricted directories (Android/data etc.): copied bytes are now reported in real time',
+        'Fixed several dual-host (LAN + tunnel) connection issues: route state and the indicator now take effect immediately after editing a connection and remote tabs switch to the new configuration automatically; remote tabs are now remembered together with their connection and restored after a restart',
+        'WebDAV transfer throughput over SOCKS5 tunnels is notably improved: HTTP connection reuse and proxy detection optimizations; uploads through a tunnel measured up to 2x faster',
+        'Fixed half-uploaded files being left on the server after cancelling a WebDAV upload: cancellation now retries the remote cleanup asynchronously and refreshes the directory once done',
+        'Fixed route failover misjudging business errors like 401/403/404 as network failures; route probing is paused during transfers so the indicator no longer flickers',
+        'Fixed the playback-speed button drifting after playback starts',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.0（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v390 = _Changelog(
     version: 'v3.9.0',
     date: '2026-12-10',

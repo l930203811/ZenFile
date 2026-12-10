@@ -668,7 +668,7 @@ AAAEBbg6hQHydFb0ZGHuYq+gCui5fFtXW1X2e3Ok3UKTfXMhY3eZl04qtec/5UVUNLrK49
         vids.add(item);
       } else if (['.mp3', '.wav', '.flac', '.m4a', '.ogg', '.wma', '.aac', '.opus', '.amr', '.mid', '.midi'].contains(ext)) {
         auds.add(item);
-      } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.ico', '.tiff', '.tif', '.heic', '.heif', '.avif', '.raw'].contains(ext)) {
+      } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.ico', '.tiff', '.tif', '.heic', '.heif', '.avif', '.jxl', '.raw'].contains(ext)) {
         imgs.add(item);
       } else if (['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.rtf', '.odt', '.ods', '.odp', '.md', '.json', '.xml', '.html', '.htm', '.log', '.conf', '.cfg', '.ini', '.yaml', '.yml', '.toml'].contains(ext)) {
         docs.add(item);
@@ -751,7 +751,7 @@ AAAEBbg6hQHydFb0ZGHuYq+gCui5fFtXW1X2e3Ok3UKTfXMhY3eZl04qtec/5UVUNLrK49
           iconClass = 'audio-icon';
           mimeType = 'audio/mpeg';
           svgIcon = audioSvg;
-        } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.ico', '.tiff', '.tif', '.heic', '.heif', '.avif', '.raw'].contains(ext)) {
+        } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.ico', '.tiff', '.tif', '.heic', '.heif', '.avif', '.jxl', '.raw'].contains(ext)) {
           iconClass = 'image-icon';
           mimeType = 'image/png';
           svgIcon = imageSvg;
@@ -2723,7 +2723,7 @@ AAAEBbg6hQHydFb0ZGHuYq+gCui5fFtXW1X2e3Ok3UKTfXMhY3eZl04qtec/5UVUNLrK49
             </audio>
           </div>
         `;
-      } else if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif', 'avif', 'raw'].includes(ext)) {
+      } else if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif', 'avif', 'jxl', 'raw'].includes(ext)) {
         body.innerHTML = `
           <div class="image-container">
             <img src="\${url}" class="preview-image" alt="\${name}">

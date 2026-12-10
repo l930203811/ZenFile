@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 3.9.0+123
+version: 3.9.1+124
 
 environment:
   sdk: ^3.11.5
@@ -71,6 +71,10 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_avif: ^3.1.0
+  # JXL 纯 Dart 解码（MIT、无原生依赖、lossless bit-exact、后台 isolate）。
+  # Android 系统全版本都不支持 JXL，Flutter engine 也不认，必须自带解码器。
+  # 项目已有同作者的 koni_archive（7z/RAR），风格一致。
+  koni_jxl_flutter: ^0.1.4
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.

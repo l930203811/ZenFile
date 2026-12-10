@@ -1382,7 +1382,7 @@
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "إظهار الملفات والمجلدات النظامية التي تبدأ بنقطة(.)",
+  "msg7e7765b6": "إظهار الملفات والمجلدات النظامية التي تبدأ بنقطة(.)؛ ينطبق أيضًا على صفحات الفئات",
   "@msg86f3d70f": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3591,8 +3591,6 @@
   "ui_filter_by_category": "تصفية حسب الفئة",
   "ui_all_files": "الكل",
   "ui_filter_others": "أخرى",
-  "ui_filter_dot_prefixed_title": "استبعاد الملفات التي تبدأ بنقطة (سلة المحذوفات)",
-  "ui_filter_dot_prefixed_desc": "تصفية الملفات والمجلدات التي تبدأ أسماؤها بنقطة (مثل سلات المحذوفات). أوقف الخيار لعرض العناصر المخفية كما في السابق.",
   "ui_remember_filter": "تذكر الفلتر",
   "msg_remember_filter_desc": "فعال لهذه الجلسة فقط عند الإيقاف",
   "ui_app_icon": "أيقونة التطبيق",

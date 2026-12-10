@@ -1386,7 +1386,7 @@
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "ドット(.)で始まるシステムファイルとフォルダを表示",
+  "msg7e7765b6": "ドット(.)で始まるシステムファイルとフォルダを表示（カテゴリページにも適用）",
   "@msg86f3d70f": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3595,8 +3595,6 @@
   "ui_filter_by_category": "カテゴリで絞り込み",
   "ui_all_files": "すべて",
   "ui_filter_others": "その他",
-  "ui_filter_dot_prefixed_title": "先頭が . のファイルを除外（ごみ箱）",
-  "ui_filter_dot_prefixed_desc": "名前が . で始まるファイルやフォルダー（ごみ箱など）をフィルターします。オフにすると隠し項目を表示できます。",
   "ui_remember_filter": "フィルターを記憶",
   "msg_remember_filter_desc": "オフの場合は今回のみ有効",
   "ui_app_icon": "アプリアイコン",

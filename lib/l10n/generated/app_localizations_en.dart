@@ -1203,7 +1203,7 @@ class L10nEn extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'Show system files and folders starting with dot(.)';
+      'Show system files and folders starting with dot(.); also applies to category pages';
 
   @override
   String get msg86f3d70f => 'Show folder and file count headers';
@@ -3287,14 +3287,6 @@ class L10nEn extends L10n {
 
   @override
   String get ui_filter_others => 'Others';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'Exclude dot-prefixed files (trash)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'Filter files and folders whose names start with a dot (e.g. recycle bins). Turn off to view hidden items as usual.';
 
   @override
   String get ui_remember_filter => 'Remember filter';

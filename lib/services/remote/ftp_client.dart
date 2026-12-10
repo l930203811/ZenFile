@@ -550,8 +550,9 @@ class FtpRemoteClient extends RemoteClient {
   Future<void> downloadFile(
     String remotePath,
     String localPath,
-    Function(double progress) onProgress,
-  ) async {
+    Function(double progress) onProgress, {
+    int? expectedSize,
+  }) async {
     // 注意：此处**不**要求浏览连接存在。主路径 [_downloadWithRawSocket] 使用
     // 独立的控制/数据连接，与 `_ftpConnect` 无关；上传收尾后浏览连接会被惰性
     // 丢弃（_stale），若在此直接抛错，用户会看到「刚上传完就无法下载/播放」。
@@ -562,7 +563,12 @@ class FtpRemoteClient extends RemoteClient {
     // while the download is in progress. ftpconnect's downloadFile buffers
     // data in its IOSink and may not flush to disk until completion.
     try {
-      await _downloadWithRawSocket(remotePath, localPath, onProgress);
+      await _downloadWithRawSocket(
+        remotePath,
+        localPath,
+        onProgress,
+        expectedSize: expectedSize,
+      );
       return;
     } catch (e) {
       // 取消导致的异常（isCancelled 为 true）一律不再回退到不可取消的
@@ -658,6 +664,7 @@ class FtpRemoteClient extends RemoteClient {
     Function(double progress) onProgress, {
     int startByte = 0,
     int? maxLength,
+    int? expectedSize,
   }) async {
     Socket? controlSocket;
     Socket? dataSocket;
@@ -731,24 +738,30 @@ class FtpRemoteClient extends RemoteClient {
       // Binary mode
       await sendCommand('TYPE I');
 
-      // 尝试快速查询 SIZE（3秒超时），失败就用 0（进度不更新但数据立即下载）
-      int fileSize = 0;
-      try {
-        final sizeResp = await sendCommand('SIZE $remotePath')
-            .timeout(const Duration(seconds: 3));
-        // SIZE 响应形如 "213 1234567"（状态码 + 空格 + 文件字节数）。
-        // 必须取状态码之后的数字，不能取首个数字——否则会把状态码 213
-        // 当成文件大小，导致下载 213 字节后进度就到 100%（进度条瞬间满格）。
-        final match = RegExp(r'^\d{3}[ -](\d+)').firstMatch(sizeResp.trim());
-        if (match != null) {
-          fileSize = int.tryParse(match.group(1)!) ?? 0;
-        } else {
-          // 兜底：取最后一个纯数字字段
-          final parts = sizeResp.trim().split(RegExp(r'\s+'));
-          if (parts.length >= 2) fileSize = int.tryParse(parts.last) ?? 0;
+      // 尝试快速查询 SIZE（3秒超时），失败就用 0（进度不更新但数据立即下载）。
+      // SIZE 查询与下载共用控制连接，偶发慢响应超时会让整个下载期间进度
+      // 回调不触发（弹窗内圈停 0）——此时退回调用方传入的 expectedSize。
+      int fileSize = expectedSize != null && expectedSize > 0
+          ? expectedSize
+          : 0;
+      if (fileSize <= 0) {
+        try {
+          final sizeResp = await sendCommand('SIZE $remotePath')
+              .timeout(const Duration(seconds: 3));
+          // SIZE 响应形如 "213 1234567"（状态码 + 空格 + 文件字节数）。
+          // 必须取状态码之后的数字，不能取首个数字——否则会把状态码 213
+          // 当成文件大小，导致下载 213 字节后进度就到 100%（进度条瞬间满格）。
+          final match = RegExp(r'^\d{3}[ -](\d+)').firstMatch(sizeResp.trim());
+          if (match != null) {
+            fileSize = int.tryParse(match.group(1)!) ?? 0;
+          } else {
+            // 兜底：取最后一个纯数字字段
+            final parts = sizeResp.trim().split(RegExp(r'\s+'));
+            if (parts.length >= 2) fileSize = int.tryParse(parts.last) ?? 0;
+          }
+        } catch (_) {
+          // SIZE 查询超时或失败 — 继续下载，进度按字节无法报告
         }
-      } catch (_) {
-        // SIZE 查询超时或失败 — 继续下载，进度按字节无法报告
       }
 
       // Enter passive mode

@@ -4,6 +4,10 @@ import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class VideoControlsOverlay extends StatelessWidget {
   final String title;
+
+  /// 顶栏副行的媒体编码/分辨率信息（如 "H264 / AAC • 1080p"），
+  /// 由播放页从 mpv 当前选中轨道读取后传入；空串时不渲染该段文本。
+  final String mediaInfo;
   final bool isPlaying;
   final Duration position;
   final Duration duration;
@@ -56,6 +60,7 @@ class VideoControlsOverlay extends StatelessWidget {
   const VideoControlsOverlay({
     super.key,
     required this.title,
+    this.mediaInfo = '',
     required this.isPlaying,
     required this.position,
     required this.duration,
@@ -126,6 +131,288 @@ class VideoControlsOverlay extends StatelessWidget {
     final safeVal = sliderValue.clamp(0.0, safeMax);
     final itemsColor = Colors.white.withValues(alpha: 0.9);
 
+    // ── 顶栏子控件（局部函数：需要访问 build 内的 accentColor/itemsColor）──
+    Widget backButton() => IconButton(
+      icon: Icon(Broken.arrow_down_2, color: itemsColor, size: 28),
+      onPressed: () => Navigator.pop(context),
+    );
+
+    Widget titleText() => Text(
+      title,
+      style: TextStyle(color: itemsColor, fontSize: 16, fontWeight: FontWeight.bold),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    // 副行：硬解切换 chip + 编码/分辨率信息。
+    List<Widget> metaChipRow() => [
+      GestureDetector(
+        onTap: onToggleHwdec,
+        child: Tooltip(
+          message: L10n.of(context).msg_toggle_decode,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: accentColor, width: 0.8),
+            ),
+            child: Text(
+              useHardwareDecode
+                  ? L10n.of(context).msg_hwdec
+                  : L10n.of(context).msg_swdec,
+              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+      ),
+      if (mediaInfo.isNotEmpty) ...[
+        const SizedBox(width: 8),
+        // 副行文本必须用 Expanded（tight）：Flexible 的 loose fit 用不完的
+        // 空隙不会回流给兄弟弹性子项，会与 Spacer 各分一半剩余空间，导致
+        // 右侧倍速按钮在播放前后（文本有无）位置漂移。Expanded 占满剩余
+        // 空间后按钮恒贴右，超长文本走 ellipsis。
+        Expanded(
+          child: Text(
+            // 播放页从 mpv 当前选中轨道读取的编码/分辨率（如 "H264 / AAC • 1080p"）
+            mediaInfo,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+          ),
+        ),
+      ],
+    ];
+
+    Widget titleColumn() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        titleText(),
+        const SizedBox(height: 3),
+        Row(children: metaChipRow()),
+      ],
+    );
+
+    Widget speedSelector() => PopupMenuButton<double>(
+      tooltip: L10n.of(context).msgc16eed0e,
+      icon: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Broken.play_cricle, color: itemsColor, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              '${playbackSpeed}x',
+              style: TextStyle(color: itemsColor, fontSize: 12, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+      color: const Color(0xFF1E1E2E),
+      onSelected: onSelectSpeed,
+      itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+          .map((v) => PopupMenuItem(
+                value: v,
+                child: Text(
+                  '${v}x',
+                  style: TextStyle(
+                    color: playbackSpeed == v ? accentColor : Colors.white,
+                    fontWeight: playbackSpeed == v ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ))
+          .toList(),
+    );
+
+    Widget playlistButton() => IconButton(
+      icon: Icon(Icons.playlist_play_rounded, color: itemsColor, size: 24),
+      tooltip: L10n.of(context).msg_playlist,
+      onPressed: () {
+        onInteract();
+        onOpenPlaylist();
+      },
+    );
+
+    Widget moreMenuButton() => PopupMenuButton<String>(
+      icon: Icon(Icons.menu_rounded, color: itemsColor, size: 24),
+      tooltip: L10n.of(context).msg3007c452,
+      color: const Color(0xFF1E1E2E),
+      onSelected: (value) {
+        onInteract();
+        if (value == 'subtitle_settings') {
+          onSubtitleSettings();
+        } else if (value == 'custom_aspect') {
+          onCustomAspectRatio();
+        } else if (value == 'equalizer') {
+          onEqualizer();
+        } else if (value == 'background') {
+          onBackground();
+        } else if (value == 'sleep_timer') {
+          onSleepTimer();
+        } else if (value == 'progress_always') {
+          onToggleProgressAlwaysShow?.call();
+        } else if (value == 'playback_info') {
+          onPlaybackInfo?.call();
+        } else if (value == 'gesture_settings') {
+          onGestureSettings?.call();
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem<String>(
+          value: 'custom_aspect',
+          child: Row(
+            children: [
+              Icon(Icons.aspect_ratio_rounded, size: 20, color: Colors.white),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).msg_custom_aspect_ratio,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'equalizer',
+          child: Row(
+            children: [
+              Icon(Icons.equalizer_rounded, size: 20, color: Colors.white),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).msgb7c87215,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'background',
+          child: Row(
+            children: [
+              Icon(
+                Icons.headphones_rounded,
+                size: 20,
+                color: isBackgroundActive ? accentColor : Colors.white,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).msg_background_play,
+                style: TextStyle(
+                  color: isBackgroundActive ? accentColor : Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'sleep_timer',
+          child: Row(
+            children: [
+              Icon(Broken.timer, size: 20, color: Colors.white),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).msg_sleep_timer,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'subtitle_settings',
+          child: Row(
+            children: [
+              Icon(Icons.subtitles_rounded, size: 20, color: Colors.white),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).msg_subtitle_menu,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'progress_always',
+          child: Row(
+            children: [
+              Icon(
+                Icons.timeline_rounded,
+                size: 20,
+                color: progressAlwaysShow ? accentColor : Colors.white,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).ui_video_progress_always_show,
+                style: TextStyle(
+                  color: progressAlwaysShow ? accentColor : Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'playback_info',
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                L10n.of(context).video_playback_info,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (onGestureSettings != null)
+          PopupMenuItem<String>(
+            value: 'gesture_settings',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.swipe_up_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  L10n.of(context).gesture_settings,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+
     return Stack(
       children: [
         // Darkened Background Mask for better visibility of controls
@@ -152,286 +439,49 @@ class VideoControlsOverlay extends StatelessWidget {
             child: SafeArea(
               top: !isFullScreen,
               bottom: !isFullScreen,
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: Icon(Broken.arrow_down_2, color: itemsColor, size: 28),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              // 倍速按钮（PopupMenuButton）：竖屏时放不下标题行（会把标题挤到
+              // 截断），挪到副行右侧；横屏（全屏）空间充裕保持原位。
+              child: isFullScreen
+                  ? Row(
+                      children: [
+                        backButton(),
+                        const SizedBox(width: 12),
+                        Expanded(child: titleColumn()),
+                        speedSelector(),
+                        const SizedBox(width: 8),
+                        playlistButton(),
+                        const SizedBox(width: 8),
+                        moreMenuButton(),
+                      ],
+                    )
+                  : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          title,
-                          style: TextStyle(color: itemsColor, fontSize: 16, fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
                         Row(
                           children: [
-                            GestureDetector(
-                              onTap: onToggleHwdec,
-                              child: Tooltip(
-                                message: L10n.of(context).msg_toggle_decode,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: accentColor.withValues(alpha: 0.3),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: accentColor, width: 0.8),
-                                  ),
-                                  child: Text(
-                                    useHardwareDecode
-                                        ? L10n.of(context).msg_hwdec
-                                        : L10n.of(context).msg_swdec,
-                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        const SizedBox(width: 8),
-                        // 副行文本受 Flexible 约束：无约束时 Row 溢出内容会
-                        // 直接绘制到右侧相邻控件（倍数按钮）上，表现为重叠
-                        Flexible(
-                          child: Text(
-                            'AVC / AAC • 1080p',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
-                          ),
+                            backButton(),
+                            const SizedBox(width: 12),
+                            Expanded(child: titleText()),
+                            const SizedBox(width: 8),
+                            playlistButton(),
+                            const SizedBox(width: 8),
+                            moreMenuButton(),
+                          ],
                         ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            ...metaChipRow(),
+                            // 有 mediaInfo 时 metaChipRow 内的 Expanded 已占满
+                            // 剩余空间（不能再放 Spacer，否则两个弹性子项对半分
+                            // 空隙导致倍速按钮漂移）；无 mediaInfo 时靠 Spacer 贴右。
+                            if (mediaInfo.isEmpty) const Spacer(),
+                            // 副行靠右：与左侧硬解/编码信息平衡，且不遮标题。
+                            speedSelector(),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                  // Speed Selector Dropdown Menu
-                  PopupMenuButton<double>(
-                    tooltip: L10n.of(context).msgc16eed0e,
-                    icon: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Broken.play_cricle, color: itemsColor, size: 16),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${playbackSpeed}x',
-                            style: TextStyle(color: itemsColor, fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                    color: const Color(0xFF1E1E2E),
-                    onSelected: onSelectSpeed,
-                    itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
-                        .map((v) => PopupMenuItem(
-                              value: v,
-                              child: Text(
-                                '${v}x',
-                                style: TextStyle(
-                                  color: playbackSpeed == v ? accentColor : Colors.white,
-                                  fontWeight: playbackSpeed == v ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                            ))
-                        .toList(),
-                  ),
-                  const SizedBox(width: 8),
-                  // Playlist Button
-                  IconButton(
-                    icon: Icon(Icons.playlist_play_rounded, color: itemsColor, size: 24),
-                    tooltip: L10n.of(context).msg_playlist,
-                    onPressed: () {
-                      onInteract();
-                      onOpenPlaylist();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  // More Options Menu Button
-                  PopupMenuButton<String>(
-                    icon: Icon(Icons.menu_rounded, color: itemsColor, size: 24),
-                    tooltip: L10n.of(context).msg3007c452,
-                    color: const Color(0xFF1E1E2E),
-                    onSelected: (value) {
-                      onInteract();
-                      if (value == 'subtitle_settings') {
-                        onSubtitleSettings();
-                      } else if (value == 'custom_aspect') {
-                        onCustomAspectRatio();
-                      } else if (value == 'equalizer') {
-                        onEqualizer();
-                      } else if (value == 'background') {
-                        onBackground();
-                      } else if (value == 'sleep_timer') {
-                        onSleepTimer();
-                      } else if (value == 'progress_always') {
-                        onToggleProgressAlwaysShow?.call();
-                      } else if (value == 'playback_info') {
-                        onPlaybackInfo?.call();
-                      } else if (value == 'gesture_settings') {
-                        onGestureSettings?.call();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem<String>(
-                        value: 'custom_aspect',
-                        child: Row(
-                          children: [
-                            Icon(Icons.aspect_ratio_rounded, size: 20, color: Colors.white),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).msg_custom_aspect_ratio,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'equalizer',
-                        child: Row(
-                          children: [
-                            Icon(Icons.equalizer_rounded, size: 20, color: Colors.white),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).msgb7c87215,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'background',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.headphones_rounded,
-                              size: 20,
-                              color: isBackgroundActive ? accentColor : Colors.white,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).msg_background_play,
-                              style: TextStyle(
-                                color: isBackgroundActive ? accentColor : Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'sleep_timer',
-                        child: Row(
-                          children: [
-                            Icon(Broken.timer, size: 20, color: Colors.white),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).msg_sleep_timer,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'subtitle_settings',
-                        child: Row(
-                          children: [
-                            Icon(Icons.subtitles_rounded, size: 20, color: Colors.white),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).msg_subtitle_menu,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'progress_always',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.timeline_rounded,
-                              size: 20,
-                              color: progressAlwaysShow ? accentColor : Colors.white,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).ui_video_progress_always_show,
-                              style: TextStyle(
-                                color: progressAlwaysShow ? accentColor : Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'playback_info',
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.info_outline_rounded,
-                              size: 20,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              L10n.of(context).video_playback_info,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (onGestureSettings != null)
-                        PopupMenuItem<String>(
-                          value: 'gesture_settings',
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.swipe_up_rounded,
-                                size: 20,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                L10n.of(context).gesture_settings,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
             ),
           ),
         ),

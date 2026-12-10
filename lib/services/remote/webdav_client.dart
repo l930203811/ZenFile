@@ -1,3 +1,4 @@
+import '../network_connections_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -86,6 +87,11 @@ class WebDavRemoteClient extends RemoteClient {
   HttpClient _createHttpClient() {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 15);
+    client.idleTimeout = const Duration(seconds: 5);
+    client.maxConnectionsPerHost = 6;
+    if (!_useProxy) {
+      client.findProxy = (_) => 'DIRECT';
+    }
     if (_useProxy) {
       client.connectionFactory = (uri, _, __) async {
         final sock = await Socks5Socket.connectViaSocks5(
@@ -223,6 +229,7 @@ class WebDavRemoteClient extends RemoteClient {
     String path, {
     bool forceRefresh = false,
   }) async {
+    if (isCancelled) resetCancel();
     var normalizedPath = path;
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
@@ -564,8 +571,9 @@ class WebDavRemoteClient extends RemoteClient {
   Future<void> downloadFile(
     String remotePath,
     String localPath,
-    Function(double progress) onProgress,
-  ) async {
+    Function(double progress) onProgress, {
+    int? expectedSize,
+  }) async {
     final response = await _followRedirectGet(
       _baseUrl + Uri.encodeFull(remotePath),
     );
@@ -573,7 +581,11 @@ class WebDavRemoteClient extends RemoteClient {
       throw Exception('WebDAV download error: ${response.statusCode}');
     }
 
-    final totalSize = response.contentLength;
+    // content-length 缺失（chunked 响应）时退回调用方提供的 expectedSize，
+    // 否则整个下载期间进度回调不触发（弹窗内圈停 0、速率冻结）。
+    final totalSize = response.contentLength > 0
+        ? response.contentLength
+        : (expectedSize ?? 0);
     final file = File(localPath);
     final sink = file.openWrite();
     int downloaded = 0;
@@ -589,7 +601,8 @@ class WebDavRemoteClient extends RemoteClient {
         // IOSink 内存缓冲，网速快于磁盘时进度到 100% 文件却还没落盘——弹窗关了、
         // 顶部进度条还在跑、目录里迟迟看不到文件（close() 在补排空整个缓冲）。
         // 周期 flush 让缓冲恒 ≤4MB：进度即真实落盘进度，收尾 close 近乎瞬时。
-        if (sinceFlush >= 4 * 1024 * 1024) {
+        final downloadFlushThreshold = _useProxy ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
+        if (sinceFlush >= downloadFlushThreshold) {
           await sink.flush();
           sinceFlush = 0;
         }
@@ -648,6 +661,39 @@ class WebDavRemoteClient extends RemoteClient {
     }
   }
 
+  Future<void> _cleanupAbortedUpload(String remotePath) async {
+    var normalizedPath = remotePath;
+    if (!normalizedPath.startsWith('/')) {
+      normalizedPath = '/$normalizedPath';
+    }
+    final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final auth = _authHeader();
+    final delays = <int>[150, 800, 2000, 4000, 6000];
+    for (final delayMs in delays) {
+      await Future.delayed(Duration(milliseconds: delayMs));
+      HttpClient? cleanupClient;
+      try {
+        cleanupClient = _createHttpClient();
+        final req = await cleanupClient.openUrl('DELETE', targetUrl);
+        if (auth.isNotEmpty) {
+          req.headers.set('Authorization', auth);
+        }
+        final resp = await req.close().timeout(const Duration(seconds: 10));
+        final code = resp.statusCode;
+        await resp.drain();
+        if (code == 200 || code == 204 || code == 404) {
+          break;
+        }
+      } catch (_) {
+      } finally {
+        try {
+          cleanupClient?.close(force: true);
+        } catch (_) {}
+      }
+    }
+    NetworkConnectionsService.onAbortedUploadCleaned?.call();
+  }
+
   @override
   Future<void> uploadFile(
     String localPath,
@@ -655,8 +701,9 @@ class WebDavRemoteClient extends RemoteClient {
     Function(double progress) onProgress,
   ) async {
     final localFile = File(localPath);
-    if (!localFile.existsSync())
+    if (!localFile.existsSync()) {
       throw Exception('Local file not found: $localPath');
+    }
 
     final totalSize = await localFile.length();
 
@@ -687,14 +734,6 @@ class WebDavRemoteClient extends RemoteClient {
     try {
       while (true) {
         if (isCancelled) {
-          // 立即中断底层 socket，停止上传，避免"取消后仍传输十几秒"与挂起连接。
-          try {
-            request.abort();
-          } catch (_) {}
-          // 取消上传：删除服务端尚未完成的半截目标文件，避免留下残缺文件。
-          try {
-            await delete(remotePath, false);
-          } catch (_) {}
           throw Exception('Cancelled');
         }
         final n = await raf.readInto(readBuffer);
@@ -720,6 +759,9 @@ class WebDavRemoteClient extends RemoteClient {
         }
       }
 
+      if (isCancelled) {
+        throw Exception('Cancelled');
+      }
       await request.flush();
       final response = await request.close();
       await response.drain();
@@ -728,6 +770,19 @@ class WebDavRemoteClient extends RemoteClient {
         throw Exception('WebDAV upload error: ${response.statusCode}');
       }
       onProgress(1.0);
+    } catch (e) {
+      if (isCancelled) {
+        // 立即中断底层 socket，停止上传，避免"取消后仍传输十几秒"与挂起连接。
+        try {
+          request.abort();
+        } catch (_) {}
+        // 取消上传：删除服务端尚未完成的半截目标文件，避免留下残缺文件。
+        // abort 后服务端可能仍在处理写入，同步 delete 常以 409/423 失败——
+        // 改为异步延迟重试 DELETE（150ms→6s 退避），清完回调刷新目录。
+        unawaited(_cleanupAbortedUpload(normalizedPath));
+        throw Exception('Cancelled');
+      }
+      rethrow;
     } finally {
       await raf.close();
       _activeUploadRequest = null;

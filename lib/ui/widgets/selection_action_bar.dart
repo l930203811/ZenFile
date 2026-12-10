@@ -280,15 +280,26 @@ class SelectionActionBar extends StatelessWidget {
                         }
                       } else if (action == 'extract') {
                         final selectedPaths = provider.selectedPaths.toList();
-                        final archivePath = selectedPaths.firstWhere(
-                          (p) => FileUtils.isArchive(p),
-                          orElse: () => '',
-                        );
-                        if (archivePath.isNotEmpty) {
-                          await provider.extractArchiveDirectly(
-                            context,
-                            archivePath,
+                        // zip:// 条目（压缩包内浏览）多选：必须分流到
+                        // extractZipEntriesToParent（解压到 zip 所在真实父目录）。
+                        // 直接 extractArchiveDirectly 会被其 zip:// 早退静默吞掉
+                        // ——表现为「点了解压什么都没发生」，v1 缺失此分流。
+                        if (selectedPaths.any((p) => p.startsWith('zip://'))) {
+                          final ok = await provider.extractZipEntriesToParent(
+                            selectedPaths,
                           );
+                          if (ok && context.mounted) provider.clearSelection();
+                        } else {
+                          final archivePath = selectedPaths.firstWhere(
+                            (p) => FileUtils.isArchive(p),
+                            orElse: () => '',
+                          );
+                          if (archivePath.isNotEmpty) {
+                            await provider.extractArchiveDirectly(
+                              context,
+                              archivePath,
+                            );
+                          }
                         }
                       } else if (action == 'archive') {
                         // 缓存选中路径，避免弹窗异步过程中 selectedPaths 被其他操作修改

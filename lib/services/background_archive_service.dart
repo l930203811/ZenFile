@@ -14,6 +14,7 @@ import 'package:zenfile/l10n/generated/app_localizations.dart';
 import '../providers/file_manager_provider.dart';
 import '../services/root_shizuku_service.dart';
 import 'archive_service.dart';
+import 'media_scanner_service.dart';
 import 'package:provider/provider.dart';
 import '../core/navigator_key.dart';
 import '../ui/widgets/background_operation_progress_dialog.dart';
@@ -377,7 +378,11 @@ class BackgroundArchiveService {
 
     if (ctx != null) {
       try {
-        if (Navigator.canPop(ctx)) {
+        // isCurrent 守卫：弹窗可能已被自身（operation == null 的自关 postFrame）
+        // 或其他路径 pop 掉——此时 pop 该 ctx 只会误弹下层页面（全屏 push 的
+        // 分类页等）。只有本弹窗仍是栈顶活跃路由时才 pop。
+        final route = ModalRoute.of(ctx);
+        if (route != null && route.isCurrent && Navigator.canPop(ctx)) {
           Navigator.pop(ctx);
           return;
         }
@@ -666,7 +671,22 @@ class BackgroundArchiveService {
             _updateNotification(operation);
           }
         } else if (status == 'completed') {
-          _onOperationComplete(context, operation, L10n.of(context).msg1f216eda);
+          // 解压产物主动触发系统媒体扫描：普通写盘不会自动进 MediaStore，
+          // 相册能否显示取决于后续有没有别的全局扫描机会（重启/相机等）。
+          // 扫描需在主隔离区（isolate 内 MethodChannel 不可用），故放在完成
+          // 回调而非解压任务里；压缩产物非媒体文件，跳过。
+          if (!operation.isCompression && operation.destinationDir != null) {
+            unawaited(
+              MediaScannerService.scanPaths([operation.destinationDir!]),
+            );
+          }
+          // 与 error 分支一致：解压完成回调经 isolate + 350ms 延迟才触发，
+          // 从分类页压缩包入口传入的 context 此时常已 unmount（对话框关闭 / 页面
+          // 切换）。用 effectiveContextOf 退回全局根 context，否则第848行
+          // context.mounted=false 会吞掉「是否打开所在位置」弹窗（浏览页 context
+          // 一直存活故正常，这正是两个入口表现不一致的根因）。
+          final ctx = effectiveContextOf(context);
+          _onOperationComplete(ctx, operation, L10n.of(ctx).msg1f216eda);
         } else if (status == 'error') {
           final error = message['error'] as String;
           final code = message['code'] as String? ?? 'other';
@@ -760,6 +780,10 @@ class BackgroundArchiveService {
   void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message,
       {bool isError = false, String errorCode = 'other', bool silent = false}) async {
     if (activeOperation.value == null) return;
+
+    // 入口再兜一次底：分类页等入口的 context 可能在「回调触发」到「本方法执行」
+    // 之间失效。统一解析到全局根 context，保证完成/失败提示在任何入口都能显示。
+    context = effectiveContextOf(context);
 
     // 在 async gap 之前捕获所有需要的上下文引用
     final scaffoldMessenger = _scaffoldMessenger ?? ScaffoldMessenger.of(context);

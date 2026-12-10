@@ -1428,7 +1428,7 @@
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "显示以点(.)开头的系统文件和文件夹",
+  "msg7e7765b6": "显示以点(.)开头的系统文件和文件夹，分类页同步生效",
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3706,8 +3706,6 @@
   "ui_filter_by_category": "按类别过滤",
   "ui_all_files": "全部",
   "ui_filter_others": "其它",
-  "ui_filter_dot_prefixed_title": "排除点开头文件（回收站）",
-  "ui_filter_dot_prefixed_desc": "过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。",
   "ui_remember_filter": "记住过滤",
   "msg_remember_filter_desc": "关闭后仅本次生效",
   "ui_app_icon": "应用图标",

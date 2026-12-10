@@ -529,7 +529,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   bool _isImage(String name) {
     final ext = FileUtils.effectiveExtensionWithDot(name);
-    return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.avif'].contains(ext);
+    return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.avif', '.jxl'].contains(ext);
   }
 
   bool _isVideo(String name) {

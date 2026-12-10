@@ -1505,13 +1505,24 @@ class SmbService {
             null
         )
         val maxWrite = entry.connection.getNegotiatedProtocol().getMaxWriteSize()
-        // chunkSize 用 1MB（而非 256KB），与 window=4 配合实现 4MB 在途数据。
-        // 更大的 chunk 减少请求次数，降低协议开销；window=4 在吞吐与服务器负载间平衡。
+        // chunkSize 用 1MB（而非 256KB）。注意 smbj 0.14.0 的
+        // SMB2MultiCreditPacket.getPayloadSize() 硬编码 65536：每个 1MB
+        // writeAsync 会在内部拆成 16 条 64KB 消息（与协商 Large MTU 无关）。
         val chunkSize = if (maxWrite < 1024 * 1024) maxWrite else 1024 * 1024
-        val window = 4
-        val raf = localFile.inputStream().buffered(chunkSize * 2)
-        val pending = java.util.ArrayDeque<Future<Long>>()
-        val buf = ByteArray(chunkSize)
+        // window=6（6MB 在途）：用户实测 window=4 时速率锯齿、下载稳定。服务端
+        // 上传落盘要刷页缓存，刷盘低谷会排空在途窗口造成锯齿，加深窗口吸收；
+        // WRITE 响应仅十几个字节，不存在下载那种响应洪峰。window=6 上限 96 条
+        // 64KB 消息，仍在 SMB2 credit 语义内由服务端自然限流。
+        val window = 6
+        // 本地读预取 4MB：磁盘偶发读停顿（闪存 GC）不再直接排空网络在途窗口。
+        val raf = localFile.inputStream().buffered(chunkSize * 4)
+        // 缓冲池替代每块 copyOf：writeAsync 在 send 线程序列化时才把数据拷进
+        // 报文（writeTo 晚于调用返回），调用返回后立即复用不安全——回收时机是
+        // Future 完成（响应已到 ⇒ 已发送）。100MB/s 时旧写法每秒分配 ~100MB
+        // 的 1MB 副本，ART 周期性 GC 是速率锯齿的另一来源。
+        val pool = java.util.ArrayDeque<ByteArray>()
+        repeat(window + 2) { pool.add(ByteArray(chunkSize)) }
+        val pending = java.util.ArrayDeque<Pair<ByteArray, Future<Long>>>()
         var offset = 0L
         var uploaded: Long = 0
         var cancelled = false
@@ -1519,20 +1530,29 @@ class SmbService {
         try {
             while (true) {
                 while (pending.size < window) {
+                    val buf = pool.pollFirst() ?: break
                     val n = raf.read(buf)
-                    if (n <= 0) break
-                    // 每笔请求用独立副本，避免复用 buf 与在途异步写竞争
-                    val data = buf.copyOf(n)
-                    pending.add(file.writeAsync(data, offset, data.size, data.size))
+                    if (n <= 0) { pool.addFirst(buf); break }
+                    // writeAsync 真实签名是 (data, fileOffset, bufferOffset, length)：
+                    // 内部构造 ArrayByteChunkProvider(data, bufferOffset, remaining,
+                    // fileOffset)。bufferOffset 必须传 0（从缓冲区开头读），
+                    // length 传实际读到的 n——此前误把长度传给 bufferOffset，
+                    // 解码器从数组末尾开始读，System.arraycopy 越界
+                    // （srcPos=src.length=1048576, dst.length=65536），SMB 上传
+                    // 一发请求即崩。
+                    pending.add(buf to file.writeAsync(buf, offset, 0, n))
                     offset += n
                 }
                 if (pending.isEmpty()) break
+                val (usedBuf, future) = pending.removeFirst()
                 try {
-                    uploaded += pending.removeFirst().get()
+                    uploaded += future.get()
                 } catch (e: Exception) {
                     if (isCancelled(sessionId)) { cancelled = true; break }
                     throw e
                 }
+                // 响应已到 ⇒ 报文早已序列化发出，缓冲区安全回收复用。
+                pool.addLast(usedBuf)
                 transferProgress[sessionId] = uploaded
                 if (isCancelled(sessionId)) { cancelled = true; break }
             }
@@ -1559,8 +1579,15 @@ class SmbService {
         val localFile = java.io.File(localPath)
         localFile.parentFile?.mkdirs()
         val maxRead = entry.connection.getNegotiatedProtocol().getMaxReadSize()
-        val chunkSize = if (maxRead < 256 * 1024) maxRead else 256 * 1024
-        val window = 16
+        // 与上传对称：单请求 1MB + window=4，在途数据量仍是 4MB，但请求数从 16 降到 4。
+        //
+        // 原实现 256KB × window=16 会让服务器同时回送 16 份 SMB2 READ 响应。
+        // 这与此前上传 window=16 的瓶颈同源：飞牛等 NAS 上 16 路并发响应形成
+        // 洪峰，协议开销/重传吞掉带宽，下载速率上不去。放大单请求到 1MB 并把
+        // 窗口降到 4，既减少服务端压力，又保持 4MB 在途数据跑满千兆。
+        // 若服务器协商的 maxRead 小于 1MB，则按上限收敛（短读 EOF 判断仍成立）。
+        val chunkSize = if (maxRead < 1024 * 1024) maxRead else 1024 * 1024
+        val window = 4
         val out = localFile.outputStream()
         val pending = java.util.ArrayDeque<Pair<Future<SMB2ReadResponse>, Long>>()
         val completed = java.util.ArrayDeque<Pair<Long, ByteArray>>()

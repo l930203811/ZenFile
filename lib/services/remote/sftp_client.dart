@@ -528,18 +528,23 @@ class SftpRemoteClient extends RemoteClient {
   }
 
   @override
-  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress) async {
+  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress, {int? expectedSize}) async {
     if (_useNative && _nativeSessionId != null) {
       return _nativeDownloadFile(remotePath, localPath, onProgress);
     }
     if (_sftpClient == null) throw Exception('SFTP not connected');
 
-    // stat 获取文件大小，用于划分并行区间与进度报告（5s 超时）
+    // stat 获取文件大小，用于划分并行区间与进度报告（5s 超时）。
+    // stat 超时/失败时退回调用方传入的 expectedSize，避免整个下载期间
+    // 进度回调不触发（弹窗内圈停 0、速率冻结）。
     int totalSize = 0;
     try {
       final stat = await _sftpClient!.stat(remotePath).timeout(const Duration(seconds: 5));
       totalSize = stat.size ?? 0;
     } catch (_) {}
+    if (totalSize <= 0 && expectedSize != null && expectedSize > 0) {
+      totalSize = expectedSize;
+    }
 
     // 无法获知大小、空文件、或文件过小不值得多开连接握手 → 退化为单连接顺序流。
     // 流式代理目标（.partial）必须【严格顺序落盘】：并行分段下载会先

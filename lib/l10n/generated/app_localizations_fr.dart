@@ -1225,7 +1225,7 @@ class L10nFr extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'Afficher les fichiers et dossiers système commençant par un point (.)';
+      'Afficher les fichiers et dossiers système commençant par un point (.) ; s\'applique aussi aux pages de catégories';
 
   @override
   String get msg86f3d70f =>
@@ -3355,14 +3355,6 @@ class L10nFr extends L10n {
 
   @override
   String get ui_filter_others => 'Autres';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'Exclure les fichiers commençant par un point (corbeille)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'Filtre les fichiers et dossiers dont le nom commence par un point (ex. corbeilles). Désactivez pour afficher les éléments masqués comme d\'habitude.';
 
   @override
   String get ui_remember_filter => 'Mémoriser le filtre';

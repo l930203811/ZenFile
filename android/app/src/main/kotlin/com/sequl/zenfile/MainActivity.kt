@@ -23,6 +23,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Handler
 import android.os.Looper
+import android.media.MediaScannerConnection
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.KeyEvent
@@ -35,6 +36,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.io.RandomAccessFile
 import java.io.ByteArrayOutputStream
 import java.io.BufferedOutputStream
 import java.util.zip.ZipEntry
@@ -732,6 +734,21 @@ class MainActivity : AudioServiceFragmentActivity() {
         // HEIC/HEIF 安全解码（issue #61）：绕开 engine 的 AndroidImageGenerator，
         // 否则 Java 解码异常会让 engine 在 FML_CHECK 处直接 SIGABRT。
         HeifDecoderBridge.registerChannel(flutterEngine.dartExecutor.binaryMessenger)
+        // 系统媒体扫描：App 直接 File I/O 写入公共目录的新文件（复制/剪切、
+        // 裁剪保存、解压产物）不会自动进 MediaStore，相册是否显示取决于后续
+        // 有没有别的触发扫描的机会。写盘完成后由 Dart 侧调 scanFile 主动索引
+        // （与 ES 文件管理器等行为一致）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.sequl.zenfile/media_scanner").setMethodCallHandler { call, result ->
+            if (call.method == "scan") {
+                val paths = call.argument<List<String>>("paths") ?: emptyList()
+                if (paths.isNotEmpty()) {
+                    MediaScannerConnection.scanFile(this, paths.toTypedArray(), null, null)
+                }
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         pdfRendererChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PDF_RENDERER_CHANNEL)
         pdfRendererChannel?.setMethodCallHandler { call, rawResult ->
             val result = rawResult.replyOnce()
@@ -3739,11 +3756,23 @@ class MainActivity : AudioServiceFragmentActivity() {
         try {
             retriever.setDataSource(filePath)
             val bitmap: Bitmap? = if (isVideo) {
-                // 视频容器封面优先：MP4（moov/udta/covr 原子）与 MKV（COVER_ART 附件）
-                // 常内嵌海报图，MediaMetadataRetriever.embeddedPicture 可直接读取。
-                // 有封面（如电影海报）用封面，无封面回退首帧（decodeVideoFrame）。
+                // 视频容器封面优先：MP4（moov/udta/covr 原子）与 MKV（Attachments
+                // 附件）常内嵌海报图。有封面（如电影海报）用封面，无封面回退首帧
+                // （decodeVideoFrame）。
                 val embedded = retriever.embeddedPicture
-                val cover = if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                var cover = if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                // Android 两个提取器对内嵌封面都残缺：MP4 extractor 对
+                // moov/udta/meta/ilst/covr 支持残缺；MatroskaExtractor 则完全不
+                // 解析 Attachments 附件区——embeddedPicture 对 MKV 视频同样返回
+                // null（用户反馈「只能获取到标题，没有获取到封面」）。按容器类型
+                // 手动解析兜底：MP4 走 box 树，MKV 走 EBML 附件区。
+                if (cover == null) {
+                    val containerCover = parseMp4CoverArt(filePath)
+                        ?: parseMkvCoverArt(filePath)
+                    if (containerCover != null) {
+                        cover = decodeSampled(containerCover, thumbMaxSize)
+                    }
+                }
                 cover ?: decodeVideoFrame(retriever)
             } else {
                 val embedded = retriever.embeddedPicture
@@ -3762,6 +3791,279 @@ class MainActivity : AudioServiceFragmentActivity() {
             retriever.release()
         }
     }
+
+    // ── MP4 容器内嵌封面（covr 原子）手动解析 ───────────────────────────
+    //
+    // ## 为什么不用 MediaMetadataRetriever.embeddedPicture
+    // MP4 extractor 对 `moov/udta/meta/ilst/covr` 原子支持残缺；Matroska
+    // extractor 则完全不解析 Attachments 附件区——MP4/MKV 视频内嵌海报
+    // embeddedPicture 普遍返回 null（用户反馈「只能获取到标题，没有获取到
+    // 封面」），它基本只对 MP3/M4A 等音频内嵌图生效。
+    //
+    // 实现：RandomAccessFile 按 box 树逐级 seek——不认识的 box 只读 8/16 字节
+    // header 就跳过，不搬运整段数据；moov 在文件尾（非 faststart）同样能读到，
+    // O(深度) 次 seek 完成，无大块内存分配。
+    private class Mp4Box(val contentOffset: Long, val contentSize: Long)
+
+    private fun readUInt32(raf: RandomAccessFile): Long {
+        val b = ByteArray(4)
+        raf.readFully(b)
+        return ((b[0].toLong() and 0xFF) shl 24) or ((b[1].toLong() and 0xFF) shl 16) or
+            ((b[2].toLong() and 0xFF) shl 8) or (b[3].toLong() and 0xFF)
+    }
+
+    private fun readBoxType(raf: RandomAccessFile): String {
+        val b = ByteArray(4)
+        raf.readFully(b)
+        return String(b, Charsets.US_ASCII)
+    }
+
+    /** 在 [start, start+span) 范围内扫描同级 box，返回第一个类型为 [type] 的 box 内容区。 */
+    private fun findMp4Box(raf: RandomAccessFile, start: Long, span: Long, type: String): Mp4Box? {
+        var pos = start
+        val end = start + span
+        while (pos + 8 <= end) {
+            raf.seek(pos)
+            var size = readUInt32(raf)
+            val boxType = readBoxType(raf)
+            var headerLen = 8L
+            if (size == 1L) {
+                // 64 位 largesize：紧跟 8 字节真实大小
+                val hi = readUInt32(raf)
+                val lo = readUInt32(raf)
+                size = (hi shl 32) or lo
+                headerLen = 16L
+            } else if (size == 0L) {
+                // size==0：box 延伸到扫描范围末尾
+                size = end - pos
+            }
+            if (size < headerLen || pos + size > end) return null // 损坏结构，终止
+            if (boxType == type) {
+                return Mp4Box(pos + headerLen, size - headerLen)
+            }
+            pos += size
+        }
+        return null
+    }
+
+    /**
+     * 解析 MP4（mp4/m4v/mov/m4a）内嵌封面图，返回图片原始字节（JPEG/PNG）；
+     * 无封面或结构异常返回 null。
+     *
+     * 封面路径：`moov/udta/meta/ilst/covr/data`（部分封装器省略 udta，
+     * 依次尝试两条路径）。`meta` 与 `data` 均为 FullBox：version+flags 占
+     * 4 字节；`data` 内容布局为 version/flags(4) + 类型指示(4，13=JPEG、
+     * 14=PNG) + locale(4) + 图像字节。
+     */
+    private fun parseMp4CoverArt(filePath: String): ByteArray? {
+        val ext = filePath.substringAfterLast('.', "").lowercase()
+        if (ext !in setOf("mp4", "m4v", "mov", "m4a")) return null
+        return try {
+            RandomAccessFile(filePath, "r").use { raf ->
+                val moov = findMp4Box(raf, 0, raf.length(), "moov") ?: return null
+                val udta = findMp4Box(raf, moov.contentOffset, moov.contentSize, "udta")
+                // 首选 moov/udta/meta/ilst，缺 udta 时尝试 moov/meta/ilst
+                val meta = if (udta != null) {
+                    findMp4Box(raf, udta.contentOffset, udta.contentSize, "meta")
+                        ?: findMp4Box(raf, moov.contentOffset, moov.contentSize, "meta")
+                } else {
+                    findMp4Box(raf, moov.contentOffset, moov.contentSize, "meta")
+                } ?: return null
+                // meta 是 FullBox：version(1)+flags(3) 占 4 字节，ilst 从 content+4 开始
+                val ilst = findMp4Box(raf, meta.contentOffset + 4, (meta.contentSize - 4).coerceAtLeast(0), "ilst")
+                    ?: return null
+                val covr = findMp4Box(raf, ilst.contentOffset, ilst.contentSize, "covr") ?: return null
+                val data = findMp4Box(raf, covr.contentOffset, covr.contentSize, "data") ?: return null
+                // data 内容：version/flags(4) + 类型指示(4) + locale(4) + 图像字节；
+                // 类型指示 13=JPEG、14=PNG（其余类型对缩略图无意义，不取）。
+                if (data.contentSize <= 8 || data.contentSize > 32L * 1024 * 1024) return null
+                raf.seek(data.contentOffset + 4)
+                val typeIndicator = readUInt32(raf)
+                if (typeIndicator != 13L && typeIndicator != 14L) return null
+                val imgLen = (data.contentSize - 8).toInt()
+                val buf = ByteArray(imgLen)
+                raf.seek(data.contentOffset + 8) // 跳过 version/flags + locale
+                raf.readFully(buf)
+                buf
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ── MKV 容器内嵌封面（Attachments 附件）手动解析 ────────────────────
+    //
+    // AOSP MatroskaExtractor（media/module/extractors/mkv）只处理音视频轨道，
+    // **完全不解析 MKV 的 Attachments 附件区**（无任何 cover art 逻辑），所以
+    // embeddedPicture 对 MKV 视频一律返回 null。这里手动扫 EBML 找附件封面。
+    //
+    // 实现：RandomAccessFile 顺序扫描 EBML 元素头（ID vint + size vint），
+    // Segment 层只找 Attachments（0x1941A469），在其 AttachedFile（0x61A7）里
+    // 读 FileName/FileMimeType/FileData；命中 image/* 附件返回原始字节，同名
+    // 约定 cover 开头的附件优先。只 seek 元素头不搬运数据，Attachments 之外的
+    // 顶层元素（Cluster 等）按 size 直接跳过，O(元素数) 次 seek 完成。
+    private class MkvElement(val contentOffset: Long, val contentEnd: Long, val unknownSize: Boolean)
+
+    private class MkvHeader(val id: ByteArray, val contentOffset: Long, val contentEnd: Long, val unknownSize: Boolean)
+
+    private class MkvAttachment(
+        var name: String? = null,
+        var mime: String? = null,
+        var dataOffset: Long = -1,
+        var dataLen: Long = 0,
+    )
+
+    private val MKV_ID_SEGMENT = byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67)       // Segment
+    private val MKV_ID_ATTACHMENTS = byteArrayOf(0x19, 0x41, 0xA4.toByte(), 0x69) // Attachments
+    private val MKV_ID_ATTACHED_FILE = byteArrayOf(0x61, 0xA7.toByte())     // AttachedFile
+    private val MKV_ID_FILE_NAME = byteArrayOf(0x46, 0x6E)                  // FileName
+    private val MKV_ID_FILE_MIME = byteArrayOf(0x46, 0x60)                  // FileMimeType
+    private val MKV_ID_FILE_DATA = byteArrayOf(0x46, 0x5C)                  // FileData
+
+    /** 读取一个 EBML 元素头（ID vint + size vint），返回定位信息；流结束/损坏返回 null。 */
+    private fun readMkvHeader(raf: RandomAccessFile): MkvHeader? {
+        // ── ID vint：首字节前导 0 的个数 + 1 = 总长度（1~4 字节），ID 值含标记位
+        val first = raf.read()
+        if (first < 0) return null
+        var len = 1
+        var m = 0x80
+        while (m != 0 && (first and m) == 0) {
+            m = m shr 1
+            len++
+        }
+        if (len > 4) return null // 本解析器只涉及 2~4 字节 ID
+        val id = ByteArray(len)
+        id[0] = first.toByte()
+        if (len > 1 && raf.read(id, 1, len - 1) != len - 1) return null
+        // ── size vint：独立变长整数（1~8 字节），首字节标记位不计入值
+        val sFirst = raf.read()
+        if (sFirst < 0) return null
+        var sLen = 1
+        m = 0x80
+        while (m != 0 && (sFirst and m) == 0) {
+            m = m shr 1
+            sLen++
+        }
+        if (sLen > 8) return null
+        val valueMask = (1 shl (8 - sLen)) - 1
+        var size = (sFirst and valueMask).toLong()
+        var unknown = size == valueMask.toLong() // 值位全 1 = unknown size（流式封装）
+        for (i in 1 until sLen) {
+            val b = raf.read()
+            if (b < 0) return null
+            unknown = unknown && b == 0xFF
+            size = (size shl 8) or b.toLong()
+        }
+        val payloadStart = raf.filePointer
+        return MkvHeader(
+            id,
+            payloadStart,
+            if (unknown) Long.MAX_VALUE else payloadStart + size,
+            unknown,
+        )
+    }
+
+    /** 在 [start,end) 内顺序扫描，返回首个 id 匹配 [want] 的元素；未找到返回 null。 */
+    private fun findMkvElement(raf: RandomAccessFile, start: Long, end: Long, want: ByteArray): MkvElement? {
+        var pos = start
+        while (pos < end) {
+            raf.seek(pos)
+            val h = readMkvHeader(raf) ?: return null
+            val contentEnd = if (h.unknownSize) end else h.contentEnd
+            if (h.id.contentEquals(want)) return MkvElement(h.contentOffset, contentEnd, h.unknownSize)
+            // 不认识的元素按 size 跳过；unknown size（通常是流式 Cluster）无法跳过则放弃
+            if (h.unknownSize || contentEnd <= pos) return null
+            pos = contentEnd
+        }
+        return null
+    }
+
+    /**
+     * 解析 MKV（mkv/webm/mka）内嵌封面附件，返回图片原始字节；无附件或结构
+     * 异常返回 null。路径：Segment/Attachments/AttachedFile，取 mime 为
+     * image/jpeg|png|webp|gif 的附件，文件名 cover 开头的优先（mkvtoolnix 约定）。
+     */
+    private fun parseMkvCoverArt(filePath: String): ByteArray? {
+        val ext = filePath.substringAfterLast('.', "").lowercase()
+        if (ext !in setOf("mkv", "webm", "mka")) return null
+        return try {
+            RandomAccessFile(filePath, "r").use { raf ->
+                val fileEnd = raf.length()
+                val segment = findMkvElement(raf, 0L, fileEnd, MKV_ID_SEGMENT) ?: return null
+                val attachments = findMkvElement(raf, segment.contentOffset, segment.contentEnd, MKV_ID_ATTACHMENTS)
+                    ?: return null
+                // 遍历 AttachedFile：收集 name/mime/data 位置，选最优附件后再读数据
+                var pos = attachments.contentOffset
+                val end = attachments.contentEnd
+                var best: MkvAttachment? = null
+                while (pos < end) {
+                    raf.seek(pos)
+                    val h = readMkvHeader(raf) ?: break
+                    val contentEnd = if (h.unknownSize) end else h.contentEnd
+                    if (h.id.contentEquals(MKV_ID_ATTACHED_FILE)) {
+                        val att = MkvAttachment()
+                        var ok = true
+                        var p = h.contentOffset
+                        while (p < contentEnd) {
+                            raf.seek(p)
+                            val sub = readMkvHeader(raf)
+                            if (sub == null) {
+                                ok = false
+                                break
+                            }
+                            val subEnd = if (sub.unknownSize) contentEnd else sub.contentEnd
+                            when {
+                                sub.id.contentEquals(MKV_ID_FILE_NAME) -> {
+                                    val b = ByteArray(subEnd.subLength(sub.contentOffset).toInt())
+                                    raf.seek(sub.contentOffset)
+                                    raf.readFully(b)
+                                    att.name = String(b, Charsets.UTF_8).trim()
+                                }
+                                sub.id.contentEquals(MKV_ID_FILE_MIME) -> {
+                                    val b = ByteArray(subEnd.subLength(sub.contentOffset).toInt())
+                                    raf.seek(sub.contentOffset)
+                                    raf.readFully(b)
+                                    att.mime = String(b, Charsets.US_ASCII).trim()
+                                }
+                                sub.id.contentEquals(MKV_ID_FILE_DATA) -> {
+                                    att.dataOffset = sub.contentOffset
+                                    att.dataLen = subEnd - sub.contentOffset
+                                }
+                            }
+                            if (subEnd <= p) {
+                                ok = false
+                                break
+                            }
+                            p = subEnd
+                        }
+                        val mime = att.mime?.lowercase()
+                        val isImage = mime == "image/jpeg" || mime == "image/png" ||
+                            mime == "image/webp" || mime == "image/gif"
+                        if (ok && isImage && att.dataOffset >= 0 &&
+                            att.dataLen in 1..(32L * 1024 * 1024)
+                        ) {
+                            val current = best
+                            val attIsCover = att.name?.startsWith("cover", ignoreCase = true) == true
+                            val bestIsCover = current?.name?.startsWith("cover", ignoreCase = true) == true
+                            if (current == null || (attIsCover && !bestIsCover)) best = att
+                        }
+                    }
+                    if (contentEnd <= pos) break
+                    pos = contentEnd
+                }
+                val chosen = best ?: return null
+                val buf = ByteArray(chosen.dataLen.toInt())
+                raf.seek(chosen.dataOffset)
+                raf.readFully(buf)
+                buf
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** [end]-[start] 的安全差值（负数归零）。 */
+    private fun Long.subLength(start: Long): Long = (this - start).coerceAtLeast(0)
 
     /** 取出视频的一帧并缩到 [thumbMaxSize]。 */
     private fun decodeVideoFrame(retriever: MediaMetadataRetriever): Bitmap? {

@@ -1382,7 +1382,7 @@
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "Afficher les fichiers et dossiers système commençant par un point (.)",
+  "msg7e7765b6": "Afficher les fichiers et dossiers système commençant par un point (.) ; s'applique aussi aux pages de catégories",
   "@msg86f3d70f": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3591,8 +3591,6 @@
   "ui_filter_by_category": "Filtrer par catégorie",
   "ui_all_files": "Tous",
   "ui_filter_others": "Autres",
-  "ui_filter_dot_prefixed_title": "Exclure les fichiers commençant par un point (corbeille)",
-  "ui_filter_dot_prefixed_desc": "Filtre les fichiers et dossiers dont le nom commence par un point (ex. corbeilles). Désactivez pour afficher les éléments masqués comme d'habitude.",
   "ui_remember_filter": "Mémoriser le filtre",
   "msg_remember_filter_desc": "Effectif uniquement pour cette session si désactivé",
   "ui_app_icon": "Icône de l'application",

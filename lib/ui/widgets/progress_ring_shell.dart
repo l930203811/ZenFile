@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 /// 保证视觉完全一致：300×300 圆底 + 外圈（主题色 8px，整体进度）+ 内圈
 /// （绿色 5px，当前文件进度）+ 内容区水平内边距 34。
 ///
+/// 绘制层级：内容（含分隔线）在**底层**，内外进度环在**顶层**——分隔线横穿
+/// 环路径的交叠处由环盖住，线端自然融入环体（历史方案是缩短分隔线避让环，
+/// 但线 y 随内容高度变化，固定宽要么短了要么重叠，已废弃）。
+///
 /// 各弹窗只需把内部文案/按钮组织成 [children] 传进来即可，不再各自复制一份
 /// 圆环代码。
 ///
@@ -58,6 +62,16 @@ class ProgressRingShell extends StatelessWidget {
     final safeInner = inner == null
         ? null
         : (inner!.isFinite ? inner!.clamp(0.0, 1.0) : 0.0);
+    // 底环（淡色轨道）必须**预混成不透明色**：若直接用 withValues(alpha) 画，
+    // 分隔线会从半透明轨道下透出来（进度弧没走到的地方「灰色环与分隔线重叠」
+    // ——用户截图反馈）。`Color.lerp(圆底色, 环色, t)` 在纯色圆底上合成结果与
+    // alpha 混合完全一致，但轨道不透明，能真正盖住底下的分隔线。
+    final outerTrackColor = Color.lerp(
+      circleBgColor,
+      theme.colorScheme.primary,
+      0.08,
+    )!;
+    final innerTrackColor = Color.lerp(circleBgColor, innerGreen, 0.10)!;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -79,6 +93,26 @@ class ProgressRingShell extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // 内部内容区域
+            // 注意绘制顺序：内容画在**环的下面**（环在 Stack 最后），这是刻意的
+            // ——内容列里的水平分隔线会横穿内圈环路径（分隔线 y 随内容高度变化，
+            // 越靠圆上下边缘环的弦越窄，固定宽度必然与环相交）。历史上协作者
+            // 尝试过缩短分隔线避开环，但 y 不固定导致「要么短了要么长了重叠」。
+            // 现在把环画在顶层：分隔线沉底，交叠处被进度环盖住，线端自然融入
+            // 环体，任何 y 位置都成立。文字/按钮都在圆内部中央，与环路径（边缘
+            // 环带）不相交，不会被环遮挡。
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 34),
+              child: DefaultTextStyle(
+                style: const TextStyle(decoration: TextDecoration.none),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: children,
+                ),
+              ),
+            ),
+
             // 环形进度条（外圈=整体进度：淡底环 + 主题色进度环）
             // padding=strokeWidth/2（4px）：CircularProgressIndicator 的
             // stroke 以约束框圆为路径向两侧各扩半线宽，4px 时环外缘恰好
@@ -89,9 +123,8 @@ class ProgressRingShell extends StatelessWidget {
                 value: 1.0,
                 strokeWidth: 8,
                 backgroundColor: Colors.transparent,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  theme.colorScheme.primary.withValues(alpha: 0.08),
-                ),
+                // 预混不透明轨道色（见上方注释）：盖住横穿的分隔线
+                valueColor: AlwaysStoppedAnimation<Color>(outerTrackColor),
               ),
             ),
             Padding(
@@ -134,6 +167,8 @@ class ProgressRingShell extends StatelessWidget {
             ),
 
             // 环形进度条（内圈=当前文件进度，绿色系区分整体）
+            // 画在内容之上：分隔线横穿环路径的交叠处由内圈环盖住（见上方
+            // 内容区注释）。
             if (safeInner != null) ...[
               Padding(
                 padding: const EdgeInsets.all(12),
@@ -141,15 +176,14 @@ class ProgressRingShell extends StatelessWidget {
                   value: 1.0,
                   strokeWidth: 5,
                   backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    innerGreen.withValues(alpha: 0.10),
-                  ),
+                  // 预混不透明轨道色（见上方注释）：分隔线不再从灰环下透出
+                  valueColor: AlwaysStoppedAnimation<Color>(innerTrackColor),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: CircularProgressIndicator(
-                  value: safeInner!,
+                  value: safeInner,
                   strokeWidth: 5,
                   backgroundColor: Colors.transparent,
                   valueColor: AlwaysStoppedAnimation<Color>(innerGreen),
@@ -157,19 +191,6 @@ class ProgressRingShell extends StatelessWidget {
                 ),
               ),
             ],
-
-            // 内部内容区域
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 34),
-              child: DefaultTextStyle(
-                style: const TextStyle(decoration: TextDecoration.none),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: children,
-                ),
-              ),
-            ),
           ],
         ),
       ),

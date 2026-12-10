@@ -61,7 +61,16 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
         builder: (context, operation, child) {
           if (operation == null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (Navigator.canPop(context)) {
+              // ⚠️ 必须 isCurrent 守卫：服务层 _forceCloseDialog() 在
+              // activeOperation 置 null 的同一同步块里已 pop 过本弹窗。这里若只
+              // 判 canPop，pop 后的路由仍在退出动画/仍占 history，canPop 向下
+              // 找到的就是**弹窗下层页面**——全屏 push 的分类页（常驻导航栏关闭
+              // 时 MediaCategoryScreen 走根 Navigator）会被这次多余的 pop 弹掉
+              // ⇒「解压完成直接退出到分类页首页」，且页面 unmount 后完成提示
+              // SnackBar 也被 context.mounted 门槛吞掉。isCurrent 保证只有本
+              // 弹窗仍是栈顶活跃路由时才自关，下层页面绝不会被误 pop。
+              final route = ModalRoute.of(context);
+              if (route != null && route.isCurrent && Navigator.canPop(context)) {
                 Navigator.pop(context);
               }
             });

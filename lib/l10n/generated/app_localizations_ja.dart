@@ -1153,7 +1153,7 @@ class L10nJa extends L10n {
   String get msg11b1ec65 => 'ブラウズページに操作バー（戻る、進む、新規、タブ複製、上へ）を表示';
 
   @override
-  String get msg7e7765b6 => 'ドット(.)で始まるシステムファイルとフォルダを表示';
+  String get msg7e7765b6 => 'ドット(.)で始まるシステムファイルとフォルダを表示（カテゴリページにも適用）';
 
   @override
   String get msg86f3d70f => 'フォルダとファイルのカウントタイトルを表示';
@@ -3186,13 +3186,6 @@ class L10nJa extends L10n {
 
   @override
   String get ui_filter_others => 'その他';
-
-  @override
-  String get ui_filter_dot_prefixed_title => '先頭が . のファイルを除外（ごみ箱）';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      '名前が . で始まるファイルやフォルダー（ごみ箱など）をフィルターします。オフにすると隠し項目を表示できます。';
 
   @override
   String get ui_remember_filter => 'フィルターを記憶';

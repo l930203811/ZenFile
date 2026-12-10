@@ -12,6 +12,7 @@ import 'package:photo_view/photo_view_gallery.dart';
 import 'package:mime/mime.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:flutter_avif/flutter_avif.dart';
+import 'package:koni_jxl_flutter/koni_jxl_flutter.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -379,7 +380,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final mime = lookupMimeType(path);
     if (mime != null) return mime.startsWith('image/');
     // 扩展名判不出来（无扩展名 / 密文名）时才读魔数。
-    if (path.toLowerCase().endsWith('.avif')) return true;
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.avif') || lower.endsWith('.jxl')) return true;
+    // JXL 的 lookupMimeType 在部分平台返回 null，魔数兜底。
+    if (File(path).existsSync() && isJxlFile(File(path))) return true;
     return _isImageByHeaderSync(path);
   }
 
@@ -422,14 +426,21 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           bytes[11] == 0x50) {
         return true;
       }
-      // HEIC/HEIF (ftyp box 后接 brand)
+      // ISO BMFF (ftyp box 后接 brand)：HEIC/HEIF 与 AVIF 同为 ftyp 容器，
+      // 改名 / 无扩展名时靠 brand 区分，否则查看器认不出、显示格式图标。
       final brand = bytes.sublist(4, 12);
       final brandStr = String.fromCharCodes(brand);
       if (brandStr.contains('heic') ||
           brandStr.contains('heix') ||
-          brandStr.contains('mif1')) {
+          brandStr.contains('hevc') ||
+          brandStr.contains('mif1') ||
+          brandStr.contains('msf1') ||
+          brandStr.contains('avif') ||
+          brandStr.contains('avis')) {
         return true;
       }
+      // JXL 裸 codestream 签名 FF 0A（容器版 brand=jxl 已由 isJxlFile 覆盖）
+      if (bytes[0] == 0xFF && bytes[1] == 0x0A) return true;
       return false;
     } catch (_) {
       return false;
@@ -683,6 +694,20 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       } catch (_) {}
       return;
     }
+    // JXL：`image` 包与 engine 都不认识 JXL，走头部解析（只读几百字节，
+    // 不解码像素），避免回退到 FileImage 整幅解码失败、尺寸始终为 null。
+    if (isJxlFile(f)) {
+      try {
+        final header = await _readHeaderBytes(f, 1024 * 1024);
+        final info = JxlInfo.parse(header);
+        if (info.width > 0 && info.height > 0 && mounted) {
+          setState(() {
+            _imageSize = Size(info.width.toDouble(), info.height.toDouble());
+          });
+        }
+      } catch (_) {}
+      return;
+    }
     try {
       // 优先用文件头解析尺寸（零解码开销，不重复解码正在显示的图）；
       // AVIF 等 image 包不支持的格式回退到下方 provider 完整解码路径。
@@ -768,7 +793,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final double want =
         math.max(size.width, size.height) * (dpr > 2.0 ? 2.0 : dpr);
     final int side = want.clamp(720.0, _kMaxDecodeSide.toDouble()).round();
-    return imageProviderForFile(file, cacheWidth: side, cacheHeight: side);
+    // 全屏查看的 HEIC 走 PNG 无损输出，避免 JPEG(88) 二次有损压缩；缩略图
+    // 调用点不传 lossless，仍用 JPEG 保滚动性能。
+    return imageProviderForFile(
+      file,
+      cacheWidth: side,
+      cacheHeight: side,
+      lossless: true,
+    );
   }
 
   /// 当前页位图**解码后**的实际像素尺寸（photo_view 的 childSize 语义）。
@@ -785,6 +817,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       return null;
     }
     if (isAvif) return original;
+    // AVIF 全尺寸解码、位图即原始尺寸；JXL 与 HEIF 都按同一 side 降采样，
+    // 这里的 childSize 必须同步缩小，否则「适应高度 / 原始大小」会按错误的
+    // 基准计算缩放（JXL 首次进入查看器时曾表现为图片偏小）。
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final double want =
@@ -2098,7 +2133,7 @@ class _HeifStreamImageState extends State<_HeifStreamImage> {
       );
     }
     return Image(
-      image: HeifImage(file, targetSide: widget.targetSide),
+      image: HeifImage(file, targetSide: widget.targetSide, lossless: true),
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => const Center(
         child: Icon(

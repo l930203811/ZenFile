@@ -52,14 +52,18 @@ object HeifDecoderBridge {
             }
             val path = call.argument<String>("path")
             val side = call.argument<Int>("side") ?: 2048
+            // lossless=true：全屏查看用 PNG 输出，保留解码后的全部像素（相机
+            // HEIC 无损编码的图片不再被 JPEG(88) 二次有损压缩）；缩略图仍用
+            // JPEG，避免 PNG 体积/解码开销拖慢列表滚动。
+            val lossless = call.argument<Boolean>("lossless") == true
             if (path.isNullOrEmpty()) {
                 result.success(null)
                 return@setMethodCallHandler
             }
             worker.execute {
-                // decodeToJpeg 内部已捕异常；外层再兜一层，保证 result 一定被回复。
+                // decodeToBytes 内部已捕异常；外层再兜一层，保证 result 一定被回复。
                 val reply = try {
-                    decodeToJpeg(path, side.coerceIn(64, 4096))
+                    decodeToBytes(path, side.coerceIn(64, 4096), lossless)
                 } catch (_: Throwable) {
                     null
                 }
@@ -69,12 +73,16 @@ object HeifDecoderBridge {
     }
 
     /**
-     * 返回 `[bytes, width, height]`：bytes 为降采样后的 JPEG，width/height 为
-     * **原始**尺寸（供「适应高度」显示模式计算缩放，不受降采样影响）。
-     * 任何失败都返回 null。
+     * 返回 `[bytes, width, height]`：bytes 为降采样后的图像（lossless=false 用
+     * JPEG，lossless=true 用 PNG），width/height 为 **原始**尺寸（供「适应高度」
+     * 显示模式计算缩放，不受降采样影响）。任何失败都返回 null。
      */
     @SuppressLint("NewApi")
-    private fun decodeToJpeg(path: String, targetSide: Int): Map<String, Any>? {
+    private fun decodeToBytes(
+        path: String,
+        targetSide: Int,
+        lossless: Boolean,
+    ): Map<String, Any>? {
         // ImageDecoder 需要 API 28；更低版本上系统本身也不会产生 HEIC 照片。
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         val file = File(path)
@@ -114,7 +122,12 @@ object HeifDecoderBridge {
             }
 
             val out = ByteArrayOutputStream()
-            if (!target.compress(Bitmap.CompressFormat.JPEG, 88, out)) return null
+            // PNG 无损：保留解码后的全部像素，不再叠加 JPEG 量化损失。
+            // 10-bit HDR 原图在转 ARGB_8888 时已降到 8-bit（Android Bitmap 上限），
+            // 这是平台限制；对 8-bit HEIC 无损编码则是端到端无损。
+            val format = if (lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            val quality = if (lossless) 100 else 88
+            if (!target.compress(format, quality, out)) return null
             mapOf(
                 "bytes" to out.toByteArray(),
                 "width" to sourceWidth,

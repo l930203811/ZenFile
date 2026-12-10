@@ -1198,7 +1198,7 @@ class L10nAr extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'إظهار الملفات والمجلدات النظامية التي تبدأ بنقطة(.)';
+      'إظهار الملفات والمجلدات النظامية التي تبدأ بنقطة(.)؛ ينطبق أيضًا على صفحات الفئات';
 
   @override
   String get msg86f3d70f => 'إظهار رؤوس عدد المجلدات والملفات';
@@ -3282,14 +3282,6 @@ class L10nAr extends L10n {
 
   @override
   String get ui_filter_others => 'أخرى';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'استبعاد الملفات التي تبدأ بنقطة (سلة المحذوفات)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'تصفية الملفات والمجلدات التي تبدأ أسماؤها بنقطة (مثل سلات المحذوفات). أوقف الخيار لعرض العناصر المخفية كما في السابق.';
 
   @override
   String get ui_remember_filter => 'تذكر الفلتر';

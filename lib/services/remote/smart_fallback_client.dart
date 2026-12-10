@@ -37,12 +37,54 @@ class DualHostRouteTracker {
   static final Set<String> _probingNow = {};
   static final Map<String, int> _bothFailedCount = {};
   static final Map<String, SmartFallbackRemoteClient> _clients = {};
+  static final Map<String, NetworkConnectionModel> _latestConnections = {};
+  static final Map<String, int> _generations = {};
 
   static void registerClient(
     String connectionId,
     SmartFallbackRemoteClient client,
   ) {
     _clients[connectionId] = client;
+  }
+
+  static void seedConnectionIfAbsent(NetworkConnectionModel conn) {
+    _latestConnections.putIfAbsent(conn.id, () => conn);
+  }
+
+  static NetworkConnectionModel? latestConnectionFor(String connectionId) =>
+      _latestConnections[connectionId];
+
+  static void invalidateConnection(NetworkConnectionModel conn) {
+    _generations[conn.id] = (_generations[conn.id] ?? 0) + 1;
+    _latestConnections[conn.id] = conn;
+    final oldClient = _clients.remove(conn.id);
+    if (oldClient != null) {
+      oldClient._invalidated = true;
+      unawaited(oldClient.disconnect());
+    }
+    _bothFailedCount.remove(conn.id);
+    _probingNow.remove(conn.id);
+    if (conn.hasDualHost) {
+      update(conn.id, DualHostRouteState.probing);
+      unawaited(probeOnStartup(conn));
+    } else {
+      _notifiers.remove(conn.id);
+    }
+  }
+
+  static bool isLanTargetHost(String host) {
+    final h = host.trim().toLowerCase();
+    if (h.isEmpty) return false;
+    if (h == 'localhost' || h.endsWith('.local') || h.endsWith('.lan')) return true;
+    final ip = InternetAddress.tryParse(h);
+    if (ip == null) return !h.contains('.');
+    if (ip.type != InternetAddressType.IPv4) return false;
+    final b = ip.rawAddress;
+    if (b[0] == 10 || b[0] == 127) return true;
+    if (b[0] == 192 && b[1] == 168) return true;
+    if (b[0] == 172 && (b[1] >= 16 && b[1] <= 31)) return true;
+    if (b[0] == 169 && b[1] == 254) return true;
+    return false;
   }
 
   static ValueNotifier<DualHostRouteState> notifierFor(String connectionId) {
@@ -123,6 +165,7 @@ class DualHostRouteTracker {
     String scheme = 'http',
     int timeoutMs = 1600,
   }) async {
+    if (!isLanTargetHost(host)) return false;
     if (!await hasLocalPrivateInterface()) return false;
     return _pingEndpoint(
       scheme: scheme,
@@ -193,7 +236,9 @@ class DualHostRouteTracker {
 
   static Future<void> probeOnStartup(NetworkConnectionModel conn) async {
     unawaited(refreshVpnStatus());
+    conn = _latestConnections[conn.id] ?? conn;
     if (!conn.hasDualHost || _probingNow.contains(conn.id)) return;
+    final startGen = _generations[conn.id] ?? 0;
     _probingNow.add(conn.id);
     try {
       final scheme = conn.protocol == 'https' ? 'https' : 'http';
@@ -206,6 +251,7 @@ class DualHostRouteTracker {
         ),
         probeTunnelNas(conn, timeoutMs: 2000),
       ]);
+      if ((_generations[conn.id] ?? 0) != startGen) return;
       final lanOk = results[0];
       final tunnelOk = results[1];
 
@@ -241,7 +287,19 @@ class SmartFallbackRemoteClient extends RemoteClient {
   bool _primaryConnected = false;
   bool _secondaryConnected = false;
   bool _isReprobing = false;
+  bool _invalidated = false;
+  int _activeOperations = 0;
   DateTime _lastReprobeAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _updateRoute(DualHostRouteState state) {
+    if (_invalidated) return;
+    DualHostRouteTracker.update(conn.id, state);
+  }
+
+  static bool _isLogicalHttpError(Object e) {
+    final msg = e.toString().toLowerCase();
+    return msg.contains('cancelled') || msg.contains('free space') || msg.contains('not found') || msg.contains('does not exist') || msg.contains(': 401') || msg.contains(': 403') || msg.contains(': 404') || msg.contains(': 405') || msg.contains(': 409') || msg.contains(': 423');
+  }
 
   SmartFallbackRemoteClient({
     required this.conn,
@@ -249,16 +307,22 @@ class SmartFallbackRemoteClient extends RemoteClient {
     required this.secondaryClient,
   }) {
     DualHostRouteTracker.registerClient(conn.id, this);
+    if (DualHostRouteTracker.notifierFor(conn.id).value == DualHostRouteState.directLan &&
+        DualHostRouteTracker.isLanTargetHost(conn.host)) {
+      _activeClient = primaryClient;
+    }
   }
 
   RemoteClient get currentClient => _activeClient ?? secondaryClient;
   RemoteClient get _current => currentClient;
 
   void forceSwitchToPrimary() {
+    if (_invalidated) return;
     _activeClient = primaryClient;
   }
 
   void forceSwitchToSecondary() {
+    if (_invalidated) return;
     _primaryConnected = false;
     _activeClient = secondaryClient;
   }
@@ -295,24 +359,26 @@ class SmartFallbackRemoteClient extends RemoteClient {
     _activeClient = secondaryClient;
     _lastReprobeAt = DateTime.now();
     await _ensureSecondaryConnected();
-    DualHostRouteTracker.update(conn.id, DualHostRouteState.tunnelFallback);
+    _updateRoute(DualHostRouteState.tunnelFallback);
   }
 
   Future<T> _runWithFailover<T>(
     Future<T> Function(RemoteClient c) action,
   ) async {
+    if (isCancelled) throw Exception('Cancelled');
+    _activeOperations++;
+    try {
     if (_activeClient == primaryClient) {
-      if (!await DualHostRouteTracker.hasLocalPrivateInterface()) {
+      if (!DualHostRouteTracker.isLanTargetHost(conn.host) || !await DualHostRouteTracker.hasLocalPrivateInterface()) {
         await _switchToSecondary();
         final res = await action(secondaryClient);
-        DualHostRouteTracker.update(conn.id, DualHostRouteState.tunnelFallback);
+        _updateRoute(DualHostRouteState.tunnelFallback);
         return res;
       }
       try {
         return await action(primaryClient);
       } catch (e) {
-        if (e.toString().contains('Cancelled') ||
-            e.toString().contains('free space')) {
+        if (isCancelled || _isLogicalHttpError(e)) {
           rethrow;
         }
         for (int retry = 0; retry < 2; retry++) {
@@ -324,28 +390,26 @@ class SmartFallbackRemoteClient extends RemoteClient {
               } catch (_) {}
               _primaryConnected = false;
               await _ensurePrimaryConnected();
-              DualHostRouteTracker.update(
-                conn.id,
-                DualHostRouteState.directLan,
-              );
+              _updateRoute(DualHostRouteState.directLan);
               return await action(primaryClient);
             } catch (_) {}
           }
         }
         await _switchToSecondary();
         final res = await action(secondaryClient);
-        DualHostRouteTracker.update(conn.id, DualHostRouteState.tunnelFallback);
+        _updateRoute(DualHostRouteState.tunnelFallback);
         return res;
       }
     }
 
-    if (await _probePrimaryLan(timeoutMs: 1400)) {
+    if (_activeClient == null && await _probePrimaryLan(timeoutMs: 1400)) {
       try {
         await _ensurePrimaryConnected();
         _activeClient = primaryClient;
-        DualHostRouteTracker.update(conn.id, DualHostRouteState.directLan);
+        _updateRoute(DualHostRouteState.directLan);
         return await action(primaryClient);
-      } catch (_) {
+      } catch (e) {
+        if (_isLogicalHttpError(e)) rethrow;
         _primaryConnected = false;
       }
     }
@@ -353,12 +417,15 @@ class SmartFallbackRemoteClient extends RemoteClient {
     _scheduleSilentLanRecheck();
     await _ensureSecondaryConnected();
     final res = await action(secondaryClient);
-    DualHostRouteTracker.update(conn.id, DualHostRouteState.tunnelFallback);
+    _updateRoute(DualHostRouteState.tunnelFallback);
     return res;
+    } finally {
+      _activeOperations--;
+    }
   }
 
   void _scheduleSilentLanRecheck() {
-    if (_activeClient == primaryClient || _isReprobing) return;
+    if (_invalidated || _activeClient == primaryClient || _isReprobing || _activeOperations > 0) return;
     final now = DateTime.now();
     if (now.difference(_lastReprobeAt).inSeconds < 5) return;
     _isReprobing = true;
@@ -368,7 +435,7 @@ class SmartFallbackRemoteClient extends RemoteClient {
         if (await _probePrimaryLan(timeoutMs: 1400)) {
           await _ensurePrimaryConnected();
           _activeClient = primaryClient;
-          DualHostRouteTracker.update(conn.id, DualHostRouteState.directLan);
+          _updateRoute(DualHostRouteState.directLan);
         }
       } catch (_) {
         _primaryConnected = false;
@@ -385,7 +452,7 @@ class SmartFallbackRemoteClient extends RemoteClient {
       try {
         _activeClient = primaryClient;
         await _ensurePrimaryConnected();
-        DualHostRouteTracker.update(conn.id, DualHostRouteState.directLan);
+        _updateRoute(DualHostRouteState.directLan);
         return;
       } catch (_) {
         _primaryConnected = false;
@@ -411,6 +478,7 @@ class SmartFallbackRemoteClient extends RemoteClient {
     String path, {
     bool forceRefresh = false,
   }) {
+    if (isCancelled) resetCancel();
     return _runWithFailover(
       (c) => c.listDirectory(path, forceRefresh: forceRefresh),
     );
@@ -431,9 +499,10 @@ class SmartFallbackRemoteClient extends RemoteClient {
   Future downloadFile(
     String remotePath,
     String localPath,
-    Function(double progress) onProgress,
-  ) => _runWithFailover(
-    (c) => c.downloadFile(remotePath, localPath, onProgress),
+    Function(double progress) onProgress, {
+    int? expectedSize,
+  }) => _runWithFailover(
+    (c) => c.downloadFile(remotePath, localPath, onProgress, expectedSize: expectedSize),
   );
   @override
   Future downloadRange(
@@ -462,7 +531,7 @@ class SmartFallbackRemoteClient extends RemoteClient {
       try {
         await _ensurePrimaryConnected();
         _activeClient = primaryClient;
-        DualHostRouteTracker.update(conn.id, DualHostRouteState.directLan);
+        _updateRoute(DualHostRouteState.directLan);
         return await primaryClient.checkAlive();
       } catch (_) {
         _primaryConnected = false;

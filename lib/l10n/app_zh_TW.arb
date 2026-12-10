@@ -1414,7 +1414,7 @@
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg7e7765b6": "顯示以點(.)開頭的系統檔案和資料夾",
+  "msg7e7765b6": "顯示以點(.)開頭的系統檔案和資料夾，分類頁同步生效",
   "@msg7e7765b6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3662,8 +3662,6 @@
   "ui_filter_by_category": "按類別過濾",
   "ui_all_files": "全部",
   "ui_filter_others": "其它",
-  "ui_filter_dot_prefixed_title": "排除開頭為 . 的檔案（資源回收筒）",
-  "ui_filter_dot_prefixed_desc": "過濾名稱以 . 開頭的檔案與資料夾（資源回收筒常見來源）；關閉後可照常查看隱藏項目。",
   "ui_remember_filter": "記住過濾",
   "msg_remember_filter_desc": "關閉後僅本次生效",
   "ui_app_icon": "應用圖示",

@@ -1291,7 +1291,8 @@ class MediaProvider extends ChangeNotifier {
     _customCategoryPaths = PreferencesService.getCustomCategoryPaths();
     _excludedDefaultPaths = PreferencesService.getExcludedDefaultPaths();
     _excludedFolders = PreferencesService.getExcludedFolders();
-    _excludeDotPrefixedFiles = PreferencesService.getExcludeDotPrefixedFiles();
+    // dot 过滤跟随「显示隐藏文件」开关（唯一裁判）：关 = 过滤 . 开头项。
+    _excludeDotPrefixedFiles = !PreferencesService.getShowHiddenFiles();
     _customCategoryLabels = PreferencesService.getCustomCategoryLabels();
     _instance = this;
   }
@@ -1368,8 +1369,9 @@ class MediaProvider extends ChangeNotifier {
   Map<String, List<String>> get excludedDefaultPaths => _excludedDefaultPaths;
   Map<String, List<String>> _excludedFolders = {};
   Map<String, List<String>> get excludedFolders => _excludedFolders;
-  /// 独立于「显示隐藏文件」的点开头过滤开关（默认开启）。
-  /// 只影响分类页列表/文件夹视图；浏览页由 FileManagerProvider 同名开关控制。
+  /// 点开头过滤标志（= !showHiddenFiles，「显示隐藏文件」的唯一裁判取反）。
+  /// 只影响分类页列表/文件夹视图；由 FileManagerProvider.toggleHiddenFiles
+  /// 通过 applyDotFilterPreference 联动，初始化时跟随持久化的 showHiddenFiles。
   bool _excludeDotPrefixedFiles = true;
   bool get excludeDotPrefixedFiles => _excludeDotPrefixedFiles;
   Map<String, String> _customCategoryLabels = {};
@@ -3820,6 +3822,7 @@ class MediaProvider extends ChangeNotifier {
     '.heic',
     '.heif',
     '.avif',
+    '.jxl',
     '.raw',
   ];
   static const List<String> _videoExtensions = [

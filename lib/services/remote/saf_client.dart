@@ -80,7 +80,7 @@ class SafRemoteClient extends RemoteClient {
   }
 
   @override
-  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress) async {
+  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress, {int? expectedSize}) async {
     onProgress(0.0);
     await _channel.invokeMethod('downloadFile', {
       'rootUri': rootUri,

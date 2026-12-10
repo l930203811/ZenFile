@@ -810,8 +810,9 @@ class LanClient extends RemoteClient {
   Future<void> downloadFile(
     String remotePath,
     String localPath,
-    Function(double progress) onProgress,
-  ) async {
+    Function(double progress) onProgress, {
+    int? expectedSize,
+  }) async {
     final session = _requireSession;
     final file = File(localPath);
     // 不删除已存在的目标文件：原生侧 FileOutputStream 打开时会自行截断覆盖
@@ -823,12 +824,24 @@ class LanClient extends RemoteClient {
     // Kick off the download on the native side. The native helper streams
     // the bytes to disk synchronously (from this isolate's perspective),
     // so we emulate progress by polling the file size while it grows.
-    // getFileSize 可能耗时 10s+（网络慢时），导致流式播放超时。
-    // 用 2s 超时，超时就跳过 — 进度不更新但数据立即开始下载。
-    final totalFuture = getFileSize(remotePath).timeout(
-      const Duration(seconds: 2),
-      onTimeout: () => -1,
-    );
+    //
+    // 进度分母优先用调用方传入的 expectedSize（目录列表已带文件大小）：
+    // getFileSize 与刚启动的原生下载共用同一个 smbj 会话，偶发争用/慢响应
+    // 超过 2s 超时返回 -1 → 整个传输期间 onProgress 一次都不触发（弹窗内圈
+    // 停在 0、速率冻结，通知栏却照常跳动——偶发性「没有内圈」的根因）。
+    // 跳过查询后该竞态与会话争用一并消除。
+    int totalSize = -1;
+    Future<int>? sizeQuery;
+    if (expectedSize != null && expectedSize > 0) {
+      totalSize = expectedSize;
+    } else {
+      // getFileSize 可能耗时 10s+（网络慢时），导致流式播放超时。
+      // 用 2s 超时，超时就跳过 — 进度不更新但数据立即开始下载。
+      sizeQuery = getFileSize(remotePath).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => -1,
+      );
+    }
 
     final downloadFuture = _channel.invokeMethod<bool>('downloadFile', {
       'sessionId': session,
@@ -836,11 +849,12 @@ class LanClient extends RemoteClient {
       'localPath': localPath,
     });
 
-    int totalSize = -1;
-    try {
-      totalSize = await totalFuture;
-    } catch (_) {
-      totalSize = -1;
+    if (sizeQuery != null) {
+      try {
+        totalSize = await sizeQuery;
+      } catch (_) {
+        totalSize = -1;
+      }
     }
 
     // Poll progress until the download completes.

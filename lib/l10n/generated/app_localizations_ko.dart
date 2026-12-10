@@ -1153,7 +1153,7 @@ class L10nKo extends L10n {
   String get msg11b1ec65 => '탐색 페이지에 작업 모음(뒤로, 앞으로, 새로 만들기, 탭 복제, 위로) 표시';
 
   @override
-  String get msg7e7765b6 => '마침표(.)로 시작하는 시스템 파일 및 폴더 표시';
+  String get msg7e7765b6 => '마침표(.)로 시작하는 시스템 파일 및 폴더 표시(카테고리 페이지에도 적용)';
 
   @override
   String get msg86f3d70f => '폴더 및 파일 수 헤더 표시';
@@ -3186,13 +3186,6 @@ class L10nKo extends L10n {
 
   @override
   String get ui_filter_others => '기타';
-
-  @override
-  String get ui_filter_dot_prefixed_title => '점으로 시작하는 파일 제외(휴지통)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      '이름이 . 로 시작하는 파일과 폴더(예: 휴지통)를 필터링합니다. 끄면 숨김 항목을 평소처럼 볼 수 있습니다.';
 
   @override
   String get ui_remember_filter => '필터 기억';

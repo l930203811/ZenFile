@@ -2269,7 +2269,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'显示以点(.)开头的系统文件和文件夹'**
+  /// **'显示以点(.)开头的系统文件和文件夹，分类页同步生效'**
   String get msg7e7765b6;
 
   /// ui\screens\more_settings_screen.dart
@@ -6039,18 +6039,6 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'其它'**
   String get ui_filter_others;
-
-  /// No description provided for @ui_filter_dot_prefixed_title.
-  ///
-  /// In zh, this message translates to:
-  /// **'排除点开头文件（回收站）'**
-  String get ui_filter_dot_prefixed_title;
-
-  /// No description provided for @ui_filter_dot_prefixed_desc.
-  ///
-  /// In zh, this message translates to:
-  /// **'过滤名称以 . 开头的文件和文件夹（回收站常见来源）；关闭后可照常查看隐藏项。'**
-  String get ui_filter_dot_prefixed_desc;
 
   /// No description provided for @ui_remember_filter.
   ///

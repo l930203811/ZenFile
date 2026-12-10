@@ -330,6 +330,7 @@ class FileUtils {
         lower.endsWith('.gif') ||
         lower.endsWith('.bmp') ||
         lower.endsWith('.avif') ||
+        lower.endsWith('.jxl') ||
         lower.endsWith('.heic') ||
         lower.endsWith('.heif') ||
         lower.endsWith('.ico') ||

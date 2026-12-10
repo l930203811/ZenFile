@@ -1221,7 +1221,7 @@ class L10nRu extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'Показывать системные файлы и папки, начинающиеся с точки(.)';
+      'Показывать системные файлы и папки, начинающиеся с точки(.); также применяется на страницах категорий';
 
   @override
   String get msg86f3d70f => 'Показывать заголовки с количеством папок и файлов';
@@ -3338,14 +3338,6 @@ class L10nRu extends L10n {
 
   @override
   String get ui_filter_others => 'Другое';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'Исключить файлы с точкой в начале (корзина)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'Фильтрует файлы и папки, имена которых начинаются с точки (например, корзины). Отключите, чтобы видеть скрытые элементы как обычно.';
 
   @override
   String get ui_remember_filter => 'Запомнить фильтр';

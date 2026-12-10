@@ -192,6 +192,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // 容器元数据标题（MP4/MKV 等内嵌 Title）。播放时标题栏优先显示，
   // 为空（无元数据/读取失败）回退文件名。切集与重建 player 后重置。
   String? _mediaTitle;
+  // 顶栏副行的媒体编码/分辨率信息（如 "H264 / AAC • 1080p"）。
+  // 数据源 = mpv 当前选中轨道（player.state.track 的 codec / demux 分辨率，
+  // 兼取 videoParams 实际输出宽高），与容器标题同时机刷新（duration +
+  // playing 兜底）；空串时 overlay 不渲染该段。切集重置。
+  String _mediaInfoLine = '';
   int _aspectRatioMode =
       0; // 0=原始比例, 1=拉伸填充, 2=居中, 3=填充屏幕, 4=16:9, 5=4:3, 6=自定义
   double _customAspectRatio = 16 / 9;
@@ -1827,6 +1832,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           );
           // 兜底读容器标题：duration 事件时机元数据可能未就绪或键名未命中
           unawaited(_updateMediaTitle());
+          unawaited(_updateMediaInfoLine());
         }
         if (!mounted) return;
         setState(() => _isPlaying = v);
@@ -1856,9 +1862,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         if (!_hasRestoredPosition && d > Duration.zero) {
           _restorePlaybackPosition();
         }
-        // mpv 解析完文件头（元数据可用），读取容器标题用于标题栏显示
+        // mpv 解析完文件头（元数据可用），读取容器标题与副行编码/分辨率
         if (d > Duration.zero) {
           unawaited(_updateMediaTitle());
+          unawaited(_updateMediaInfoLine());
         }
       }),
     );
@@ -2814,8 +2821,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _videoTransform = Matrix4.identity();
       _isVideoZoomed = false;
       _pinchActive = false;
-      // 切集：清空上一集的元数据标题（新文件 duration 事件后重新读取）
+      // 切集：清空上一集的元数据标题与副行编码/分辨率信息（新文件
+      // duration 事件后重新读取）
       _mediaTitle = null;
+      _mediaInfoLine = '';
     });
 
     // 清理上一次的远程流式会话
@@ -3843,6 +3852,63 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  /// codec 名归一为大写展示名（h264→H264、hevc→HEVC 等）；空返回 null。
+  String? _codecLabel(String? codec) {
+    final c = codec?.trim();
+    if (c == null || c.isEmpty) return null;
+    final up = c.toUpperCase();
+    // mpv codec 名与用户习惯对齐：AVC/H264、HEVC/H265 统一
+    if (up == 'H264' || up == 'AVC') return 'H264';
+    if (up == 'H265' || up == 'HEVC') return 'HEVC';
+    return up;
+  }
+
+  /// 分辨率档位文案：按「较短边」判断——竖拍视频（h=1920/w=1080）同样算
+  /// 1080p，与播放器/图库的惯常叫法一致。
+  String _resolutionLabel(int w, int h) {
+    if (w <= 0 || h <= 0) return '';
+    final short = w < h ? w : h;
+    if (short >= 2160) return '4K';
+    if (short >= 1440) return '2K';
+    if (short >= 1080) return '1080p';
+    if (short >= 720) return '720p';
+    if (short >= 480) return '480p';
+    return '${short}p';
+  }
+
+  /// 读取顶栏副行的媒体编码/分辨率信息（`_mediaInfoLine`）。
+  ///
+  /// 数据全部来自 `player.state`（当前选中轨道 + videoParams），**不读裸
+  /// 原生属性**——与「播放信息」面板同理，任何时机调用都不会有
+  /// use-after-free 风险。视频 codec 缺失（纯音频/轨道未就绪）时只拼
+  /// audio 部分；全部为空则副行不渲染（overlay 侧按空串判断）。
+  /// 时机：duration 事件（文件头已解析）+ playing 事件兜底晚到的轨道信息。
+  Future<void> _updateMediaInfoLine() async {
+    try {
+      final track = player.state.track;
+      final vp = player.state.videoParams;
+      final videoCodec = _codecLabel(track.video.codec);
+      final audioCodec = _codecLabel(track.audio.codec);
+      // 实际输出宽高优先（videoParams），轨道 demux 尺寸兜底
+      final w = vp.w ?? track.video.w ?? 0;
+      final h = vp.h ?? track.video.h ?? 0;
+      final res = _resolutionLabel(w, h);
+      final parts = <String>[
+        if (videoCodec != null) videoCodec,
+        if (audioCodec != null) audioCodec,
+      ];
+      final codecs = parts.join(' / ');
+      final line = res.isNotEmpty
+          ? (codecs.isEmpty ? res : '$codecs • $res')
+          : codecs;
+      if (line != _mediaInfoLine && mounted) {
+        setState(() => _mediaInfoLine = line);
+      }
+    } catch (_) {
+      // 读取失败静默：副行保持空，overlay 不渲染
+    }
+  }
+
   // ── 视频截图（截取当前视频帧） ──────────────────────────────────────
   // mpv `screenshot-raw`（player.screenshot）取当前解码帧：只截视频画面，
   // 不含屏幕 UI；Flutter 渲染的外挂字幕 overlay 也不会被烘焙进去。
@@ -3914,16 +3980,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                         onPressed: () => Navigator.pop(ctx, 'delete'),
                       ),
                       const Spacer(),
+                      // 编辑与保存样式一致（普通文字按钮，无高亮填充），
+                      // 两者位置互换：编辑居中、保存靠右。
+                      TextButton.icon(
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: Text(L10n.of(ctx).ui_edit),
+                        onPressed: () => Navigator.pop(ctx, 'edit'),
+                      ),
+                      const SizedBox(width: 4),
                       TextButton.icon(
                         icon: const Icon(Icons.save_outlined, size: 18),
                         label: Text(L10n.of(ctx).ui_save),
                         onPressed: () => Navigator.pop(ctx, 'save'),
-                      ),
-                      const SizedBox(width: 4),
-                      FilledButton.icon(
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: Text(L10n.of(ctx).ui_edit),
-                        onPressed: () => Navigator.pop(ctx, 'edit'),
                       ),
                     ],
                   ),
@@ -4977,6 +5045,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     children: [
                       VideoControlsOverlay(
                         title: _displayTitle,
+                        mediaInfo: _mediaInfoLine,
                         isPlaying: _isPlaying,
                         position: _position,
                         duration: _duration,

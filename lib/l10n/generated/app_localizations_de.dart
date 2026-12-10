@@ -1223,7 +1223,7 @@ class L10nDe extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'Systemdateien und -ordner anzeigen, die mit Punkt(.) beginnen';
+      'Systemdateien und -ordner anzeigen, die mit Punkt(.) beginnen; gilt auch für Kategorieseiten';
 
   @override
   String get msg86f3d70f => 'Ordner- und Dateianzahl-Kopfzeilen anzeigen';
@@ -3335,14 +3335,6 @@ class L10nDe extends L10n {
 
   @override
   String get ui_filter_others => 'Sonstiges';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'Punkt-Dateien ausschließen (Papierkorb)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'Dateien und Ordner mit Namesbeginn mit einem Punkt (z. B. Papierkörbe) herausfiltern. Ausschalten, um versteckte Elemente wie gewohnt zu sehen.';
 
   @override
   String get ui_remember_filter => 'Filter merken';

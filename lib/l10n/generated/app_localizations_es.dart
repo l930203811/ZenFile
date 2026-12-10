@@ -1226,7 +1226,7 @@ class L10nEs extends L10n {
 
   @override
   String get msg7e7765b6 =>
-      'Mostrar archivos y carpetas del sistema que comienzan con punto(.)';
+      'Mostrar archivos y carpetas del sistema que comienzan con punto(.); también se aplica a las páginas de categorías';
 
   @override
   String get msg86f3d70f =>
@@ -3357,14 +3357,6 @@ class L10nEs extends L10n {
 
   @override
   String get ui_filter_others => 'Otros';
-
-  @override
-  String get ui_filter_dot_prefixed_title =>
-      'Excluir archivos que empiezan por punto (papelera)';
-
-  @override
-  String get ui_filter_dot_prefixed_desc =>
-      'Filtra archivos y carpetas cuyo nombre empieza por un punto (p. ej., papeleras). Desactívalo para ver elementos ocultos como siempre.';
 
   @override
   String get ui_remember_filter => 'Recordar filtro';

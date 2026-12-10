@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -9,6 +10,8 @@ import 'package:path/path.dart' as p;
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/image_edit_service.dart';
 import '../../services/image_metadata_service.dart';
+import '../../services/media_scanner_service.dart';
+import '../../services/heif_image_provider.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 enum _EditorTab { adjust, draw, filters, resize, rotate, crop, strip }
@@ -419,7 +422,8 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
       ((local.dx - disp.left) / disp.width).clamp(0.0, 1.0),
       ((local.dy - disp.top) / disp.height).clamp(0.0, 1.0),
     );
-    const thresh = 0.06;
+    // 低 dpi 机型显示区较小，把手命中阈值略放宽，配合内缩后的手柄更好抓住。
+    const thresh = 0.07;
     final r = _cropRect!;
     if ((norm.dx - r.left).abs() < thresh && (norm.dy - r.top).abs() < thresh) {
       _dragMode = _CropDragMode.tl;
@@ -522,9 +526,19 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
         nw = nh * wh; // 宽>高：以高主导
       }
     }
-    // 钳制：锚在左/上侧时上限=1，锚在右/下侧时上限=锚点值
-    final maxW = (ax == 0.0) ? 1.0 : ax;
-    final maxH = (ay == 0.0) ? 1.0 : ay;
+    // 钳制上限 = 拖动点从锚点出发能到达画面对应边界的最大距离。
+    //
+    // 旧写法 (ax==0 ? 1 : ax) 只在「锚点恰好贴在 0 边」时才对：一旦裁剪框被
+    // 缩小/移动，锚落在左侧/上侧的内部坐标（如 ay=0.2），上限就被错当成
+    // 锚点自身坐标 0.2，底边最多拖到 0.2+0.2=0.4——表现为「只能上拉、无法下拉」。
+    //
+    // 正确规则（按拖拽方向，不依赖锚点数值）：
+    //   锚在右/下侧（拖左上、拖左下、拖右上）→ 拖向 0，上限 = 锚点坐标；
+    //   锚在左/上侧（拖右上、拖左下、拖右下）→ 拖向 1，上限 = 1 - 锚点坐标。
+    final anchorRight = (corner == _Corner.tl || corner == _Corner.bl);
+    final anchorBottom = (corner == _Corner.tl || corner == _Corner.tr);
+    final maxW = anchorRight ? ax : 1.0 - ax;
+    final maxH = anchorBottom ? ay : 1.0 - ay;
     nw = nw.clamp(minS, maxW);
     if (locked) {
       // 若主导维度被钳制，另一个维度按比例重新修正，保证比例不破
@@ -1636,6 +1650,19 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
         }
       }
       await File(outPath).writeAsBytes(out);
+      // 普通写盘不会自动进系统相册索引，主动触发媒体扫描（失败静默）。
+      unawaited(MediaScannerService.scanPaths([outPath]));
+      if (overwrite) {
+        // 覆盖保存：路径不变、内容已变。FileImage/ResizeImage 的缓存键不含
+        // 文件修改时间，内存里的旧解码图会继续显示在分类页/查看器（刷新只是
+        // 重建 widget 仍命中旧缓存；第三方应用看新图印证磁盘文件已更新）。
+        // 清空图片内存缓存保证一致（每次保存仅一次，缩略图短暂重载可接受）；
+        // HEIC 桥自带的解码 LRU 同步失效。
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
+        HeifDecoder.evictPath(widget.imagePath);
+      }
       _saved = true; // 已保存：后续退出（含返回键）不再弹确认框
       if (!mounted) return;
       navigator.pop();
@@ -1798,17 +1825,32 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                       orientation == Orientation.landscape;
                   final previewArea = LayoutBuilder(
                       builder: (ctx, constraints) {
-                        _displayRect = _computeDisplayRect(constraints.biggest);
+                        // 自由裁剪时图片左右各内缩一段：四角手柄不再贴在屏幕
+                        // 左右边缘，避免从边缘起手被系统「返回」全面屏手势抢走
+                        // （部分华为机型表现为「按住手柄拖不动」）。内缩同时
+                        // 作用于图片与裁剪覆盖层，坐标映射保持一致。
+                        final cropInset = _cropTabActive
+                            ? math.min(36.0, constraints.biggest.width * 0.1)
+                            : 0.0;
+                        final displayArea = Size(
+                          math.max(0.0, constraints.biggest.width - 2 * cropInset),
+                          constraints.biggest.height,
+                        );
+                        _displayRect = _computeDisplayRect(displayArea)
+                            .shift(Offset(cropInset, 0));
                         return Stack(
                           children: [
-                            Center(
-                              child: _previewBytes == null
-                                  ? const SizedBox.shrink()
-                                  : Image.memory(
-                                      _previewBytes!,
-                                      fit: BoxFit.contain,
-                                      gaplessPlayback: true,
-                                    ),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: cropInset),
+                              child: Center(
+                                child: _previewBytes == null
+                                    ? const SizedBox.shrink()
+                                    : Image.memory(
+                                        _previewBytes!,
+                                        fit: BoxFit.contain,
+                                        gaplessPlayback: true,
+                                      ),
+                              ),
                             ),
                             if (_processing)
                               const Center(
@@ -1819,6 +1861,10 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                             if (_cropTabActive && _cropRect != null)
                               Positioned.fill(
                                 child: GestureDetector(
+                                  // down：onPanStart 报告手指按下点而非竞技场获胜点
+                                  // （获胜时手指已移出 18px+，小裁剪框的角把手
+                                  // 命中检测会落空，表现为「拖不动把手」）。
+                                  dragStartBehavior: DragStartBehavior.down,
                                   onPanStart: (d) =>
                                       _onCropPanStart(d.localPosition),
                                   onPanUpdate: (d) =>

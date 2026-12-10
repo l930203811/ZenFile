@@ -67,7 +67,19 @@ abstract class RemoteClient {
   Future<void> createFile(String path);
   Future<void> delete(String path, bool isDir);
   Future<void> rename(String oldPath, String newPath);
-  Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress);
+  /// 下载远程文件到本地。
+  ///
+  /// [expectedSize]：调用方从目录列表已知的文件大小。部分协议（SMB/FTP）的
+  /// 进度分母需要额外一次「查大小」往返，而该查询与刚启动的下载共用同一会话，
+  /// 偶发超时会导致整个传输期间进度回调一次都不触发（弹窗内圈停在 0、速率
+  /// 冻结，通知栏却照常跳动——偶发性「没有内圈」的根因）。提供已知大小后
+  /// 实现可跳过查询，同时消除会话争用。传 null 保持原行为。
+  Future<void> downloadFile(
+    String remotePath,
+    String localPath,
+    Function(double progress) onProgress, {
+    int? expectedSize,
+  });
 
   /// 下载远程文件的指定字节范围到本地文件，用于生成缩略图等只需文件头部的场景。
   /// [startByte] 起始字节偏移（inclusive），[length] 要下载的字节数。

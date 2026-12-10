@@ -422,6 +422,7 @@ class _DualHostStatusIconState extends State<_DualHostStatusIcon>
       // 被其他全屏路由盖住时跳过本次探测，省电省流量。
       final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
       if (!isCurrentRoute) return;
+      if (context.read<FileManagerProvider>().hasActiveTransfer) return;
       final c = _latestConn();
       if (!c.showRouteIndicator && !c.showVpnIndicator) {
         _syncTimer();
@@ -443,7 +444,7 @@ class _DualHostStatusIconState extends State<_DualHostStatusIcon>
     )..repeat(reverse: true);
 
     final c = _latestConn();
-    if (c.showRouteIndicator) {
+    if (c.showRouteIndicator && !context.read<FileManagerProvider>().hasActiveTransfer) {
       DualHostRouteTracker.probeOnStartup(c);
     } else if (c.showVpnIndicator) {
       DualHostRouteTracker.refreshVpnStatus();
@@ -462,7 +463,7 @@ class _DualHostStatusIconState extends State<_DualHostStatusIcon>
     _isForeground = state == AppLifecycleState.resumed;
     if (_isForeground && mounted) {
       final c = _latestConn();
-      if (c.showRouteIndicator) {
+      if (c.showRouteIndicator && !context.read<FileManagerProvider>().hasActiveTransfer) {
         DualHostRouteTracker.probeOnStartup(c);
       } else if (c.showVpnIndicator) {
         DualHostRouteTracker.refreshVpnStatus();
