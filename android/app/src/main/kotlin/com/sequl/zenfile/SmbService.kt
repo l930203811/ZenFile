@@ -1505,24 +1505,20 @@ class SmbService {
             null
         )
         val maxWrite = entry.connection.getNegotiatedProtocol().getMaxWriteSize()
-        // chunkSize 用 1MB（而非 256KB）。注意 smbj 0.14.0 的
-        // SMB2MultiCreditPacket.getPayloadSize() 硬编码 65536：每个 1MB
-        // writeAsync 会在内部拆成 16 条 64KB 消息（与协商 Large MTU 无关）。
+        // chunkSize 用 1MB。注意 smbj 0.14.0 的 SMB2MultiCreditPacket
+        // 把每条 SMB2 消息钉死 64KB：每个 1MB writeAsync 内部拆成 16 条
+        // 64KB 消息（与协商 Large MTU 无关）。
         val chunkSize = if (maxWrite < 1024 * 1024) maxWrite else 1024 * 1024
-        // window=6（6MB 在途）：用户实测 window=4 时速率锯齿、下载稳定。服务端
-        // 上传落盘要刷页缓存，刷盘低谷会排空在途窗口造成锯齿，加深窗口吸收；
-        // WRITE 响应仅十几个字节，不存在下载那种响应洪峰。window=6 上限 96 条
-        // 64KB 消息，仍在 SMB2 credit 语义内由服务端自然限流。
-        val window = 6
-        // 本地读预取 4MB：磁盘偶发读停顿（闪存 GC）不再直接排空网络在途窗口。
-        val raf = localFile.inputStream().buffered(chunkSize * 4)
-        // 缓冲池替代每块 copyOf：writeAsync 在 send 线程序列化时才把数据拷进
-        // 报文（writeTo 晚于调用返回），调用返回后立即复用不安全——回收时机是
-        // Future 完成（响应已到 ⇒ 已发送）。100MB/s 时旧写法每秒分配 ~100MB
-        // 的 1MB 副本，ART 周期性 GC 是速率锯齿的另一来源。
-        val pool = java.util.ArrayDeque<ByteArray>()
-        repeat(window + 2) { pool.add(ByteArray(chunkSize)) }
-        val pending = java.util.ArrayDeque<Pair<ByteArray, Future<Long>>>()
+        // window=4（4MB 在途 = 64 条 64KB 消息）。
+        // ⚠️ 2026-12-10 终端用户版本级 A/B 实测：本配置（window=4 + copyOf +
+        // 2MB 预取）是上传最快版本；当日曾试过 window=6 + 缓冲池 + 4MB 预取，
+        // 用户反馈为「负优化」（该 NAS 对在途消息数敏感：历史上 window=16 时
+        // 上行被协议开销吞 90%；96 条并发比 64 条再退一档）。禁止盲目加深
+        // window；如需再优化，必须提供与已知最优配置的 A/B 对比包。
+        val window = 4
+        val raf = localFile.inputStream().buffered(chunkSize * 2)
+        val pending = java.util.ArrayDeque<Future<Long>>()
+        val buf = ByteArray(chunkSize)
         var offset = 0L
         var uploaded: Long = 0
         var cancelled = false
@@ -1530,29 +1526,29 @@ class SmbService {
         try {
             while (true) {
                 while (pending.size < window) {
-                    val buf = pool.pollFirst() ?: break
                     val n = raf.read(buf)
-                    if (n <= 0) { pool.addFirst(buf); break }
+                    if (n <= 0) break
+                    // 每笔请求用独立副本（copyOf），避免复用 buf 与在途异步写竞争
+                    // —— smbj 在 send 线程序列化时才把数据拷进报文（writeTo 晚于
+                    // writeAsync 返回），缓冲区在响应到达前不可复用。
                     // writeAsync 真实签名是 (data, fileOffset, bufferOffset, length)：
                     // 内部构造 ArrayByteChunkProvider(data, bufferOffset, remaining,
-                    // fileOffset)。bufferOffset 必须传 0（从缓冲区开头读），
+                    // fileOffset)。bufferOffset 必须传 0（从副本数组开头读），
                     // length 传实际读到的 n——此前误把长度传给 bufferOffset，
                     // 解码器从数组末尾开始读，System.arraycopy 越界
                     // （srcPos=src.length=1048576, dst.length=65536），SMB 上传
                     // 一发请求即崩。
-                    pending.add(buf to file.writeAsync(buf, offset, 0, n))
+                    val data = buf.copyOf(n)
+                    pending.add(file.writeAsync(data, offset, 0, data.size))
                     offset += n
                 }
                 if (pending.isEmpty()) break
-                val (usedBuf, future) = pending.removeFirst()
                 try {
-                    uploaded += future.get()
+                    uploaded += pending.removeFirst().get()
                 } catch (e: Exception) {
                     if (isCancelled(sessionId)) { cancelled = true; break }
                     throw e
                 }
-                // 响应已到 ⇒ 报文早已序列化发出，缓冲区安全回收复用。
-                pool.addLast(usedBuf)
                 transferProgress[sessionId] = uploaded
                 if (isCancelled(sessionId)) { cancelled = true; break }
             }
