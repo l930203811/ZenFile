@@ -1825,6 +1825,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           WebdavDebugLog.log(
             '播放器开始播放 path=${WebdavDebugLog.mask(widget.videoPath)}',
           );
+          // 兜底读容器标题：duration 事件时机元数据可能未就绪或键名未命中
+          unawaited(_updateMediaTitle());
         }
         if (!mounted) return;
         setState(() => _isPlaying = v);
@@ -3807,19 +3809,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return _fileName;
   }
 
-  /// 读取当前媒体的容器元数据 Title（经 mpv `metadata/by-key/Title` 属性）。
+  /// 读取当前媒体的容器元数据 Title（经 mpv `metadata/by-key/<key>` 属性）。
   ///
-  /// 时机：duration 事件（mpv 已解析完文件头，元数据可用）。本地、远程流式、
-  /// 加密代理播放统一走 mpv，都能读到；读取失败静默保持文件名回退。
+  /// by-key 查找**大小写敏感**，不同容器/封装器的键名大小写不一（MP4 常见
+  /// "Title"、部分封装为 "title"），`metadata/<key>` 子路径同样逐一尝试兜底。
+  /// 时机：duration 事件（文件头已解析）+ playing 事件（兜底流式/晚到元数据）。
+  /// 本地、远程流式、加密代理播放统一走 mpv，都能读到；失败静默保持文件名回退。
   Future<void> _updateMediaTitle() async {
     try {
       final platform = player.platform;
       if (platform is! NativePlayer) return;
-      final t = await platform.getProperty('metadata/by-key/Title');
-      if (!mounted) return;
-      final v = t.trim();
-      if (v == (_mediaTitle ?? '')) return;
-      setState(() => _mediaTitle = v.isEmpty ? null : v);
+      for (final key in const [
+        'metadata/by-key/Title',
+        'metadata/by-key/title',
+        'metadata/title',
+        'metadata/Title',
+      ]) {
+        String v;
+        try {
+          v = (await platform.getProperty(key)).trim();
+        } catch (_) {
+          continue; // 键不存在时 mpv 报错，尝试下一个写法
+        }
+        if (v.isNotEmpty) {
+          if (v != (_mediaTitle ?? '') && mounted) {
+            setState(() => _mediaTitle = v);
+          }
+          return;
+        }
+      }
     } catch (_) {
       // 元数据读取失败不提示，标题栏继续显示文件名
     }
@@ -3828,8 +3846,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // ── 视频截图（截取当前视频帧） ──────────────────────────────────────
   // mpv `screenshot-raw`（player.screenshot）取当前解码帧：只截视频画面，
   // 不含屏幕 UI；Flutter 渲染的外挂字幕 overlay 也不会被烘焙进去。
-  // 保存进系统相册（Pictures/ZenFile/，插入 MediaStore 使系统图库可见）后，
-  // 直接打开图片编辑器联动编辑（编辑器「保存」=覆盖该截图，「另存副本」同目录）。
+  // 截帧成功后弹出预览对话框（编辑/删除/保存），不直接落盘：
+  // - 删除 / 点对话框外部或返回键关闭：丢弃，不写任何文件；
+  // - 保存：直接存入系统相册截图目录（Pictures/Screenshots，MediaStore 可见）；
+  // - 编辑：先存入截图目录（编辑器需要本地文件路径），再跳转图片编辑器
+  //   （编辑器「保存」覆盖该截图、「另存副本」同目录）。
   Future<void> _captureFrame() async {
     final l10n = L10n.of(context);
     void toast(String msg, {bool error = false}) {
@@ -3856,41 +3877,73 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (turns != 0) {
         bytes = await Isolate.run(() => _bakeRotation(raw, turns));
       }
-      // 保存到系统相册 Pictures/ZenFile/（photo_manager 插入 MediaStore）
-      final ps = await PhotoManager.requestPermissionExtend();
       if (!mounted) return;
-      if (!ps.isAuth) {
-        toast(L10n.of(context).msgc2790d54, error: true);
-        return;
-      }
-      // 文件名：视频名 + 时间戳（清理路径非法字符）
-      final base = _fileName
-          .replaceAll(RegExp(r'\.[^.]*$'), '')
-          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final ts = DateTime.now();
-      String two(int v) => v.toString().padLeft(2, '0');
-      final name = '${base}_screenshot_'
-          '${ts.year}${two(ts.month)}${two(ts.day)}'
-          '_${two(ts.hour)}${two(ts.minute)}${two(ts.second)}.jpg';
-      final entity = await PhotoManager.editor.saveImage(
-        bytes,
-        filename: name,
-        title: name,
-        relativePath: 'ZenFile',
+      // 预览对话框：null（点外部/返回键）与 'delete' 都不保存
+      final action = await showDialog<String>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.black87,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 480,
+              maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: InteractiveViewer(
+                      maxScale: 4,
+                      child: Image.memory(bytes, fit: BoxFit.contain),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: Text(L10n.of(ctx).ui_delete),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                        ),
+                        onPressed: () => Navigator.pop(ctx, 'delete'),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        icon: const Icon(Icons.save_outlined, size: 18),
+                        label: Text(L10n.of(ctx).ui_save),
+                        onPressed: () => Navigator.pop(ctx, 'save'),
+                      ),
+                      const SizedBox(width: 4),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: Text(L10n.of(ctx).ui_edit),
+                        onPressed: () => Navigator.pop(ctx, 'edit'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
-      // 拿落盘路径给图片编辑器（失败不阻断，截图已保存）
-      String? savedPath;
-      try {
-        savedPath = (await entity.originFile)?.path;
-      } catch (_) {}
-      if (!mounted) return;
-      toast(l10n.video_screenshot_saved);
-      if (savedPath != null && savedPath.isNotEmpty) {
+      if (!mounted || action == null || action == 'delete') return; // 丢弃
+      final navigator = Navigator.of(context);
+      final savedPath = await _saveShotToGallery(bytes, toast);
+      if (!mounted || savedPath == null) return;
+      if (action == 'save') {
+        toast(l10n.video_screenshot_saved);
+      } else if (action == 'edit') {
         unawaited(
-          Navigator.push(
-            context,
+          navigator.push(
             MaterialPageRoute(
-              builder: (_) => ImageEditorScreen(imagePath: savedPath!),
+              builder: (_) => ImageEditorScreen(imagePath: savedPath),
             ),
           ),
         );
@@ -3898,6 +3951,38 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } catch (e) {
       debugPrint('视频截图失败: $e');
       toast(l10n.video_screenshot_failed, error: true);
+    }
+  }
+
+  /// 保存截图到系统相册截图目录（Pictures/Screenshots，photo_manager 插入
+  /// MediaStore，系统图库「截图」集合可见）。返回落盘路径（给编辑器用）。
+  Future<String?> _saveShotToGallery(
+    Uint8List bytes,
+    void Function(String, {bool error}) toast,
+  ) async {
+    final l10n = L10n.of(context);
+    final ps = await PhotoManager.requestPermissionExtend();
+    if (!mounted) return null;
+    if (!ps.isAuth) {
+      toast(l10n.msgc2790d54, error: true);
+      return null;
+    }
+    // 标准截图命名：Screenshot_yyyyMMdd_HHmmss.jpg
+    final ts = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final name = 'Screenshot_'
+        '${ts.year}${two(ts.month)}${two(ts.day)}'
+        '_${two(ts.hour)}${two(ts.minute)}${two(ts.second)}.jpg';
+    final entity = await PhotoManager.editor.saveImage(
+      bytes,
+      filename: name,
+      title: name,
+      relativePath: 'Pictures/Screenshots',
+    );
+    try {
+      return (await entity.originFile)?.path;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -193,11 +193,17 @@ class VideoControlsOverlay extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'AVC / AAC • 1080p',
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
-                            ),
+                        const SizedBox(width: 8),
+                        // 副行文本受 Flexible 约束：无约束时 Row 溢出内容会
+                        // 直接绘制到右侧相邻控件（倍数按钮）上，表现为重叠
+                        Flexible(
+                          child: Text(
+                            'AVC / AAC • 1080p',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+                          ),
+                        ),
                           ],
                         ),
                       ],
