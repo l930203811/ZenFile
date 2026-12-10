@@ -1709,17 +1709,17 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
 
       final action = await showDialog<_UpdatePromptAction>(
         context: context,
+        // 参考主流「发现新版本」卡片样式：近乎满宽（左右边距 16）、
+        // 内容区占屏幕大半高度——更新日志是长文本，旧版 440 宽 + 200 高
+        // 的小灰框阅读体验很差（用户反馈）。
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         builder: (ctx) {
           final theme = Theme.of(ctx);
+          // 日志区高度上限：屏高 55%（240~560 之间取值，平板/横屏不至于过高）。
+          final notesMaxHeight = (MediaQuery.sizeOf(ctx).height * 0.55)
+              .clamp(240.0, 560.0);
           return AlertDialog(
-            // 更新日志是长文本，放宽弹窗上限方便阅读；窄屏仍受 insetPadding
-            // 约束，不会顶满屏幕。
-            constraints: const BoxConstraints(maxWidth: 440),
-            icon: Icon(
-              Icons.new_releases_rounded,
-              size: 30,
-              color: theme.colorScheme.primary,
-            ),
+            constraints: const BoxConstraints(maxWidth: 560),
             title: Text(l10n.update_new_version(result.remoteVersion)),
             content: SizedBox(
               width: double.maxFinite,
@@ -1731,36 +1731,27 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
                     Text(
                       l10n.msg305734ce, // 「更新日志」
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
                       // ⚠️ 高度必须有界，否则弹窗内容会溢出屏幕（用户看不到按钮）。
-                      constraints: const BoxConstraints(maxHeight: 200),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      constraints: BoxConstraints(maxHeight: notesMaxHeight),
                       child: Scrollbar(
                         child: SingleChildScrollView(
                           child: SelectableText(
                             notes,
                             style: TextStyle(
-                              fontSize: 12,
-                              height: 1.5,
+                              fontSize: 13.5,
+                              height: 1.55,
                               color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.8,
+                                alpha: 0.85,
                               ),
                             ),
                           ),
