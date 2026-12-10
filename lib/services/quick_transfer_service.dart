@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
+
+import 'wifi_lock_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// 快传：WiFi Direct (P2P) 控制 + Socket 直传协议
@@ -605,6 +607,8 @@ class TransferSession {
   /// 与 [run] 同一执行链，独占 reader 直到本传输结束，不会与接收循环抢读。
   Future<void> _receiveOneTransfer(Map<String, dynamic> frame) async {
     _transferring = true;
+    // 接收侧同样禁用 Wi-Fi 省电模式
+    await WifiLockService.acquire();
     IOSink? sink;
     try {
       final totalBytes = frame['totalBytes'] as int;
@@ -719,6 +723,7 @@ class TransferSession {
         await sink?.close();
       } catch (_) {}
       _transferring = false;
+      await WifiLockService.release();
     }
   }
 
@@ -730,6 +735,8 @@ class TransferSession {
   }) async {
     if (_transferring) throw Exception('传输进行中，请稍后再发');
     _transferring = true;
+    // 大文件 Wi-Fi 直传期间禁用 Wi-Fi 省电模式，防止锁屏后吞吐下降
+    await WifiLockService.acquire();
     try {
       final totalBytes = files.fold<int>(0, (s, f) => s + f.size);
       int sent = 0;
@@ -809,6 +816,7 @@ class TransferSession {
       }
     } finally {
       _transferring = false;
+      await WifiLockService.release();
     }
   }
 

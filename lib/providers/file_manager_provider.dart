@@ -29,6 +29,7 @@ import '../ui/screens/document_viewer_screen.dart';
 import '../ui/screens/database_reader_screen.dart';
 import '../services/archive_service.dart';
 import '../services/media_scanner_service.dart';
+import '../services/wifi_lock_service.dart';
 import '../services/apk_installer_service.dart';
 import '../services/crypt_auto_encrypt_service.dart';
 import '../ui/widgets/extract_archive_dialog.dart';
@@ -10202,11 +10203,19 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     final wasCut = _isCut;
     final effectiveClear = wasCut ? true : clearAfterPaste;
-    await _pasteFileToTab(
-      context,
-      targetTabIndex,
-      clearAfterPaste: effectiveClear,
-    );
+    // 粘贴传输（上传/下载/本地复制）期间持有高性能 Wi-Fi 锁，禁用 Wi-Fi
+    // 省电模式——否则屏幕熄灭后吞吐下降 20-40%，表现为「前半段跑满、
+    // 锁屏后略降」。finally 释放，异常路径不泄漏。
+    await WifiLockService.acquire();
+    try {
+      await _pasteFileToTab(
+        context,
+        targetTabIndex,
+        clearAfterPaste: effectiveClear,
+      );
+    } finally {
+      await WifiLockService.release();
+    }
     // 剪切任务始终移除；复制任务按 clearAfterPaste 移除。
     if (wasCut || clearAfterPaste) {
       if (taskIndex != null) {
@@ -12002,6 +12011,10 @@ class FileManagerProvider extends ChangeNotifier {
       // issue #83：最后一个文件报 100% 后 WebDAV 仍要 sink.flush()/close()
       // （大视频可达 20–30s），此处先关进度对话框，收尾继续在后台完成。
       bool dialogClosedEarly = false;
+      // UI 赋值节流时间戳（文件夹分支与单文件分支共用）：高频 onProgress
+      // 回调直接赋值 progressNotifier 会打满 UI isolate，导致传输中点击
+      // 「后台/取消」按钮无响应。50ms 一帧，首帧/完成帧强制放行。
+      DateTime? uiEmitAt;
 
       for (int i = 0; i < _remoteClipboardItems.length; i++) {
         if (_isOperationCancelled) {
@@ -12061,16 +12074,34 @@ class FileManagerProvider extends ChangeNotifier {
         if (remoteItem.isDirectory) {
           // For folders, track progress per-file inside the directory
           final dirStartFileCount = processedFileCount;
+          // 文件夹内已完成文件的真实字节累计。旧实现只传 onFileStart、
+          // 不传 onFileProgress：文件夹下载期间 onProgress 一次都不触发，
+          // 内圈停 0（currentFileTotal 用平均大小估算，视觉上只有外圈在动）。
+          // 同时外圈字节用「平均文件大小 × 文件数」估算，偏差不小。
+          int dirCompletedBytes = 0;
           await _downloadRemoteDirectory(
             client,
             remoteItem.path,
             destPath,
             onFileStart: (fileName) {
               processedFileCount++;
+            },
+            onFileProgress: (fileName, fileSize, prog) {
+              if (dialogClosedEarly) return;
               bytesDone =
                   previousFilesBytes +
-                  ((processedFileCount - dirStartFileCount) * averageFileSize)
-                      .round();
+                  dirCompletedBytes +
+                  (fileSize * prog).round();
+              // UI 赋值节流（见 uiEmitAt 注释）：首帧/完成帧强制放行。
+              final now = DateTime.now();
+              final forceFrame = prog <= 0 || prog >= 1.0;
+              if (!forceFrame &&
+                  uiEmitAt != null &&
+                  now.difference(uiEmitAt!) <
+                      const Duration(milliseconds: 50)) {
+                return;
+              }
+              uiEmitAt = now;
               final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
               final speedMBs = elapsedSeconds > 0 && totalBytesAll > 0
                   ? (bytesDone / (1024 * 1024)) / elapsedSeconds
@@ -12084,18 +12115,19 @@ class FileManagerProvider extends ChangeNotifier {
                 totalFiles: totalFileCount,
                 currentFileIndex: processedFileCount,
                 currentFileName: fileName,
-                percentage: processedFileCount / totalFileCount,
+                percentage: (processedFileCount + prog) / totalFileCount,
                 speedMBs: speedMBs,
                 eta: Duration(seconds: etaSeconds.round()),
                 totalBytes: totalBytesAll,
                 bytesProcessed: bytesDone,
-                currentFileBytes: 0,
-                currentFileTotal: averageFileSize,
+                currentFileBytes: (fileSize * prog).round(),
+                currentFileTotal: fileSize,
               );
+              if (prog >= 1.0) dirCompletedBytes += fileSize;
             },
           );
-          final dirFileCount = processedFileCount - dirStartFileCount;
-          previousFilesBytes += dirFileCount * averageFileSize;
+          // 真实字节替代旧的平均估算：外圈字节与 ETA 更准。
+          previousFilesBytes += dirCompletedBytes;
           bytesDone = previousFilesBytes;
         } else {
           // For single files, show byte-level progress within this file
@@ -12127,6 +12159,16 @@ class FileManagerProvider extends ChangeNotifier {
             (prog) {
               if (dialogClosedEarly) return;
               bytesDone = previousFilesBytes + (fileSize * prog).round();
+              // UI 赋值节流（见 uiEmitAt 注释）：首帧/完成帧强制放行。
+              final now = DateTime.now();
+              final forceFrame = prog <= 0 || prog >= 1.0;
+              if (!forceFrame &&
+                  uiEmitAt != null &&
+                  now.difference(uiEmitAt!) <
+                      const Duration(milliseconds: 50)) {
+                return;
+              }
+              uiEmitAt = now;
               final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
               final speedMBs = elapsedSeconds > 0 && totalBytesAll > 0
                   ? (bytesDone / (1024 * 1024)) / elapsedSeconds
@@ -12331,6 +12373,11 @@ class FileManagerProvider extends ChangeNotifier {
       // bytesDone/percentage 每次 O(1) 更新，speedTracker.add 限制为每 50ms 一次。
       int pendingSpeedDelta = 0;
       DateTime? lastSpeedUpdate;
+      // UI 赋值节流：字节累计/tracker 每次回调都必须执行（丢字节），但
+      // progressNotifier 赋值 50ms 一帧即可——WebDAV/FTP 的 onProgress 每
+      // 64KB 一帧，千兆下每秒上千次赋值会把 UI isolate 打满，传输中点击
+      // 「后台/取消」按钮无响应。首帧/完成帧强制放行。
+      DateTime? uiEmitAt;
 
       // 统一构造进度通知，保证 percentage / bytesProcessed / speed / eta 一致。
       // [key] 唯一标识一个文件（并发 job 传 remotePath）；省略时用文件名。
@@ -12371,6 +12418,14 @@ class FileManagerProvider extends ChangeNotifier {
             : 0.0;
         // 内圈固定追踪「焦点文件」（最早进入且未完成者）：单调推进，完成一个才
         // 切下一个，不再随任意文件的回调乱跳；名字与进度取自同一文件。
+        final now = DateTime.now();
+        final forceFrame = currentFileProg <= 0 || currentFileProg >= 1.0;
+        if (!forceFrame &&
+            uiEmitAt != null &&
+            now.difference(uiEmitAt!) < const Duration(milliseconds: 50)) {
+          return;
+        }
+        uiEmitAt = now;
         progressNotifier.value = FileOperationProgress(
           totalFiles: totalFileCount,
           currentFileIndex:
@@ -13089,6 +13144,9 @@ class FileManagerProvider extends ChangeNotifier {
       // 节流：同 _pasteLocalToRemote，避免高频 onProgress 导致 O(n²) 性能问题。
       int pendingSpeedDelta = 0;
       DateTime? lastSpeedUpdate;
+      // UI 赋值节流（同 _pasteLocalToRemote）：progressNotifier 赋值 50ms 一帧，
+      // 首帧/完成帧强制放行，防止高频回调打满 UI isolate。
+      DateTime? uiEmitAt;
 
       // 统一构造进度通知，保证 percentage / bytesProcessed / speed / eta 一致。
       // 远程→远程总字节数 = 真实字节数 ×2（下载+上传），previousFilesBytes
@@ -13118,6 +13176,14 @@ class FileManagerProvider extends ChangeNotifier {
         final etaSeconds = speedMBs > 0
             ? (remainingBytes / (1024 * 1024)) / speedMBs
             : 0.0;
+        final now = DateTime.now();
+        final forceFrame = currentFileProg <= 0 || currentFileProg >= 1.0;
+        if (!forceFrame &&
+            uiEmitAt != null &&
+            now.difference(uiEmitAt!) < const Duration(milliseconds: 50)) {
+          return;
+        }
+        uiEmitAt = now;
         progressNotifier.value = FileOperationProgress(
           totalFiles: totalFileCount,
           currentFileIndex: processedFileCount + 1,

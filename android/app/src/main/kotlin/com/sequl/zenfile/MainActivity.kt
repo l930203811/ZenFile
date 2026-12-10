@@ -126,6 +126,14 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val ACTION_CANCEL_OPERATION = "com.sequl.zenfile.ACTION_CANCEL_OPERATION"
     private var notificationsChannel: MethodChannel? = null
 
+    // ── 传输期高性能 Wi-Fi 锁 ──────────────────────────────────────────────
+    // Android 在屏幕熄灭/判定 Wi-Fi 空闲时让无线电进入省电模式（Power Save），
+    // 满速传输吞吐下降 20-40%，表现为「前半段跑满带宽、锁屏后略降」。持有
+    // WIFI_MODE_FULL_HIGH_PERF 锁期间省电模式被禁用。不用 API 29+ 的
+    // WIFI_MODE_FULL_LOW_LATENCY：它要求屏幕亮着才生效，与锁屏后台传输冲突。
+    // 引用计数在 Dart 侧（WifiLockService），原生只按调用 acquire/release。
+    private var transferWifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
     // 原生 PDF 分页渲染（android.graphics.pdf.PdfRenderer）：大 PDF 若用 Syncfusion 在 UI
     // isolate 同步解析会占死主线程 → ANR 闪退。改用原生 PdfRenderer 在后台线程（executor）
     // 分页渲染成图片，Flutter 侧只负责展示，主线程始终空闲 → 不再 ANR。
@@ -2832,6 +2840,30 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
 
                     notificationManager.notify(id, builder.build())
+                    result.success(true)
+                }
+                "acquireWifiLock" -> {
+                    if (transferWifiLock == null) {
+                        try {
+                            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+                            @Suppress("DEPRECATION")
+                            val lock = wm.createWifiLock(
+                                android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                                "ZenFile:transfer"
+                            )
+                            lock.setReferenceCounted(false)
+                            lock.acquire()
+                            transferWifiLock = lock
+                        } catch (e: Exception) {
+                            Log.w("MainActivity", "acquireWifiLock failed: ${e.message}")
+                            transferWifiLock = null
+                        }
+                    }
+                    result.success(transferWifiLock != null)
+                }
+                "releaseWifiLock" -> {
+                    try { transferWifiLock?.release() } catch (_: Exception) {}
+                    transferWifiLock = null
                     result.success(true)
                 }
                 "cancelNotification" -> {

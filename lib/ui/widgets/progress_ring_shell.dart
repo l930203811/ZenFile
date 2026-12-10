@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 /// 绘制层级：内容（含分隔线）在**底层**，内外进度环在**顶层**——分隔线横穿
 /// 环路径的交叠处由环盖住，线端自然融入环体（历史方案是缩短分隔线避让环，
 /// 但线 y 随内容高度变化，固定宽要么短了要么重叠，已废弃）。
+/// **环层全部包 [IgnorePointer]**：RenderCustomPaint 对 painter 恒判命中
+/// （hitTest 默认 null ?? true），不穿透的话环会吞掉内容层按钮的所有点击。
 ///
 /// 各弹窗只需把内部文案/按钮组织成 [children] 传进来即可，不再各自复制一份
 /// 圆环代码。
@@ -117,77 +119,91 @@ class ProgressRingShell extends StatelessWidget {
             // padding=strokeWidth/2（4px）：CircularProgressIndicator 的
             // stroke 以约束框圆为路径向两侧各扩半线宽，4px 时环外缘恰好
             // 与圆形背景边缘对齐（无白边、不超出）。
-            Padding(
-              padding: const EdgeInsets.all(4),
-              child: CircularProgressIndicator(
-                value: 1.0,
-                strokeWidth: 8,
-                backgroundColor: Colors.transparent,
-                // 预混不透明轨道色（见上方注释）：盖住横穿的分隔线
-                valueColor: AlwaysStoppedAnimation<Color>(outerTrackColor),
+            //
+            // ⚠️ 所有环层必须包 IgnorePointer：环画在 Stack **顶层**（盖分隔线），
+            // 而 Stack 命中测试自顶向下；RenderCustomPaint.hitTestSelf 对
+            // painter 恒返回 true（CustomPainter.hitTest 默认 null ?? true），
+            // 不加穿透的话 300×300 全域的点击都会被环吸收，内容层的
+            // 「后台/取消」按钮永远收不到触摸（用户实测反馈按钮无响应）。
+            IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: CircularProgressIndicator(
+                  value: 1.0,
+                  strokeWidth: 8,
+                  backgroundColor: Colors.transparent,
+                  // 预混不透明轨道色（见上方注释）：盖住横穿的分隔线
+                  valueColor: AlwaysStoppedAnimation<Color>(outerTrackColor),
+                ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(4),
-              child: indeterminate
-                  ? CircularProgressIndicator(
-                      strokeWidth: 8,
-                      backgroundColor: Colors.transparent,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        theme.colorScheme.primary,
-                      ),
-                      strokeCap: StrokeCap.round,
-                    )
-                  : (animateOverall
-                        ? TweenAnimationBuilder<double>(
-                            tween: Tween<double>(begin: 0, end: safeOverall),
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOut,
-                            builder: (context, value, child) {
-                              return CircularProgressIndicator(
-                                value: value,
-                                strokeWidth: 8,
-                                backgroundColor: Colors.transparent,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  theme.colorScheme.primary,
-                                ),
-                                strokeCap: StrokeCap.round,
-                              );
-                            },
-                          )
-                        : CircularProgressIndicator(
-                            value: safeOverall,
-                            strokeWidth: 8,
-                            backgroundColor: Colors.transparent,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              theme.colorScheme.primary,
-                            ),
-                            strokeCap: StrokeCap.round,
-                          )),
+            IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: indeterminate
+                    ? CircularProgressIndicator(
+                        strokeWidth: 8,
+                        backgroundColor: Colors.transparent,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          theme.colorScheme.primary,
+                        ),
+                        strokeCap: StrokeCap.round,
+                      )
+                    : (animateOverall
+                          ? TweenAnimationBuilder<double>(
+                              tween: Tween<double>(begin: 0, end: safeOverall),
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOut,
+                              builder: (context, value, child) {
+                                return CircularProgressIndicator(
+                                  value: value,
+                                  strokeWidth: 8,
+                                  backgroundColor: Colors.transparent,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    theme.colorScheme.primary,
+                                  ),
+                                  strokeCap: StrokeCap.round,
+                                );
+                              },
+                            )
+                          : CircularProgressIndicator(
+                              value: safeOverall,
+                              strokeWidth: 8,
+                              backgroundColor: Colors.transparent,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                theme.colorScheme.primary,
+                              ),
+                              strokeCap: StrokeCap.round,
+                            )),
+              ),
             ),
 
             // 环形进度条（内圈=当前文件进度，绿色系区分整体）
             // 画在内容之上：分隔线横穿环路径的交叠处由内圈环盖住（见上方
             // 内容区注释）。
             if (safeInner != null) ...[
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: CircularProgressIndicator(
-                  value: 1.0,
-                  strokeWidth: 5,
-                  backgroundColor: Colors.transparent,
-                  // 预混不透明轨道色（见上方注释）：分隔线不再从灰环下透出
-                  valueColor: AlwaysStoppedAnimation<Color>(innerTrackColor),
+              IgnorePointer(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: CircularProgressIndicator(
+                    value: 1.0,
+                    strokeWidth: 5,
+                    backgroundColor: Colors.transparent,
+                    // 预混不透明轨道色（见上方注释）：分隔线不再从灰环下透出
+                    valueColor: AlwaysStoppedAnimation<Color>(innerTrackColor),
+                  ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: CircularProgressIndicator(
-                  value: safeInner,
-                  strokeWidth: 5,
-                  backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation<Color>(innerGreen),
-                  strokeCap: StrokeCap.round,
+              IgnorePointer(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: CircularProgressIndicator(
+                    value: safeInner,
+                    strokeWidth: 5,
+                    backgroundColor: Colors.transparent,
+                    valueColor: AlwaysStoppedAnimation<Color>(innerGreen),
+                    strokeCap: StrokeCap.round,
+                  ),
                 ),
               ),
             ],
