@@ -1779,9 +1779,11 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
             // 低 dpi / 窄屏下三个按钮直接进 actions 会被挤成竖排且全靠右。
             // 用 Row：三个按钮永远同一行，文字按钮用 Flexible(loose) 包裹，
             // 长语言下按钮内文字折行而不是把「更新」挤到下一行。
+            // spaceEvenly：弹窗加宽后按钮若仍全靠右会挤成一小团（用户反馈），
+            // 改为沿整行均匀分布，视觉重心与宽卡片平衡。
             actions: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Flexible(
