@@ -8177,6 +8177,15 @@ class L10nZh extends L10n {
   String get video_playback_info => '播放信息';
 
   @override
+  String get video_screenshot => '截图';
+
+  @override
+  String get video_screenshot_saved => '截图已保存到相册';
+
+  @override
+  String get video_screenshot_failed => '截图失败';
+
+  @override
   String get ui_image_fit_width => '适应宽度';
 
   @override
@@ -17055,6 +17064,15 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get video_playback_info => '播放資訊';
+
+  @override
+  String get video_screenshot => '截圖';
+
+  @override
+  String get video_screenshot_saved => '截圖已儲存到相簿';
+
+  @override
+  String get video_screenshot_failed => '截圖失敗';
 
   @override
   String get ui_image_fit_width => '適應寬度';

@@ -8720,6 +8720,15 @@ class L10nDe extends L10n {
   String get video_playback_info => 'Wiedergabe-Info';
 
   @override
+  String get video_screenshot => 'Screenshot';
+
+  @override
+  String get video_screenshot_saved => 'Screenshot in der Galerie gespeichert';
+
+  @override
+  String get video_screenshot_failed => 'Screenshot fehlgeschlagen';
+
+  @override
   String get ui_image_fit_width => 'An Breite anpassen';
 
   @override

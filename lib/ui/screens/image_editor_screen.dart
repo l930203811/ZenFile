@@ -1788,10 +1788,15 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                   ),
                 ),
               )
-            : Column(
-                children: [
-                  Expanded(
-                    child: LayoutBuilder(
+            : OrientationBuilder(
+                builder: (ctx, orientation) {
+                  // 横屏（宽>高）改为左右分栏：预览占左侧大面积，tab 栏+参数
+                  // 面板放右侧固定宽度栏。若沿用竖屏的上下结构，横屏下高度
+                  // 被固定高度面板（tab 46 + 面板 220）占满，预览只剩几十 dp，
+                  // 图片会缩成顶部一小块。
+                  final landscape =
+                      orientation == Orientation.landscape;
+                  final previewArea = LayoutBuilder(
                       builder: (ctx, constraints) {
                         _displayRect = _computeDisplayRect(constraints.biggest);
                         return Stack(
@@ -1971,9 +1976,8 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                           ],
                         );
                       },
-                    ),
-                  ),
-                  ClipRRect(
+                  );
+                  final panelArea = ClipRRect(
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(16),
                       topRight: Radius.circular(16),
@@ -2018,8 +2022,28 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  );
+                  // 横屏：左预览 + 右侧固定宽度面板栏；竖屏：上预览 + 下面板
+                  return landscape
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: previewArea),
+                            // 垂直滚动兜底：极矮的横屏（三键导航占位）下
+                            // 面板（tab 46 + 220）+ 底部安全区可能超出一行高度
+                            SizedBox(
+                              width: 340,
+                              child: SingleChildScrollView(child: panelArea),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            Expanded(child: previewArea),
+                            panelArea,
+                          ],
+                        );
+                },
               ),
       ),
     );

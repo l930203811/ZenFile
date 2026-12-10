@@ -8620,6 +8620,15 @@ class L10nEn extends L10n {
   String get video_playback_info => 'Playback info';
 
   @override
+  String get video_screenshot => 'Screenshot';
+
+  @override
+  String get video_screenshot_saved => 'Screenshot saved to gallery';
+
+  @override
+  String get video_screenshot_failed => 'Screenshot failed';
+
+  @override
   String get ui_image_fit_width => 'Fit width';
 
   @override

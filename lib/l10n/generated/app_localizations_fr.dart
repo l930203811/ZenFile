@@ -8758,6 +8758,15 @@ class L10nFr extends L10n {
   String get video_playback_info => 'Infos de lecture';
 
   @override
+  String get video_screenshot => 'Capture d\'image';
+
+  @override
+  String get video_screenshot_saved => 'Capture enregistrée dans la galerie';
+
+  @override
+  String get video_screenshot_failed => 'Échec de la capture';
+
+  @override
   String get ui_image_fit_width => 'Ajuster à la largeur';
 
   @override

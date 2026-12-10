@@ -3739,7 +3739,12 @@ class MainActivity : AudioServiceFragmentActivity() {
         try {
             retriever.setDataSource(filePath)
             val bitmap: Bitmap? = if (isVideo) {
-                decodeVideoFrame(retriever)
+                // 视频容器封面优先：MP4（moov/udta/covr 原子）与 MKV（COVER_ART 附件）
+                // 常内嵌海报图，MediaMetadataRetriever.embeddedPicture 可直接读取。
+                // 有封面（如电影海报）用封面，无封面回退首帧（decodeVideoFrame）。
+                val embedded = retriever.embeddedPicture
+                val cover = if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                cover ?: decodeVideoFrame(retriever)
             } else {
                 val embedded = retriever.embeddedPicture
                 if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)

@@ -8363,6 +8363,15 @@ class L10nKo extends L10n {
   String get video_playback_info => '재생 정보';
 
   @override
+  String get video_screenshot => '스크린샷';
+
+  @override
+  String get video_screenshot_saved => '스크린샷을 갤러리에 저장했습니다';
+
+  @override
+  String get video_screenshot_failed => '스크린샷 실패';
+
+  @override
   String get ui_image_fit_width => '너비에 맞추기';
 
   @override

@@ -8593,6 +8593,15 @@ class L10nAr extends L10n {
   String get video_playback_info => 'معلومات التشغيل';
 
   @override
+  String get video_screenshot => 'لقطة';
+
+  @override
+  String get video_screenshot_saved => 'تم حفظ اللقطة في المعرض';
+
+  @override
+  String get video_screenshot_failed => 'فشل التقاط اللقطة';
+
+  @override
   String get ui_image_fit_width => 'ملاءمة العرض';
 
   @override

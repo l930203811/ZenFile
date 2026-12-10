@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -28,6 +30,7 @@ import 'video_loading_indicator.dart';
 import 'video_seek_indicator.dart';
 import 'video_controls_overlay.dart';
 import 'vertical_slider_widget.dart';
+import '../image_editor_screen.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final String videoPath;
@@ -186,6 +189,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   List<int> _shuffleQueue = const [];
   int _shufflePos = 0;
   int _rotationTurns = 0; // 0=0°, 1=90°顺时针, 2=180°, 3=270°
+  // 容器元数据标题（MP4/MKV 等内嵌 Title）。播放时标题栏优先显示，
+  // 为空（无元数据/读取失败）回退文件名。切集与重建 player 后重置。
+  String? _mediaTitle;
   int _aspectRatioMode =
       0; // 0=原始比例, 1=拉伸填充, 2=居中, 3=填充屏幕, 4=16:9, 5=4:3, 6=自定义
   double _customAspectRatio = 16 / 9;
@@ -1848,6 +1854,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         if (!_hasRestoredPosition && d > Duration.zero) {
           _restorePlaybackPosition();
         }
+        // mpv 解析完文件头（元数据可用），读取容器标题用于标题栏显示
+        if (d > Duration.zero) {
+          unawaited(_updateMediaTitle());
+        }
       }),
     );
 
@@ -2802,6 +2812,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _videoTransform = Matrix4.identity();
       _isVideoZoomed = false;
       _pinchActive = false;
+      // 切集：清空上一集的元数据标题（新文件 duration 事件后重新读取）
+      _mediaTitle = null;
     });
 
     // 清理上一次的远程流式会话
@@ -3787,6 +3799,117 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return name.length > 40 ? '${name.substring(0, 37)}...' : name;
   }
 
+  /// 标题栏显示标题：优先容器元数据 Title（MP4/MKV 等内嵌标题），
+  /// 无则回退文件名。
+  String get _displayTitle {
+    final t = _mediaTitle?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    return _fileName;
+  }
+
+  /// 读取当前媒体的容器元数据 Title（经 mpv `metadata/by-key/Title` 属性）。
+  ///
+  /// 时机：duration 事件（mpv 已解析完文件头，元数据可用）。本地、远程流式、
+  /// 加密代理播放统一走 mpv，都能读到；读取失败静默保持文件名回退。
+  Future<void> _updateMediaTitle() async {
+    try {
+      final platform = player.platform;
+      if (platform is! NativePlayer) return;
+      final t = await platform.getProperty('metadata/by-key/Title');
+      if (!mounted) return;
+      final v = t.trim();
+      if (v == (_mediaTitle ?? '')) return;
+      setState(() => _mediaTitle = v.isEmpty ? null : v);
+    } catch (_) {
+      // 元数据读取失败不提示，标题栏继续显示文件名
+    }
+  }
+
+  // ── 视频截图（截取当前视频帧） ──────────────────────────────────────
+  // mpv `screenshot-raw`（player.screenshot）取当前解码帧：只截视频画面，
+  // 不含屏幕 UI；Flutter 渲染的外挂字幕 overlay 也不会被烘焙进去。
+  // 保存进系统相册（Pictures/ZenFile/，插入 MediaStore 使系统图库可见）后，
+  // 直接打开图片编辑器联动编辑（编辑器「保存」=覆盖该截图，「另存副本」同目录）。
+  Future<void> _captureFrame() async {
+    final l10n = L10n.of(context);
+    void toast(String msg, {bool error = false}) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: error ? Colors.redAccent : null,
+        ),
+      );
+    }
+
+    try {
+      final raw = await player.screenshot();
+      if (!mounted) return;
+      if (raw == null || raw.isEmpty) {
+        toast(l10n.video_screenshot_failed, error: true);
+        return;
+      }
+      // 画面旋转由 Flutter 侧 RotatedBox 实现（mpv 截帧不含旋转），需烘焙进图片
+      Uint8List bytes = raw;
+      final turns = _rotationTurns;
+      if (turns != 0) {
+        bytes = await Isolate.run(() => _bakeRotation(raw, turns));
+      }
+      // 保存到系统相册 Pictures/ZenFile/（photo_manager 插入 MediaStore）
+      final ps = await PhotoManager.requestPermissionExtend();
+      if (!mounted) return;
+      if (!ps.isAuth) {
+        toast(L10n.of(context).msgc2790d54, error: true);
+        return;
+      }
+      // 文件名：视频名 + 时间戳（清理路径非法字符）
+      final base = _fileName
+          .replaceAll(RegExp(r'\.[^.]*$'), '')
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final ts = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final name = '${base}_screenshot_'
+          '${ts.year}${two(ts.month)}${two(ts.day)}'
+          '_${two(ts.hour)}${two(ts.minute)}${two(ts.second)}.jpg';
+      final entity = await PhotoManager.editor.saveImage(
+        bytes,
+        filename: name,
+        title: name,
+        relativePath: 'ZenFile',
+      );
+      // 拿落盘路径给图片编辑器（失败不阻断，截图已保存）
+      String? savedPath;
+      try {
+        savedPath = (await entity.originFile)?.path;
+      } catch (_) {}
+      if (!mounted) return;
+      toast(l10n.video_screenshot_saved);
+      if (savedPath != null && savedPath.isNotEmpty) {
+        unawaited(
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ImageEditorScreen(imagePath: savedPath!),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('视频截图失败: $e');
+      toast(l10n.video_screenshot_failed, error: true);
+    }
+  }
+
+  /// 顺时针旋转 JPEG 帧（quarterTurns×90°，与 RotatedBox 语义一致）并重编码。
+  /// isolate 内执行（1080p 解码+编码约百毫秒级，避免卡 UI）。
+  static Uint8List _bakeRotation(Uint8List jpeg, int quarterTurns) {
+    final decoded = img.decodeJpg(jpeg);
+    if (decoded == null) return jpeg;
+    final rotated = img.copyRotate(decoded, angle: quarterTurns * 90.0);
+    return Uint8List.fromList(img.encodeJpg(rotated, quality: 92));
+  }
+
   /// 格式化时长为 HH:MM:SS / MM:SS
   String _formatDuration(Duration d) {
     if (d < Duration.zero) d = Duration.zero;
@@ -4071,7 +4194,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     handler.attach(
       player: player,
       queue: [
-        MediaItem(id: currentPath, title: _fileName, duration: _duration),
+        MediaItem(id: currentPath, title: _displayTitle, duration: _duration),
       ],
       currentIndex: 0,
       // 视频后台播放不写入音频"上次播放"记录
@@ -4768,7 +4891,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     fit: StackFit.expand,
                     children: [
                       VideoControlsOverlay(
-                        title: _fileName,
+                        title: _displayTitle,
                         isPlaying: _isPlaying,
                         position: _position,
                         duration: _duration,
@@ -5100,6 +5223,54 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                               ? Theme.of(context).colorScheme.primary
                               : Colors.white,
                           size: 19,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // 视频截图按钮 - 右侧中间位置（与左侧锁定按钮同一水平线）
+          // 不放进底部动作行：低 DPI 设备竖屏下 6 个按钮会被挤到第二行。
+          // 完全跟随控制条显隐；双指缩放时下移，避让「还原画面」胶囊按钮。
+          Positioned(
+            right: 12,
+            top: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: !_isFullScreen,
+              bottom: !_isFullScreen,
+              child: Center(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  opacity: _controlsVisible ? 1.0 : 0.0,
+                  child: IgnorePointer(
+                    ignoring: !_controlsVisible,
+                    child: Transform.translate(
+                      // 双指缩放的「还原画面」按钮同样在右侧居中，出现时下移避让
+                      offset: Offset(0, _isVideoZoomed ? 56 : 0),
+                      child: GestureDetector(
+                        onTap: _captureFrame,
+                        child: Tooltip(
+                          message: L10n.of(context).video_screenshot,
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.25),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera_outlined,
+                              color: Colors.white,
+                              size: 19,
+                            ),
+                          ),
                         ),
                       ),
                     ),

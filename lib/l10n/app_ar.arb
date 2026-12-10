@@ -8628,6 +8628,9 @@
     "description": "media settings: ui_video_progress_always_show"
   },
   "video_playback_info": "معلومات التشغيل",
+  "video_screenshot": "لقطة",
+  "video_screenshot_saved": "تم حفظ اللقطة في المعرض",
+  "video_screenshot_failed": "فشل التقاط اللقطة",
   "@video_playback_info": {
     "description": "video player: menu item showing measurable playback diagnostics"
   },

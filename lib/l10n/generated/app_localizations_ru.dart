@@ -8708,6 +8708,15 @@ class L10nRu extends L10n {
   String get video_playback_info => 'Сведения о воспроизведении';
 
   @override
+  String get video_screenshot => 'Снимок кадра';
+
+  @override
+  String get video_screenshot_saved => 'Снимок сохранён в галерею';
+
+  @override
+  String get video_screenshot_failed => 'Не удалось сделать снимок';
+
+  @override
   String get ui_image_fit_width => 'По ширине';
 
   @override

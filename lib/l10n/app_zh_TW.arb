@@ -8776,6 +8776,9 @@
     "description": "media settings: ui_video_progress_always_show"
   },
   "video_playback_info": "播放資訊",
+  "video_screenshot": "截圖",
+  "video_screenshot_saved": "截圖已儲存到相簿",
+  "video_screenshot_failed": "截圖失敗",
   "@video_playback_info": {
     "description": "video player: menu item showing measurable playback diagnostics"
   },

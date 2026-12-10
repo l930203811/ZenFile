@@ -15310,6 +15310,24 @@ abstract class L10n {
   /// **'播放信息'**
   String get video_playback_info;
 
+  /// No description provided for @video_screenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图'**
+  String get video_screenshot;
+
+  /// No description provided for @video_screenshot_saved.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图已保存到相册'**
+  String get video_screenshot_saved;
+
+  /// No description provided for @video_screenshot_failed.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图失败'**
+  String get video_screenshot_failed;
+
   /// media settings: ui_image_fit_width
   ///
   /// In zh, this message translates to:

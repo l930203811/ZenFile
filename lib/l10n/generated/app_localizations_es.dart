@@ -8739,6 +8739,15 @@ class L10nEs extends L10n {
   String get video_playback_info => 'Información de reproducción';
 
   @override
+  String get video_screenshot => 'Captura';
+
+  @override
+  String get video_screenshot_saved => 'Captura guardada en la galería';
+
+  @override
+  String get video_screenshot_failed => 'Error al capturar';
+
+  @override
   String get ui_image_fit_width => 'Ajustar al ancho';
 
   @override

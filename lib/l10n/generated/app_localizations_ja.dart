@@ -8355,6 +8355,15 @@ class L10nJa extends L10n {
   String get video_playback_info => '再生情報';
 
   @override
+  String get video_screenshot => 'スクリーンショット';
+
+  @override
+  String get video_screenshot_saved => 'スクリーンショットをギャラリーに保存しました';
+
+  @override
+  String get video_screenshot_failed => 'スクリーンショットに失敗しました';
+
+  @override
   String get ui_image_fit_width => '幅に合わせる';
 
   @override
