@@ -9274,11 +9274,11 @@ abstract class L10n {
   /// **'秒'**
   String get msg_seconds_short;
 
-  /// Long press speed badge text in video player
+  /// Long press speed badge in video player showing the actual configured speed
   ///
   /// In zh, this message translates to:
-  /// **'倍速 2.0x'**
-  String get msg_speed_2x;
+  /// **'倍速 {speed}x'**
+  String msg_long_press_speed(String speed);
 
   /// Changelog v1.1.1 line 1
   ///

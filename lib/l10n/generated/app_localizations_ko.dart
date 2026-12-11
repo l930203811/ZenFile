@@ -4970,7 +4970,9 @@ class L10nKo extends L10n {
   String get msg_seconds_short => '초';
 
   @override
-  String get msg_speed_2x => '2배속';
+  String msg_long_press_speed(String speed) {
+    return '$speed배속';
+  }
 
   @override
   String get log_v1_1_1_line1 => '📹 视频播放器';

@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.1';
+  static const String _latestChangelogVersion = 'v3.9.2';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v392,
     _v391,
     _v390,
     _v389,
@@ -1084,7 +1085,39 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.1 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.2 ────────────────────────────────────────────────
+  static const _Changelog _v392 = _Changelog(
+    version: 'v3.9.2',
+    date: '2026-12-11',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '重新设计应用内更新弹窗：卡片加宽至近全屏、更新日志区域更高且可滚动、底部按钮均匀分布',
+        'LAN 扫描现在可以识别局域网内的 FTP / SFTP / WebDAV 服务，并在添加连接向导中支持一键填充服务器信息',
+        '远程卡片与侧边抽屉共用同一套三点操作菜单；抽屉分类区新增三点菜单（重命名 / 关闭类别 / 自定义快捷方式）与长按拖动排序，与分类页、自定义快捷方式页三方同步',
+        'SMB 大文件上传恢复至此前实测更稳定的吞吐表现：回退近期上传管线的实验性调整（加深并发窗口等），实测该调整在部分 NAS 上反而导致降速',
+        '优化了其他一些细节',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复视频播放器长按倍速提示徽章始终显示「倍速 2.0x」的问题：现在如实显示「手势设置」中自定义的倍速值',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Redesigned the in-app update dialog: a near-full-width card, a taller scrollable changelog area and evenly distributed bottom buttons',
+        'LAN scanning now detects FTP / SFTP / WebDAV services on the local network and can auto-fill server details in the add-connection wizard',
+        'Remote cards and the navigation drawer now share the same three-dot menu; drawer categories gain a context menu (rename / disable / custom shortcuts) and long-press drag reordering, kept in sync with category pages and the custom shortcuts page',
+        'Restored SMB large-file upload throughput to the previously verified stable level: recent experimental pipeline tweaks (a deeper concurrency window etc.) were reverted after real-world testing showed slower speeds on some NAS devices',
+        'Other minor improvements',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the video player long-press speed badge always showing "Speed 2.0x": it now faithfully displays the speed configured in Gesture Settings',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.1（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v391 = _Changelog(
     version: 'v3.9.1',
     date: '2026-12-10',

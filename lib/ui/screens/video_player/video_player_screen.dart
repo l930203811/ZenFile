@@ -4941,7 +4941,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            L10n.of(context).msg_speed_2x,
+                            // 显示实际自定义倍速（手势设置可改），不再硬编码 2.0x
+                            L10n.of(context).msg_long_press_speed(
+                              _longPressSpeed.toString(),
+                            ),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 14,

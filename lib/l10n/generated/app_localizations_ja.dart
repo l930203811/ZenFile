@@ -4968,7 +4968,9 @@ class L10nJa extends L10n {
   String get msg_seconds_short => '秒';
 
   @override
-  String get msg_speed_2x => '2倍速';
+  String msg_long_press_speed(String speed) {
+    return '$speed倍速';
+  }
 
   @override
   String get log_v1_1_1_line1 => '📹 视频播放器';

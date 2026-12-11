@@ -4972,9 +4972,14 @@
   "@msg_seconds_short": {
     "description": "Short unit for seconds in seek indicator (e.g. 10s)"
   },
-  "msg_speed_2x": "2倍速",
-  "@msg_speed_2x": {
-    "description": "Long press speed badge text in video player"
+  "msg_long_press_speed": "{speed}倍速",
+  "@msg_long_press_speed": {
+    "description": "Long press speed badge in video player showing the actual configured speed",
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
   },
   "ui_close_category": "カテゴリを無効化",
   "@ui_close_category": {

@@ -5170,7 +5170,9 @@ class L10nDe extends L10n {
   String get msg_seconds_short => 's';
 
   @override
-  String get msg_speed_2x => 'Geschw. 2.0x';
+  String msg_long_press_speed(String speed) {
+    return 'Geschw. ${speed}x';
+  }
 
   @override
   String get log_v1_1_1_line1 => '📹 视频播放器';
