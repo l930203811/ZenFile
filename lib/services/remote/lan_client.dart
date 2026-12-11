@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -268,6 +269,73 @@ class LanClient extends RemoteClient {
         hostName: n,
       );
     }).toList();
+  }
+
+  /// 探测 host:port 是否为真正的 WebDAV 服务：发送 OPTIONS 请求，检查响应
+  /// 是否带 `DAV` 头（WebDAV 协议的标准自标识，dufs/OpenList/Apache mod_dav/
+  /// IIS 等均会返回；普通 HTTP 服务如路由器管理页、打印机后台则没有）。
+  /// 仅 TCP 端口开放不足以判定 —— 80/8080 上最常见的恰恰是 非 WebDAV 的
+  /// HTTP 服务，必须在扫描阶段过滤，否则用户点进去必然列目录失败。
+  static Future<bool> isWebdavServer(String host, int port) async {
+    HttpClient? client;
+    try {
+      client = HttpClient();
+      client.connectionTimeout = const Duration(milliseconds: 800);
+      final request = await client
+          .openUrl('OPTIONS', Uri.parse('http://$host:$port/'))
+          .timeout(const Duration(milliseconds: 1500));
+      final response = await request
+          .close()
+          .timeout(const Duration(milliseconds: 1500));
+      final davHeader = response.headers.value('dav');
+      await response.drain();
+      return davHeader != null && davHeader.isNotEmpty;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        client?.close(force: true);
+      } catch (_) {}
+    }
+  }
+
+  /// 连接 host:port 读取服务首行横幅，按横幅判定服务类型：
+  /// `SSH-` 开头 = SSH/SFTP 服务，`220` 开头 = FTP 服务，其余返回空串。
+  ///
+  /// 端口预设只是候选（服务端完全可能跑在非标准端口上，如 OpenList 默认
+  /// FTP 5221 / SFTP 5222、备用常用 2121/2222），不能靠端口推断协议；
+  /// FTP（服务器先发 220 问候）与 SSH（服务器先发 SSH- 横幅）都是
+  /// 服务器先说话的协议，横幅是最可靠的判定依据。
+  static Future<String> classifyTcpService(
+    String host,
+    int port, {
+    Duration timeout = const Duration(milliseconds: 800),
+  }) async {
+    RawSocket? sock;
+    try {
+      sock = await RawSocket.connect(host, port, timeout: timeout);
+      final completer = Completer<String>();
+      Timer(timeout, () {
+        if (!completer.isCompleted) completer.complete('');
+      });
+      sock.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final data = sock?.read() ?? <int>[];
+        if (data.isEmpty || completer.isCompleted) return;
+        completer.complete(latin1.decode(data));
+      });
+      final banner = await completer.future;
+      final firstLine = banner.split('\n').first.trim();
+      if (firstLine.startsWith('SSH-')) return 'SFTP';
+      if (firstLine.startsWith('220')) return 'FTP';
+      return '';
+    } catch (_) {
+      return '';
+    } finally {
+      try {
+        sock?.close();
+      } catch (_) {}
+    }
   }
 
   static final Random _random = Random();

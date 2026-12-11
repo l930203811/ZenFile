@@ -6758,6 +6758,17 @@ class L10nEn extends L10n {
       'Tap a device to fill its address and share name';
 
   @override
+  String get ui_lan_no_server_devices => 'No file servers found on the LAN';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'Failed to scan LAN devices: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => 'Tap a device to fill its address and port';
+
+  @override
   String get ui_enter_host_first => 'Enter the host address and port first';
 
   @override

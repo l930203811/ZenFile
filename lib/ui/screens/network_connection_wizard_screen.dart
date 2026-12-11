@@ -108,6 +108,19 @@ class _NetworkConnectionWizardScreenState
   List<SmbDiscoveredDevice> _lanDevices = const [];
   String? _lanScanError;
 
+  /// FTP/SFTP/WebDAV 的局域网扫描结果（与 SMB 的 [_lanDevices] 分开存放，
+  /// 数据模型不同：无共享名，但带实际端口）。
+  List<LanDiscoveredServer> _lanServers = const [];
+
+  /// 当前协议是否支持「扫描局域网设备」：SMB 之外，FTP(21)/SFTP(22) 端口
+  /// 特征明确可直接扫；WebDAV 无标准端口但可通过常见端口 + OPTIONS DAV 头
+  /// 确认真的 WebDAV 服务（见 [FileManagerProvider.discoverLanFileServers]）。
+  bool get _supportsLanScan {
+    if (_isSmbSelected) return true;
+    final t = _selectedType.toLowerCase().trim();
+    return t == 'webdav' || t.contains('dav') || t == 'ftp' || t == 'sftp';
+  }
+
   /// SMB/局域网类型判定（编辑老连接必须容错）。
   ///
   /// 先按关键字匹配（覆盖现版本的本地化标签「局域网/SMB」「LAN/SMB」、以及历史
@@ -1542,7 +1555,7 @@ class _NetworkConnectionWizardScreenState
             const SizedBox(height: 12),
           ],
 
-          if (_isSmbSelected) ...[
+          if (_supportsLanScan) ...[
             _buildLanScanSection(theme),
             const SizedBox(height: 12),
           ],
@@ -1786,10 +1799,14 @@ class _NetworkConnectionWizardScreenState
     final l10n = L10n.of(context);
     if (_lanScanError != null) {
       return Text(
-        l10n.ui_share_scan_failed(_lanScanError!),
+        _isSmbSelected
+            ? l10n.ui_share_scan_failed(_lanScanError!)
+            : l10n.ui_lan_scan_failed(_lanScanError!),
         style: const TextStyle(fontSize: 12.5, color: Colors.redAccent),
       );
     }
+    // 非 SMB（FTP/SFTP/WebDAV）：通用结果列表，点击填入地址与端口
+    if (!_isSmbSelected) return _buildLanServerResults(theme);
     if (_lanDevices.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1920,6 +1937,94 @@ class _NetworkConnectionWizardScreenState
     );
   }
 
+  /// FTP/SFTP/WebDAV 的扫描结果：设备卡片，点击自动填入主机地址与端口。
+  /// 无共享名概念，副标题显示「IP:端口 · 协议」。
+  Widget _buildLanServerResults(ThemeData theme) {
+    final l10n = L10n.of(context);
+    if (_lanServers.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.ui_lan_tap_to_fill,
+          style: TextStyle(
+            fontSize: 12,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ..._lanServers.map((device) {
+          final named =
+              device.hostName != null &&
+              device.hostName!.isNotEmpty &&
+              device.hostName != device.host;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: theme.colorScheme.outline.withValues(alpha: 0.15),
+              ),
+            ),
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  _hostController.text = device.host;
+                  _portController.text = device.port.toString();
+                  _lanScanError = null;
+                });
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    Broken.global,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          named ? device.hostName! : device.host,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            '${device.host}:${device.port} · ${device.type}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 14,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Future<void> _scanLanDevices() async {
     final l10n = L10n.of(context);
     // 匿名勾选时以空凭据扫描（可发现 guest/匿名共享）；未勾选时用已填凭据
@@ -1935,19 +2040,37 @@ class _NetworkConnectionWizardScreenState
         _isScanningLan = true;
         _lanScanError = null;
         _lanDevices = const [];
+        _lanServers = const [];
       });
     }
     try {
-      final devices = await FileManagerProvider.discoverSmbDevices(
-        username: username,
-        password: password,
-        onProgress: (double _) {},
-      );
-      if (!mounted) return;
-      setState(() {
-        _lanDevices = devices;
-        if (devices.isEmpty) _lanScanError = l10n.ui_lan_no_devices;
-      });
+      if (isSmbScan) {
+        final devices = await FileManagerProvider.discoverSmbDevices(
+          username: username,
+          password: password,
+          onProgress: (double _) {},
+        );
+        if (!mounted) return;
+        setState(() {
+          _lanDevices = devices;
+          if (devices.isEmpty) _lanScanError = l10n.ui_lan_no_devices;
+        });
+      } else {
+        // FTP / SFTP / WebDAV：按协议扫描对应端口（WebDAV 额外确认 DAV 头）
+        final t = _selectedType.toLowerCase().trim();
+        final type = t.contains('dav')
+            ? 'WebDav'
+            : (t == 'sftp' ? 'SFTP' : 'FTP');
+        final devices = await FileManagerProvider.discoverLanFileServers(
+          type: type,
+          onProgress: (double _) {},
+        );
+        if (!mounted) return;
+        setState(() {
+          _lanServers = devices;
+          if (devices.isEmpty) _lanScanError = l10n.ui_lan_no_server_devices;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _lanScanError = localizeRemoteError(e, l10n));

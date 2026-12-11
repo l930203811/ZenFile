@@ -6688,6 +6688,21 @@
   "@ui_lan_scan_hint": {
     "description": "SMB wizard: hint to tap a discovered device to fill address and share name"
   },
+  "ui_lan_no_server_devices": "No se encontraron servidores de archivos en la red local",
+  "@ui_lan_no_server_devices": {
+    "description": "LAN scan: no FTP/SFTP/WebDAV servers found"
+  },
+  "ui_lan_scan_failed": "Error al escanear dispositivos de la red: {error}",
+  "@ui_lan_scan_failed": {
+    "description": "LAN scan: error while scanning for FTP/SFTP/WebDAV servers",
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "ui_lan_tap_to_fill": "Toca un dispositivo para rellenar su dirección y puerto",
+  "@ui_lan_tap_to_fill": {
+    "description": "FTP/SFTP/WebDAV wizard: hint to tap a discovered device to fill address and port"
+  },
   "ui_enter_host_first": "Introduzca primero la dirección y el puerto del host",
   "@ui_enter_host_first": {
     "description": "SMB wizard: prompt to enter host and port before scanning"

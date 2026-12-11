@@ -6824,6 +6824,19 @@ class L10nRu extends L10n {
       'Нажмите устройство, чтобы заполнить адрес и имя ресурса';
 
   @override
+  String get ui_lan_no_server_devices =>
+      'Файловые серверы в локальной сети не найдены';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'Ошибка сканирования устройств локальной сети: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill =>
+      'Нажмите устройство, чтобы заполнить адрес и порт';
+
+  @override
   String get ui_enter_host_first => 'Сначала введите адрес и порт хоста';
 
   @override

@@ -6457,6 +6457,17 @@ class L10nZh extends L10n {
   String get ui_lan_scan_hint => '点击设备自动填入地址与共享名';
 
   @override
+  String get ui_lan_no_server_devices => '未发现局域网文件服务';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return '扫描局域网设备失败：$error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => '点击设备自动填入地址与端口';
+
+  @override
   String get ui_enter_host_first => '请先填写主机地址与端口';
 
   @override
@@ -15338,6 +15349,17 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_lan_scan_hint => '點選裝置自動填入位址與共用名稱';
+
+  @override
+  String get ui_lan_no_server_devices => '未發現區域網路檔案服務';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return '掃描區域網路裝置失敗：$error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => '點選裝置自動填入位址與連接埠';
 
   @override
   String get ui_enter_host_first => '請先填寫主機地址與連線埠';

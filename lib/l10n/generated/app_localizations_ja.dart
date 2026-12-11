@@ -6570,6 +6570,17 @@ class L10nJa extends L10n {
   String get ui_lan_scan_hint => 'デバイスをタップしてアドレスと共有名を入力';
 
   @override
+  String get ui_lan_no_server_devices => 'LAN内にファイルサーバーが見つかりません';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'LANデバイスのスキャンに失敗しました：$error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => 'デバイスをタップしてアドレスとポートを入力';
+
+  @override
   String get ui_enter_host_first => 'まずホストアドレスとポートを入力';
 
   @override

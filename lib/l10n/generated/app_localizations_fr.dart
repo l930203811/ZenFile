@@ -6854,6 +6854,19 @@ class L10nFr extends L10n {
       'Appuyez sur un appareil pour remplir son adresse et son nom de partage';
 
   @override
+  String get ui_lan_no_server_devices =>
+      'Aucun serveur de fichiers trouvé sur le réseau local';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'Échec du scan des appareils du réseau : $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill =>
+      'Appuyez sur un appareil pour remplir son adresse et son port';
+
+  @override
   String get ui_enter_host_first =>
       'Saisissez d\'abord l\'adresse et le port de l\'hôte';
 

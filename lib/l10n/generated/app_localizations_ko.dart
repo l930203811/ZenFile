@@ -6573,6 +6573,17 @@ class L10nKo extends L10n {
   String get ui_lan_scan_hint => '장치를 탭하여 주소와 공유 이름 입력';
 
   @override
+  String get ui_lan_no_server_devices => 'LAN에서 파일 서버를 찾을 수 없습니다';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'LAN 장치 스캔 실패: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => '장치를 탭하여 주소와 포트 입력';
+
+  @override
   String get ui_enter_host_first => '먼저 호스트 주소와 포트를 입력하세요';
 
   @override

@@ -5531,6 +5531,83 @@ class FileManagerProvider extends ChangeNotifier {
     return result;
   }
 
+  /// 扫描局域网内的 FTP / SFTP / WebDAV 服务（无需预先填写 IP 地址）。
+  ///
+  /// - FTP/SFTP：服务端可能跑在非标准端口（如 OpenList 默认 FTP 5221 /
+  ///   SFTP 5222，备用常用 2121/2222），因此对全部候选端口做 TCP 探测后，
+  ///   再按 [LanClient.classifyTcpService] 读取服务横幅重新判定协议
+  ///   （SSH- 开头 = SFTP，220 开头 = FTP），只保留与请求类型一致的结果；
+  /// - WebDAV：协议无标准端口，先探测常见端口（80/8080/5000/5005/5244），
+  ///   再逐台用 [LanClient.isWebdavServer] 确认 `DAV` 头，排除路由器管理页、
+  ///   打印机后台等普通 HTTP 服务，避免「扫描到但连不上」的无效结果。
+  ///
+  /// 返回 [LanDiscoveredServer] 列表（含 NetBIOS 解析的主机名，若有）。
+  static Future<List<LanDiscoveredServer>> discoverLanFileServers({
+    required String type, // 'FTP' | 'SFTP' | 'WebDav'
+    Function(double)? onProgress,
+  }) async {
+    final ports = switch (type) {
+      'FTP' || 'SFTP' => const {
+        21: 'FTP',
+        22: 'SFTP',
+        2121: 'FTP',
+        2222: 'SFTP',
+        5221: 'FTP',
+        5222: 'SFTP',
+      },
+      _ => const {
+        80: 'WebDav',
+        8080: 'WebDav',
+        5000: 'WebDav',
+        5005: 'WebDav',
+        5244: 'WebDav',
+      },
+    };
+    var discovered = await LanClient.scanSubnet(
+      onProgress: onProgress ?? (double _) {},
+      ports: ports,
+    );
+    if (type == 'FTP' || type == 'SFTP') {
+      // 端口开放 ≠ 就是预设的协议（5221 上跑 SFTP 也完全合法）：
+      // 逐台读横幅重新分类，只保留真实协议匹配的结果
+      final confirmed = <LanDiscoveredServer>[];
+      for (final d in discovered) {
+        final real = await LanClient.classifyTcpService(d.host, d.port);
+        if (real == type) {
+          confirmed.add(
+            LanDiscoveredServer(
+              host: d.host,
+              port: d.port,
+              type: type,
+              name: d.name,
+              hostName: d.hostName,
+            ),
+          );
+        }
+      }
+      discovered = confirmed;
+    } else if (type == 'WebDav') {
+      // 逐台确认 DAV 能力：探测本身秒级超时，已响应主机通常 < 10 台
+      final confirmed = <LanDiscoveredServer>[];
+      for (final d in discovered) {
+        if (await LanClient.isWebdavServer(d.host, d.port)) {
+          confirmed.add(d);
+        }
+      }
+      discovered = confirmed;
+    }
+    // 有主机名的排在前面，其余按 IP 末段排序，与 discoverSmbDevices 一致
+    discovered.sort((a, b) {
+      final aNamed = a.hostName != null && a.hostName!.isNotEmpty;
+      final bNamed = b.hostName != null && b.hostName!.isNotEmpty;
+      if (aNamed != bNamed) return aNamed ? -1 : 1;
+      final ai = int.tryParse(a.host.split('.').last) ?? 0;
+      final bi = int.tryParse(b.host.split('.').last) ?? 0;
+      return ai.compareTo(bi);
+    });
+    return discovered;
+  }
+
   /// Factory: create the correct RemoteClient subclass for a connection model.
   ///
   /// 实现委托给 [NetworkConnectionsService.buildRemoteClient]：两处曾是重复代码，

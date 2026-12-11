@@ -6848,6 +6848,19 @@ class L10nEs extends L10n {
       'Toca un dispositivo para rellenar su dirección y nombre de recurso';
 
   @override
+  String get ui_lan_no_server_devices =>
+      'No se encontraron servidores de archivos en la red local';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'Error al escanear dispositivos de la red: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill =>
+      'Toca un dispositivo para rellenar su dirección y puerto';
+
+  @override
   String get ui_enter_host_first =>
       'Introduzca primero la dirección y el puerto del host';
 

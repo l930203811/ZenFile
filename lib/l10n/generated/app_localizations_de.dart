@@ -6824,6 +6824,18 @@ class L10nDe extends L10n {
       'Gerät antippen, um Adresse und Freigabenamen einzutragen';
 
   @override
+  String get ui_lan_no_server_devices => 'Keine Dateiserver im LAN gefunden';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'LAN-Scan fehlgeschlagen: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill =>
+      'Gerät antippen, um Adresse und Port einzutragen';
+
+  @override
   String get ui_enter_host_first =>
       'Geben Sie zuerst Host-Adresse und Port ein';
 

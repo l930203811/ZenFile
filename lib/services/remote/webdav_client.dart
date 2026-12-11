@@ -157,7 +157,12 @@ class WebDavRemoteClient extends RemoteClient {
       request.headers.set('Authorization', auth);
     }
     final response = await request.close();
-    if (response.statusCode >= 400) {
+    // 仅接受 WebDAV 的成功响应：207 Multi-Status 或 200。
+    // 不能只判断 >= 400：任意普通 HTTP 服务（如路由器管理页、反代登录页）对
+    // PROPFIND 常返回 3xx 重定向或其他 2xx，会被误判为「测试成功」，但保存后
+    // 列目录拿到的是 HTML 而非 WebDAV XML，必然失败。
+    if (response.statusCode != 207 && response.statusCode != 200) {
+      await response.drain();
       throw Exception('Failed to connect to WebDAV: ${response.statusCode}');
     }
     await response.drain();
@@ -256,6 +261,14 @@ class WebDavRemoteClient extends RemoteClient {
     WebdavDebugLog.log('[webdav] PROPFIND status ${response.statusCode}');
     if (response.statusCode >= 400) {
       throw Exception('WebDAV list error: ${response.statusCode}');
+    }
+    // 非 207/200 说明对端不是 WebDAV 服务（如管理页 302 跳转、反代 HTML 页），
+    // 继续走 XML 解析只会抛出难懂的解析异常，这里提前给出明确错误。
+    if (response.statusCode != 207 && response.statusCode != 200) {
+      await response.drain();
+      throw Exception(
+        'WebDAV list error: not a WebDAV response (${response.statusCode})',
+      );
     }
 
     final body = await response

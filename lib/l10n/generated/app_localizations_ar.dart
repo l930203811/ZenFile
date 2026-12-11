@@ -6739,6 +6739,18 @@ class L10nAr extends L10n {
   String get ui_lan_scan_hint => 'اضغط على جهاز لملء عنوانه واسم المشاركة';
 
   @override
+  String get ui_lan_no_server_devices =>
+      'لم يتم العثور على خوادم ملفات في الشبكة المحلية';
+
+  @override
+  String ui_lan_scan_failed(Object error) {
+    return 'فشل مسح أجهزة الشبكة المحلية: $error';
+  }
+
+  @override
+  String get ui_lan_tap_to_fill => 'اضغط على جهاز لملء عنوانه ومنفذه';
+
+  @override
   String get ui_enter_host_first => 'أدخل عنوان المضيف والمنفذ أولاً';
 
   @override

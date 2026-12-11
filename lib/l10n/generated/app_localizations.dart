@@ -12088,6 +12088,24 @@ abstract class L10n {
   /// **'点击设备自动填入地址与共享名'**
   String get ui_lan_scan_hint;
 
+  /// LAN scan: no FTP/SFTP/WebDAV servers found
+  ///
+  /// In zh, this message translates to:
+  /// **'未发现局域网文件服务'**
+  String get ui_lan_no_server_devices;
+
+  /// LAN scan: error while scanning for FTP/SFTP/WebDAV servers
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描局域网设备失败：{error}'**
+  String ui_lan_scan_failed(Object error);
+
+  /// FTP/SFTP/WebDAV wizard: hint to tap a discovered device to fill address and port
+  ///
+  /// In zh, this message translates to:
+  /// **'点击设备自动填入地址与端口'**
+  String get ui_lan_tap_to_fill;
+
   /// SMB wizard: prompt to enter host and port before scanning
   ///
   /// In zh, this message translates to:
