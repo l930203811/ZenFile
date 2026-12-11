@@ -1,5 +1,3 @@
-import '../../services/remote/smart_fallback_client.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
@@ -13,6 +11,7 @@ import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 import 'network_connection_wizard_screen.dart';
 import '../widgets/circled_back_button.dart';
+import '../widgets/remote_conn_actions_sheet.dart';
 
 class NetworkCategoryScreen extends StatefulWidget {
   final Function(int)? onNavigateTab;
@@ -77,31 +76,11 @@ class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
     }
   }
 
-  Future<void> _deleteConnection(NetworkConnectionModel conn) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(L10n.of(context).msg432fbb31, style: TextStyle(fontWeight: FontWeight.bold)),
-        content: Text(L10n.of(context).msgdeleteconn(conn.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(L10n.of(context).ui_cancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            child: Text(L10n.of(context).ui_delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await NetworkConnectionsService.deleteConnection(conn.id);
-      // ⛔ 聚合网盘暂时下线：删除网盘连接时同步清理登录态的逻辑已移除。
-      _loadConnections();
-    }
+  /// 已保存连接卡片的三点操作菜单：桌面快捷方式 / 自动化 / 编辑 / 删除。
+  /// 样式与条目顺序统一收敛到 [showRemoteConnectionActionsSheet]，
+  /// 与抽屉页「网络」分区共用同一套实现。
+  void _showConnActionsSheet(NetworkConnectionModel conn) {
+    showRemoteConnectionActionsSheet(context, conn, onChanged: _loadConnections);
   }
 
   /// 拖动排序：先本地重排让 UI 立即跟上，再异步落盘。
@@ -228,129 +207,101 @@ class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       color: isDark ? const Color(0xFF1E1E2A) : Colors.white,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        leading: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(iconData, color: color, size: 24),
-                        ),
-                        // 名称独占整行宽度：操作按钮移到文本下方的按钮行，
-                        // 不再被 trailing 挤压截断（v3.8.8 反馈：地址被截断、
-                        // 标题一字一行竖排）。
-                        title: Text(
-                          conn.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          // 第一行文本：协议类型 + 地址，整行宽度完整展示。
-                          // ⛔ 聚合网盘暂时下线：网盘「已登录」副标题分支已移除。
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${conn.type} · ${conn.host}:${conn.port}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 6),
-                              // 第二行：操作按钮（桌面快捷方式 / 自动化 / 编辑 / 删除）。
-                              // 按钮不再占用标题行宽度，恢复默认 48px 触控热区。
-                              // ⛔ 聚合网盘暂时下线后列表里不会再有网盘连接，此处恒为 true，
-                              // 保留判断以防旧设备上残留 NETDISK_* 记录。
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: L10n.of(context).remote_shortcut_pin_title,
-                                    icon: Icon(Icons.add_to_home_screen_rounded, size: 18, color: theme.colorScheme.secondary),
-                                    onPressed: () async {
-                                      try {
-                                        const ch = MethodChannel('com.sequl.zenfile/remote_shortcut');
-                                        final ok = await ch.invokeMethod<bool>('createPinnedShortcut', {
-                                          'connectionId': conn.id,
-                                          'title': conn.name,
-                                          'remotePath': conn.rootPath,
-                                        });
-                                        if (context.mounted && ok == true) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text(L10n.of(context)
-                                                  .remote_shortcut_pin_sent(conn.name)),
-                                              duration: const Duration(seconds: 2),
-                                            ),
-                                          );
-                                        }
-                                      } catch (_) {}
-                                    },
-                                  ),
-                                  IconButton(
-                                    tooltip: L10n.of(context).remote_intent_dialog_title,
-                                    icon: Icon(Icons.bolt_rounded, size: 18, color: theme.colorScheme.primary),
-                                    onPressed: () => showRemoteIntentHelpDialog(context, conn),
-                                  ),
-                                  if (!_isNetdisk(conn))
-                                    IconButton(
-                                      icon: Icon(Broken.edit, size: 18, color: theme.colorScheme.primary),
-                                      onPressed: () async {
-                                        // 编辑页可见密码，远程保护开启且未解锁时先验证 PIN
-                                        if (!await RemoteGuardService.guard(context)) return;
-                                        await Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => NetworkConnectionWizardScreen(existingConnection: conn),
-                                          ),
-                                        );
-                                        _loadConnections();
-                                      },
+                      child: Padding(
+                        // 单行信息卡片：图标 + 名称/地址 + 右侧三点菜单，
+                        // 操作按钮全部收入菜单，卡片高度压到最矮
+                        padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+                        child: Row(
+                          children: [
+                            // 信息区：图标 + 名称 + 地址，点击连接
+                            Expanded(
+                              child: InkWell(
+                                onTap: () async {
+                                  final provider = context.read<FileManagerProvider>();
+                                  // 远程保护开启且未解锁时，先验证 PIN 再连接
+                                  if (!await RemoteGuardService.guard(context)) return;
+                                  final client = FileManagerProvider.createRemoteClient(conn);
+                                  try {
+                                    await client.connect();
+                                    if (context.mounted) {
+                                      provider.openRemoteTab(client, conn);
+                                      // 通知首页切换到浏览页，并关闭当前页面
+                                      widget.onNavigateTab?.call(1);
+                                      Navigator.pop(context);
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      final l10n = L10n.of(context);
+                                      // ⛔ 聚合网盘暂时下线：netdisk_auth_expired 专用提示与
+                                      // 「登录态过期即删除该连接」的处理一并移除。
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(l10n.e13(e.toString())),
+                                          backgroundColor: Colors.redAccent,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: color.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(iconData, color: color, size: 22),
                                     ),
-                                  IconButton(
-                                    icon: const Icon(Broken.trash, size: 18, color: Colors.red),
-                                    onPressed: () => _deleteConnection(conn),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        onTap: () async {
-                          final provider = context.read<FileManagerProvider>();
-                          // 远程保护开启且未解锁时，先验证 PIN 再连接
-                          if (!await RemoteGuardService.guard(context)) return;
-                          final client = FileManagerProvider.createRemoteClient(conn);
-                          try {
-                            await client.connect();
-                            if (context.mounted) {
-                              provider.openRemoteTab(client, conn);
-                              // 通知首页切换到浏览页，并关闭当前页面
-                              widget.onNavigateTab?.call(1);
-                              Navigator.pop(context);
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              final l10n = L10n.of(context);
-                              // ⛔ 聚合网盘暂时下线：netdisk_auth_expired 专用提示与
-                              // 「登录态过期即删除该连接」的处理一并移除。
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.e13(e.toString())),
-                                  backgroundColor: Colors.redAccent,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(top: 1, right: 4),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            // 名称独占整行宽度（v3.8.8 反馈：地址被截断、
+                                            // 标题一字一行竖排）。
+                                            Text(
+                                              conn.name,
+                                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            // 第一行文本：协议类型 + 地址，整行宽度完整展示。
+                                            // ⛔ 聚合网盘暂时下线：网盘「已登录」副标题分支已移除。
+                                            Text(
+                                              '${conn.type} · ${conn.host}:${conn.port}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              );
-                            }
-                          }
-                        },
+                              ),
+                            ),
+                            // 右侧三点：弹出操作菜单（桌面快捷方式 / 自动化 / 编辑 / 删除）
+                            IconButton(
+                              tooltip: L10n.of(context).ui_more,
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 20,
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                              ),
+                              onPressed: () => _showConnActionsSheet(conn),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

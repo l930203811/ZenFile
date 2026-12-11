@@ -61,8 +61,9 @@ class _FakeRemoteClient extends RemoteClient {
   Future<void> downloadFile(
     String remotePath,
     String localPath,
-    Function(double) onProgress,
-  ) async {}
+    Function(double) onProgress, {
+    int? expectedSize,
+  }) async {}
 
   @override
   Future<void> uploadFile(

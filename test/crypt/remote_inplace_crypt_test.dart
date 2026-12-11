@@ -117,8 +117,9 @@ class _FakeServerClient extends RemoteClient {
   Future<void> downloadFile(
     String remotePath,
     String localPath,
-    Function(double) onProgress,
-  ) async {
+    Function(double) onProgress, {
+    int? expectedSize,
+  }) async {
     calls.add('download:$remotePath');
     final bytes = await File(_local(remotePath)).readAsBytes();
     final dst = File(localPath);

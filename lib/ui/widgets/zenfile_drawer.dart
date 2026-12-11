@@ -1,5 +1,4 @@
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
@@ -10,7 +9,6 @@ import '../screens/wake_on_lan_screen.dart';
 import '../screens/vault_lock_screen.dart';
 import '../screens/ftp_server_screen.dart';
 import '../../services/network_connections_service.dart';
-import '../../services/remote/smart_fallback_client.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../screens/network_category_screen.dart';
 import '../../models/network_connection_model.dart';
@@ -23,6 +21,7 @@ import '../screens/web_sharing_screen.dart';
 import '../../providers/media_provider.dart';
 import 'quick_categories_grid.dart';
 import 'liquid_pressable.dart';
+import 'remote_conn_actions_sheet.dart';
 import '../screens/recycle_bin_screen.dart';
 import '../screens/quick_transfer_screen.dart';
 import '../screens/qr_scanner_screen.dart';
@@ -80,10 +79,9 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     final mediaProvider = context.watch<MediaProvider>();
     final connections = NetworkConnectionsService.getConnections();
     final allCategoriesMap = QuickCategoriesGrid.getAllCategoriesMap(context, isDark, widget.onNavigateTab ?? (index) {});
-    final activeLabels = mediaProvider.categoryOrder
-        .where((label) => mediaProvider.activeCategories.contains(label) && allCategoriesMap.containsKey(label))
-        .toList();
-    final activeList = activeLabels.map((label) => allCategoriesMap[label]!).toList();
+    // 抽屉分类区的完整条目：激活分类 + 系统入口（自定义快捷方式 / 连接），
+    // 顺序统一走 full_grid_order（与分类页网格、「自定义快捷方式」页配置区同链）。
+    final drawerCategoryKeys = _drawerCategoryKeys(mediaProvider, allCategoriesMap);
 
     return Drawer(
       width: widget.width,
@@ -217,52 +215,9 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                       icon: Icons.category_rounded,
                       title: L10n.of(context).cat_quick_categories,
                       children: [
-                        ...activeList.map((cat) {
-                          final label = cat['label'] as String;
-                          final icon = cat['icon'] as IconData;
-                          final action = cat['action'] as VoidCallback?;
-                          final iconKey = null;
-
-                          return _buildDrawerTile(
-                            context,
-                            iconKey: iconKey,
-                            icon: icon,
-                            title: label,
-                            onTap: () {
-                              Navigator.pop(context);
-                              action?.call();
-                            },
-                          );
-                        }),
-                        _buildDrawerTile(
-                          context,
-                          icon: Icons.edit_note_rounded,
-                          title: L10n.of(context).msge7d18d73,
-                          onTap: () {
-                            Navigator.pop(context);
-                            QuickCategoriesGrid.showCustomizeDialog(context, widget.onNavigateTab);
-                          },
-                        ),
-                        _buildDrawerTile(
-                          context,
-                          icon: Broken.link,
-                          title: PreferencesService.getTransfersEntryLabel() ??
-                              L10n.of(context).ui_transfers,
-                          onTap: () {
-                            Navigator.pop(context);
-                            widget.onNavigateTab?.call(2);
-                          },
-                        ),
-                        _buildDrawerTile(
-                          context,
-                          icon: Broken.setting_2,
-                          title: PreferencesService.getSettingsEntryLabel() ??
-                              L10n.of(context).cat_settings,
-                          onTap: () {
-                            Navigator.pop(context);
-                            widget.onNavigateTab?.call(3);
-                          },
-                        ),
+                        // 分类 + 系统入口（自定义快捷方式 / 连接 / 开启后的设置）
+                        // 统一在这条可拖动列表里渲染，不再有尾部固定入口。
+                        ..._buildCategoryTiles(context, drawerCategoryKeys, allCategoriesMap),
                       ],
                     ),
 
@@ -526,32 +481,6 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     return vol.name;
   }
 
-  Future<void> _deleteConnection(BuildContext context, NetworkConnectionModel conn) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(L10n.of(context).msg432fbb31, style: TextStyle(fontWeight: FontWeight.bold)),
-        content: Text(L10n.of(context).msgdeleteconn(conn.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(L10n.of(context).ui_cancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            child: Text(L10n.of(context).ui_delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await NetworkConnectionsService.deleteConnection(conn.id);
-      setState(() {});
-    }
-  }
-
   IconData _iconForConnection(NetworkConnectionModel conn) {
     if (FileManagerProvider.isSmbType(conn.type)) return Icons.dns_rounded;
     if (conn.type == 'FTP') return Icons.swap_horizontal_circle_rounded;
@@ -649,90 +578,13 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     final theme = Theme.of(context);
 
     void showOptionsSheet() {
-      showModalBottomSheet(
-        context: context,
-        backgroundColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (ctx) {
-          return Container(
-            decoration: BoxDecoration(
-              color: theme.scaffoldBackgroundColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(Broken.edit, color: theme.colorScheme.primary),
-                  title: Text(L10n.of(context).drawer_edit_connection),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    // 编辑页可见密码，远程保护开启且未解锁时先验证 PIN
-                    if (!await RemoteGuardService.guard(context)) return;
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => NetworkConnectionWizardScreen(existingConnection: conn),
-                      ),
-                    );
-                    setState(() {});
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.add_to_home_screen_rounded, color: theme.colorScheme.secondary),
-                  title: Text(L10n.of(context).remote_shortcut_pin_title),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      const ch = MethodChannel('com.sequl.zenfile/remote_shortcut');
-                      final ok = await ch.invokeMethod<bool>('createPinnedShortcut', {
-                        'connectionId': conn.id,
-                        'title': conn.name,
-                        'remotePath': conn.rootPath,
-                      });
-                      if (context.mounted && ok == true) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(L10n.of(context)
-                                .remote_shortcut_pin_sent(conn.name)),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    } catch (_) {}
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.bolt_rounded, color: theme.colorScheme.primary),
-                  title: Text(L10n.of(context).remote_intent_dialog_title),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showRemoteIntentHelpDialog(context, conn);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Broken.trash, color: Colors.red),
-                  title: Text(L10n.of(context).ui_delete),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _deleteConnection(context, conn);
-                  },
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(L10n.of(context).ui_cancel),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
+      // 与「网络」分类页的已保存连接卡片共用同一套三点菜单
+      // （桌面快捷方式 / 自动化 / 编辑 / 删除，底部弹出样式）。
+      showRemoteConnectionActionsSheet(
+        context,
+        conn,
+        onChanged: () {
+          if (mounted) setState(() {});
         },
       );
     }
@@ -809,6 +661,488 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
           ),
         ),
       ),
+      ),
+    );
+  }
+
+  // ===== 抽屉「分类」分区：三点菜单 + 长按拖动排序 =====
+  //
+  // 与分类页长按菜单、「自定义快捷方式」页共用同一数据源：
+  //   重命名 → MediaProvider.renameCategory（customCategoryLabels）
+  //   关闭/开启类别 → MediaProvider.toggleCategory（activeCategories）
+  //   拖动排序 → PreferencesService.saveFullGridOrder + MediaProvider.setCategoryOrder
+  // 任一侧变更都会 notifyListeners，三处界面即时同步。
+
+  /// 抽屉分类区的条目顺序：按 full_grid_order 过滤出「激活分类 +
+  /// 系统入口（自定义快捷方式 / 连接 / 设置）」。设置入口默认关闭，
+  /// 仅当用户在配置区手动开启（getSettingsEntryVisible）时才显示，
+  /// 显示后与其他条目一样参与三点菜单与长按拖动排序。
+  /// 与分类页网格、「自定义快捷方式」页配置区共用同一条顺序链，
+  /// 任一侧拖动后这里即时跟随。
+  List<String> _drawerCategoryKeys(
+    MediaProvider media,
+    Map<String, Map<String, dynamic>> allCategoriesMap,
+  ) {
+    final fullOrder = PreferencesService.resolveFullOrder(media.categoryOrder);
+    final showSettings = PreferencesService.getSettingsEntryVisible();
+    return [
+      for (final key in fullOrder)
+        if ((media.activeCategories.contains(key) && allCategoriesMap.containsKey(key)) ||
+            key == PreferencesService.sysCustomKey ||
+            key == PreferencesService.sysTransfersKey ||
+            (key == PreferencesService.sysSettingsKey && showSettings))
+          key,
+    ];
+  }
+
+  List<Widget> _buildCategoryTiles(
+    BuildContext context,
+    List<String> labels,
+    Map<String, Map<String, dynamic>> allCategoriesMap,
+  ) {
+    if (labels.length < 2) {
+      return [
+        for (final labelKey in labels) _buildLabeledTile(context, labelKey, allCategoriesMap),
+      ];
+    }
+    return [_buildReorderableCategories(context, labels, allCategoriesMap)];
+  }
+
+  /// 单条目分发：系统入口（自定义快捷方式 / 连接）与普通分类各自渲染。
+  Widget _buildLabeledTile(
+    BuildContext context,
+    String key,
+    Map<String, Map<String, dynamic>> allCategoriesMap,
+  ) {
+    if (PreferencesService.isSysEntryKey(key)) {
+      return _buildSysEntryTile(context, key);
+    }
+    return _buildCategoryTile(
+      context,
+      labelKey: key,
+      cat: allCategoriesMap[key]!,
+    );
+  }
+
+  /// 与连接列表同理：嵌在「SingleChildScrollView → ExpansionTile」里的
+  /// ReorderableListView 必须 shrinkWrap + primary:false + 不自滚，
+  /// 滚动统一交给抽屉外层；条目 key 跟随条目自身，否则重排动画会把行认错。
+  /// 分类与系统入口（自定义快捷方式 / 连接）同列参与长按拖动排序。
+  Widget _buildReorderableCategories(
+    BuildContext context,
+    List<String> labels,
+    Map<String, Map<String, dynamic>> allCategoriesMap,
+  ) {
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      primary: false,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemCount: labels.length,
+      onReorderItem: (oldIndex, newIndex) =>
+          _onReorderDrawerCategories(oldIndex, newIndex, labels),
+      itemBuilder: (context, index) {
+        final key = labels[index];
+        return KeyedSubtree(
+          key: ValueKey<String>('drawer_cat_$key'),
+          child: _buildLabeledTile(context, key, allCategoriesMap),
+        );
+      },
+    );
+  }
+
+  /// 拖动排序写回：[labels] 是抽屉可见条目（激活分类 + 自定义快捷方式 / 连接）
+  /// 的新序列。重排时只改这些条目之间的相对位置，未激活分类与「设置」入口
+  /// 原位保留；随后与「自定义快捷方式」页拖拽一样同时写 full_grid_order 与
+  /// 分类顺序，保证分类页网格 / 配置区 / 抽屉三方一致。
+  Future<void> _onReorderDrawerCategories(
+    int oldIndex,
+    int newIndex,
+    List<String> visibleLabels,
+  ) async {
+    if (oldIndex == newIndex) return;
+    if (oldIndex < 0 || oldIndex >= visibleLabels.length) return;
+    final media = context.read<MediaProvider>();
+    final visible = List<String>.of(visibleLabels);
+    final moved = visible.removeAt(oldIndex);
+    visible.insert(newIndex.clamp(0, visible.length), moved);
+
+    final fullOrder = PreferencesService.resolveFullOrder(media.categoryOrder);
+    final visibleSet = Set<String>.of(visibleLabels);
+    final newFull = <String>[];
+    var vi = 0;
+    for (final key in fullOrder) {
+      if (visibleSet.contains(key) && vi < visible.length) {
+        newFull.add(visible[vi++]);
+      } else {
+        newFull.add(key);
+      }
+    }
+    // full_grid_order 落后于分类列表时（如新加的自定义快捷方式），缺的条目
+    // 补到末尾，避免写回时丢失。
+    if (vi < visible.length) {
+      newFull.addAll(visible.sublist(vi));
+    }
+    await PreferencesService.saveFullGridOrder(newFull);
+    media.setCategoryOrder(
+      newFull.where((e) => !PreferencesService.isSysEntryKey(e)).toList(),
+    );
+  }
+
+  Widget _buildCategoryTile(
+    BuildContext context, {
+    required String labelKey,
+    required Map<String, dynamic> cat,
+  }) {
+    final theme = Theme.of(context);
+    final action = cat['action'] as VoidCallback?;
+    return _buildDrawerTile(
+      context,
+      icon: cat['icon'] as IconData,
+      title: cat['label'] as String,
+      onTap: () {
+        Navigator.pop(context);
+        action?.call();
+      },
+      trailing: GestureDetector(
+        onTap: () => _showCategoryActionsSheet(labelKey, cat),
+        behavior: HitTestBehavior.translucent,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 类别三点菜单：重命名 / 关闭(开启)类别 / 自定义快捷方式。
+  /// 条目与图标与分类页长按菜单（_CategoryMenuOverlayWidget）一致，
+  /// 采用与远程三点菜单相同的底部弹出样式。
+  void _showCategoryActionsSheet(String labelKey, Map<String, dynamic> cat) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final color = cat['color'] as Color;
+    final isEnabled =
+        context.read<MediaProvider>().activeCategories.contains(labelKey);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 6),
+            ListTile(
+              leading: Icon(Icons.edit, color: color),
+              title: Text(l10n.msgc8ce4b36),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _showCategoryRenameDialog(labelKey, cat);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                isEnabled ? Icons.visibility_off : Icons.visibility,
+                color: color,
+              ),
+              title: Text(
+                isEnabled ? l10n.ui_close_category : l10n.ui_open_category,
+              ),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                context.read<MediaProvider>().toggleCategory(labelKey);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.shortcut, color: color),
+              title: Text(l10n.msge7d18d73),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                QuickCategoriesGrid.showCustomizeDialog(
+                  context,
+                  widget.onNavigateTab,
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 类别重命名弹窗：与分类页网格 / 「自定义快捷方式」页的重命名弹窗同构，
+  /// 写回同一份 MediaProvider.renameCategory（customCategoryLabels）。
+  Future<void> _showCategoryRenameDialog(
+    String labelKey,
+    Map<String, dynamic> cat,
+  ) async {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final controller = TextEditingController(text: cat['label'] as String);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        title: Text(
+          l10n.msgc8ce4b36,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: l10n.msgf139c5cf,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              ),
+            ),
+          ),
+          onSubmitted: (_) => Navigator.of(ctx).pop(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.ui_cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              final newLabel = controller.text.trim();
+              if (newLabel.isNotEmpty) {
+                context
+                    .read<MediaProvider>()
+                    .renameCategory(labelKey, newLabel);
+              }
+              Navigator.of(ctx).pop();
+            },
+            child: Text(
+              l10n.ui_done,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ===== 分类分区的系统入口（自定义快捷方式 / 连接 / 设置）=====
+  //
+  // 与分类页系统入口长按菜单（_showSystemEntryMenu）、「自定义快捷方式」页
+  // 配置区共用同一数据源：
+  //   重命名 → PreferencesService.save*EntryLabel
+  //   显示开关 → PreferencesService.save*EntryVisible（控制分类页网格是否显示）
+  // 开关状态完全同步；自定义 / 连接是默认开启的导航入口，抽屉始终保留，
+  // 设置默认关闭，仅开启后出现在抽屉（三点菜单里关闭后即从抽屉消失）。
+
+  /// 系统入口显示名（与抽屉原样式一致：自定义入口缺省叫「自定义快捷方式」）。
+  String _sysEntryTitle(String entryKey) {
+    final l10n = L10n.of(context);
+    if (entryKey == PreferencesService.sysCustomKey) {
+      return PreferencesService.getCustomEntryLabel() ?? l10n.msge7d18d73;
+    }
+    if (entryKey == PreferencesService.sysSettingsKey) {
+      return PreferencesService.getSettingsEntryLabel() ?? l10n.cat_settings;
+    }
+    return PreferencesService.getTransfersEntryLabel() ?? l10n.ui_transfers;
+  }
+
+  bool _sysEntryVisible(String entryKey) {
+    if (entryKey == PreferencesService.sysCustomKey) {
+      return PreferencesService.getCustomEntryVisible();
+    }
+    if (entryKey == PreferencesService.sysSettingsKey) {
+      return PreferencesService.getSettingsEntryVisible();
+    }
+    return PreferencesService.getTransfersEntryVisible();
+  }
+
+  Widget _buildSysEntryTile(BuildContext context, String entryKey) {
+    final theme = Theme.of(context);
+    final IconData icon;
+    if (entryKey == PreferencesService.sysCustomKey) {
+      icon = Icons.edit_note_rounded;
+    } else if (entryKey == PreferencesService.sysSettingsKey) {
+      icon = Broken.setting_2;
+    } else {
+      icon = Broken.link;
+    }
+    return _buildDrawerTile(
+      context,
+      icon: icon,
+      title: _sysEntryTitle(entryKey),
+      onTap: () {
+        Navigator.pop(context);
+        if (entryKey == PreferencesService.sysCustomKey) {
+          QuickCategoriesGrid.showCustomizeDialog(context, widget.onNavigateTab);
+        } else if (entryKey == PreferencesService.sysSettingsKey) {
+          widget.onNavigateTab?.call(3);
+        } else {
+          widget.onNavigateTab?.call(2);
+        }
+      },
+      trailing: GestureDetector(
+        onTap: () => _showSysEntryActionsSheet(entryKey),
+        behavior: HitTestBehavior.translucent,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 系统入口三点菜单：重命名 / 隐藏(显示) / 自定义快捷方式。
+  /// 条目与分类页系统入口长按菜单一致，样式与抽屉其他三点菜单统一。
+  void _showSysEntryActionsSheet(String entryKey) {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final isVisible = _sysEntryVisible(entryKey);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 6),
+            ListTile(
+              leading: Icon(Icons.edit, color: theme.colorScheme.primary),
+              title: Text(l10n.msgc8ce4b36),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _showSysEntryRenameDialog(entryKey);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                isVisible ? Icons.visibility_off : Icons.visibility,
+                color: theme.colorScheme.primary,
+              ),
+              title: Text(
+                isVisible ? l10n.ui_close_category : l10n.ui_open_category,
+              ),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                if (entryKey == PreferencesService.sysCustomKey) {
+                  PreferencesService.saveCustomEntryVisible(!isVisible);
+                } else if (entryKey == PreferencesService.sysSettingsKey) {
+                  // 设置入口在抽屉里关闭后，整行随开关从分类区消失。
+                  PreferencesService.saveSettingsEntryVisible(!isVisible);
+                } else {
+                  PreferencesService.saveTransfersEntryVisible(!isVisible);
+                }
+                // 显隐存在 PreferencesService（非 ChangeNotifier），这里补发一次
+                // provider 通知，让分类页网格 / 自定义快捷方式页 / 抽屉即时重建。
+                if (mounted) context.read<MediaProvider>().notifyListeners();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.shortcut, color: theme.colorScheme.primary),
+              title: Text(l10n.msge7d18d73),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                QuickCategoriesGrid.showCustomizeDialog(
+                  context,
+                  widget.onNavigateTab,
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 系统入口重命名弹窗：与「自定义快捷方式」页配置区的重命名弹窗同构，
+  /// 写回同一份 PreferencesService.save*EntryLabel。
+  Future<void> _showSysEntryRenameDialog(String entryKey) async {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final controller = TextEditingController(text: _sysEntryTitle(entryKey));
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        title: Text(
+          l10n.msgc8ce4b36,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: l10n.msgf139c5cf,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              ),
+            ),
+          ),
+          onSubmitted: (_) => Navigator.of(ctx).pop(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.ui_cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              final newLabel = controller.text.trim();
+              if (newLabel.isNotEmpty) {
+                if (entryKey == PreferencesService.sysCustomKey) {
+                  PreferencesService.saveCustomEntryLabel(newLabel);
+                } else if (entryKey == PreferencesService.sysSettingsKey) {
+                  PreferencesService.saveSettingsEntryLabel(newLabel);
+                } else {
+                  PreferencesService.saveTransfersEntryLabel(newLabel);
+                }
+              }
+              Navigator.of(ctx).pop();
+              // 显示名同样存在 PreferencesService，补发 provider 通知同步三处界面。
+              if (mounted) context.read<MediaProvider>().notifyListeners();
+            },
+            child: Text(
+              l10n.ui_done,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
