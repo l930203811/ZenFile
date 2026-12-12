@@ -29,23 +29,142 @@ class _FrameDecodeJob {
 
 /// 在后台 isolate 用 zxing2 解码 YUV 亮度平面（纯 Dart 解码是 CPU 密集操作，
 /// 放在 UI isolate 会造成预览卡顿）。返回识别到的文本，未识别返回 null。
+///
+/// ## 为什么自己抽取「紧密」的 Y 平面
+///
+/// zxing2 的 [PlanarYUVLuminanceSource] 构造参数里 `dataWidth` 必须是**行步长**
+/// （含 padding），而 `width` 是**有效像素宽**；一旦 `width > dataWidth` 就会抛
+/// `ArgumentError: Crop rectangle does not fit within image data.`。
+/// CameraX 的 rowStride 确实 ≥ width，但不同机型/分辨率下二者关系并不稳定，
+/// 且部分设备会给出 `rowStride < width` 的异常组合 → 解码 100% 失败且被
+/// catch 静默吞掉，用户表现就是「怎么都扫不出来」。
+///
+/// 这里显式按行把有效像素抽出来组成**紧密排列**（stride == width）的缓冲，
+/// 再交给解码器，彻底消除对 rowStride 语义的依赖。
+///
+/// ## 多策略解码
+///
+/// 单一 binarizer 在逆光/暗光/低对比度下会失效，这里依次尝试：
+///   1. HybridBinarizer —— 局部自适应，常规场景最佳；
+///   2. GlobalHistogramBinarizer —— 全局阈值，适合高对比度/光照不均。
+/// 任一策略命中即返回。
+///
+/// 注：zxing2 的 Dart 移植版 QR 检测器**未实现 Java 版的 tryInverted**
+/// （实测白码黑底的反色二维码无法被识别），故此处不做反色尝试——
+///
+/// 那只会白白多跑一倍解码耗时而毫无收益。
 String? _decodeFrameIsolate(_FrameDecodeJob job) {
+  final yPlane = _extractTightLuma(job);
+  if (yPlane == null) return null;
+
+  for (final region in _Region.values) {
+    final cropped = _cropRegion(yPlane, job.width, job.height, region);
+    if (cropped == null) continue;
+    for (final strategy in _DecodeStrategy.values) {
+      final text = _decodeWithStrategy(
+        cropped.bytes,
+        cropped.width,
+        cropped.height,
+        strategy,
+      );
+      if (text != null && text.isNotEmpty) return text;
+    }
+  }
+  return null;
+}
+
+/// 从紧密 Y 平面裁出指定区域，返回记录 (像素, 宽, 高)。
+/// full 区域直接复用原缓冲（零拷贝）。
+({Uint8List bytes, int width, int height})? _cropRegion(
+  Uint8List luma,
+  int width,
+  int height,
+  _Region region,
+) {
+  if (region == _Region.full) {
+    return (bytes: luma, width: width, height: height);
+  }
+  final ratio = region == _Region.centerLarge
+      ? _kCenterLargeRatio
+      : _kCenterSmallRatio;
+  final cw = (width * ratio).round();
+  final ch = (height * ratio).round();
+  if (cw < 32 || ch < 32) return null;
+  final x0 = (width - cw) ~/ 2;
+  final y0 = (height - ch) ~/ 2;
+  final out = Uint8List(cw * ch);
+  for (var y = 0; y < ch; y++) {
+    final src = (y0 + y) * width + x0;
+    out.setRange(y * cw, (y + 1) * cw, luma, src);
+  }
+  return (bytes: out, width: cw, height: ch);
+}
+
+/// 解码策略枚举。
+enum _DecodeStrategy { hybrid, globalHistogram }
+
+/// 待尝试的取景区域。
+///
+/// camerax 的 Preview 与 ImageAnalysis **各自独立裁切**（未设置 ViewPort），
+/// 竖屏全屏预览与分析流（横幅 4:3 / 16:9）覆盖的画面范围并不一致：
+/// 用户把码放进屏幕中央的扫描框时，码在分析帧里可能已被裁到边缘甚至外面。
+/// 因此除全帧外，再补两个「中心区域」取景，覆盖瞄准方向。
+enum _Region { full, centerLarge, centerSmall }
+
+/// 中心区域相对整帧的边长比例。
+const double _kCenterLargeRatio = 0.75;
+const double _kCenterSmallRatio = 0.5;
+
+/// 按行把 Y 平面中的有效像素抽成紧密缓冲（stride == width）。
+/// 返回 null 表示数据不足（行数据被截断），此时无法安全解码。
+Uint8List? _extractTightLuma(_FrameDecodeJob job) {
+  final width = job.width;
+  final height = job.height;
+  if (width <= 0 || height <= 0) return null;
+
+  // stride 非法或与 width 不一致时退化为「按 width 连续取值」。
+  final stride = (job.stride > 0 && job.stride >= width) ? job.stride : width;
+
+  // 最后一行所需字节：offset + width
+  final needed = (height - 1) * stride + width;
+  if (job.bytes.length < needed) {
+    // 数据不足：无法按 stride 逐行取。此时尝试按连续方式取（部分机型
+    // 交付的 buffer 恰好是紧密排列的）。
+    if (job.bytes.length < width * height) return null;
+    return Uint8List.sublistView(job.bytes, 0, width * height);
+  }
+
+  final tight = Uint8List(width * height);
+  for (var y = 0; y < height; y++) {
+    final src = y * stride;
+    tight.setRange(y * width, (y + 1) * width, job.bytes, src);
+  }
+  return tight;
+}
+
+/// 用指定策略解码一份紧密排列的亮度缓冲。
+String? _decodeWithStrategy(
+  Uint8List luma,
+  int width,
+  int height,
+  _DecodeStrategy strategy,
+) {
   try {
-    // zxing2 0.2.4 的 PlanarYUV 用位置参数，数据需 Int8List 视图；
-    // dataWidth 用 bytesPerRow（YUV 行含对齐 padding），crop 到真实 width×height。
-    final yuv = Int8List.sublistView(job.bytes);
+    final yuv = Int8List.sublistView(luma);
     final source = PlanarYUVLuminanceSource(
       yuv,
-      job.stride,
-      job.height,
+      width,
+      height,
       0,
       0,
-      job.width,
-      job.height,
+      width,
+      height,
       false,
     );
-    final bitmap = BinaryBitmap(HybridBinarizer(source));
-    final result = QRCodeReader().decode(bitmap);
+    final Binarizer binarizer = strategy == _DecodeStrategy.hybrid
+        ? HybridBinarizer(source)
+        : GlobalHistogramBinarizer(source);
+    final result = QRCodeReader().decode(BinaryBitmap(binarizer));
     return result.text;
   } on NotFoundException {
     return null;
@@ -153,7 +272,10 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
     final controller = CameraController(
       _cameras[index],
-      ResolutionPreset.medium,
+      // 扫码必须用 high（1280x720）而不是 medium（720x480）：
+      // 二维码在画面中的实际像素数随分辨率线性变化，720p 下远处的码
+      // 往往只剩几十像素，ZXing 无法定位模块边界 → 表现为「扫不出来」。
+      ResolutionPreset.high,
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.yuv420,
     );
@@ -183,6 +305,10 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   }
 
   /// 相机每帧回调：节流 + 后台解码，避免 CPU 堆积。
+  ///
+  /// 帧参数取自 Y 平面（planes[0]）：`width/height` 用**有效像素尺寸**，
+  /// `stride` 用**行步长**（含 padding）。两者语义不同，混淆会让解码器
+  /// 抛 `Crop rectangle does not fit within image data.` 而静默失败。
   void _onFrame(CameraImage image) {
     if (_hasResult || _decoding || image.planes.isEmpty) return;
     _decoding = true;

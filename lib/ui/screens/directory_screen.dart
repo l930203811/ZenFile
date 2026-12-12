@@ -113,13 +113,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   final ScrollController _scrollController = ScrollController();
   final ScrollController _breadcrumbController = ScrollController();
   final ScrollController _tabScrollController = ScrollController();
-  final TextEditingController _pathEditController = TextEditingController();
-  final FocusNode _pathFocusNode = FocusNode();
-  final GlobalKey<EditableTextState> _pathTextFieldKey =
-      GlobalKey<EditableTextState>();
   // 单窗口剪切板胶囊悬浮边界：指向文件列表内容区（见 build 中 Expanded 的 key）。
   final GlobalKey _clipboardBoundaryKey = GlobalKey();
-  bool _isEditingPath = false;
   // 浏览操作栏是否可见（列表滚动方向驱动自动折叠/展开）
   bool _browseBarVisible = true;
   // 上一次构建时的「分屏」状态。单窗口↔双窗口切换时把操作栏重置为展开：
@@ -147,8 +142,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     _scrollController.dispose();
     _breadcrumbController.dispose();
     _tabScrollController.dispose();
-    _pathEditController.dispose();
-    _pathFocusNode.dispose();
     super.dispose();
   }
 
@@ -164,33 +157,75 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     });
   }
 
-  /// 进入路径编辑模式：用当前路径填充输入框并请求焦点
-  void _startPathEditing(FileManagerProvider provider) {
-    setState(() {
-      _isEditingPath = true;
-      _pathEditController.text = provider.currentPath;
-      _pathEditController.selection = TextSelection.fromPosition(
-        TextPosition(offset: _pathEditController.text.length),
-      );
-    });
+  /// 打开「跳转」弹窗：预填当前路径并**自动全选**，用户可直接输入覆盖
+  /// 或粘贴新路径；点「确定」立即跳转，点「取消」放弃。
+  ///
+  /// 面包屑本体保持原样（不进入 inline 编辑态），因此这里用独立弹窗承载
+  /// 输入；`provider.setPathEditing(true)` 仅为让 home_screen 的返回键
+  /// 在弹窗打开期间不触发切标签/返回上一级（见 home_screen 的 PopScope）。
+  Future<void> _showJumpDialog(FileManagerProvider provider) async {
+    final l10n = L10n.of(context);
+    final controller = TextEditingController(text: provider.currentPath);
+    // 打开即全选：用户可直接输入覆盖，不需要先手动清空。
+    controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: controller.text.length,
+    );
+
     provider.setPathEditing(true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pathFocusNode.requestFocus();
-    });
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        // autofocus 拿到焦点后 Flutter 会把选区落到光标处（末尾），
+        // 覆盖掉预设的全选。这里在首帧之后再全选一次，保证「打开即全选」。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!controller.text.isEmpty) {
+            controller.selection = TextSelection(
+              baseOffset: 0,
+              extentOffset: controller.text.length,
+            );
+          }
+        });
+        return AlertDialog(
+          title: Text(l10n.go_to_path),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(fontSize: 14),
+            decoration: InputDecoration(
+              hintText: l10n.enter_path_hint,
+              isDense: true,
+            ),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.ui_cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: Text(l10n.ui_confirm),
+            ),
+          ],
+        );
+      },
+    );
+    provider.setPathEditing(false);
+    controller.dispose();
+
+    if (!mounted) return;
+    final path = (result ?? '').trim();
+    if (path.isEmpty) return;
+    _navigateToPath(provider, path);
   }
 
-  /// 提交路径跳转：读取输入框路径并导航。
+  /// 跳转到指定路径。
+  ///
   /// 若路径指向具体文件（如从文件属性复制的完整地址，含文件名），
   /// 则跳转到其所在目录并滚动定位 + 高亮该文件（复用「查看文件所在位置」的
   /// showFileInLocation 机制，与分类页行为一致）。
-  void _submitPathNavigation(FileManagerProvider provider) {
-    final path = _pathEditController.text.trim();
-    if (path.isEmpty) return;
-    _pathFocusNode.unfocus();
-    setState(() {
-      _isEditingPath = false;
-    });
-    provider.setPathEditing(false);
+  void _navigateToPath(FileManagerProvider provider, String path) {
     // 仅本地路径做「文件级跳转」判断：远程路径（remote://）与不存在的路径
     // 保持原有目录导航行为（loadDirectory 自行处理报错）。
     var isFile = false;
@@ -206,17 +241,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     } else {
       provider.loadDirectory(path);
     }
-  }
-
-  /// 编辑态长按路径栏：全选整个路径地址并弹出系统级操作菜单（复制 / 剪切 / 删除 / 粘贴）。
-  /// 系统菜单由 Flutter 的 TextSelectionControls 提供，已随 MaterialLocalizations 自动多语言。
-  void _selectAllPath() {
-    FocusScope.of(context).requestFocus(_pathFocusNode);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pathTextFieldKey.currentState?.selectAll(
-        SelectionChangedCause.longPress,
-      );
-    });
   }
 
   /// 构建当前路径面包屑导航（层叠式）
@@ -431,71 +455,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // 路径栏：浏览态显示面包屑，编辑态显示输入框。
-                  // 浏览态长按路径栏 → 进入编辑态；编辑态长按路径栏 → 全选路径并弹出系统级菜单（复制/剪切/删除/粘贴）。
-                  // 编辑态下单击 → 取消全选（由 TextField 原生处理）。
+                  // 路径栏：浏览态显示面包屑。
+                  // 长按路径栏 → 弹出「跳转」弹窗（预填当前路径并自动全选，
+                  // 点确定即跳转）；面包屑本体保持原样，不再切换为 inline 输入框，
+                  // 右侧也不再保留箭头跳转按钮。
                   Expanded(
                     child: GestureDetector(
-                      onLongPress: () {
-                        if (_isEditingPath) {
-                          _selectAllPath();
-                        } else {
-                          _startPathEditing(provider);
-                        }
-                      },
-                      child: _isEditingPath
-                          ? TextField(
-                              key: _pathTextFieldKey,
-                              focusNode: _pathFocusNode,
-                              controller: _pathEditController,
-                              enableInteractiveSelection: true,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 2,
-                                ),
-                                border: InputBorder.none,
-                                hintText: L10n.of(context).go_to_path,
-                              ),
-                              textInputAction: TextInputAction.go,
-                              autocorrect: false,
-                              onSubmitted: (_) =>
-                                  _submitPathNavigation(provider),
-                            )
-                          : _buildPathBreadcrumb(context, provider),
+                      onLongPress: () => _showJumpDialog(provider),
+                      child: _buildPathBreadcrumb(context, provider),
                     ),
                   ),
-                  // 编辑态跳转按钮：提交路径并导航
-                  if (_isEditingPath)
-                    GestureDetector(
-                      onTap: () => _submitPathNavigation(provider),
-                      child: Container(
-                        height: 22,
-                        width: 22,
-                        margin: const EdgeInsets.only(left: 8),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.10,
-                          ),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.25,
-                            ),
-                            width: 1,
-                          ),
-                        ),
-                        child: Icon(
-                          Broken.arrow_right_3,
-                          size: 14,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -2035,16 +2004,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             // 在本地根目录时触发 onNavigateTab(0) → ShellNavigator.popAll()，
             // 一次性清空壳内栈。详见 isActive 字段注释。
             if (!widget.isActive) return;
-            // 编辑路径态下，返回键优先退出编辑而非导航。
-            // 注意：此处只清除本地编辑态，共享标记 provider.isPathEditing 交由 home_screen 的
-            // PopScope 统一处理，避免嵌套 PopScope 调用顺序导致返回键仍切到分类页。
-            if (_isEditingPath) {
-              setState(() {
-                _isEditingPath = false;
-              });
-              _pathFocusNode.unfocus();
-              return;
-            }
             if (isSelectionMode) {
               provider.clearSelection();
             } else {
