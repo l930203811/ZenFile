@@ -831,7 +831,8 @@ class _HomeScreenState extends State<HomeScreen>
           drawer: ZenFileDrawer(
             toggleTheme: widget.toggleTheme,
             onNavigateTab: (index) => _switchTab(index),
-            width: _screenW * 0.675,
+            // 0.75 宽度：容纳「共 X GB，剩余 Y GB」容量副标题不被截断。
+            width: _screenW * 0.75,
             // 左抽屉「收藏夹」一项：先收起抽屉，等关闭动画走完再弹底部面板。
             onOpenFavorites: _openFavoritesFromDrawer,
           ),

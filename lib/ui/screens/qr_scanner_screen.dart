@@ -97,10 +97,13 @@ class _DecodeReport {
 /// 处理不过来，表现为「扫不出来」。这里改为**常驻 isolate + 零拷贝传输**
 /// （`TransferableTypedData`），把开销压到只剩解码本身。
 class _DecodeWorker {
-  _DecodeWorker._(this._isolate, this._commands);
+  _DecodeWorker._(this._isolate, this._receive);
 
   final Isolate _isolate;
-  final SendPort _commands;
+  final ReceivePort _receive;
+
+  /// 解码 isolate 的命令通道；由 isolate 启动后回传的第一条消息填充。
+  late final SendPort _commands;
 
   static _DecodeWorker? _instance;
 
@@ -119,9 +122,20 @@ class _DecodeWorker {
       receive.sendPort,
       debugName: 'zenfile-qr-decoder',
     );
-    final commands = await receive.first as SendPort;
-    final worker = _DecodeWorker._(isolate, commands);
+    final worker = _DecodeWorker._(isolate, receive);
+
+    // 注意：ReceivePort 是**单订阅流**。这里唯一的 listen 必须同时处理两类
+    // 消息：isolate 启动后回传的 SendPort（首条）与之后每帧的解码报告。
+    // 不能先 receive.first 再 listen —— 会抛
+    // "Bad state: Stream has already been listened to."，导致每帧解码请求
+    // 都在启动阶段失败（真机表现为「帧数在涨、解码永远是 0」）。
+    final ready = Completer<void>();
     receive.listen((dynamic message) {
+      if (message is SendPort) {
+        worker._commands = message;
+        ready.complete();
+        return;
+      }
       final id = message[0] as int;
       final completer = worker._pending.remove(id);
       if (completer == null || completer.isCompleted) return;
@@ -134,6 +148,8 @@ class _DecodeWorker {
         ),
       );
     });
+    await ready.future;
+
     _instance = worker;
     return worker;
   }
@@ -143,6 +159,7 @@ class _DecodeWorker {
   /// 正常流程不需要调用（解码器随应用生命周期常驻复用），仅在需要立即释放
   /// isolate 资源时使用。
   void shutdown() {
+    _receive.close();
     _isolate.kill(priority: Isolate.immediate);
     _instance = null;
   }
@@ -339,51 +356,69 @@ Uint8List? _extractTightLuma(
 
 /// 相册图片解码同样放后台 isolate（大图解码 + 扫描耗时）。
 ///
-/// 与相机路径共享同一套 [_kDecodePlans] + `tryHarder` 策略，
-/// 并在解码前把超大图降采样，避免 OOM 与「iSkip 过大导致漏检」。
+/// 与相机路径共享同一套 [_kDecodePlans] + `tryHarder` 策略。
 String? _decodeImageIsolate(List<int> bytes) {
   final image = img.decodeImage(Uint8List.fromList(bytes));
   if (image == null) return null;
 
-  // 超大图降采样：既省内存，又把 ZXing 的扫描步长 iSkip 压到可接受范围。
-  var work = image;
+  // 1) 原始分辨率优先：tryHarder 已把定位图案扫描步长固定为 3 行（与图像
+  //    高度无关），高分辨率能保住小码的模块像素。不要先降采样——插值模糊
+  //    会破坏模块边界，反而让小码无法定位（探针实证过的陷阱）。
+  final direct = _decodeImagePixels(image);
+  if (direct != null) return direct;
+
+  // 2) 兜底：超大图缩到 [_kGalleryMaxDimension] 内重试，为低内存设备兜底
+  //    （4000×3000 的 convert 要分配 ~48MB）。用 nearest 插值保持模块边缘
+  //    硬朗（average/bilinear 的模糊同样会毁掉小码）。
   final longest = image.width > image.height ? image.width : image.height;
   if (longest > _kGalleryMaxDimension) {
     final scale = _kGalleryMaxDimension / longest;
-    work = img.copyResize(
+    final resized = img.copyResize(
       image,
       width: (image.width * scale).round(),
       height: (image.height * scale).round(),
-      interpolation: img.Interpolation.average,
+      interpolation: img.Interpolation.nearest,
     );
+    return _decodeImagePixels(resized);
   }
+  return null;
+}
 
-  final rgb = work.convert(numChannels: 4);
-  final source = RGBLuminanceSource(
-    work.width,
-    work.height,
-    rgb.getBytes(order: img.ChannelOrder.bgra).buffer.asInt32List(),
-  );
+/// 对一张已解码的位图按 [_kDecodePlans] 依次尝试解码。
+String? _decodeImagePixels(img.Image image) {
+  try {
+    final rgb = image.convert(numChannels: 4);
+    final source = RGBLuminanceSource(
+      image.width,
+      image.height,
+      rgb.getBytes(order: img.ChannelOrder.bgra).buffer.asInt32List(),
+    );
 
-  for (final plan in _kDecodePlans) {
-    final cropped = plan.region == _Region.full
-        ? source
-        : _cropLuminance(source, plan.region);
-    if (cropped == null) continue;
-    try {
-      final Binarizer binarizer = plan.strategy == _DecodeStrategy.hybrid
-          ? HybridBinarizer(cropped)
-          : GlobalHistogramBinarizer(cropped);
-      final hints = DecodeHints();
-      hints.put(DecodeHintType.tryHarder);
-      final result = QRCodeReader().decode(
-        BinaryBitmap(binarizer),
-        hints: hints,
-      );
-      if (result.text.isNotEmpty) return result.text;
-    } catch (_) {
-      // 继续尝试下一种组合
+    for (final plan in _kDecodePlans) {
+      final cropped = plan.region == _Region.full
+          ? source
+          : _cropLuminance(source, plan.region);
+      if (cropped == null) continue;
+      try {
+        final Binarizer binarizer = plan.strategy == _DecodeStrategy.hybrid
+            ? HybridBinarizer(cropped)
+            : GlobalHistogramBinarizer(cropped);
+        final hints = DecodeHints();
+        // 关键：密集扫描定位图案，否则小码会被整行跳过。
+        hints.put(DecodeHintType.tryHarder);
+        final result = QRCodeReader().decode(
+          BinaryBitmap(binarizer),
+          hints: hints,
+        );
+        if (result.text.isNotEmpty) return result.text;
+      } on NotFoundException {
+        continue;
+      } catch (_) {
+        continue;
+      }
     }
+  } catch (_) {
+    return null;
   }
   return null;
 }
