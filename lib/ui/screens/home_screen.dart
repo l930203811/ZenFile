@@ -314,7 +314,11 @@ class _HomeScreenState extends State<HomeScreen>
       _browseTabBuilt = true;
       if (mounted) {
         final provider = context.read<FileManagerProvider>();
-        if (provider.activeTab.isRemote) {
+        // 程序化「打开/复用远程连接后跳浏览页」：应落在远程目录上，跳过下面的
+        // 「activeTab 是远程 → 强切本地 tab」逻辑。1.5s 窗口自动失效，
+        // 不影响用户点底栏浏览 nav 时的既有行为（#83：显示本地 tab）。
+        final justOpened = provider.isRemoteTabJustOpened;
+        if (!justOpened && provider.activeTab.isRemote) {
           final rConnId = provider.activeTab.remoteConnection?.id;
           if (rConnId != null) {
             _lastRemoteTabIdByConn[rConnId] = provider.activeTab.id;
@@ -499,6 +503,9 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (existingIdx != -1) {
       shortcutProvider.setActiveTab(existingIdx);
+      // 复用远程 tab：随后的 _switchTab(1) 要落在远程目录上，
+      // 豁免「activeTab 是远程 → 强切本地」逻辑。
+      shortcutProvider.markRemoteTabJustOpened();
       if (mounted && _launchingRemoteShortcut) {
         setState(() => _launchingRemoteShortcut = false);
       }

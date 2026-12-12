@@ -1103,6 +1103,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
       _ChangeSection('✨ 修复', [
         '修复局域网 / SMB 连接只显示固定两个共享文件夹的问题：共享枚举改用规范的 srvsvc 接口与标准 NDR 编解码，完整列出所有共享',
         '修复后台播放视频时进入音频页可能触发的 native 崩溃（多个播放器同时使用 audiotrack 导致的 JNI 竞态）',
+        '修复在已保存的远程客户端列表点击连接后落到本地根目录、且远程目录恒为空的问题（打开远程标签页时的导航竞态 + 跳转被误切到本地页）',
         '修复若干其他问题',
       ]),
     ],
@@ -1119,6 +1120,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
       _ChangeSection('✨ Fixes', [
         'Fixed LAN / SMB connections showing only two fixed shared folders: share enumeration now uses the canonical srvsvc interface with standard NDR encoding to list every share',
         'Fixed a native crash when opening the audio page while a video plays in the background (JNI race from multiple players using audiotrack at once)',
+        'Fixed tapping a saved remote client landing on the local root folder with the remote directory always empty (a navigation race while opening the remote tab, plus the jump being wrongly redirected to the local page)',
         'Fixed several other issues',
       ]),
     ],

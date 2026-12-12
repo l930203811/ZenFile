@@ -5187,6 +5187,10 @@ class FileManagerProvider extends ChangeNotifier {
 
     // For SMB with generic root path, keep "/" to list all shared directories.
     await loadDirectory(newTab.currentPath);
+    // 标记「刚打开远程 tab」：调用方随后的 onNavigateTab(1) 里，_switchTab
+    // 据此跳过「activeTab 是远程 → 强切回本地 tab」的逻辑，让用户落在
+    // 刚打开的远程目录上（1.5s 窗口自动失效，不影响底栏手动切换）。
+    markRemoteTabJustOpened();
   }
 
   /// Returns true if [type] represents an SMB/LAN connection.
@@ -7997,6 +8001,27 @@ class FileManagerProvider extends ChangeNotifier {
   /// （服务器真的不可达时，避免每次操作都白等一遍握手）。
   final Map<String, DateTime> _remoteReconnectAt = {};
   static const Duration _remoteReconnectCooldown = Duration(seconds: 3);
+
+  /// openRemoteTab 最近一次完成的时间戳。
+  ///
+  /// 程序化流程（网络分类页/抽屉/向导/快捷方式）在打开远程连接后会调
+  /// `onNavigateTab(1)` 跳浏览页；home_screen 的 _switchTab 对「activeTab 是远程」
+  /// 有一个「切回本地 tab」的逻辑（#83：点浏览 nav 应显示本地）。
+  /// 该逻辑对**底栏点击**是对的，但会把刚打开的远程目录直接切走（表现：
+  /// 点连接却落在本地根目录、远程 tab 因竞态没加载而恒为空）。用这个
+  /// 时间戳做 1.5s 窗口豁免：窗口内 _switchTab 不强切本地，让用户落在
+  /// 刚打开的远程目录上。
+  DateTime? _remoteTabOpenedAt;
+
+  /// 是否处于「刚打开远程 tab」的豁免窗口内（1.5 秒）。
+  bool get isRemoteTabJustOpened {
+    final t = _remoteTabOpenedAt;
+    return t != null &&
+        DateTime.now().difference(t) < const Duration(milliseconds: 1500);
+  }
+
+  /// 标记「刚打开/复用了远程 tab」。
+  void markRemoteTabJustOpened() => _remoteTabOpenedAt = DateTime.now();
 
   /// 重建某个 tab 的远程客户端（原会话已失效时调用）。
   ///

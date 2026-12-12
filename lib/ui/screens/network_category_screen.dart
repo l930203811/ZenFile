@@ -224,7 +224,12 @@ class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
                                   try {
                                     await client.connect();
                                     if (context.mounted) {
-                                      provider.openRemoteTab(client, conn);
+                                      // 必须 await：openRemoteTab 内部要 loadDirectory 到
+                                      // rootPath，且依赖 activeTab 指向刚建的远程 tab。
+                                      // 不 await 的话，下方 onNavigateTab(1) 会在
+                                      // loadDirectory 完成前把 activeTab 切走（竞态），
+                                      // 远程 tab 永远加载不到内容（表现为空目录）。
+                                      await provider.openRemoteTab(client, conn);
                                       // 通知首页切换到浏览页，并关闭当前页面
                                       widget.onNavigateTab?.call(1);
                                       Navigator.pop(context);
