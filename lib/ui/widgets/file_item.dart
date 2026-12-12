@@ -742,9 +742,21 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
       final file = File(readPath);
       if (!await file.exists()) return;
 
-      // 共享视频 AssetEntity 查询（全局只取一次、按路径命中），避免每个瓦片各自
-      // getAssetListRange(0,1000) 在大存储（上万视频）下引发上万次并发 native 媒体
-      // 查询打满设备线程、丢弃输入并卡住播放启动。
+      // 原生通道优先：它先读视频容器内嵌封面（MP4 covr / MKV EBML 附件），
+      // 没有封面才回退取帧。系统相册缩略图（photo_manager/MediaStore）不认
+      // 内嵌封面，过去先取它会 early-return，导致浏览页始终显示首帧而不是
+      // v3.9.1 已修好的元数据海报（分类页走的正是原生通道）。
+      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
+        readPath,
+      );
+      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
+        setState(() => _videoThumb = thumbBytes);
+        return;
+      }
+
+      // 回退：原生解码失败（受限路径/损坏容器）再用系统相册缩略图。
+      // 共享 AssetEntity 查询（全局一次、按路径命中），避免每个瓦片各自
+      // getAssetListRange 打满 native 媒体线程。
       final matchedAsset = await MediaProvider.getVideoAssetByPath(cleanPath);
       if (matchedAsset != null) {
         final thumbData = await MediaProvider.runBoundedThumb(
@@ -755,17 +767,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         );
         if (mounted && thumbData != null && thumbData.isNotEmpty) {
           setState(() => _videoThumb = thumbData);
-          return;
         }
-      }
-
-      // 回退2：文件不在系统相册中（下载目录、NAS 挂载目录等），
-      // 直接通过原生 MediaMetadataRetriever 从文件路径生成首帧缩略图。
-      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
-        readPath,
-      );
-      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
-        setState(() => _videoThumb = thumbBytes);
       }
     } catch (_) {}
   }

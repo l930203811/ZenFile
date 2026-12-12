@@ -504,9 +504,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   Future<void> _loadVideoThumb() async {
     if (!mounted) return;
     try {
-      // 共享视频 AssetEntity 查询（全局只取一次、按路径命中），避免每个瓦片各自
-      // getAssetListRange(0,1000) 在大存储（上万视频）下引发上万次并发 native 媒体
-      // 查询打满设备线程、丢弃输入并卡住播放启动。
+      // 原生通道优先：先读 MP4/MKV 内嵌封面，再回退取帧；系统相册缩略图
+      // 不认内嵌封面，先取它会 early-return 导致浏览页丢掉元数据海报。
+      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
+        widget.file.path,
+      );
+      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
+        setState(() {
+          _videoThumb = thumbBytes;
+        });
+        return;
+      }
+
+      // 回退：原生失败再用系统相册缩略图（共享查询，避免每瓦片各自查询）。
       final matchedAsset = await MediaProvider.getVideoAssetByPath(
         widget.file.path,
       );
@@ -521,19 +531,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           setState(() {
             _videoThumb = thumbData;
           });
-          return;
         }
-      }
-
-      // 回退：文件不在系统相册中（下载目录、NAS 挂载目录等），
-      // 直接通过原生 MediaMetadataRetriever 从文件路径生成首帧缩略图。
-      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
-        widget.file.path,
-      );
-      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
-        setState(() {
-          _videoThumb = thumbBytes;
-        });
       }
     } catch (_) {}
   }

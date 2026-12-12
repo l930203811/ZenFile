@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
@@ -53,6 +54,26 @@ import '../widgets/bulk_crypt_actions.dart';
 import '../screens/vault_session_unlock_dialog.dart';
 import '../screens/crypt_mount_edit_screen.dart';
 import '../widgets/crypt_progress_dialog.dart';
+
+/// 分类页缩略图统一比例：宽高 4:3（横向），网格瓦片与列表缩略图一致。
+/// 之前网格用 0.8（4:5 竖向）、列表用 40×40 正方形，均不一致；按用户要求
+/// 统一为 4:3，避免正方形裁掉画面两侧。
+const double kCategoryThumbAspectRatio = 4 / 3;
+
+/// 列表视图 4:3 缩略图尺寸（宽 48 × 高 36）。
+const double kCategoryListThumbWidth = 48;
+const double kCategoryListThumbHeight = 36;
+
+/// 分类页文件名最大行数：跟随「自适应多行文件名」开关（浏览页同款）。
+/// 开启时最多 3 行；关闭时沿用各视图原默认（列表 1 行 / 网格 2 行）。
+/// 用 select 只订阅该布尔值，避免 provider 任何其他 notifyListeners
+/// 都让滚动中的整个列表重建。
+int categoryNameLines(BuildContext context, {int fallback = 1}) {
+  final adaptive = context.select<FileManagerProvider, bool>(
+    (p) => p.adaptiveMultiLineNames,
+  );
+  return adaptive ? 3 : fallback;
+}
 
 /// 媒体分类页右上角「查看与排序」菜单动作
 enum _ViewMenuAction {
@@ -2425,7 +2446,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                                   crossAxisCount: 2,
                                   crossAxisSpacing: 12,
                                   mainAxisSpacing: 12,
-                                  childAspectRatio: 0.95,
+                                  childAspectRatio: kCategoryThumbAspectRatio,
                                 ),
                             itemCount: entries.length,
                             itemBuilder: (context, index) {
@@ -3460,6 +3481,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   crossAxisCount: 3,
                   crossAxisSpacing: 6,
                   mainAxisSpacing: 6,
+                  // 4:3 横向瓦片：与列表缩略图比例一致，正方形会裁掉画面两侧。
+                  childAspectRatio: kCategoryThumbAspectRatio,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = entry.value[index];
@@ -3845,6 +3868,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: images.length,
         itemBuilder: (context, index) {
@@ -3971,8 +3995,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
-              width: 40,
-              height: 40,
+              width: kCategoryListThumbWidth,
+              height: kCategoryListThumbHeight,
               child: isAsset
                   ? _CachedImageTile(
                       asset: item,
@@ -4045,7 +4069,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       title: Row(
         children: [
           Expanded(
-            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              title,
+              maxLines: categoryNameLines(context),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -4358,6 +4386,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: videos.length,
         itemBuilder: (context, index) {
@@ -4500,11 +4529,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           // 缩略图受开关控制：本地开关关闭时不显示任何缩略图；
           // 本地开关开启时，远程文件还需远程开关开启
           if (isAsset && showThumb)
-            _VideoListThumbnail(asset: item, size: 40)
+            _VideoListThumbnail(asset: item)
           else if (isRemote && showThumb)
-            _VideoListThumbnail(remotePath: path, size: 40)
+            _VideoListThumbnail(remotePath: path)
           else if (!isRemote && showThumb)
-            _VideoListThumbnail(filePath: path, size: 40)
+            _VideoListThumbnail(filePath: path)
           else
             FileTypeIcon(
               icon: Broken.video,
@@ -4542,7 +4571,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             ),
         ],
       ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        title,
+        maxLines: categoryNameLines(context),
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: showDate
           ? Text(
               dateStr,
@@ -4639,8 +4672,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               color: theme.colorScheme.primaryContainer,
@@ -4651,8 +4684,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                     type: ArtworkType.AUDIO,
                     artworkBorder: BorderRadius.circular(10),
                     artworkFit: BoxFit.cover,
-                    artworkWidth: 40,
-                    artworkHeight: 40,
+                    artworkWidth: kCategoryListThumbWidth,
+                    artworkHeight: kCategoryListThumbHeight,
                     nullArtworkWidget: Icon(
                       Broken.music,
                       size: 22,
@@ -4746,7 +4779,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         audio.title,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
       ),
@@ -4838,6 +4871,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: audios.length,
         itemBuilder: (context, index) {
@@ -4988,7 +5022,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     title,
-                    maxLines: 2,
+                    maxLines: categoryNameLines(context, fallback: 2),
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -5101,8 +5135,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
@@ -5151,7 +5185,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         name,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
@@ -5233,6 +5267,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: documents.length,
         itemBuilder: (context, index) {
@@ -5344,7 +5379,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     name,
-                    maxLines: 2,
+                    maxLines: categoryNameLines(context, fallback: 2),
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -5448,8 +5483,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               color: iconColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
@@ -5525,7 +5560,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         name,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
@@ -5627,6 +5662,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: files.length,
         itemBuilder: (context, index) {
@@ -5754,7 +5790,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     name,
-                    maxLines: 2,
+                    maxLines: categoryNameLines(context, fallback: 2),
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -6430,7 +6466,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                                   // 且压高了卡片（用户反馈 2026-11-15）。
                                   Text(
                                     title,
-                                    maxLines: 1,
+                                    maxLines: categoryNameLines(context),
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 14,
@@ -6541,15 +6577,15 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       // 顶部蓝色「继续播放」小标题已移除：与副标题重复且压高卡片
                       // （与音频卡片同款调整，用户反馈 2026-11-15）。
                       Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
+                          title,
+                          maxLines: categoryNameLines(context),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
-                      ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
@@ -6815,7 +6851,7 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
-                    // 缩略图占位（固定 40x40，与列表图标一致）
+                    // 缩略图占位（4:3，与列表缩略图一致）
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: ShaderMask(
@@ -6823,7 +6859,10 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
                           colors: [baseColor, highlightColor, baseColor],
                           stops: [0.0, _controller.value, 1.0],
                         ).createShader(rect),
-                        child: const SizedBox(width: 40, height: 40),
+                        child: const SizedBox(
+                          width: kCategoryListThumbWidth,
+                          height: kCategoryListThumbHeight,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -6876,6 +6915,7 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
             crossAxisCount: 3,
             crossAxisSpacing: 6,
             mainAxisSpacing: 6,
+            childAspectRatio: kCategoryThumbAspectRatio,
           ),
           itemCount: 24,
           itemBuilder: (context, index) {
@@ -7278,13 +7318,16 @@ class _VideoListThumbnail extends StatefulWidget {
   final AssetEntity? asset;
   final String? remotePath;
   final String? filePath;
-  final double size;
+  /// 4:3 缩略图宽高（列表视图不再使用正方形 40×40）。
+  final double width;
+  final double height;
 
   const _VideoListThumbnail({
     this.asset,
     this.remotePath,
     this.filePath,
-    this.size = 40,
+    this.width = kCategoryListThumbWidth,
+    this.height = kCategoryListThumbHeight,
   });
 
   @override
@@ -7371,8 +7414,8 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
-        width: widget.size,
-        height: widget.size,
+        width: widget.width,
+        height: widget.height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -7450,6 +7493,36 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
   }
 }
 
+/// 缩略图是否近似全黑（MediaStore 常返回视频开头黑帧）。
+/// 缩到 32×32 后抽样亮度，超过 4% 像素明显亮于黑场就视为有效画面。
+Future<bool> _isNearlyBlack(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: 32,
+      targetHeight: 32,
+    );
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData(
+      format: ui.ImageByteFormat.rawRgba,
+    );
+    frame.image.dispose();
+    codec.dispose();
+    if (data == null) return false;
+    final rgba = data.buffer.asUint8List();
+    var bright = 0;
+    final total = rgba.length ~/ 4;
+    for (var i = 0; i + 2 < rgba.length; i += 4) {
+      final lum = (rgba[i] * 299 + rgba[i + 1] * 587 + rgba[i + 2] * 114) ~/ 1000;
+      if (lum > 28) bright++;
+    }
+    if (total == 0) return false;
+    return bright * 100 < total * 4;
+  } catch (_) {
+    return false;
+  }
+}
+
 class _CachedVideoTile extends StatefulWidget {
   final AssetEntity asset;
   final VoidCallback onTap;
@@ -7476,19 +7549,32 @@ class _CachedVideoTileState extends State<_CachedVideoTile> {
   }
 
   Future<void> _loadThumbnail() async {
-    if (ThumbnailCache.hasCached(widget.asset.id)) {
-      if (mounted) {
-        setState(() {
-          _thumbnail = ThumbnailCache.getCached(widget.asset.id);
-          _loaded = true;
-        });
-      }
-      return;
+    final cached = ThumbnailCache.hasCached(widget.asset.id)
+        ? ThumbnailCache.getCached(widget.asset.id)
+        : await ThumbnailCache.get(widget.asset);
+    var result = cached;
+
+    // MediaStore 视频缩略图常取开头黑帧：抽样检测为近黑时，改走原生通道
+    // （内嵌封面优先 + 多时间点取帧，见 MainActivity.decodeVideoFrame）。
+    if (cached != null && cached.isNotEmpty && await _isNearlyBlack(cached)) {
+      try {
+        final file = await widget.asset.file;
+        if (file != null && file.path.isNotEmpty) {
+          final native = await MediaThumbnailService.generateVideoThumbnail(
+            file.path,
+          );
+          if (native != null &&
+              native.isNotEmpty &&
+              !await _isNearlyBlack(native)) {
+            result = native;
+          }
+        }
+      } catch (_) {}
     }
-    final data = await ThumbnailCache.get(widget.asset);
+
     if (mounted) {
       setState(() {
-        _thumbnail = data;
+        _thumbnail = result;
         _loaded = true;
       });
     }
@@ -7750,7 +7836,7 @@ class _LocalVideoTileState extends State<_LocalVideoTile> {
           Text(
             widget.title,
             style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
-            maxLines: 2,
+            maxLines: categoryNameLines(context, fallback: 2),
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
@@ -7921,7 +8007,7 @@ class _FolderGridItemState extends State<FolderGridItem> {
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
-                      maxLines: 1,
+                      maxLines: categoryNameLines(context),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
@@ -8145,7 +8231,7 @@ class _MediaFolderTile extends StatelessWidget {
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                             ),
-                            maxLines: 1,
+                            maxLines: categoryNameLines(context),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

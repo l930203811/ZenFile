@@ -20,6 +20,7 @@ import 'bulk_crypt_actions.dart';
 import 'action_bar_button.dart';
 import '../../services/file_hash_service.dart';
 import '../../services/file_birth_time_service.dart';
+import '../../services/root_shizuku_service.dart';
 
 /// isolate 内整树统计（供属性框）：返回 `[文件数, 子目录数, 总字节]`。
 /// `followLinks:false` 不跟随符号链接（与粘贴/压缩路径的防环策略一致）。
@@ -762,6 +763,37 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
     return false;
   }
 
+  /// 目录整树统计：Dart isolate 优先；受限路径（FUSE 拦截 / type() 报
+  /// notFound）下 isolate 会返回全 0，此时依次回退 root/Shizuku shell
+  /// 与 provider 已缓存的文件夹大小，避免「里面有文件却显示 0 项 0 B」。
+  Future<List<int>> _dirTreeStatsWithFallback(String path) async {
+    List<int> st = [0, 0, 0];
+    try {
+      st = await Isolate.run(() => _dirTreeStatsIsolate(path));
+    } catch (_) {}
+    if (st[0] > 0 || st[2] > 0) return st;
+
+    try {
+      final status = await RootShizukuService.checkStatus();
+      final useRoot = status.isRootAvailable;
+      if (useRoot ||
+          (status.isShizukuAvailable && status.shizukuPermissionGranted)) {
+        final shell = await RootShizukuService.getFolderStatsShell(
+          path,
+          useRoot: useRoot,
+        );
+        if (shell != null && (shell[0] > 0 || shell[2] > 0)) return shell;
+      }
+    } catch (_) {}
+
+    try {
+      // 浏览页若已显示过文件夹大小，这里直接复用缓存（含受限路径的 shell 值）。
+      final cached = await widget.provider.getFolderSize(path);
+      if (cached > 0) st = [st[0], st[1], cached];
+    } catch (_) {}
+    return st;
+  }
+
   Future<void> _calculateProperties() async {
     int bytes = 0;
     int folders = 0;
@@ -800,9 +832,10 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
               }
             }
             // 整树枚举/求和移至 isolate（issue #65）：主 isolate 逐条 stat
-            // 阻塞输入分发导致 ANR；isolate 失败则回退 0 值，不影响渲染。
+            // 阻塞输入分发导致 ANR；受限路径 isolate 读不到内容时由
+            // [_dirTreeStatsWithFallback] 走 shell / provider 缓存兜底。
             try {
-              final st = await Isolate.run(() => _dirTreeStatsIsolate(path));
+              final st = await _dirTreeStatsWithFallback(path);
               files += st[0];
               folders += st[1];
               bytes += st[2];
@@ -833,6 +866,12 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
             if (item != null) {
               if (item.isDirectory) {
                 folders++;
+                // type() 报 notFound 的受限目录：列表里有条目，但直接
+                // stat/枚举被 FUSE 拦截，过去只加 1 个文件夹、不统计内容。
+                final st = await _dirTreeStatsWithFallback(path);
+                files += st[0];
+                folders += st[1];
+                bytes += st[2];
               } else {
                 files++;
                 bytes += item.size;

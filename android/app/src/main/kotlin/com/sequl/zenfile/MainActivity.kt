@@ -4097,7 +4097,15 @@ class MainActivity : AudioServiceFragmentActivity() {
     /** [end]-[start] 的安全差值（负数归零）。 */
     private fun Long.subLength(start: Long): Long = (this - start).coerceAtLeast(0)
 
-    /** 取出视频的一帧并缩到 [thumbMaxSize]。 */
+    /**
+     * 取出视频的一帧并缩到 [thumbMaxSize]。
+     *
+     * 旧实现固定取 1 秒处的帧，用户实测「大部分视频缩略图黑屏」——开头的
+     * 淡入/黑场在 1 秒处仍是纯黑。这里改为多时间点采样：1/2/3 秒、时长
+     * 10%/25%/50%，逐个解码并检测亮度，取第一张「非近黑」的帧；全部都是
+     * 黑场（例如真正的黑屏视频）时返回第一张，避免缩略图彻底消失。
+     * 被丢弃的帧立即 recycle，避免多次采样累积原生堆内存。
+     */
     private fun decodeVideoFrame(retriever: MediaMetadataRetriever): Bitmap? {
         val w = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
@@ -4105,23 +4113,58 @@ class MainActivity : AudioServiceFragmentActivity() {
         val h = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
         )?.toIntOrNull() ?: 0
+        val tw: Int
+        val th: Int
+        if (w > 0 && h > 0) {
+            val scale = thumbMaxSize.toFloat() / maxOf(w, h)
+            tw = (w * scale).toInt().coerceAtLeast(1)
+            th = (h * scale).toInt().coerceAtLeast(1)
+        } else {
+            tw = thumbMaxSize
+            th = thumbMaxSize
+        }
+
+        val durationMs = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_DURATION
+        )?.toLongOrNull() ?: 0L
+        val durationUs = durationMs * 1000L
+        val candidates = LinkedHashSet<Long>()
+        candidates.add(1_000_000L)
+        candidates.add(2_000_000L)
+        candidates.add(3_000_000L)
+        if (durationUs > 0) {
+            candidates.add(durationUs / 10)
+            candidates.add(durationUs / 4)
+            candidates.add(durationUs / 2)
+        }
+
+        var firstValid: Bitmap? = null
+        for (timeUs in candidates) {
+            if (timeUs <= 0 || (durationUs > 0 && timeUs >= durationUs)) continue
+            val frame = decodeFrameAt(retriever, timeUs, tw, th) ?: continue
+            if (!isFrameMostlyBlack(frame)) {
+                firstValid?.recycle()
+                return frame
+            }
+            if (firstValid == null) firstValid = frame else frame.recycle()
+        }
+        return firstValid
+    }
+
+    /** 在指定时间点取一帧，按目标宽高解码并控制内存。 */
+    private fun decodeFrameAt(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        tw: Int,
+        th: Int,
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             // API 27+：按目标宽高**直接解码**，不分配全分辨率帧。
             // 宽高按视频自身比例换算，避免 getScaledFrameAtTime 的宽高约束
             // 导致画面变形。
-            val tw: Int
-            val th: Int
-            if (w > 0 && h > 0) {
-                val scale = thumbMaxSize.toFloat() / maxOf(w, h)
-                tw = (w * scale).toInt().coerceAtLeast(1)
-                th = (h * scale).toInt().coerceAtLeast(1)
-            } else {
-                tw = thumbMaxSize
-                th = thumbMaxSize
-            }
             val scaled: Bitmap? = try {
                 retriever.getScaledFrameAtTime(
-                    1000000,
+                    timeUs,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     tw,
                     th,
@@ -4135,7 +4178,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             // 保证缩略图**不会因为优化而彻底消失**（老实现能出图，这里就必须能出图）。
             val full: Bitmap? = try {
                 retriever.getFrameAtTime(
-                    1000000,
+                    timeUs,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 )
             } catch (e2: Throwable) {
@@ -4146,11 +4189,43 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         // API 24~26：只能取全分辨率帧 —— 取完立刻缩放并**回收原图**，
         // 不能像老实现那样把 8~33MB 的原图留给 GC。
-        val full = retriever.getFrameAtTime(
-            1000000,
-            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-        ) ?: return null
+        val full = try {
+            retriever.getFrameAtTime(
+                timeUs,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            )
+        } catch (e: Throwable) {
+            null
+        } ?: return null
         return scaleAndRecycle(full, thumbMaxSize)
+    }
+
+    /** 是否近似全黑：网格抽样亮度，超过 4% 像素明显亮于黑场即判定为有效画面。 */
+    private fun isFrameMostlyBlack(bitmap: Bitmap): Boolean {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return false
+        val sampleStep = maxOf(1, minOf(width, height) / 24)
+        var sampled = 0
+        var bright = 0
+        try {
+            for (y in 0 until height step sampleStep) {
+                for (x in 0 until width step sampleStep) {
+                    val color = bitmap.getPixel(x, y)
+                    val lum = (
+                        ((color shr 16) and 0xFF) * 299 +
+                            ((color shr 8) and 0xFF) * 587 +
+                            (color and 0xFF) * 114
+                        ) / 1000
+                    sampled++
+                    if (lum > 28) bright++
+                }
+            }
+        } catch (e: Throwable) {
+            return false
+        }
+        if (sampled == 0) return false
+        return bright * 100 < sampled * 4
     }
 
     /** 缩到最长边 [maxSize]，并**立即回收**原图（原图可达 33MB，不能等 GC）。 */
