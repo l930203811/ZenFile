@@ -9,7 +9,6 @@ import '../screens/decibel_meter_screen.dart';
 import '../screens/ftp_server_screen.dart';
 import '../screens/more_settings_screen.dart';
 import '../screens/network_connection_wizard_screen.dart';
-import '../screens/qr_scanner_screen.dart';
 import '../screens/quick_transfer_screen.dart';
 import '../screens/recycle_bin_screen.dart';
 import '../screens/vault_lock_screen.dart';
@@ -214,14 +213,6 @@ class FeatureSearchIndex {
         subtitle: l10n.drawer_tools,
         keywords: 'quick transfer 快速传输 传输 发送 互传 share',
         onOpen: (ctx, nav) => openScreen(nav, const QuickTransferScreen()),
-      ),
-      FeatureSearchEntry(
-        group: FeatureSearchGroup.tools,
-        icon: Broken.scan,
-        title: l10n.toolbox_scan,
-        subtitle: l10n.drawer_tools,
-        keywords: 'scan qr 扫码 二维码 扫描',
-        onOpen: (ctx, nav) => openScreen(nav, const QrScannerScreen()),
       ),
       FeatureSearchEntry(
         group: FeatureSearchGroup.tools,
