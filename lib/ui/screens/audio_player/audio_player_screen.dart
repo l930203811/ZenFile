@@ -432,7 +432,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             // 不是「要不要用 OpenSL ES」。细节见服务内注释。
             await MpvAudioOutputService.configureBeforeOpen(
               player,
-              mode: PreferencesService.getAudioOutputMode(),
+              // issue #107：后台视频会话存活时强制 OpenSL ES，避免与视频 player
+              // 交叉使用 ao_audiotrack 触发 libmpv JNI 方法缓存竞态崩溃。
+              mode: _resolveAudioAoMode(),
               tag: 'audio',
             );
             await platform.setProperty('network-timeout', '60');
@@ -3415,13 +3417,39 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       unawaited(
         MpvAudioOutputService.applyToRunningPlayer(
           player,
-          mode: PreferencesService.getAudioOutputMode(),
+          mode: _resolveAudioAoMode(),
           tag: tag,
         ),
       );
     } catch (_) {
       // 忽略：档位应用失败不应影响播放
     }
+  }
+
+  /// 音频页 AO 档位决策（issue #107，与视频页 [_resolveVideoAoMode] 对称）。
+  ///
+  /// ## 为什么后台视频会话存活时要强制 OpenSL ES
+  ///
+  /// `ao_audiotrack` 的 JNI 方法缓存（mpv `jni_audiotrack` / `ao_audiotrack`）是
+  /// **libmpv 进程级 static + 引用计数**：第一个 AO 实例 init 时 GetMethodID 缓存，
+  /// 最后一个实例 uninit 时把缓存清成 null。若同一进程里两个 mpv 实例交叉使用
+  /// audiotrack（后台视频 player + 前台音频 player），当一个实例销毁令引用计数
+  /// 归零、而另一实例的音频线程仍持有 mid 去调 `CallIntMethod`，ART 检测到
+  /// `mid == null` ⇒ SIGABRT（issue #107 tombstone 实锤，Android 16 / Boltt Evo，
+  /// 栈上同时出现 dav1d-worker 视频解码线程与 mpv 音频线程）。
+  ///
+  /// 视频页早有单向保护：后台放音乐时视频强制 OpenSL ES。但反向缺失——后台放
+  /// 视频时音频页仍按用户档位（默认 Auto=audiotrack）新建 player，于是两个
+  /// audiotrack AO 并存 ⇒ 崩溃。这里补上对称保护：后台会话来自视频时，本页
+  /// 强制 OpenSL ES（已知取舍：此场景下音效软件无法接管音频，但比崩溃便宜）。
+  ///
+  /// 无后台视频会话 ⇒ 跟随用户档位，功能与听感均不受影响。
+  MpvAoMode _resolveAudioAoMode() {
+    final handler = getAudioHandler();
+    if (handler.hasActivePlayer && handler.videoSession) {
+      return MpvAoMode.openSlEs;
+    }
+    return PreferencesService.getAudioOutputMode();
   }
 
   /// 语义（真机实测定稿，见 [MpvAoMode]）：`Auto (AudioTrack)` / `AudioTrack 16-bit`

@@ -21,7 +21,13 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.hierynomus.smbj.share.NamedPipe
 import com.hierynomus.smbj.share.PipeShare
+import com.rapid7.client.dcerpc.io.PacketInput
 import com.rapid7.client.dcerpc.mssrvs.ServerService
+import com.rapid7.client.dcerpc.mssrvs.messages.NetrShareEnumRequest
+import com.rapid7.client.dcerpc.mssrvs.messages.NetrShareEnumResponse
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareEnumStruct
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareInfo1
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareInfoContainer
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -753,7 +759,9 @@ class SmbService {
     /**
      * Creates a DCE/RPC Bind PDU for the srvsvc interface.
      *
-     * Interface UUID: 12345788-1234-ABCD-EF00-0123456789AB (srvsvc v3.0)
+     * Interface UUID: 4B324FC8-1670-01D3-1278-5A47BF6EE188 (srvsvc v3.0)
+     *   —— [MS-SRVS] Appendix A 规范值。此前写成 12345788-1234-ABCD-EF00-0123456789AB
+     *   （不是任何已知接口），服务端 bind 必被拒，导致 Tier2 手工枚举从未成功过（issue #106）。
      * Transfer syntax: 8a885d04-1ceb-11c9-9fe8-08002b104860 (NDR v2)
      */
     private fun createDcerpcBindRequest(): ByteArray {
@@ -780,14 +788,17 @@ class SmbService {
         buf.putShort(0)       // Context ID
         buf.put(1.toByte())   // Number of transfer syntaxes
         buf.put(0)            // Padding
-        // Interface UUID (srvsvc): 12345788-1234-ABCD-EF00-0123456789AB
-        // Stored in mixed-endian: LE32 LE16 LE16 BE16 BE48
-        buf.putInt(0x12345788)
-        buf.putShort(0x1234)
-        buf.putShort(0xABCD.toShort())
-        buf.put(0xEF.toByte()); buf.put(0x00)
-        buf.put(0x01); buf.put(0x23); buf.put(0x45); buf.put(0x67)
-        buf.put(0x89.toByte()); buf.put(0xAB.toByte())
+        // Interface UUID (srvsvc): 4B324FC8-1670-01D3-1278-5A47BF6EE188 (v3.0)
+        // UUID 前 3 段按 little-endian、后 8 字节按 big-endian 写入（NDR 混合序）：
+        //   Data1=4B324FC8 → LE int；Data2=1670 → LE short；Data3=01D3 → LE short；
+        //   Data4=12 78 5A 47 BF 6E E1 88 → 原序字节。
+        buf.putInt(0x4B324FC8.toInt())
+        buf.putShort(0x1670)
+        buf.putShort(0x01D3)
+        buf.put(0x12.toByte()); buf.put(0x78.toByte())
+        buf.put(0x5A.toByte()); buf.put(0x47.toByte())
+        buf.put(0xBF.toByte()); buf.put(0x6E.toByte())
+        buf.put(0xE1.toByte()); buf.put(0x88.toByte())
         buf.putShort(3)       // Interface version
         buf.putShort(0)       // Interface version minor
         // Transfer syntax UUID (NDR): 8a885d04-1ceb-11c9-9fe8-08002b104860
@@ -802,35 +813,31 @@ class SmbService {
     }
 
     /**
-     * Creates a DCE/RPC Request PDU for NetShareEnumAll (opnum 15).
+     * Creates a DCE/RPC Request PDU for NetShareEnumAll (opnum 15, info level 1).
      *
-     * Parameters (NDR-encoded):
-     * - Server name (unique pointer to conformant string)
-     * - Info level: 1 (SHARE_INFO_1)
-     * - Prefered maximum length: 0xFFFFFFFF
-     * - Enumerate handle: NULL
+     * NDR stub 顺序按 [MS-SRVS] NetrShareEnum + rapid7 0.12.13
+     * NetrShareEnumRequest.marshal 反编译逐字段核对（issue #106）：
+     *   ServerName          : NULL（用本地 binding handle，无需传机器名）
+     *   InfoStruct.Level    : 1（SHARE_INFO_1）
+     *   ShareInfo.EntriesRead: 1（输入容器占位，rapid7 写入 infoLevel）
+     *   ShareInfo.Buffer    : referent id（非 0）+ array max_count = 0（空数组入参）
+     *   TotalEntries        : NULL（[out] 指针占位）
+     *   PreferedMaximumLength: 0xFFFFFFFF（一次返回全部，避免分页遗漏共享）
+     *   ResumeHandle        : NULL（从头枚举）
+     *
+     * 旧实现把 ServerName 写成非 NULL 字符串、漏掉 EntriesRead/Buffer/TotalEntries
+     * 三个字段，服务端按 NDR 读到的全是从 PreferredMaxLength 开始的错位值，
+     * 直接拒绝请求 ⇒ Tier2 手工枚举从未成功。
      */
     private fun createNetShareEnumAllRequest(serverName: String): ByteArray {
-        // Encode server name as UTF-16LE
-        val nameBytes = serverName.toByteArray(Charsets.UTF_16LE)
-        val nameCount = serverName.length + 1  // include null terminator
-        val nameDataLen = nameCount * 2
-        val namePadding = (4 - (nameDataLen % 4)) % 4
+        // NDR stub 交给 rapid7 的官方 message 对象生成（issue #106）：
+        // 手写版本曾漏掉 EntriesRead/Buffer/TotalEntries 三个字段，服务端按 NDR
+        // 读到的是错位值 ⇒ Tier2 恒失败。MAX_PREFERRED_LENGTH 一次返回全部共享，
+        // 避免 PreferredMaximumLength 太小时服务端只回前几项（"固定两个"的另一诱因）。
+        val request = NetrShareEnumRequest.NetShareEnumRequest1(0xFFFFFFFFL, null)
+        val stub = request.stub
 
-        // Stub data layout:
-        // 4  referent ID
-        // 4  info level
-        // 4  prefered max length
-        // 4  enumerate handle (NULL)
-        // --- deferred pointee ---
-        // 4  max count
-        // 4  offset
-        // 4  actual count
-        // N  string data
-        // P  padding
-        val stubLen = 16 + 12 + nameDataLen + namePadding
-        val fragLen = 24 + stubLen  // 24 = DCE/RPC header
-
+        val fragLen = 24 + stub.size  // 24 = DCE/RPC header
         val buf = ByteBuffer.allocate(fragLen).order(ByteOrder.LITTLE_ENDIAN)
         // DCE/RPC header
         buf.put(5)            // RPC version
@@ -842,27 +849,10 @@ class SmbService {
         buf.putShort(fragLen.toShort())  // Frag length
         buf.putShort(0)       // Auth length
         buf.putInt(2)         // Call ID
-        buf.putInt(stubLen)   // Alloc hint
+        buf.putInt(stub.size) // Alloc hint
         buf.putShort(0)       // Context ID
-        buf.putShort(15)      // Opnum: NetShareEnumAll
-
-        // --- Stub data ---
-        // Top-level parameters
-        buf.putInt(1)              // Server name referent ID
-        buf.putInt(1)              // Info level: 1
-        buf.putInt(0xFFFFFFFF.toInt())  // Prefered max length
-        buf.putInt(0)              // Enumerate handle: NULL
-
-        // Deferred pointee: server name conformant string
-        buf.putInt(nameCount)      // Max count
-        buf.putInt(0)              // Offset
-        buf.putInt(nameCount)      // Actual count
-        buf.put(nameBytes)         // String data (without null, but actual_count includes it)
-        // Add null terminator
-        buf.put(0); buf.put(0)
-        // Padding
-        for (i in 0 until namePadding) buf.put(0)
-
+        buf.putShort(15)      // Opnum: NetrShareEnum
+        buf.put(stub)
         return buf.array()
     }
 
@@ -962,116 +952,72 @@ class SmbService {
     }
 
     /**
-     * Parses the NDR-encoded NetShareEnumAll response to extract share names.
+     * Parses the NDR-encoded NetrShareEnum (opnum 15, level 1) response.
      *
-     * Response structure (after DCE/RPC header at offset 24):
-     * - Windows error code (4 bytes, LE) — 0 = success
-     * - Info level (2 bytes, LE)
-     * - Padding (2 bytes)
-     * - Share info referent ID (4 bytes)
-     * - Count (4 bytes, LE) — number of shares
-     * - Array of SHARE_INFO_1 entries (each: name ptr, type, comment ptr)
-     * - Deferred strings (name and comment for each share)
+     * Per [MS-SRVS], the stub after the 24-byte DCE/RPC header is:
+     *   fixed part (top-level params, declaration order):
+     *     +0  NET_API_STATUS status
+     *     +4  LPSHARE_ENUM_STRUCT referent_id   (unique pointer)
+     *     +8  TotalEntries                      ([out] DWORD* → inline value)
+     *     +12 ResumeHandle referent_id          ([in,out] unique pointer)
+     *   deferred part (in pointer-encounter order):
+     *     +16 Level                             (must be 1)
+     *     +20 EntriesRead                       ← real share count
+     *     +24 Buffer referent_id                (conformant array of SHARE_INFO_1)
+     *     +28 ResumeHandle pointee              (only when its referent_id != 0)
+     *     ... array max_count, then count × 12 bytes:
+     *         name referent (4) + type (4) + comment referent (4)
+     *     ... deferred strings per entry (name then comment), each =
+     *         max_count(4) + offset(4) + actual_count(4) + UTF-16LE + 4-byte pad
+     *
+     * 历史 bug（issue #106）：旧实现把 +4 的 referent 当 level、把 +12 的
+     * ResumeHandle（请求里传 NULL，响应通常回 0）当 count ⇒ count=0 ⇒
+     * RPC 枚举整层恒失败，只能退回名称探测，于是用户只看到探测表命中的
+     * 固定两个共享（其他文件管理器能列全，因为它们走的是真正的 RPC）。
      */
     private fun parseNetShareEnumAllResponse(response: ByteArray): List<Map<String, Any>> {
         val items = mutableListOf<Map<String, Any>>()
-
         try {
-            val buf = ByteBuffer.wrap(response).order(ByteOrder.LITTLE_ENDIAN)
-
-            // Skip DCE/RPC header (24 bytes)
-            buf.position(24)
-
-            // Read Windows error code
-            val winError = buf.int
-            if (winError != 0) {
-                Log.w("SmbService", "RPC NetShareEnumAll returned error: 0x${winError.toString(16)}")
+            if (response.size <= 24) {
+                Log.w("SmbService", "RPC enum response too short: ${response.size}")
+                return emptyList()
+            }
+            // NDR stub 交给 rapid7 官方 response 对象解析（issue #106）：
+            // RequestResponse.unmarshal 的顺序是 struct → totalEntries → resumeHandle
+            // → **最后**才是 returnValue(status)，手写偏移极难对齐（旧实现把
+            // ResumeHandle=0 当 count，导致整个 RPC 层恒失败）。
+            val stub = response.copyOfRange(24, response.size)
+            val parsed = NetrShareEnumResponse.NetShareEnumResponse1()
+            parsed.unmarshal(PacketInput(java.io.ByteArrayInputStream(stub)))
+            if (parsed.returnValue != 0) {
+                Log.w("SmbService", "RPC NetShareEnumAll returned status: 0x${parsed.returnValue.toString(16)}")
                 return emptyList()
             }
 
-            // Info level
-            val infoLevel = buf.short.toInt() and 0xFFFF
-            buf.position(buf.position() + 2)  // skip padding
-
-            // Share info referent ID
-            val referentId = buf.int
-
-            // Count
-            val count = buf.int
-            if (count <= 0 || count > 1024) {
-                Log.w("SmbService", "RPC unexpected share count: $count")
+            @Suppress("UNCHECKED_CAST")
+            val struct = parsed.shareEnumStruct as? ShareEnumStruct.ShareEnumStruct1
+            val container = struct?.shareInfoContainer as? ShareInfoContainer.ShareInfo1Container
+            val shares = container?.buffer ?: run {
+                Log.w("SmbService", "RPC enum response has no share container")
                 return emptyList()
             }
-
-            Log.i("SmbService", "RPC response: $count shares, level $infoLevel")
-
-            // Array of SHARE_INFO_1 structures (12 bytes each)
-            // Each: name_referent_id (4) + type (4) + comment_referent_id (4)
-            data class ShareInfo(val namePtr: Int, val type: Int, val commentPtr: Int)
-            val shareInfos = mutableListOf<ShareInfo>()
-            for (i in 0 until count) {
-                val namePtr = buf.int
-                val type = buf.int
-                val commentPtr = buf.int
-                shareInfos.add(ShareInfo(namePtr, type, commentPtr))
+            for (share in shares) {
+                val name = share.netName?.value?.trim().orEmpty()
+                // 与旧实现一致仅排除 IPC$；隐藏管理共享（C$ 等）仍展示。
+                if (name.isEmpty() || name == "IPC$") continue
+                items.add(
+                    mapOf(
+                        "name" to name,
+                        "path" to "/$name",
+                        "isDirectory" to true,
+                        "size" to 0L,
+                        "modified" to 0L,
+                    ),
+                )
             }
-
-            // Read deferred strings (names and comments interleaved)
-            // Each string: max_count (4) + offset (4) + actual_count (4) + data + padding
-            for (info in shareInfos) {
-                // STYPE_DISKTREE = 0, STYPE_PRINTQ = 1, STYPE_DEVICE = 2,
-                // STYPE_IPC = 3, STYPE_SPECIAL = 0x80000000 (hidden)
-                val isDiskShare = (info.type and 0xFF) == 0
-                val isHidden = (info.type and 0x80000000.toInt()) != 0
-
-                // Read name string
-                if (info.namePtr != 0 && buf.remaining() >= 12) {
-                    val maxCount = buf.int
-                    val offset = buf.int
-                    val actualCount = buf.int
-                    if (actualCount > 0 && actualCount < 256 && buf.remaining() >= actualCount * 2) {
-                        val nameBytes = ByteArray(actualCount * 2)
-                        buf.get(nameBytes)
-                        var name = String(nameBytes, Charsets.UTF_16LE)
-                        // Remove trailing null
-                        val nullIdx = name.indexOf('\u0000')
-                        if (nullIdx >= 0) name = name.substring(0, nullIdx)
-
-                        // Align to 4 bytes
-                        val padding = (4 - ((actualCount * 2) % 4)) % 4
-                        if (padding > 0 && buf.remaining() >= padding) {
-                            buf.position(buf.position() + padding)
-                        }
-
-                        // Skip comment string if present
-                        if (info.commentPtr != 0 && buf.remaining() >= 12) {
-                            val cMaxCount = buf.int
-                            val cOffset = buf.int
-                            val cActualCount = buf.int
-                            if (cActualCount > 0 && cActualCount < 256 && buf.remaining() >= cActualCount * 2) {
-                                val commentBytes = ByteArray(cActualCount * 2)
-                                buf.get(commentBytes)
-                                val cPadding = (4 - ((cActualCount * 2) % 4)) % 4
-                                if (cPadding > 0 && buf.remaining() >= cPadding) {
-                                    buf.position(buf.position() + cPadding)
-                                }
-                            }
-                        }
-
-                        if (name.isNotEmpty() && name != "IPC$") {
-                            items.add(mapOf(
-                                "name" to name,
-                                "path" to "/$name",
-                                "isDirectory" to true,
-                                "size" to 0L,
-                                "modified" to 0L
-                            ))
-                        }
-                    }
-                }
-            }
+            Log.i("SmbService", "RPC enum parsed ${items.size} shares (total=${parsed.totalEntries})")
         } catch (e: Exception) {
-            Log.w("SmbService", "RPC response parse error: ${e.message}")
+            Log.w("SmbService", "RPC response parse error: ${e.javaClass.simpleName}: ${e.message}")
         }
 
         items.sortBy { (it["name"] as String).lowercase() }
