@@ -208,15 +208,11 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     }
   }
 
-  /// 口令输入弹窗。返回 null = 用户取消。
-  /// [requireNonEmpty]：备份加密场景要求口令非空，避免"勾选了加密却留空"
-  /// 生成无加密备份导致语义混乱；恢复场景保持 false（空口令由 service 层
-  /// 按"取消恢复"处理）。
+  /// 口令输入弹窗（恢复加密备份场景）。返回 null = 用户取消。
   Future<String?> _showPassphraseDialog({
     required String title,
     required String hint,
     String? errorText,
-    bool requireNonEmpty = false,
   }) async {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
@@ -263,15 +259,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
                 child: Text(l10n.ui_cancel, style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
               ),
               FilledButton(
-                onPressed: () {
-                  final text = controller.text;
-                  if (requireNonEmpty && text.trim().isEmpty) {
-                    setDialogState(
-                        () => dialogError = l10n.ui_backup_passphrase_empty);
-                    return;
-                  }
-                  Navigator.pop(ctx, text);
-                },
+                onPressed: () => Navigator.pop(ctx, controller.text),
                 child: Text(l10n.ui_confirm),
               ),
             ],
@@ -287,77 +275,53 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
 
-    // 是否加密备份（勾选后才需要设置口令），由确认弹窗内的勾选项决定。
-    var encryptBackup = false;
-
-    // 弹窗确认备份路径，并让用户按需勾选是否加密（设置口令）。
+    // 确认弹窗内直接放密码框（选填）：留空 = 不加密备份（v1 扁平格式，
+    // 不含敏感信息）；输入口令 = 加密敏感信息。不再需要「加密备份」勾选框
+    // 加二次口令弹窗的两步流程。
+    final controller = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          title: Text(l10n.ui_backup_confirm_title, style: TextStyle(color: theme.colorScheme.onSurface)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.ui_backup_confirm_message(_backupDirPath),
-                style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.8)),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () =>
-                    setDialogState(() => encryptBackup = !encryptBackup),
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: encryptBackup,
-                      onChanged: (v) =>
-                          setDialogState(() => encryptBackup = v ?? false),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.ui_backup_encrypt_option,
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.ui_cancel, style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        title: Text(l10n.ui_backup_confirm_title, style: TextStyle(color: theme.colorScheme.onSurface)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.ui_backup_confirm_message(_backupDirPath),
+              style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.8)),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.ui_confirm),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: l10n.ui_backup_passphrase_title,
+                hintText: l10n.ui_backup_passphrase_optional_hint,
+              ),
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.ui_cancel, style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.ui_confirm),
+          ),
+        ],
       ),
     );
 
+    final text = controller.text;
+    controller.dispose();
     if (confirmed != true) return;
 
-    // issue #79：口令改为"按需勾选"——默认不加密，只有勾选了「加密备份」
-    // 才弹出口令输入框；不勾选则直接备份（v1 扁平格式，不含敏感信息）。
-    String? passphrase;
-    if (encryptBackup) {
-      passphrase = await _showPassphraseDialog(
-        title: l10n.ui_backup_passphrase_title,
-        hint: l10n.ui_backup_passphrase_hint,
-        requireNonEmpty: true,
-      );
-      if (passphrase == null) return; // 用户取消口令输入 ⇒ 放弃本次备份
-    }
+    // 口令选填：留空（纯空白）= 生成不加密备份，备份文件不含密码。
+    final passphrase = text.trim().isEmpty ? null : text;
 
     final success = await SettingsBackupService.backupSettings(
       context,

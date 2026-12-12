@@ -2869,6 +2869,9 @@ class L10nKo extends L10n {
       '백업 중인 민감 정보(원격 연결 비밀번호, 금고 비밀번호 등)를 암호화할 암호를 입력하세요. 비워 두면 민감 정보가 백업되지 않으며 복원 후 수동으로 다시 설정해야 합니다.';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '선택 사항, 비워 두면 암호화되지 않습니다';
+
+  @override
   String get ui_backup_encrypt_option => '이 백업 암호화 (암호 설정, 복원 시 필수)';
 
   @override

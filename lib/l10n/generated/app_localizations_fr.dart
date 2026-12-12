@@ -3020,6 +3020,10 @@ class L10nFr extends L10n {
       'Saisissez une phrase secrète pour chiffrer les données sensibles de la sauvegarde (mots de passe des connexions distantes, du coffre, etc.). Laissez vide pour exclure les données sensibles ; elles devront être reconfigurées après la restauration.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Facultatif — laisser vide pour une sauvegarde non chiffrée';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Chiffrer cette sauvegarde (définir une phrase secrète, requise à la restauration)';
 

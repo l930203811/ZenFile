@@ -3462,6 +3462,7 @@
   },
   "ui_backup_passphrase_title": "備份密碼",
   "ui_backup_passphrase_hint": "輸入備份密碼以加密備份中的敏感資訊（遠端連線密碼、保險箱密碼等）。留空則不備份敏感資訊，還原後需手動重新設定。",
+  "ui_backup_passphrase_optional_hint": "選填，留空則不加密備份",
   "ui_backup_encrypt_option": "加密此備份（設定密碼，還原時必須輸入）",
   "ui_backup_passphrase_empty": "密碼不能為空，請輸入密碼或取消勾選加密。",
   "ui_restore_passphrase_title": "輸入備份密碼",

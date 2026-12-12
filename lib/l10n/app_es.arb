@@ -3395,6 +3395,7 @@
   },
   "ui_backup_passphrase_title": "Frase de contraseña de copia",
   "ui_backup_passphrase_hint": "Introduzca una frase de contraseña para cifrar la información sensible de la copia (contraseñas de conexiones remotas, de la caja fuerte, etc.). Déjelo vacío para excluirla; deberá reconfigurarse tras la restauración.",
+  "ui_backup_passphrase_optional_hint": "Opcional; déjelo vacío para una copia sin cifrar",
   "ui_backup_encrypt_option": "Cifrar esta copia (establecer frase de contraseña, obligatoria al restaurar)",
   "ui_backup_passphrase_empty": "La frase de contraseña no puede estar vacía. Introdúcela o desactiva el cifrado.",
   "ui_restore_passphrase_title": "Introducir frase de contraseña",

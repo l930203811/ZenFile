@@ -3023,6 +3023,10 @@ class L10nEs extends L10n {
       'Introduzca una frase de contraseña para cifrar la información sensible de la copia (contraseñas de conexiones remotas, de la caja fuerte, etc.). Déjelo vacío para excluirla; deberá reconfigurarse tras la restauración.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Opcional; déjelo vacío para una copia sin cifrar';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Cifrar esta copia (establecer frase de contraseña, obligatoria al restaurar)';
 

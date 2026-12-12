@@ -2961,6 +2961,10 @@ class L10nEn extends L10n {
       'Enter a passphrase to encrypt sensitive data in the backup (remote connection passwords, vault passwords, etc.). Leave empty to exclude sensitive data; you will need to reconfigure it after restore.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Optional — leave empty for an unencrypted backup';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Encrypt this backup (set a passphrase)';
 

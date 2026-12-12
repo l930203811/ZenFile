@@ -2871,6 +2871,9 @@ class L10nJa extends L10n {
       'バックアップ内の機密情報（リモート接続のパスワード、保管庫のパスワードなど）を暗号化するパスワードを入力してください。空欄の場合、機密情報はバックアップされず、復元後に手動で再設定が必要です。';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '任意（空欄の場合は暗号化されません）';
+
+  @override
   String get ui_backup_encrypt_option => 'このバックアップを暗号化する（パスフレーズを設定、復元時に必須）';
 
   @override

@@ -3392,6 +3392,7 @@
   },
   "ui_backup_passphrase_title": "Backup-Passphrase",
   "ui_backup_passphrase_hint": "Geben Sie eine Passphrase ein, um vertrauliche Daten im Backup zu verschlüsseln (Remote-Passwörter, Tresor-Passwörter usw.). Leer lassen, um vertrauliche Daten auszuschließen; diese müssen nach der Wiederherstellung neu konfiguriert werden.",
+  "ui_backup_passphrase_optional_hint": "Optional – leer lassen für unverschlüsseltes Backup",
   "ui_backup_encrypt_option": "Dieses Backup verschlüsseln (Passphrase festlegen, bei der Wiederherstellung erforderlich)",
   "ui_backup_passphrase_empty": "Die Passphrase darf nicht leer sein. Bitte eingeben oder Verschlüsselung deaktivieren.",
   "ui_restore_passphrase_title": "Backup-Passphrase eingeben",

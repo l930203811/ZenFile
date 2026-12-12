@@ -3003,6 +3003,10 @@ class L10nDe extends L10n {
       'Geben Sie eine Passphrase ein, um vertrauliche Daten im Backup zu verschlüsseln (Remote-Passwörter, Tresor-Passwörter usw.). Leer lassen, um vertrauliche Daten auszuschließen; diese müssen nach der Wiederherstellung neu konfiguriert werden.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Optional – leer lassen für unverschlüsseltes Backup';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Dieses Backup verschlüsseln (Passphrase festlegen, bei der Wiederherstellung erforderlich)';
 

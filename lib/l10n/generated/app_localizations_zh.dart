@@ -2861,6 +2861,9 @@ class L10nZh extends L10n {
       '输入备份口令以加密备份中的敏感信息（远程连接密码、保险箱密码等）。留空则不备份敏感信息，恢复后需手动重新配置。';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '选填，留空则不加密备份';
+
+  @override
   String get ui_backup_encrypt_option => '加密此备份（设置口令，恢复时必须输入）';
 
   @override
@@ -11775,6 +11778,9 @@ class L10nZhTw extends L10nZh {
   @override
   String get ui_backup_passphrase_hint =>
       '輸入備份密碼以加密備份中的敏感資訊（遠端連線密碼、保險箱密碼等）。留空則不備份敏感資訊，還原後需手動重新設定。';
+
+  @override
+  String get ui_backup_passphrase_optional_hint => '選填，留空則不加密備份';
 
   @override
   String get ui_backup_encrypt_option => '加密此備份（設定密碼，還原時必須輸入）';
