@@ -555,6 +555,9 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   bool _isOperationCancelled = false;
+  RemoteClient? _activeServerOpClient;
+  String? _activeServerOpDestPath;
+  String? _activeServerOpRefreshDir;
   bool _isPasting = false;
   bool get isPasting => _isPasting;
   bool _isDragging = false;
@@ -577,6 +580,23 @@ class FileManagerProvider extends ChangeNotifier {
   bool get isOperationCancelled => _isOperationCancelled;
 
   void cancelOperation() {
+    if (_activeServerOpClient != null) {
+      final client = _activeServerOpClient!;
+      final dest = _activeServerOpDestPath;
+      final dir = _activeServerOpRefreshDir;
+      _activeServerOpClient = null;
+      _activeServerOpDestPath = null;
+      _activeServerOpRefreshDir = null;
+      client.cancelActiveServerOp();
+      if (dest != null) {
+        unawaited(() async {
+          await client.cleanupAbortedRemotePath(dest);
+          if (dir != null && activeTab.isRemote && activeTab.currentPath == dir) {
+            await loadDirectory(dir, showLoading: false, recordHistory: false, forceRefresh: true);
+          }
+        }());
+      }
+    }
     _isOperationCancelled = true;
     // 调用当前活跃客户端的 cancel() 中断进行中的传输
     _activeTransferClient?.cancel();
@@ -2255,7 +2275,7 @@ class FileManagerProvider extends ChangeNotifier {
       _activeTabIndex = flippedPane;
     }
     clearSelection();
-    _persistTabs();
+    _persistTabsNow();
     notifyListeners();
   }
 
@@ -6138,6 +6158,8 @@ class FileManagerProvider extends ChangeNotifier {
             'id': t.id,
             'currentPath': t.currentPath,
             'isPinned': t.isPinned,
+            'isActive': _tabs.isNotEmpty && t.id == activeTab.id,
+            'paneIndex': _enableSplitScreen ? (_tabs.indexOf(t) == paneTabIndex(0) ? 0 : (_tabs.indexOf(t) == paneTabIndex(1) ? 1 : -1)) : -1,
             if (t.remoteConnection != null) 'remoteConnectionId': t.remoteConnection!.id,
             // 持久化每个标签页的导航历史，避免重启后「后退/前进」全部变灰
             // （v1.1.41 只存了 currentPath，恢复后历史栈为空）。
@@ -7664,13 +7686,38 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       // 恢复标签页后重置 pane 映射，保证双窗口下左右 pane 各指向一个存在的标签页
-      _activePaneIndex = 0;
-      _paneTabIndexes[0] = 0;
-      _paneTabIndexes[1] = _tabs.length > 1 ? 1 : 0;
+      int restoredActiveIdx = 0;
+      int initPane0 = 0;
+      int initPane1 = _tabs.length > 1 ? 1 : 0;
+      if (_rememberLastFolder && savedTabsData.isNotEmpty) {
+        for (final data in savedTabsData) {
+          final id = data['id']?.toString();
+          if (id == null) continue;
+          final idx = _tabs.indexWhere((t) => t.id == id);
+          if (idx == -1) continue;
+          if (data['isActive'] == true) restoredActiveIdx = idx;
+          if (data['paneIndex'] == 0) initPane0 = idx;
+          if (data['paneIndex'] == 1) initPane1 = idx;
+        }
+      }
+      _activeTabIndex = restoredActiveIdx;
+      if (!isSplitMultiTabActive && _enableSplitScreen && _tabs.length >= 2 && initPane0 == 1 && initPane1 == 0) {
+        final activeIdBeforeSwap = activeTab.id;
+        final tmpTab = _tabs[0];
+        _tabs[0] = _tabs[1];
+        _tabs[1] = tmpTab;
+        initPane0 = 0;
+        initPane1 = 1;
+        final newActiveIdx = _tabs.indexWhere((t) => t.id == activeIdBeforeSwap);
+        if (newActiveIdx != -1) _activeTabIndex = newActiveIdx;
+      }
+      _paneTabIndexes[0] = initPane0;
+      _paneTabIndexes[1] = initPane1;
+      _activePaneIndex = (_activeTabIndex == initPane1) ? 1 : 0;
 
       await _detectStorageVolumes();
       final path0 = _tabs.isNotEmpty
-          ? _tabs[0].currentPath
+          ? activeTab.currentPath
           : (homeLeft ?? initialPath);
       // 清除应用数据后权限状态可能不一致（系统显示已授权但实际被拒），
       // 直接 loadDirectory 会抛异常导致闪退。这里做保护：加载失败仅记录，不崩溃。
@@ -7680,11 +7727,12 @@ class FileManagerProvider extends ChangeNotifier {
         debugPrint('[ZenFile] init loadDirectory 失败 (path=$path0): $e');
       }
       if (_enableSplitScreen) {
-        final path1 = _tabs.length > 1
-            ? _tabs[1].currentPath
+        final otherIdx = _activeTabIndex == 0 ? 1 : 0;
+        final path1 = _tabs.length > otherIdx
+            ? _tabs[otherIdx].currentPath
             : (homeRight ?? initialPath);
         try {
-          await loadDirectoryForTab(1, path1, showLoading: false);
+          await loadDirectoryForTab(otherIdx, path1, showLoading: false);
         } catch (e) {
           debugPrint('[ZenFile] init loadDirectoryForTab 失败 (path=$path1): $e');
         }
@@ -12814,7 +12862,28 @@ class FileManagerProvider extends ChangeNotifier {
           messenger.hideCurrentSnackBar();
           messenger.showSnackBar(
             SnackBar(
-              content: Text(L10n.of(context).msga45bac47),
+              content: Builder(
+                builder: (ctx) {
+                  final lang = Localizations.localeOf(ctx).languageCode;
+                  final label = lang == 'ru'
+                      ? 'Операция отменяется…'
+                      : (lang == 'zh' ? '正在取消操作…' : 'Cancelling operation…');
+                  return Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(label)),
+                    ],
+                  );
+                },
+              ),
               duration: const Duration(seconds: 25),
               behavior: SnackBarBehavior.floating,
             ),
@@ -13156,14 +13225,15 @@ class FileManagerProvider extends ChangeNotifier {
 
     // 同一远程服务器下的剪切：直接 rename 移动，避免先下载到本地再上传。
     // 复制（非剪切）仍走 download+upload；跨服务器剪切也必须实际传输。
-    final bool sameServerCut =
-        _isCut &&
+    final bool isSameServer =
         _remoteClipboardConnection != null &&
         activeTab.remoteConnection != null &&
         _isSameRemoteConnection(
           _remoteClipboardConnection!,
           activeTab.remoteConnection!,
         );
+    final bool sameServerCut = _isCut && isSameServer;
+    final bool sameServerCopy = !_isCut && isSameServer;
 
     progressNotifier.backgroundMode = false;
     _isOperationCancelled = false;
@@ -13188,7 +13258,7 @@ class FileManagerProvider extends ChangeNotifier {
       // 用平均大小估算」的做法。远程→远程需要下载+上传，总字节数 ×2。
       int totalFileCount = 0;
       int totalBytesAll = 0;
-      if (sameServerCut) {
+      if (sameServerCut || sameServerCopy) {
         // 同服务器移动是服务端元数据操作，不实际传输字节，进度按文件数即可。
         totalFileCount = totalTopLevel;
         totalBytesAll = 1;
@@ -13276,17 +13346,18 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       // 同服务器移动用文件数进度（元数据操作无实际字节传输，无速率）。
-      void emitMoveProgress(String name, int index, int total) {
+      void emitMoveProgress(String name, int index, int total, {int fileSize = 0}) {
         final pct = total > 0 ? (index / total).clamp(0.0, 1.0) : 1.0;
         progressNotifier.value = FileOperationProgress(
           totalFiles: total,
           currentFileIndex: index,
           currentFileName: name,
           percentage: pct,
-          speedMBs: 0.0,
+          speedMBs: -1.0,
           eta: Duration.zero,
           totalBytes: total,
           bytesProcessed: index,
+          currentFileTotal: fileSize,
         );
       }
 
@@ -13331,7 +13402,7 @@ class FileManagerProvider extends ChangeNotifier {
         // 同服务器剪切：优先服务端 rename 直接移动，避免下载到本地再上传。
         // rename 失败（个别协议/目录不支持）时回退到下方 download+upload 常规流程。
         bool movedInPlace = false;
-        if (sameServerCut) {
+        if (sameServerCut || sameServerCopy) {
           try {
             // 覆盖已存在目标：WebDAV 的 MOVE 默认不覆盖，需先删除目标；
             // 其它协议 rename 多数自动覆盖，删除目标亦无副作用。
@@ -13340,13 +13411,26 @@ class FileManagerProvider extends ChangeNotifier {
                 await targetClient.delete(destPath, remoteItem.isDirectory);
               } catch (_) {}
             }
-            await targetClient.rename(remoteItem.path, destPath);
+            emitMoveProgress(remoteItem.name, processedFileCount + 1, totalTopLevel, fileSize: remoteItem.size);
+            _activeServerOpClient = targetClient;
+            _activeServerOpDestPath = destPath;
+            _activeServerOpRefreshDir = currentPath;
+            try {
+              if (sameServerCut) {
+                await targetClient.rename(remoteItem.path, destPath);
+              } else {
+                await targetClient.copy(remoteItem.path, destPath);
+              }
+            } finally {
+              _activeServerOpClient = null;
+              _activeServerOpDestPath = null;
+              _activeServerOpRefreshDir = null;
+            }
             processedFileCount++;
-            emitMoveProgress(
-              remoteItem.name,
-              processedFileCount,
-              totalTopLevel,
-            );
+            emitMoveProgress(remoteItem.name, processedFileCount, totalTopLevel, fileSize: remoteItem.size);
+            if (totalTopLevel > 1) {
+              unawaited(loadDirectory(currentPath, showLoading: false, recordHistory: false, forceRefresh: true));
+            }
             movedInPlace = true;
           } catch (e) {
             debugPrint(

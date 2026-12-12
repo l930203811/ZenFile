@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "Elementos movidos exitosamente",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "Elementos copiados exitosamente",
   "@e1": {
     "type": "text"
   },

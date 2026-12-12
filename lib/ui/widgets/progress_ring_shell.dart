@@ -103,8 +103,10 @@ class ProgressRingShell extends StatelessWidget {
             // 现在把环画在顶层：分隔线沉底，交叠处被进度环盖住，线端自然融入
             // 环体，任何 y 位置都成立。文字/按钮都在圆内部中央，与环路径（边缘
             // 环带）不相交，不会被环遮挡。
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 34),
+            Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 34),
               child: DefaultTextStyle(
                 style: const TextStyle(decoration: TextDecoration.none),
                 child: Column(
@@ -112,6 +114,7 @@ class ProgressRingShell extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: children,
                 ),
+              ),
               ),
             ),
 

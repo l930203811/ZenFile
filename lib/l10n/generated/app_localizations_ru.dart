@@ -33,7 +33,7 @@ class L10nRu extends L10n {
   String get msg05d3c93c => 'Элементы успешно перемещены';
 
   @override
-  String get msgb7e3a1c2 => '成功复制项目';
+  String get msgb7e3a1c2 => 'Элементы успешно скопированы';
 
   @override
   String e1(Object e) {

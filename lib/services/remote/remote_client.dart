@@ -67,6 +67,9 @@ abstract class RemoteClient {
   Future<void> createFile(String path);
   Future<void> delete(String path, bool isDir);
   Future<void> rename(String oldPath, String newPath);
+  Future<void> copy(String oldPath, String newPath) => throw UnsupportedError('Server-side copy not supported');
+  void cancelActiveServerOp() {}
+  Future<void> cleanupAbortedRemotePath(String remotePath) async {}
   /// 下载远程文件到本地。
   ///
   /// [expectedSize]：调用方从目录列表已知的文件大小。部分协议（SMB/FTP）的

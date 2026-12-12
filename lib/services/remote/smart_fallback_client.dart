@@ -496,6 +496,14 @@ class SmartFallbackRemoteClient extends RemoteClient {
   Future rename(String oldPath, String newPath) =>
       _runWithFailover((c) => c.rename(oldPath, newPath));
   @override
+  Future<void> copy(String oldPath, String newPath) =>
+      _runWithFailover((c) => c.copy(oldPath, newPath));
+  @override
+  void cancelActiveServerOp() => _activeClient?.cancelActiveServerOp();
+  @override
+  Future<void> cleanupAbortedRemotePath(String remotePath) =>
+      _activeClient?.cleanupAbortedRemotePath(remotePath) ?? Future.value();
+  @override
   Future downloadFile(
     String remotePath,
     String localPath,

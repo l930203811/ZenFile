@@ -32,7 +32,7 @@ class L10nKo extends L10n {
   String get msg05d3c93c => '항목을 성공적으로 이동했습니다';
 
   @override
-  String get msgb7e3a1c2 => '成功复制项目';
+  String get msgb7e3a1c2 => '항목을 성공적으로 복사했습니다';
 
   @override
   String e1(Object e) {

@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "アイテムの移動に成功しました",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "アイテムのコピーに成功しました",
   "@e1": {
     "type": "text"
   },

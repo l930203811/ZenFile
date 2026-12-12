@@ -144,12 +144,42 @@ class ZenFileBottomNavBar extends StatelessWidget {
     //
     // 命中区仍是 itemCount 个等分的**静止**区域（不随指示器移动），避免「胶囊滑到哪才能点哪」。
     // 上滑唤起收藏夹的 GestureDetector 在宿主（首页）外层，命中范围不受影响。
+    final activeRemoteConnId = context.select<FileManagerProvider, String?>(
+      (p) => p.activeTab.isRemote ? p.activeTab.remoteConnection?.id : null,
+    );
+    final bool hasMatchingRemoteSlot =
+        activeRemoteConnId != null &&
+        tabData.any(
+          (t) =>
+              (t[3] as bool) &&
+              t.length > 5 &&
+              (t[5] as NetworkConnectionModel).id == activeRemoteConnId,
+        );
+
     int selectedSlot = -1;
     for (var i = 0; i < tabData.length; i++) {
       final tab = tabData[i];
-      final isSelected = (tab[3] as bool)
-          ? activeBottomSlot == (tab[4] as int)
-          : activeBottomSlot == -1 && currentIndex == (tab[2] as int);
+      final bool isCustom = tab[3] as bool;
+      final String? slotConnId =
+          tab.length > 5 ? (tab[5] as NetworkConnectionModel).id : null;
+      bool isSelected;
+      if (isCustom) {
+        if (slotConnId != null) {
+          isSelected =
+              activeBottomSlot == -1 &&
+              currentIndex == 1 &&
+              activeRemoteConnId == slotConnId;
+        } else {
+          isSelected = activeBottomSlot == (tab[4] as int);
+        }
+      } else {
+        final int builtinIdx = tab[2] as int;
+        if (builtinIdx == 1 && hasMatchingRemoteSlot) {
+          isSelected = false;
+        } else {
+          isSelected = activeBottomSlot == -1 && currentIndex == builtinIdx;
+        }
+      }
       if (isSelected) {
         selectedSlot = i;
         break;

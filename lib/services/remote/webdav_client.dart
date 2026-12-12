@@ -45,6 +45,7 @@ class WebDavRemoteClient extends RemoteClient {
       proxyPort! > 0;
 
   late HttpClient _httpClient;
+  HttpClientRequest? _activeServerOpReq;
 
   /// 是否支持直接流式播放（无 302 重定向）。
   /// 在 connect() 时通过 HEAD 请求检测一次：
@@ -457,6 +458,25 @@ class WebDavRemoteClient extends RemoteClient {
           rethrow;
         }
         // 其他错误（网络抖动、服务器锁文件等）延迟后重试
+        if (msg.contains('423')) {
+          for (int lockTry = 0; lockTry < 6; lockTry++) {
+            await Future.delayed(const Duration(milliseconds: 1500));
+            try {
+              final retryReq = await _httpClient.openUrl('DELETE', Uri.parse(_baseUrl + Uri.encodeFull(path)));
+              final retryAuth = _authHeader();
+              if (retryAuth.isNotEmpty) {
+                retryReq.headers.set('Authorization', retryAuth);
+              }
+              final retryResp = await retryReq.close().timeout(const Duration(seconds: 10));
+              final retryCode = retryResp.statusCode;
+              await retryResp.drain();
+              if (retryCode == 200 || retryCode == 204 || retryCode == 404) {
+                return;
+              }
+              if (retryCode != 423) break;
+            } catch (_) {}
+          }
+        }
         if (attempt < maxRetries - 1) {
           await Future.delayed(Duration(milliseconds: 500 * (attempt + 1)));
         }
@@ -482,6 +502,42 @@ class WebDavRemoteClient extends RemoteClient {
       throw Exception('WebDAV rename error: ${response.statusCode}');
     }
     await response.drain();
+  }
+
+  @override
+  void cancelActiveServerOp() {
+    try {
+      _activeServerOpReq?.abort();
+    } catch (_) {}
+    _activeServerOpReq = null;
+  }
+
+  @override
+  Future<void> cleanupAbortedRemotePath(String remotePath) =>
+      _cleanupAbortedUpload(remotePath);
+
+  @override
+  Future<void> copy(String oldPath, String newPath) async {
+    final url = Uri.parse(_baseUrl + Uri.encodeFull(oldPath));
+    final request = await _httpClient.openUrl('COPY', url);
+    _activeServerOpReq = request;
+    try {
+      final auth = _authHeader();
+      if (auth.isNotEmpty) {
+        request.headers.set('Authorization', auth);
+      }
+      request.headers.set('Destination', _baseUrl + Uri.encodeFull(newPath));
+      request.headers.set('Overwrite', 'T');
+      final response = await request.close();
+      if (response.statusCode >= 400) {
+        throw Exception('WebDAV copy error: ${response.statusCode}');
+      }
+      await response.drain();
+    } finally {
+      if (identical(_activeServerOpReq, request)) {
+        _activeServerOpReq = null;
+      }
+    }
   }
 
   /// 发送 GET 请求，遇到 301/302/307/308 时**手动**跟随重定向，并在跳转后
@@ -681,7 +737,7 @@ class WebDavRemoteClient extends RemoteClient {
     }
     final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
     final auth = _authHeader();
-    final delays = <int>[150, 800, 2000, 4000, 6000];
+    final delays = <int>[200, 1000, 2500, 4500, 7000, 10000];
     for (final delayMs in delays) {
       await Future.delayed(Duration(milliseconds: delayMs));
       HttpClient? cleanupClient;

@@ -296,6 +296,9 @@ class _HomeScreenState extends State<HomeScreen>
       persistentTabBar &&
       showBottomActionBar;
 
+  String? _lastLocalTabId;
+  final Map<String, String> _lastRemoteTabIdByConn = {};
+
   void _switchTab(int index) {
     // 壳内有页面（媒体分类页 / 最近页等）时，先收起它们再切页，
     // 避免「底栏已切 tab、内容区还停在壳内页面」的错位。
@@ -307,7 +310,32 @@ class _HomeScreenState extends State<HomeScreen>
     if (index == _settingsTabIndex) _settingsTabBuilt = true;
     // 浏览页同理（惰性构建）：第一次切过去时才真正创建，避免解锁那一帧
     // 把整页 build/layout 一起做完，和 IME 收起动画抢帧。
-    if (index == _browseTabIndex) _browseTabBuilt = true;
+    if (index == _browseTabIndex) {
+      _browseTabBuilt = true;
+      if (mounted) {
+        final provider = context.read<FileManagerProvider>();
+        if (provider.activeTab.isRemote) {
+          final rConnId = provider.activeTab.remoteConnection?.id;
+          if (rConnId != null) {
+            _lastRemoteTabIdByConn[rConnId] = provider.activeTab.id;
+          }
+          int targetIdx = -1;
+          if (_lastLocalTabId != null) {
+            targetIdx = provider.tabs.indexWhere(
+              (t) => !t.isRemote && t.id == _lastLocalTabId,
+            );
+          }
+          if (targetIdx == -1) {
+            targetIdx = provider.tabs.indexWhere((t) => !t.isRemote);
+          }
+          if (targetIdx != -1) {
+            provider.setActiveTab(targetIdx);
+          } else {
+            provider.addTab('/storage/emulated/0');
+          }
+        }
+      }
+    }
     if (_currentIndex == index) {
       // 同一内置页：仍要清掉「自定义槽位页面」的残留高亮（壳内页面已在上方 popAll 收起），
       // 否则会出现内置 tab 与自定义槽位同时高亮。
@@ -453,6 +481,42 @@ class _HomeScreenState extends State<HomeScreen>
     // 冷启动后网络栈可能还没就绪（Wi-Fi 尚在关联 / VPN 拉起中），瞬态错误
     // （拒绝连接 / DNS 未解析 / 网络不可达）按递增退避重试，最多 4 次；
     // 非瞬态错误（认证失败等）立即终止。
+    final shortcutProvider = context.read<FileManagerProvider>();
+    if (!shortcutProvider.activeTab.isRemote) {
+      _lastLocalTabId = shortcutProvider.activeTab.id;
+    }
+    final lastTabId = _lastRemoteTabIdByConn[conn.id];
+    int existingIdx = -1;
+    if (lastTabId != null) {
+      existingIdx = shortcutProvider.tabs.indexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn.id && t.id == lastTabId,
+      );
+    }
+    if (existingIdx == -1) {
+      existingIdx = shortcutProvider.tabs.lastIndexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn.id,
+      );
+    }
+    if (existingIdx != -1) {
+      shortcutProvider.setActiveTab(existingIdx);
+      if (mounted && _launchingRemoteShortcut) {
+        setState(() => _launchingRemoteShortcut = false);
+      }
+      if (mounted) {
+        if (_currentIndex != _browseTabIndex) {
+          _switchTab(1);
+        } else if (_activeBottomSlot != -1 || _slotPageStack.isNotEmpty) {
+          _slotPageStack.clear();
+          setState(() => _activeBottomSlot = -1);
+        }
+      }
+      if (normalizedPath.isNotEmpty &&
+          shortcutProvider.tabs[existingIdx].currentPath != normalizedPath) {
+        await shortcutProvider.loadDirectory(normalizedPath);
+      }
+      return;
+    }
+
     dynamic client;
     Object? lastError;
     for (int attempt = 0; attempt < 4; attempt++) {
@@ -492,7 +556,14 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() => _launchingRemoteShortcut = false);
     }
     if (client != null && lastError == null) {
-      if (mounted) _switchTab(1);
+      if (mounted) {
+        if (_currentIndex != _browseTabIndex) {
+          _switchTab(1);
+        } else if (_activeBottomSlot != -1 || _slotPageStack.isNotEmpty) {
+          _slotPageStack.clear();
+          setState(() => _activeBottomSlot = -1);
+        }
+      }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1645,12 +1716,52 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (conn == null) return; // 连接已删除：静默兜底
     if (!await RemoteGuardService.guard(context)) return;
+    if (!mounted) return;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.activeTab.isRemote) {
+      _lastLocalTabId = provider.activeTab.id;
+    }
+    final lastTabId = _lastRemoteTabIdByConn[conn!.id];
+    int existingIdx = -1;
+    if (lastTabId != null) {
+      existingIdx = provider.tabs.indexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn!.id && t.id == lastTabId,
+      );
+    }
+    if (existingIdx == -1) {
+      existingIdx = provider.tabs.lastIndexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn!.id,
+      );
+    }
+    if (existingIdx != -1) {
+      if (ShellNavigator.hasPages) ShellNavigator.popAll();
+      provider.setActiveTab(existingIdx);
+      _slotPageStack.clear();
+      _activeBottomSlot = -1;
+      if (_currentIndex != _browseTabIndex) {
+        _browseTabBuilt = true;
+        setState(() => _currentIndex = _browseTabIndex);
+      } else {
+        setState(() {});
+      }
+      return;
+    }
     final client = FileManagerProvider.createRemoteClient(conn);
     try {
       await client.connect();
       if (!mounted) return;
       await context.read<FileManagerProvider>().openRemoteTab(client, conn);
-      if (mounted) _switchTab(1);
+      if (mounted) {
+        if (ShellNavigator.hasPages) ShellNavigator.popAll();
+        _slotPageStack.clear();
+        _activeBottomSlot = -1;
+        if (_currentIndex != _browseTabIndex) {
+          _browseTabBuilt = true;
+          setState(() => _currentIndex = _browseTabIndex);
+        } else {
+          setState(() {});
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

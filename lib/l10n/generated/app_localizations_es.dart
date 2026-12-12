@@ -33,7 +33,7 @@ class L10nEs extends L10n {
   String get msg05d3c93c => 'Elementos movidos exitosamente';
 
   @override
-  String get msgb7e3a1c2 => '成功复制项目';
+  String get msgb7e3a1c2 => 'Elementos copiados exitosamente';
 
   @override
   String e1(Object e) {

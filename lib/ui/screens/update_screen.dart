@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.2';
+  static const String _latestChangelogVersion = 'v3.9.3';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v393,
     _v392,
     _v391,
     _v390,
@@ -1085,7 +1086,39 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.2 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.3 ────────────────────────────────────────────────
+  static const _Changelog _v393 = _Changelog(
+    version: 'v3.9.3',
+    date: '2026-12-12',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '进度弹窗内容区补齐透明 Material，"后台 / 取消"按钮在缺少 Material 祖先的页面也能正常点击',
+        '同一服务器内的 WebDAV 文件复制改为服务端直拷（HTTP COPY），无需先下载到本机再上传，速度更快；处理中显示转圈与当前文件大小',
+        '取消上传 / 复制后可立即中断 WebDAV 服务端操作并在后台清理残留文件、刷新目录；针对 423 Locked 增加重试，减少残留',
+        '点击底栏远程连接或快捷方式时复用已有标签页；标签高亮与活动面板同步；冷启动恢复双窗口内容与左右顺序',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复局域网 / SMB 连接只显示固定两个共享文件夹的问题：共享枚举改用规范的 srvsvc 接口与标准 NDR 编解码，完整列出所有共享',
+        '修复后台播放视频时进入音频页可能触发的 native 崩溃（多个播放器同时使用 audiotrack 导致的 JNI 竞态）',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Added a transparent Material wrapper to the progress dialog content so the "Background / Cancel" buttons respond even on pages without a Material ancestor',
+        'File copies within the same WebDAV server now use server-side COPY (HTTP COPY) instead of download-then-upload, which is much faster; a spinner and the current file size are shown while the server works',
+        'Cancelling an upload / copy can now immediately abort the WebDAV server-side operation and clean up leftovers in the background; added retries for 423 Locked to reduce residue',
+        'Tapping a remote connection or shortcut in the bottom bar reuses an existing tab; tab highlight stays in sync with the active pane; dual-pane content and order are restored on cold start',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed LAN / SMB connections showing only two fixed shared folders: share enumeration now uses the canonical srvsvc interface with standard NDR encoding to list every share',
+        'Fixed a native crash when opening the audio page while a video plays in the background (JNI race from multiple players using audiotrack at once)',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.2（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v392 = _Changelog(
     version: 'v3.9.2',
     date: '2026-12-11',
