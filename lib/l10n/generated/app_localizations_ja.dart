@@ -9126,4 +9126,9 @@ class L10nJa extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'このシートは大きいため、先頭の $shown 行のみ表示しています。完全な内容を表示するには右上のボタンから外部アプリで開いてください';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '合計 $total、空き $free';
+  }
 }

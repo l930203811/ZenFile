@@ -9084,5 +9084,10 @@
   "smb_share_input_cancel": "취소",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "이 시트는 크기가 커서 처음 {shown}행만 미리 보기로 표시됩니다. 전체 내용은 오른쪽 위 버튼을 눌러 외부 앱에서 열어 확인하세요",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "총 {total}, 여유 공간 {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  }
 }

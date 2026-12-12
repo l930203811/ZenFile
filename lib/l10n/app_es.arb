@@ -9084,5 +9084,10 @@
   "smb_share_input_cancel": "Cancelar",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "La hoja es grande; solo se muestran las primeras {shown} filas. Usa el botón de la esquina superior derecha para abrirla en una aplicación externa",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "{total} en total, {free} libres",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  }
 }

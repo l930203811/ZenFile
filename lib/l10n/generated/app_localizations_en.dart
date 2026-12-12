@@ -9427,4 +9427,9 @@ class L10nEn extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'This sheet is large; only the first $shown rows are previewed. Tap the button in the top-right corner to open it in an external app for the full content';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total total, $free free';
+  }
 }

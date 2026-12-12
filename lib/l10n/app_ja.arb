@@ -9088,5 +9088,10 @@
   "smb_share_input_cancel": "キャンセル",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "このシートは大きいため、先頭の {shown} 行のみ表示しています。完全な内容を表示するには右上のボタンから外部アプリで開いてください",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "合計 {total}、空き {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  }
 }

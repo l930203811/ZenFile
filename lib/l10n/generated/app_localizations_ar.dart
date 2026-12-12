@@ -9399,4 +9399,9 @@ class L10nAr extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'الورقة كبيرة؛ يتم عرض أول $shown صفوف فقط. استخدم الزر في أعلى اليمين لفتح الملف في تطبيق خارجي';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return 'إجمالي $total، متاح $free';
+  }
 }

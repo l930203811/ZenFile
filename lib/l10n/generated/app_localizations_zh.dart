@@ -8930,6 +8930,11 @@ class L10nZh extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return '表格内容较多，仅预览前 $shown 行；完整内容请点右上角按钮在外部应用打开';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '共 $total，剩余 $free';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17827,5 +17832,10 @@ class L10nZhTw extends L10nZh {
   @override
   String docSheetPreviewTruncated(int shown) {
     return '表格內容較多，僅預覽前 $shown 列；完整內容請點右上角按鈕在外部應用開啟';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '共 $total，剩餘 $free';
   }
 }

@@ -9523,4 +9523,9 @@ class L10nRu extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'Лист большой; показаны только первые $shown строк. Нажмите кнопку в правом верхнем углу, чтобы открыть файл во внешнем приложении';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return 'Всего $total, свободно $free';
+  }
 }

@@ -9535,4 +9535,9 @@ class L10nDe extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'Das Blatt ist groß; nur die ersten $shown Zeilen werden angezeigt. Über die Schaltfläche oben rechts lässt sich die Datei in einer externen App öffnen';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total gesamt, $free frei';
+  }
 }

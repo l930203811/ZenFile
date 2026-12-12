@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -17,23 +18,261 @@ import 'package:zxing2/src/planar_yuv_luminance_source.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// 实时帧解码参数（传给后台 isolate）。
-class _FrameDecodeJob {
-  const _FrameDecodeJob(this.bytes, this.width, this.height, this.stride);
+/// 取景区域。
+///
+/// camerax 的 Preview 与 ImageAnalysis **各自独立裁切**（未设置 ViewPort），
+/// 竖屏全屏预览与分析流（横幅 4:3 / 16:9）覆盖的画面范围并不一致：
+/// 用户把码放进屏幕中央的扫描框时，码在分析帧里可能已被裁到边缘甚至外面。
+/// 因此除全帧外，再补两个「中心区域」取景，覆盖瞄准方向。
+enum _Region { full, centerLarge, centerSmall }
 
-  final Uint8List bytes;
-  final int width;
-  final int height;
-  final int stride;
+/// 二值化策略。
+enum _DecodeStrategy { hybrid, globalHistogram }
+
+/// 一次解码尝试 = 取景区域 + 二值化策略。
+class _DecodePlan {
+  const _DecodePlan(this.region, this.strategy);
+
+  final _Region region;
+  final _DecodeStrategy strategy;
 }
 
-/// 在后台 isolate 用 zxing2 解码 YUV 亮度平面（纯 Dart 解码是 CPU 密集操作，
-/// 放在 UI isolate 会造成预览卡顿）。返回识别到的文本，未识别返回 null。
+/// 解码尝试顺序：命中概率高、成本低优先。
 ///
-/// ## 为什么自己抽取「紧密」的 Y 平面
+/// 绝大多数场景第 1 条（整帧 + 局部自适应二值化）即可命中；后面的组合用于
+/// 兜底（码偏出分析帧中央、差光导致局部阈值失效等）。
+const List<_DecodePlan> _kDecodePlans = <_DecodePlan>[
+  _DecodePlan(_Region.full, _DecodeStrategy.hybrid),
+  _DecodePlan(_Region.centerLarge, _DecodeStrategy.hybrid),
+  _DecodePlan(_Region.centerSmall, _DecodeStrategy.hybrid),
+  _DecodePlan(_Region.full, _DecodeStrategy.globalHistogram),
+  _DecodePlan(_Region.centerLarge, _DecodeStrategy.globalHistogram),
+  _DecodePlan(_Region.centerSmall, _DecodeStrategy.globalHistogram),
+];
+
+/// 中心区域相对整帧的边长比例。
+const double _kCenterLargeRatio = 0.75;
+const double _kCenterSmallRatio = 0.5;
+
+/// 相册图片解码前的最长边上限（像素）。
 ///
-/// zxing2 的 [PlanarYUVLuminanceSource] 构造参数里 `dataWidth` 必须是**行步长**
-/// （含 padding），而 `width` 是**有效像素宽**；一旦 `width > dataWidth` 就会抛
+/// 一是避免 4000×3000 的照片在 `convert(numChannels: 4)` 时分配 ~48MB 触发 OOM；
+/// 二是 ZXing 的 finder pattern 扫描步长 iSkip 与图像尺寸成正比
+/// （`iSkip = 3 * 高 / (4 * 57)`），超大图上步长可达数十行，小码极易被整行跳过。
+const int _kGalleryMaxDimension = 2000;
+
+/// 一次解码的结果（含诊断信息）。
+class _DecodeOutcome {
+  const _DecodeOutcome({this.text, this.strategy = '-', this.error = ''});
+
+  /// 识别到的文本；null 表示未识别。
+  final String? text;
+
+  /// 命中的策略描述，用于真机排查。
+  final String strategy;
+
+  /// 最后一次异常信息；为空表示只是「没找到」。
+  final String error;
+}
+
+/// 一次解码请求的完整报告（跨 isolate 传递）。
+class _DecodeReport {
+  const _DecodeReport({
+    this.text,
+    this.strategy = '-',
+    this.error = '',
+    this.elapsedMs = 0,
+  });
+
+  final String? text;
+  final String strategy;
+  final String error;
+  final int elapsedMs;
+}
+
+/// 常驻解码 isolate。
+///
+/// 早期实现用 `Isolate.run` 逐帧开一个新 isolate：每帧都要新建 isolate + 拷贝
+/// 整帧亮度数据（1080p ≈ 2MB），单帧往返上百毫秒，相机 30fps 的帧根本
+/// 处理不过来，表现为「扫不出来」。这里改为**常驻 isolate + 零拷贝传输**
+/// （`TransferableTypedData`），把开销压到只剩解码本身。
+class _DecodeWorker {
+  _DecodeWorker._(this._isolate, this._commands);
+
+  final Isolate _isolate;
+  final SendPort _commands;
+
+  static _DecodeWorker? _instance;
+
+  final Map<int, Completer<_DecodeReport>> _pending =
+      <int, Completer<_DecodeReport>>{};
+  int _nextRequestId = 0;
+
+  /// 启动（或复用）常驻解码 isolate。
+  static Future<_DecodeWorker> ensureStarted() async {
+    final existing = _instance;
+    if (existing != null) return existing;
+
+    final receive = ReceivePort();
+    final isolate = await Isolate.spawn<SendPort>(
+      _decodeWorkerMain,
+      receive.sendPort,
+      debugName: 'zenfile-qr-decoder',
+    );
+    final commands = await receive.first as SendPort;
+    final worker = _DecodeWorker._(isolate, commands);
+    receive.listen((dynamic message) {
+      final id = message[0] as int;
+      final completer = worker._pending.remove(id);
+      if (completer == null || completer.isCompleted) return;
+      completer.complete(
+        _DecodeReport(
+          text: message[1] as String?,
+          strategy: message[2] as String,
+          error: message[3] as String,
+          elapsedMs: message[4] as int,
+        ),
+      );
+    });
+    _instance = worker;
+    return worker;
+  }
+
+  /// 停止常驻解码 isolate。
+  ///
+  /// 正常流程不需要调用（解码器随应用生命周期常驻复用），仅在需要立即释放
+  /// isolate 资源时使用。
+  void shutdown() {
+    _isolate.kill(priority: Isolate.immediate);
+    _instance = null;
+  }
+
+  /// 提交一帧亮度数据解码。
+  Future<_DecodeReport> decodeFrame(
+    Uint8List bytes,
+    int width,
+    int height,
+    int stride,
+  ) {
+    final id = _nextRequestId++;
+    final completer = Completer<_DecodeReport>();
+    _pending[id] = completer;
+    try {
+      // TransferableTypedData 走共享内存，避免整帧深拷贝。
+      final transferable = TransferableTypedData.fromList(<Uint8List>[bytes]);
+      _commands.send(<Object?>[id, transferable, width, height, stride]);
+    } catch (e) {
+      _pending.remove(id);
+      return Future<_DecodeReport>.value(
+        _DecodeReport(error: '提交解码请求失败：$e'),
+      );
+    }
+    return completer.future;
+  }
+}
+
+/// 常驻 isolate 的入口：收到帧 → 解码 → 回传报告。
+void _decodeWorkerMain(SendPort mainPort) {
+  final commands = ReceivePort();
+  mainPort.send(commands.sendPort);
+  commands.listen((dynamic message) {
+    final id = message[0] as int;
+    final transferable = message[1] as TransferableTypedData;
+    final width = message[2] as int;
+    final height = message[3] as int;
+    final stride = message[4] as int;
+
+    final stopwatch = Stopwatch()..start();
+    var text = '';
+    var strategy = '-';
+    var error = '';
+    try {
+      final bytes = transferable.materialize().asUint8List();
+      final outcome = _decodeLuma(bytes, width, height, stride);
+      text = outcome.text ?? '';
+      strategy = outcome.strategy;
+      error = outcome.error;
+    } catch (e) {
+      error = '$e';
+    }
+    stopwatch.stop();
+    mainPort.send(
+      <Object?>[id, text, strategy, error, stopwatch.elapsedMilliseconds],
+    );
+  });
+}
+
+/// 解码一份亮度数据，按 [_kDecodePlans] 依次尝试。
+///
+/// ## 为什么必须传 `tryHarder`
+///
+/// zxing2 的 `FinderPatternFinder.find()` 用**跳行扫描**找二维码的三个定位图案：
+/// 扫描步长 `iSkip = (3 * 图像高) / (4 * 57)`，行与行之间整行跳过。
+/// 720p 的画面 iSkip ≈ 9 行，3000 高的照片 iSkip ≈ 39 行——二维码在画面里只占
+/// 几十像素时，定位图案所在的那几行很可能**整行落在扫描间隙里**，
+/// 于是永远找不到定位图案，表现为「怎么都对不上焦也扫不出来」。
+///
+/// `tryHarder` 会把 iSkip 降到最小值 3（逐行密集扫描），这才是让小码能被
+/// 找到的关键。**之前没有传任何 hint，等于一直用稀疏扫描，这是「相机和相册
+/// 都不行」的直接原因。**
+///
+/// 注：zxing2 的 Dart 移植版 QR 检测器**未实现 Java 版的 tryInverted**
+/// （实测白码黑底的反色二维码无法被识别），故不做反色尝试——
+/// 那只会白白多跑一倍解码耗时而毫无收益。
+_DecodeOutcome _decodeLuma(
+  Uint8List bytes,
+  int width,
+  int height,
+  int stride,
+) {
+  final luma = _extractTightLuma(bytes, width, height, stride);
+  if (luma == null) {
+    return const _DecodeOutcome(error: '亮度数据不足（frame 尺寸与 buffer 不匹配）');
+  }
+
+  var lastError = '';
+  for (final plan in _kDecodePlans) {
+    final cropped = _cropRegion(luma, width, height, plan.region);
+    if (cropped == null) continue;
+    final label = '${plan.region.name}/${plan.strategy.name}';
+    try {
+      final source = PlanarYUVLuminanceSource(
+        Int8List.sublistView(cropped.bytes),
+        cropped.width,
+        cropped.height,
+        0,
+        0,
+        cropped.width,
+        cropped.height,
+        false,
+      );
+      final Binarizer binarizer = plan.strategy == _DecodeStrategy.hybrid
+          ? HybridBinarizer(source)
+          : GlobalHistogramBinarizer(source);
+      final hints = DecodeHints();
+      // 关键：密集扫描定位图案，否则小码会被整行跳过。
+      hints.put(DecodeHintType.tryHarder);
+      final result = QRCodeReader().decode(
+        BinaryBitmap(binarizer),
+        hints: hints,
+      );
+      if (result.text.isNotEmpty) {
+        return _DecodeOutcome(text: result.text, strategy: label);
+      }
+      lastError = '未解码出内容';
+    } on NotFoundException {
+      lastError = 'NotFoundException（未找到定位图案）';
+    } catch (e) {
+      lastError = '$e';
+    }
+  }
+  return _DecodeOutcome(error: lastError.isEmpty ? '未找到二维码' : lastError);
+}
+
+/// 按行把 Y 平面中的有效像素抽成紧密缓冲（stride == width）。
+///
+/// zxing2 的 `PlanarYUVLuminanceSource` 把构造参数里的 `dataWidth` 当作**行步长**
+/// 使用，而 `width` 是有效像素宽；一旦 `width > dataWidth` 就会抛
 /// `ArgumentError: Crop rectangle does not fit within image data.`。
 /// CameraX 的 rowStride 确实 ≥ width，但不同机型/分辨率下二者关系并不稳定，
 /// 且部分设备会给出 `rowStride < width` 的异常组合 → 解码 100% 失败且被
@@ -42,35 +281,33 @@ class _FrameDecodeJob {
 /// 这里显式按行把有效像素抽出来组成**紧密排列**（stride == width）的缓冲，
 /// 再交给解码器，彻底消除对 rowStride 语义的依赖。
 ///
-/// ## 多策略解码
-///
-/// 单一 binarizer 在逆光/暗光/低对比度下会失效，这里依次尝试：
-///   1. HybridBinarizer —— 局部自适应，常规场景最佳；
-///   2. GlobalHistogramBinarizer —— 全局阈值，适合高对比度/光照不均。
-/// 任一策略命中即返回。
-///
-/// 注：zxing2 的 Dart 移植版 QR 检测器**未实现 Java 版的 tryInverted**
-/// （实测白码黑底的反色二维码无法被识别），故此处不做反色尝试——
-///
-/// 那只会白白多跑一倍解码耗时而毫无收益。
-String? _decodeFrameIsolate(_FrameDecodeJob job) {
-  final yPlane = _extractTightLuma(job);
-  if (yPlane == null) return null;
+/// 返回 null 表示数据不足（行数据被截断），此时无法安全解码。
+Uint8List? _extractTightLuma(
+  Uint8List bytes,
+  int width,
+  int height,
+  int stride,
+) {
+  if (width <= 0 || height <= 0) return null;
 
-  for (final region in _Region.values) {
-    final cropped = _cropRegion(yPlane, job.width, job.height, region);
-    if (cropped == null) continue;
-    for (final strategy in _DecodeStrategy.values) {
-      final text = _decodeWithStrategy(
-        cropped.bytes,
-        cropped.width,
-        cropped.height,
-        strategy,
-      );
-      if (text != null && text.isNotEmpty) return text;
-    }
+  // stride 非法或与 width 不一致时退化为「按 width 连续取值」。
+  final effectiveStride = (stride > 0 && stride >= width) ? stride : width;
+
+  // 最后一行所需字节：offset + width
+  final needed = (height - 1) * effectiveStride + width;
+  if (bytes.length < needed) {
+    // 数据不足：无法按 stride 逐行取。此时尝试按连续方式取（部分机型
+    // 交付的 buffer 恰好是紧密排列的）。
+    if (bytes.length < width * height) return null;
+    return Uint8List.sublistView(bytes, 0, width * height);
   }
-  return null;
+
+  final tight = Uint8List(width * height);
+  for (var y = 0; y < height; y++) {
+    final src = y * effectiveStride;
+    tight.setRange(y * width, (y + 1) * width, bytes, src);
+  }
+  return tight;
 }
 
 /// 从紧密 Y 平面裁出指定区域，返回记录 (像素, 宽, 高)。
@@ -100,95 +337,117 @@ String? _decodeFrameIsolate(_FrameDecodeJob job) {
   return (bytes: out, width: cw, height: ch);
 }
 
-/// 解码策略枚举。
-enum _DecodeStrategy { hybrid, globalHistogram }
-
-/// 待尝试的取景区域。
-///
-/// camerax 的 Preview 与 ImageAnalysis **各自独立裁切**（未设置 ViewPort），
-/// 竖屏全屏预览与分析流（横幅 4:3 / 16:9）覆盖的画面范围并不一致：
-/// 用户把码放进屏幕中央的扫描框时，码在分析帧里可能已被裁到边缘甚至外面。
-/// 因此除全帧外，再补两个「中心区域」取景，覆盖瞄准方向。
-enum _Region { full, centerLarge, centerSmall }
-
-/// 中心区域相对整帧的边长比例。
-const double _kCenterLargeRatio = 0.75;
-const double _kCenterSmallRatio = 0.5;
-
-/// 按行把 Y 平面中的有效像素抽成紧密缓冲（stride == width）。
-/// 返回 null 表示数据不足（行数据被截断），此时无法安全解码。
-Uint8List? _extractTightLuma(_FrameDecodeJob job) {
-  final width = job.width;
-  final height = job.height;
-  if (width <= 0 || height <= 0) return null;
-
-  // stride 非法或与 width 不一致时退化为「按 width 连续取值」。
-  final stride = (job.stride > 0 && job.stride >= width) ? job.stride : width;
-
-  // 最后一行所需字节：offset + width
-  final needed = (height - 1) * stride + width;
-  if (job.bytes.length < needed) {
-    // 数据不足：无法按 stride 逐行取。此时尝试按连续方式取（部分机型
-    // 交付的 buffer 恰好是紧密排列的）。
-    if (job.bytes.length < width * height) return null;
-    return Uint8List.sublistView(job.bytes, 0, width * height);
-  }
-
-  final tight = Uint8List(width * height);
-  for (var y = 0; y < height; y++) {
-    final src = y * stride;
-    tight.setRange(y * width, (y + 1) * width, job.bytes, src);
-  }
-  return tight;
-}
-
-/// 用指定策略解码一份紧密排列的亮度缓冲。
-String? _decodeWithStrategy(
-  Uint8List luma,
-  int width,
-  int height,
-  _DecodeStrategy strategy,
-) {
-  try {
-    final yuv = Int8List.sublistView(luma);
-    final source = PlanarYUVLuminanceSource(
-      yuv,
-      width,
-      height,
-      0,
-      0,
-      width,
-      height,
-      false,
-    );
-    final Binarizer binarizer = strategy == _DecodeStrategy.hybrid
-        ? HybridBinarizer(source)
-        : GlobalHistogramBinarizer(source);
-    final result = QRCodeReader().decode(BinaryBitmap(binarizer));
-    return result.text;
-  } on NotFoundException {
-    return null;
-  } catch (_) {
-    return null;
-  }
-}
-
 /// 相册图片解码同样放后台 isolate（大图解码 + 扫描耗时）。
+///
+/// 与相机路径共享同一套 [_kDecodePlans] + `tryHarder` 策略，
+/// 并在解码前把超大图降采样，避免 OOM 与「iSkip 过大导致漏检」。
 String? _decodeImageIsolate(List<int> bytes) {
-  try {
-    final image = img.decodeImage(Uint8List.fromList(bytes));
-    if (image == null) return null;
-    final rgb = image.convert(numChannels: 4);
-    final source = RGBLuminanceSource(
-      image.width,
-      image.height,
-      rgb.getBytes(order: img.ChannelOrder.bgra).buffer.asInt32List(),
+  final image = img.decodeImage(Uint8List.fromList(bytes));
+  if (image == null) return null;
+
+  // 超大图降采样：既省内存，又把 ZXing 的扫描步长 iSkip 压到可接受范围。
+  var work = image;
+  final longest = image.width > image.height ? image.width : image.height;
+  if (longest > _kGalleryMaxDimension) {
+    final scale = _kGalleryMaxDimension / longest;
+    work = img.copyResize(
+      image,
+      width: (image.width * scale).round(),
+      height: (image.height * scale).round(),
+      interpolation: img.Interpolation.average,
     );
-    final bitmap = BinaryBitmap(HybridBinarizer(source));
-    final result = QRCodeReader().decode(bitmap);
-    return result.text;
+  }
+
+  final rgb = work.convert(numChannels: 4);
+  final source = RGBLuminanceSource(
+    work.width,
+    work.height,
+    rgb.getBytes(order: img.ChannelOrder.bgra).buffer.asInt32List(),
+  );
+
+  for (final plan in _kDecodePlans) {
+    final cropped = plan.region == _Region.full
+        ? source
+        : _cropLuminance(source, plan.region);
+    if (cropped == null) continue;
+    try {
+      final Binarizer binarizer = plan.strategy == _DecodeStrategy.hybrid
+          ? HybridBinarizer(cropped)
+          : GlobalHistogramBinarizer(cropped);
+      final hints = DecodeHints();
+      hints.put(DecodeHintType.tryHarder);
+      final result = QRCodeReader().decode(
+        BinaryBitmap(binarizer),
+        hints: hints,
+      );
+      if (result.text.isNotEmpty) return result.text;
+    } catch (_) {
+      // 继续尝试下一种组合
+    }
+  }
+  return null;
+}
+
+/// 从 [RGBLuminanceSource] 裁出中心区域（用于相册路径）。
+LuminanceSource? _cropLuminance(RGBLuminanceSource source, _Region region) {
+  if (region == _Region.full) return source;
+  final ratio = region == _Region.centerLarge
+      ? _kCenterLargeRatio
+      : _kCenterSmallRatio;
+  final cw = (source.width * ratio).round();
+  final ch = (source.height * ratio).round();
+  if (cw < 32 || ch < 32) return null;
+  final x0 = (source.width - cw) ~/ 2;
+  final y0 = (source.height - ch) ~/ 2;
+  try {
+    return source.crop(x0, y0, cw, ch);
   } catch (_) {
     return null;
+  }
+}
+
+/// 真机诊断信息：用于定位扫码到底卡在「没收到帧」「帧尺寸异常」还是「解码失败」。
+class _ScanDiagnostics {
+  const _ScanDiagnostics({
+    this.frames = 0,
+    this.decoded = 0,
+    this.width = 0,
+    this.height = 0,
+    this.stride = 0,
+    this.elapsedMs = 0,
+    this.strategy = '-',
+    this.error = '-',
+  });
+
+  final int frames;
+  final int decoded;
+  final int width;
+  final int height;
+  final int stride;
+  final int elapsedMs;
+  final String strategy;
+  final String error;
+
+  _ScanDiagnostics copyWith({
+    int? frames,
+    int? decoded,
+    int? width,
+    int? height,
+    int? stride,
+    int? elapsedMs,
+    String? strategy,
+    String? error,
+  }) {
+    return _ScanDiagnostics(
+      frames: frames ?? this.frames,
+      decoded: decoded ?? this.decoded,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      stride: stride ?? this.stride,
+      elapsedMs: elapsedMs ?? this.elapsedMs,
+      strategy: strategy ?? this.strategy,
+      error: error ?? this.error,
+    );
   }
 }
 
@@ -214,6 +473,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   int _cameraIndex = 0;
   String? _lastResult;
   String? _initError;
+  bool _showDiagnostics = false;
+  _ScanDiagnostics _diagnostics = const _ScanDiagnostics();
 
   @override
   void initState() {
@@ -272,10 +533,11 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
     final controller = CameraController(
       _cameras[index],
-      // 扫码必须用 high（1280x720）而不是 medium（720x480）：
-      // 二维码在画面中的实际像素数随分辨率线性变化，720p 下远处的码
-      // 往往只剩几十像素，ZXing 无法定位模块边界 → 表现为「扫不出来」。
-      ResolutionPreset.high,
+      // 扫码必须用高分辨率：二维码在画面中的实际像素数随分辨率线性变化，
+      // 720p 下远处的码往往只剩几十像素，ZXing 连定位图案都找不到。
+      // veryHigh = 1920×1080，配合解码侧的 tryHarder 密集扫描，
+      // 才能覆盖「手臂长度外的小码」这一最常见的失败场景。
+      ResolutionPreset.veryHigh,
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.yuv420,
     );
@@ -313,27 +575,55 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     if (_hasResult || _decoding || image.planes.isEmpty) return;
     _decoding = true;
     final plane = image.planes.first;
-    final job = _FrameDecodeJob(
-      plane.bytes,
-      image.width,
-      image.height,
-      plane.bytesPerRow,
-    );
-    Isolate.run(() => _decodeFrameIsolate(job)).then((value) {
-      _decoding = false;
-      if (!mounted) return;
-      if (value != null && value.isNotEmpty && value != _lastResult) {
-        HapticFeedback.mediumImpact();
-        setState(() {
-          _hasResult = true;
-          _lastResult = value;
+    final width = image.width;
+    final height = image.height;
+    final stride = plane.bytesPerRow;
+
+    if (_showDiagnostics && mounted) {
+      setState(() {
+        _diagnostics = _diagnostics.copyWith(
+          frames: _diagnostics.frames + 1,
+          width: width,
+          height: height,
+          stride: stride,
+        );
+      });
+    }
+
+    _DecodeWorker.ensureStarted()
+        .then((worker) => worker.decodeFrame(plane.bytes, width, height, stride))
+        .then((report) {
+          _decoding = false;
+          if (!mounted) return;
+          if (_showDiagnostics) {
+            setState(() {
+              _diagnostics = _diagnostics.copyWith(
+                decoded: _diagnostics.decoded + 1,
+                elapsedMs: report.elapsedMs,
+                strategy: report.strategy,
+                error: report.error.isEmpty ? '-' : report.error,
+              );
+            });
+          }
+          final value = report.text;
+          if (value != null && value.isNotEmpty && value != _lastResult) {
+            HapticFeedback.mediumImpact();
+            setState(() {
+              _hasResult = true;
+              _lastResult = value;
+            });
+            _controller?.stopImageStream();
+            _showResultDialog(value);
+          }
+        })
+        .catchError((Object e) {
+          _decoding = false;
+          if (mounted && _showDiagnostics) {
+            setState(() {
+              _diagnostics = _diagnostics.copyWith(error: '$e');
+            });
+          }
         });
-        _controller?.stopImageStream();
-        _showResultDialog(value);
-      }
-    }).catchError((_) {
-      _decoding = false;
-    });
   }
 
   bool _isUrl(String value) {
@@ -479,6 +769,39 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     }
   }
 
+  /// 真机诊断面板：显示帧尺寸、行步长、解码耗时与失败原因。
+  Widget _buildDiagnosticsPanel() {
+    final d = _diagnostics;
+    Widget line(String text) => Text(
+      text,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 11,
+        height: 1.5,
+        fontFamily: 'monospace',
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          line('帧 ${d.frames}  解码 ${d.decoded}  ${d.elapsedMs}ms'),
+          line('尺寸 ${d.width}×${d.height}  stride ${d.stride}'),
+          line('策略 ${d.strategy}'),
+          line('错误 ${d.error}'),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPreview(ThemeData theme, L10n l10n) {
     final controller = _controller;
     if (_initError != null) {
@@ -521,6 +844,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             ),
           ),
         ),
+        if (_showDiagnostics)
+          Positioned(top: 0, left: 0, right: 0, child: _buildDiagnosticsPanel()),
         // 底部提示
         Positioned(
           bottom: 40,
@@ -573,6 +898,21 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             tooltip: l10n.scan_from_gallery,
             icon: const Icon(Icons.photo_library_rounded, color: Colors.white),
             onPressed: _pickFromGallery,
+          ),
+          IconButton(
+            tooltip: '诊断',
+            icon: Icon(
+              Icons.bug_report_outlined,
+              color: _showDiagnostics ? Colors.amber : Colors.white,
+            ),
+            onPressed: () {
+              setState(() {
+                _showDiagnostics = !_showDiagnostics;
+                if (!_showDiagnostics) {
+                  _diagnostics = const _ScanDiagnostics();
+                }
+              });
+            },
           ),
         ],
       ),

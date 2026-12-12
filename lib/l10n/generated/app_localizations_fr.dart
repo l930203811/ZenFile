@@ -9580,4 +9580,9 @@ class L10nFr extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'Cette feuille est volumineuse ; seules les $shown premières lignes sont affichées. Utilisez le bouton en haut à droite pour l\'ouvrir dans une application externe';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total au total, $free libres';
+  }
 }

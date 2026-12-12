@@ -9559,4 +9559,9 @@ class L10nEs extends L10n {
   String docSheetPreviewTruncated(int shown) {
     return 'La hoja es grande; solo se muestran las primeras $shown filas. Usa el botón de la esquina superior derecha para abrirla en una aplicación externa';
   }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total en total, $free libres';
+  }
 }
