@@ -9103,5 +9103,9 @@
   "@ui_storage_total_free": {
     "description": "ui\\widgets\\zenfile_drawer.dart",
     "type": "text"
-  }
+  },
+  "path_alias_mapped": "تم الفتح عبر المسار القياسي المعيّن",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "هذا المسار داخل وحدة التخزين الداخلية الخاصة لتطبيق آخر؛ تم فتح العرض الخارجي المقابل (إذا لم يكن موجودًا فلا يمكن قراءته)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
 }

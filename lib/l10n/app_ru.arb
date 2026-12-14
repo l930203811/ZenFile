@@ -9103,5 +9103,9 @@
   "@ui_storage_total_free": {
     "description": "ui\\widgets\\zenfile_drawer.dart",
     "type": "text"
-  }
+  },
+  "path_alias_mapped": "Открыто по сопоставленному стандартному пути",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "Этот путь находится во внутренней приватной папке другого приложения; открыто сопоставленное представление внешнего каталога (если его там нет, чтение невозможно)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
 }

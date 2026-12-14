@@ -16755,6 +16755,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'共 {total}，剩余 {free}'**
   String ui_storage_total_free(Object free, Object total);
+
+  /// Path alias mapping notice
+  ///
+  /// In zh, this message translates to:
+  /// **'已映射为标准路径打开'**
+  String get path_alias_mapped;
+
+  /// Path alias mapping notice
+  ///
+  /// In zh, this message translates to:
+  /// **'该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）'**
+  String get path_alias_internal_mapped;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

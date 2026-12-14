@@ -9156,4 +9156,11 @@ class L10nJa extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '合計 $total、空き $free';
   }
+
+  @override
+  String get path_alias_mapped => '標準パスにマッピングして開きました';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'このパスは他のアプリの内部プライベートディレクトリ内にあるため、対応する外部ディレクトリのビューを開きました（存在しない場合は読み取れません）';
 }

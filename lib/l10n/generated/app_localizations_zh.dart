@@ -8959,6 +8959,13 @@ class L10nZh extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '共 $total，剩余 $free';
   }
+
+  @override
+  String get path_alias_mapped => '已映射为标准路径打开';
+
+  @override
+  String get path_alias_internal_mapped =>
+      '该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17886,4 +17893,11 @@ class L10nZhTw extends L10nZh {
   String ui_storage_total_free(Object free, Object total) {
     return '共 $total，剩餘 $free';
   }
+
+  @override
+  String get path_alias_mapped => '已對應為標準路徑開啟';
+
+  @override
+  String get path_alias_internal_mapped =>
+      '該路徑在其他應用程式的內部私人目錄中，已嘗試開啟對應的外部目錄檢視（若不存在則無法讀取）';
 }

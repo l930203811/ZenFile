@@ -9567,4 +9567,11 @@ class L10nDe extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '$total gesamt, $free frei';
   }
+
+  @override
+  String get path_alias_mapped => 'Über den zugeordneten Standardpfad geöffnet';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'Dieser Pfad liegt im privaten internen Speicher einer anderen App; die zugeordnete externe Verzeichnisansicht wurde geöffnet (falls dort nicht vorhanden, nicht lesbar)';
 }

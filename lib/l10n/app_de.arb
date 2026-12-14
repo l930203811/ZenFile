@@ -9100,5 +9100,9 @@
   "@ui_storage_total_free": {
     "description": "ui\\widgets\\zenfile_drawer.dart",
     "type": "text"
-  }
+  },
+  "path_alias_mapped": "Über den zugeordneten Standardpfad geöffnet",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "Dieser Pfad liegt im privaten internen Speicher einer anderen App; die zugeordnete externe Verzeichnisansicht wurde geöffnet (falls dort nicht vorhanden, nicht lesbar)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
 }

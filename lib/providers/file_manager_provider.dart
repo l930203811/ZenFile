@@ -605,8 +605,6 @@ class FileManagerProvider extends ChangeNotifier {
   /// 设置活跃传输客户端，供 remote_explorer_screen 的上传流程使用，
   /// 使 cancelOperation() 能正确中断 _uploadFromLocalClipboard 中的传输。
   bool get hasActiveTransfer => _activeTransferClient != null;
-  VoidCallback? _dismissCancelSnackBar;
-  bool _abortedUploadCleanupDone = false;
 
   void setActiveTransferClient(RemoteClient? client) {
     _activeTransferClient = client;
@@ -7471,7 +7469,33 @@ class FileManagerProvider extends ChangeNotifier {
     });
   }
 
-  Future<void> init() async {
+  // ⚠️ 必须在构造时就创建（不能用 nullable + 「未 init 时立即完成」的写法）：
+  // 冷启动时 intent 的 postFrame 先于 init 的 postFrame 执行，而 init 还要
+  // 等 StartupGate（IME 收起等）才真正被调用——若 completer 为 null 时
+  // initDone 直接返回已完成 Future，intent 的等待就落空，导航先于 init 的
+  // loadDirectory(恢复路径) 落地，仍会被刷回根目录。
+  Completer<void> _initCompleter = Completer<void>();
+
+  /// init() 完成信号：冷启动时外部分享 intent 的定位导航必须等 init 结束
+  /// （恢复标签页 + 载入上次目录）再发起，否则 init 末尾的
+  /// loadDirectory(恢复路径) 会在定位导航之后完成，把浏览页瞬间刷回
+  /// /storage/emulated/0（表现为「冷启动跳到目标目录后立刻弹回」）。
+  Future<void> get initDone => _initCompleter.future;
+
+  /// 包装层：仅负责把 [_initInternal] 的完成转成 [initDone] 信号。
+  /// 主体保持独立方法，内部原有的 try/catch 保护语义不变。
+  Future<void> init() {
+    // 重复 init（HomeScreen 因应用锁/权限闸门重建等场景）：上一个信号已
+    // 完成，换新的，让后续 await initDone 等到最新这次 init。
+    if (_initCompleter.isCompleted) _initCompleter = Completer<void>();
+    final completer = _initCompleter;
+    _initInternal().whenComplete(() {
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
+  Future<void> _initInternal() async {
     debugPrint('[ZenFile] FileManagerProvider.init: enter');
     // 注册存储卷热插拔监听（U 盘/SD 卡插入/拔出时自动刷新）
     _registerStorageListener();
@@ -7538,8 +7562,8 @@ class FileManagerProvider extends ChangeNotifier {
       if (homeRight != null) homeRight = migrateWindowsLegacyPath(homeRight);
 
       NetworkConnectionsService.onAbortedUploadCleaned = () {
-        _abortedUploadCleanupDone = true;
-        _dismissCancelSnackBar?.call();
+        // 「正在取消操作…」SnackBar 已移除（2026-12-15 用户确认）：本回调只剩
+        // 收尾职责——中止上传的后台清理完成后刷新当前远程目录。
         if (activeTab.isRemote && !activeTab.isLoading) {
           unawaited(loadDirectory(
             activeTab.currentPath,
@@ -13027,63 +13051,18 @@ class FileManagerProvider extends ChangeNotifier {
       // （上传路径不再自行等待最终化，避免与轮询同时操作 FTP 连接导致竞争和闪退）。
     } catch (e) {
       debugPrint('Error pasting local to remote: $e');
-      if (context.mounted) {
-        final isCancel = e.toString().contains('Cancelled');
-        if (isCancel) {
-          final messenger = ScaffoldMessenger.of(context);
-          final shownAt = DateTime.now();
-          _abortedUploadCleanupDone = false;
-          messenger.hideCurrentSnackBar();
-          messenger.showSnackBar(
-            SnackBar(
-              content: Builder(
-                builder: (ctx) {
-                  final lang = Localizations.localeOf(ctx).languageCode;
-                  final label = lang == 'ru'
-                      ? 'Операция отменяется…'
-                      : (lang == 'zh' ? '正在取消操作…' : 'Cancelling operation…');
-                  return Row(
-                    children: [
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(label)),
-                    ],
-                  );
-                },
-              ),
-              duration: const Duration(seconds: 25),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-          _dismissCancelSnackBar = () {
-            _dismissCancelSnackBar = null;
-            final elapsed = DateTime.now().difference(shownAt).inMilliseconds;
-            final waitMs = elapsed < 1200 ? (1200 - elapsed) : 0;
-            Future.delayed(Duration(milliseconds: waitMs), () {
-              try {
-                messenger.hideCurrentSnackBar();
-              } catch (_) {}
-            });
-          };
-          if (_abortedUploadCleanupDone) {
-            _dismissCancelSnackBar?.call();
-          }
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(L10n.of(context).e1(e)),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+      // 取消（Cancelled）：静默处理，不弹任何提示（2026-12-15 用户确认移除
+      // 「正在取消操作…」SnackBar——点取消时进度弹窗立即关闭已是足够反馈，
+      // 长时间底部横幅反而遮挡操作栏）。中止上传的后台清理照常进行，完成后
+      // 由 onAbortedUploadCleaned 刷新当前远程目录。
+      if (!e.toString().contains('Cancelled') && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).e1(e)),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } finally {
       _activeTransferClient = null;

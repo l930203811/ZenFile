@@ -124,6 +124,60 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
             </intent-filter>
 
+            <!-- Generic "open with" receiver：任意 MIME（含 application/octet-stream、
+                 .apk.1 等未知扩展名）的 ACTION_VIEW 都能匹配，ZenFile 由此出现在
+                 QQ / 微信等应用「使用其他应用打开」的候选列表中（此前只有上面按
+                 具体 MIME 注册的 filter，未知类型文件根本匹配不上）。接收链路
+                 复用 ShareIntentBridge（已处理 ACTION_VIEW）→ IntentHandlerService，
+                 content:// 按需复制进缓存后打开，无 Dart / Kotlin 改动。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+
+            <!-- Data-only VIEW（无 mimeType）：QQ 对 .apk.1 等无法识别类型的文件
+                 发的 ACTION_VIEW 可能不带 MIME（只有 data URI）。intent-filter
+                 匹配规则：intent 无类型时，带 mimeType 的 filter（含上面的 * / *）
+                 一律不匹配，只有「纯 scheme、无 mimeType」的 filter 才能接住
+                 —— NP 管理器的「另存为 / 定位」等入口正是这种 filter。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+            </intent-filter>
+
+            <!-- .apk.1 专用（2026-12-15 经 NP 管理器官方 3.2.20 APK 反解出的
+                 manifest 实锤）：QQ 对 .apk.1 文件发的 ACTION_VIEW 的 MIME 是按
+                 **完整扩展名**自定义的字面值 application/apk.1（嵌套后缀依次为
+                 apk.1.1、apk.1.1.1…，NP 逐字注册到 .1.1.1.1.1），ES/CX 等没注册
+                 该字面类型所以不出现在「用其他应用打开」列表——不是白名单，
+                 是 QQ 的私有 MIME 约定。此 filter 与 NP 的安装入口 filter 逐项
+                 对齐（含 host="*"）。接收后走 ApkInstallerService（isApk 已兼容
+                 .apk.1 后缀）直接进安装流程。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="application/apk" />
+                <data android:mimeType="application/apk.1" />
+                <data android:mimeType="application/apk.1.1" />
+                <data android:mimeType="application/apk.1.1.1" />
+                <data android:mimeType="application/apk.1.1.1.1" />
+                <data android:mimeType="application/apk.1.1.1.1.1" />
+                <data android:mimeType="*/apk.1" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+
             <!-- System share sheet receiver -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

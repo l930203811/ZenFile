@@ -9247,5 +9247,9 @@
   "@ui_storage_total_free": {
     "description": "ui\\widgets\\zenfile_drawer.dart",
     "type": "text"
-  }
+  },
+  "path_alias_mapped": "已對應為標準路徑開啟",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "該路徑在其他應用程式的內部私人目錄中，已嘗試開啟對應的外部目錄檢視（若不存在則無法讀取）",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
 }

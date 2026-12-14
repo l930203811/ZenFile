@@ -9459,4 +9459,11 @@ class L10nEn extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '$total total, $free free';
   }
+
+  @override
+  String get path_alias_mapped => 'Opened via the mapped standard path';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'This path is inside another app\'s private internal storage; the mapped external directory view was opened (unreadable if it does not exist there)';
 }

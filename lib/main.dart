@@ -1989,7 +1989,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     unawaited(_checkPendingRemoteShortcut());
     final info = await ShareIntentService.getPendingUris();
     if (info == null || !mounted) return;
-    await _dispatchShareIntent(info.uris);
+    await _dispatchShareIntent(info.uris, action: info.action);
   }
 
   Future<void> _checkPendingRemoteShortcut() async {
@@ -2018,7 +2018,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
   /// 原生 onNewIntent 主动推送的分享请求（ZenFile 仍在后台、Activity 实例存活时）。
   void _onShareIntentPush(ShareIntentInfo info) {
     if (!mounted) return;
-    unawaited(_dispatchShareIntent(info.uris));
+    unawaited(_dispatchShareIntent(info.uris, action: info.action));
   }
 
   /// 分发外部分享的文件：消费掉原生 pending 状态后，把**原始 URI**投到
@@ -2031,7 +2031,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
   ///    popUntil；且处理期间首页被换成加载页，HomeScreen 被卸载，切 tab /
   ///    定位通道一起失效 —— 表现为「分享进来只停在分类页」。现在交给首页
   ///    自己处理，权限闸门 / 应用锁期间闸门会一直挂着，首页出现即被消费。
-  Future<void> _dispatchShareIntent(List<String> uris) async {
+  Future<void> _dispatchShareIntent(List<String> uris, {String? action}) async {
     if (uris.isEmpty) return;
     // 权限未就绪：不消费 pending，等 resumed / 权限完成后的补查再处理。
     if (_hasPermission != true) {
@@ -2040,7 +2040,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     }
 
     await ShareIntentService.consume();
-    ShareIntentGate.publish(uris.first);
+    ShareIntentGate.publish(uris.first, action: action);
   }
 
   /// 闸门状态 → [_isResolvingIntent]（仅用于「处理外部分享期间不要插更新弹窗」）。

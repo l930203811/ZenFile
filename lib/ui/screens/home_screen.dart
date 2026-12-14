@@ -400,8 +400,17 @@ class _HomeScreenState extends State<HomeScreen>
   ///  · 本页挂载后才有「切 tab / 定位目录」通道，分享处理完才能落到该去的页面。
   void _onPendingShareIntent() {
     final uri = ShareIntentGate.take();
+    final action = ShareIntentGate.pendingAction;
+    ShareIntentGate.pendingAction = null;
     if (uri == null || !mounted) return;
-    unawaited(IntentHandlerService.handleIncomingIntent(context, uri));
+    unawaited(
+      IntentHandlerService.handleIncomingIntent(
+        context,
+        uri,
+        // VIEW（第三方「用其他应用打开」）免确认直接定位；SEND 仍弹选择框。
+        fromView: action == 'android.intent.action.VIEW',
+      ),
+    );
   }
 
   bool _fileManagerReady = false;

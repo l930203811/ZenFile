@@ -9612,4 +9612,11 @@ class L10nFr extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '$total au total, $free libres';
   }
+
+  @override
+  String get path_alias_mapped => 'Ouvert via le chemin standard mappé';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'Ce chemin se trouve dans le stockage interne privé d\'une autre application ; la vue du répertoire externe mappé a été ouverte (illisible si elle n\'y existe pas)';
 }

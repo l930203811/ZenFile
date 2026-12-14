@@ -1250,7 +1250,12 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
       pressScale: 1.03,
       child: Padding(
       key: key,
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+      // 有 trailing（三点按钮）时右侧只留 4px：与远程连接条目的三点贴边
+      // 位置对齐（远程外层 right 4 + 内层 right 0）。此前分类/系统入口是
+      // 12+16=28px，三点明显偏左、两个列表不对齐（2026-12-15 用户反馈）。
+      padding: EdgeInsets.fromLTRB(
+        12.0, 2.0, trailing != null ? 4.0 : 12.0, 2.0,
+      ),
       child: Material(
         color: isSelected ? theme.colorScheme.primary.withValues(alpha: 0.15) : Colors.transparent,
         borderRadius: BorderRadius.circular(16),
@@ -1260,7 +1265,11 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
           splashColor: theme.colorScheme.primary.withValues(alpha: 0.15),
           highlightColor: theme.colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: trailing != null ? 4.0 : 12.0),
+            // trailing != null 时右 padding 归零：三点按钮的 32px 命中盒
+            // 贴到条目右缘（图标 centerRight），与远程连接条目一致。
+            padding: trailing != null
+                ? const EdgeInsets.fromLTRB(16.0, 4.0, 0.0, 4.0)
+                : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             child: Row(
               children: [
                 Icon(key: iconKey, icon, size: 22, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.8)),

@@ -9591,4 +9591,11 @@ class L10nEs extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '$total en total, $free libres';
   }
+
+  @override
+  String get path_alias_mapped => 'Abierto mediante la ruta estándar asignada';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'Esta ruta está dentro del almacenamiento interno privado de otra aplicación; se abrió la vista del directorio externo asignado (no legible si no existe allí)';
 }

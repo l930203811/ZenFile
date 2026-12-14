@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
+import '../../core/path_alias.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../models/file_filter_type.dart';
 import '../../models/file_item_model.dart';
@@ -225,7 +226,31 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   /// 若路径指向具体文件（如从文件属性复制的完整地址，含文件名），
   /// 则跳转到其所在目录并滚动定位 + 高亮该文件（复用「查看文件所在位置」的
   /// showFileInLocation 机制，与分类页行为一致）。
-  void _navigateToPath(FileManagerProvider provider, String path) {
+  ///
+  /// 路径别名映射：第三方应用复制出来的路径常带别名前缀（/data/user/0、
+  /// /data/data、/sdcard 等），直接交给 Dart IO 会被 FUSE 拒绝而弹「受限」。
+  /// 这里先映射为标准路径（如 /storage/emulated/0/Android/data/<包名>/...，
+  /// 走浏览页已有的受限目录通道）再跳转，并以 SnackBar 告知映射结果。
+  void _navigateToPath(FileManagerProvider provider, String rawPath) {
+    var path = stripFileUriPrefix(rawPath);
+
+    // 别名映射：仅当路径带已知别名前缀时触发（普通路径原样放行）。
+    final mapped = mapAliasToStandard(path);
+    if (mapped != null && mapped != path) {
+      if (mounted) {
+        // 内部私有目录（/data/data、/data/user/<n>）与 Android/data 不是同一份
+        // 存储：映射只是尝试外部视图，外部没有对应路径时任何第三方应用都读
+        // 不到 —— 文案里说清楚，避免用户以为映射失败是权限开关问题。
+        final msg = isOtherAppInternalDir(rawPath)
+            ? L10n.of(context).path_alias_internal_mapped
+            : L10n.of(context).path_alias_mapped;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('$msg\n$mapped'),
+          duration: const Duration(seconds: 4),
+        ));
+      }
+      path = mapped;
+    }
     // 仅本地路径做「文件级跳转」判断：远程路径（remote://）与不存在的路径
     // 保持原有目录导航行为（loadDirectory 自行处理报错）。
     var isFile = false;

@@ -9555,4 +9555,12 @@ class L10nRu extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return 'Всего $total, свободно $free';
   }
+
+  @override
+  String get path_alias_mapped =>
+      'Открыто по сопоставленному стандартному пути';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'Этот путь находится во внутренней приватной папке другого приложения; открыто сопоставленное представление внешнего каталога (если его там нет, чтение невозможно)';
 }

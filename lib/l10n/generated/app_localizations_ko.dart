@@ -9168,4 +9168,11 @@ class L10nKo extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return '총 $total, 여유 공간 $free';
   }
+
+  @override
+  String get path_alias_mapped => '표준 경로로 매핑하여 열었습니다';
+
+  @override
+  String get path_alias_internal_mapped =>
+      '이 경로는 다른 앱의 내부 비공개 디렉터리에 있습니다. 매핑된 외부 디렉터리 뷰를 열었습니다(존재하지 않으면 읽을 수 없음)';
 }

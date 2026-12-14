@@ -1097,12 +1097,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                             }
 
                             // 优先解析文件原始真实路径，避免复制到应用私有缓存（占用额外空间、且“打开所在位置”会错乱）。
-                            // 两条解析路径：
+                            // 三条解析路径：
                             //  ① DocumentsContract：外部存储文档 URI（其它文件管理器分享的
                             //     content://com.android.externalstorage.documents/...）可从
                             //     document id 精确反解出 /storage/emulated/0/... 路径，
                             //     MediaStore 的 DATA 列对这类 provider 常返回 null；
-                            //  ② MediaStore DATA 列：媒体库 URI 的经典路径。
+                            //  ② MediaStore DATA 列：媒体库 URI 的经典路径；
+                            //  ③ FileProvider 启发式重建：QQ/微信等私有 provider 的 URI
+                            //     （content://<pkg>.fileprovider/<root>/<相对路径>）两条都
+                            //     不命中，按「URI 相对路径 + provider 包名」拼出候选真实路径
+                            //     逐一验证存在性 —— 真机实测（2026-12-15）：QQ 传的
+                            //     .apk.1 经此解析回
+                            //     /storage/emulated/0/Android/data/com.tencent.mobileqq/
+                            //     Tencent/QQfile_recv/原名，与 NP/ES 行为一致。
                             // 解析结果可读 ⇒ 直接用；不可读但路径明确（典型：Android/data，
                             // MANAGE_EXTERNAL_STORAGE 也过不了 FUSE）⇒ 标记 restricted，
                             // 由 Dart 决定「定位」走受限目录通道、「打开」才按需复制；
@@ -1123,6 +1130,9 @@ class MainActivity : AudioServiceFragmentActivity() {
                                             }
                                         }
                                     }
+                                }
+                                if (realPath == null) {
+                                    realPath = reconstructPathFromFileProvider(uri, fileName)
                                 }
                             } catch (e: Exception) {
                                 realPath = null
@@ -4755,6 +4765,125 @@ class MainActivity : AudioServiceFragmentActivity() {
         decibelChannel = null
     }
 
+    /** support-v4 FileProvider 与常见自定义 provider 的虚拟根目录名。 */
+    private val FILE_PROVIDER_VIRTUAL_ROOTS = setOf(
+        "external", "external_files", "external-files", "external_path", "external-path",
+        "external_storage", "external-storage", "externalstorage", "files", "file",
+        "root", "cache", "media", "download", "downloads", "docs", "doc", "shared",
+        "images", "videos", "audio", "data", "internal", "internal_cache", "internal_files"
+    )
+
+    /** 从 provider authority 推导候选应用包名（com.tencent.mobileqq.fileprovider → com.tencent.mobileqq 等）。 */
+    private fun authorityPackageCandidates(authority: String): List<String> {
+        val out = linkedSetOf<String>()
+        val suffixes = listOf(
+            ".fileprovider", ".fileprovider2", ".FileProvider", ".file_provider",
+            ".provider", ".providers", ".files", ".file", ".share", ".sharing",
+            ".documents", ".externalstorage"
+        )
+        val lower = authority.lowercase()
+        for (s in suffixes) {
+            if (lower.endsWith(s)) {
+                out.add(authority.substring(0, authority.length - s.length))
+            }
+        }
+        // 取前三段（com.tencent.mobileqq）
+        val parts = authority.split('.')
+        if (parts.size > 3) out.add(parts.take(3).joinToString("."))
+        // authority 本身只有在「看起来就是包名」（不含 provider/file/share/doc 等词）
+        // 时才作为包名候选 —— 否则会拼出 Android/data/com.tencent.mobileqq.fileprovider/
+        // 这类不存在的目录（真机实测 2026-12-15：曾因此产生双重路径）。
+        if (!lower.contains("provider") && !lower.contains("file") &&
+            !lower.contains("share") && !lower.contains("doc")
+        ) {
+            out.add(authority)
+        }
+        return out.filter { it.contains('.') }
+    }
+
+    /// FileProvider 启发式真实路径重建（解析链第 ③ 条）。
+    ///
+    /// QQ/微信等应用用自家 FileProvider 分享（content://<pkg>.fileprovider/<root>/<相对路径>），
+    /// DocumentsContract 与 MediaStore DATA 列都解析不到。文件管理器通用的做法是：
+    /// 把 URI 相对路径与「provider 包名对应的常见真实目录」拼成候选逐一验证存在性 ——
+    /// NP/ES 定位到 QQ 下载目录（Android/data/com.tencent.mobileqq/Tencent/QQfile_recv）
+    /// 正是这一招。三层验证从强到弱：
+    ///  ① 存在且可读 → 直接用；
+    ///  ② 存在但不可读（受限目录）→ 用，由 Dart 走受限目录通道；
+    ///  ③ 不存在但路径落在 Android/data/<pkg> 下、且末段与 provider 报告的
+    ///     DISPLAY_NAME 完全一致 → 仍视为命中（FUSE 下 exists() 也可能 false，
+    ///     定位失败无副作用，比复制进缓存更贴近 NP/ES 行为）。
+    private fun reconstructPathFromFileProvider(uri: Uri, displayName: String?): String? {
+        val authority = uri.authority ?: return null
+        if (authority == "com.android.externalstorage.documents") return null // ① 已处理
+        val segments = uri.pathSegments
+        if (segments.isEmpty()) return null
+        val extRoot = Environment.getExternalStorageDirectory().absolutePath
+
+        // 候选相对路径：
+        //  · 去掉虚拟根后的部分（support-v4 FileProvider 风格）；
+        //  · URI 自带绝对路径（QQ 实测 2026-12-15：content://com.tencent.mobileqq.
+        //    fileprovider/storage/emulated/0/Android/data/... ，首段就是 "storage"）
+        //    —— 直接补一个「加前导斜杠还原」的候选，这是 QQ 场景的精确解；
+        //  · 完整 path（自定义根可能本就是真实子目录名）。
+        val joined = segments.joinToString("/")
+        val first = segments[0].lowercase()
+        val rests = mutableListOf<String>()
+        if (segments.size > 1 && first in FILE_PROVIDER_VIRTUAL_ROOTS) {
+            rests.add(segments.drop(1).joinToString("/"))
+        }
+        if (first == "storage" || first == "sdcard" || first == "sdcard0" || first == "emulated") {
+            rests.add(joined)
+        }
+        rests.add(joined)
+
+        val pkgs = authorityPackageCandidates(authority)
+        val candidates = linkedSetOf<String>()
+        for (rest in rests) {
+            if (rest.isEmpty()) continue
+            if (rest.startsWith("storage/") || rest.startsWith("sdcard")) {
+                candidates.add("/$rest") // URI 自带绝对路径：加前导斜杠直接还原
+            }
+            candidates.add("$extRoot/$rest")
+            for (pkg in pkgs) {
+                candidates.add("/storage/emulated/0/Android/data/$pkg/$rest")
+                candidates.add("/storage/emulated/0/Android/data/$pkg/files/$rest")
+                candidates.add("/storage/emulated/0/Android/media/$pkg/$rest")
+                candidates.add("/data/data/$pkg/$rest")
+                candidates.add("/data/user/0/$pkg/$rest")
+            }
+        }
+        // 过滤拼接出「双重路径」的候选（真机实测曾出现
+        // /storage/emulated/0/Android/data/com.tencent.mobileqq.fileprovider/
+        // storage/emulated/0/Android/data/... —— 绝对路径又被套了一层基座）。
+        candidates.removeAll { !isPlausibleResolvedPath(it) }
+
+        for (p in candidates) {
+            val f = File(p)
+            if (f.exists() && f.canRead()) return p
+        }
+        for (p in candidates) {
+            if (File(p).exists()) return p
+        }
+        if (displayName != null) {
+            for (p in candidates) {
+                if (p.startsWith("/storage/emulated/0/Android/data/") &&
+                    p.substringAfterLast('/') == displayName
+                ) return p
+            }
+        }
+        return null
+    }
+
+    /** 过滤双重路径候选（storage/emulated 或 Android/data 出现两次即为拼接错误）。 */
+    private fun isPlausibleResolvedPath(p: String): Boolean {
+        var idx = p.indexOf("storage/emulated")
+        if (idx != -1 && p.indexOf("storage/emulated", idx + 1) != -1) return false
+        idx = p.indexOf("Android/data")
+        if (idx != -1 && p.indexOf("Android/data", idx + 4) != -1) return false
+        return true
+    }
+
     /// 从外部存储文档 URI 反解真实文件路径。
     ///
     /// 只处理 `com.android.externalstorage.documents`（系统文件选择器 / 其它文件
@@ -4786,13 +4915,22 @@ class MainActivity : AudioServiceFragmentActivity() {
     /// 输入流打不开时返回 null（调用方回报 RESOLVE_ERROR）。
     private fun copyContentUriToCache(uri: Uri, fileName: String): File? {
         val cacheDir = applicationContext.cacheDir
-        val prefix = "incoming_" + System.currentTimeMillis() + "_"
-        val ext = if (fileName.contains(".")) {
-            "." + fileName.substringAfterLast(".")
+        val ts = System.currentTimeMillis()
+        // 保留原始文件名（incoming_<ts>_<原名>），只清洗文件系统非法字符；
+        // 原名不可用时退化为旧的「仅扩展名」命名。此前 .apk.1 的扩展名取
+        // substringAfterLast('.') 只剩 ".1"，缓存里看到 incoming_..._.1 难以辨认。
+        val safeName = fileName.replace('/', '_').replace('\\', '_').replace('\u0000', '_').trim()
+        val tempFile = if (safeName.isNotEmpty() && safeName != "temp_file" && safeName != ".") {
+            File(cacheDir, "incoming_" + ts + "_" + safeName)
         } else {
-            ""
+            val prefix = "incoming_" + ts + "_"
+            val ext = if (fileName.contains(".")) {
+                "." + fileName.substringAfterLast(".")
+            } else {
+                ""
+            }
+            File.createTempFile(prefix, ext, cacheDir)
         }
-        val tempFile = File.createTempFile(prefix, ext, cacheDir)
         val inputStream = applicationContext.contentResolver.openInputStream(uri)
             ?: return null
         inputStream.use { stream ->

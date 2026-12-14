@@ -9431,4 +9431,11 @@ class L10nAr extends L10n {
   String ui_storage_total_free(Object free, Object total) {
     return 'إجمالي $total، متاح $free';
   }
+
+  @override
+  String get path_alias_mapped => 'تم الفتح عبر المسار القياسي المعيّن';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'هذا المسار داخل وحدة التخزين الداخلية الخاصة لتطبيق آخر؛ تم فتح العرض الخارجي المقابل (إذا لم يكن موجودًا فلا يمكن قراءته)';
 }
