@@ -817,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "Ajouter aux favoris",
+  "ui_bookmark_this_page": "Ajouter cette page aux favoris",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

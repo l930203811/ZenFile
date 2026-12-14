@@ -820,6 +820,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "Add to Favorites",
+  "ui_bookmark_this_page": "Bookmark This Page",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

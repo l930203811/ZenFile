@@ -748,7 +748,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 Icon(Broken.folder_favorite, size: 20),
                                 SizedBox(width: 12),
                                 Text(
-                                  L10n.of(context).ui_new_favorite,
+                                  L10n.of(context).ui_bookmark_this_page,
                                   style: TextStyle(fontWeight: FontWeight.w600),
                                 ),
                               ],
@@ -1073,25 +1073,37 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         final isRemote = provider.currIsRemote;
         final connectionId = provider.activeTab.remoteConnection?.id;
         final isDir = isRemote ? true : await Directory(path).exists();
-        final groupResult = await FileActionDialogs.showFavoriteGroupPicker(
+        // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
+        final result = await FileActionDialogs.showFavoriteEditor(
           context,
           existingGroups: provider.getFavoriteGroups(),
+          initialPath: path,
+          initialName: name,
+          title: L10n.of(context).ui_add_favorite,
         );
-        if (!context.mounted) return;
-        if (groupResult == null) break; // 用户取消
-        final group = groupResult.isEmpty ? null : groupResult;
+        if (!context.mounted) break;
+        if (result == null) break; // 用户取消
+        if (provider.isFavorite(result.path) && result.path != path) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorite_exists),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          break;
+        }
         provider.addFavorite(
-          path,
-          name,
+          result.path,
+          result.name,
           isDir,
           isRemote: isRemote,
           connectionId: connectionId,
-          group: group,
+          group: (result.group ?? '').isEmpty ? null : result.group,
         );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(L10n.of(context).msg_favorited(name)),
+              content: Text(L10n.of(context).msg_favorited(result.name)),
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 2),
             ),
@@ -1483,28 +1495,43 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case 'favorite':
         final currentPath = provider.currentPath;
-        final name = p.posix.basename(currentPath);
+        // 根目录 basename 为空，编辑器要求名称非空，回退用完整路径当名称。
+        final name = p.posix.basename(currentPath).isEmpty
+            ? currentPath
+            : p.posix.basename(currentPath);
         final isRemote = provider.currIsRemote;
         final connectionId = provider.activeTab.remoteConnection?.id;
-        final groupResult = await FileActionDialogs.showFavoriteGroupPicker(
+        // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
+        final result = await FileActionDialogs.showFavoriteEditor(
           context,
           existingGroups: provider.getFavoriteGroups(),
+          initialPath: currentPath,
+          initialName: name,
+          title: L10n.of(context).ui_add_favorite,
         );
-        if (!context.mounted) return;
-        if (groupResult == null) break; // 用户取消
-        final group = groupResult.isEmpty ? null : groupResult;
+        if (!context.mounted) break;
+        if (result == null) break; // 用户取消
+        if (provider.isFavorite(result.path) && result.path != currentPath) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorite_exists),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          break;
+        }
         provider.addFavorite(
-          currentPath,
-          name,
+          result.path,
+          result.name,
           true,
           isRemote: isRemote,
           connectionId: connectionId,
-          group: group,
+          group: (result.group ?? '').isEmpty ? null : result.group,
         );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(L10n.of(context).msg_favorited(name)),
+              content: Text(L10n.of(context).msg_favorited(result.name)),
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 2),
             ),

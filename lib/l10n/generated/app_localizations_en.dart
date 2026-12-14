@@ -756,6 +756,9 @@ class L10nEn extends L10n {
   String get ui_new_favorite => 'Add to Favorites';
 
   @override
+  String get ui_bookmark_this_page => 'Bookmark This Page';
+
+  @override
   String get ui_favorite => 'Favorite';
 
   @override

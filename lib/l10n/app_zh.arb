@@ -851,6 +851,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_new_favorite": "新建收藏",
+  "ui_bookmark_this_page": "收藏此页面",
   "@ui_new_favorite": {
     "description": "directory_screen.dart"
   },

@@ -752,6 +752,9 @@ class L10nAr extends L10n {
   String get ui_new_favorite => 'إضافة إلى المفضلات';
 
   @override
+  String get ui_bookmark_this_page => 'إضافة هذه الصفحة إلى المفضلات';
+
+  @override
   String get ui_favorite => 'مفضل';
 
   @override

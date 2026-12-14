@@ -817,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "Добавить в избранное",
+  "ui_bookmark_this_page": "Добавить страницу в избранное",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

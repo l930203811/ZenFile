@@ -817,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "즐겨찾기에 추가",
+  "ui_bookmark_this_page": "이 페이지 즐겨찾기",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

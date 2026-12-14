@@ -717,6 +717,9 @@ class L10nKo extends L10n {
   String get ui_new_favorite => '즐겨찾기에 추가';
 
   @override
+  String get ui_bookmark_this_page => '이 페이지 즐겨찾기';
+
+  @override
   String get ui_favorite => '즐겨찾기';
 
   @override

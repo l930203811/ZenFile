@@ -715,6 +715,9 @@ class L10nZh extends L10n {
   String get ui_new_favorite => '新建收藏';
 
   @override
+  String get ui_bookmark_this_page => '收藏此页面';
+
+  @override
   String get ui_favorite => '收藏';
 
   @override
@@ -9649,6 +9652,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_new_favorite => '新增收藏';
+
+  @override
+  String get ui_bookmark_this_page => '收藏此頁面';
 
   @override
   String get ui_favorite => '收藏';

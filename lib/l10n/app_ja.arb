@@ -821,6 +821,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "お気に入りに追加",
+  "ui_bookmark_this_page": "このページをブックマーク",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

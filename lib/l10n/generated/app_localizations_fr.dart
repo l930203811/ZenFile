@@ -771,6 +771,9 @@ class L10nFr extends L10n {
   String get ui_new_favorite => 'Ajouter aux favoris';
 
   @override
+  String get ui_bookmark_this_page => 'Ajouter cette page aux favoris';
+
+  @override
   String get ui_favorite => 'Favori';
 
   @override

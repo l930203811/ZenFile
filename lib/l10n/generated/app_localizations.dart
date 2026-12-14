@@ -1438,6 +1438,12 @@ abstract class L10n {
   /// **'新建收藏'**
   String get ui_new_favorite;
 
+  /// No description provided for @ui_bookmark_this_page.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏此页面'**
+  String get ui_bookmark_this_page;
+
   /// file_action_dialogs.dart
   ///
   /// In zh, this message translates to:

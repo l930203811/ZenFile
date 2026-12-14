@@ -837,6 +837,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "新增收藏",
+  "ui_bookmark_this_page": "收藏此頁面",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },

@@ -768,6 +768,9 @@ class L10nRu extends L10n {
   String get ui_new_favorite => 'Добавить в избранное';
 
   @override
+  String get ui_bookmark_this_page => 'Добавить страницу в избранное';
+
+  @override
   String get ui_favorite => 'Избранное';
 
   @override
