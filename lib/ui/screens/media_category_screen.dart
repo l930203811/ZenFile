@@ -2024,12 +2024,40 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         target = f?.path;
       }
     }
-    if (target != null && mounted) {
-      fm.addFavorite(target, name, isDir);
+    if (target == null || !mounted) return;
+    // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」；
+    // 先弹窗确认再保存，与浏览页三点菜单行为一致。
+    final result = await FileActionDialogs.showFavoriteEditor(
+      context,
+      existingGroups: fm.getFavoriteGroups(),
+      initialPath: target,
+      initialName: name,
+      title: L10n.of(context).ui_add_favorite,
+    );
+    if (result == null || !mounted) return; // 用户取消
+    if (fm.isFavorite(result.path) && result.path != target) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(L10n.of(context).msg_favorited(name))),
+        SnackBar(
+          content: Text(L10n.of(context).msg_favorite_exists),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
+      return;
     }
+    // 路径可被编辑，按最终路径重新判断是否目录。
+    final isDirFinal = Directory(result.path).existsSync();
+    fm.addFavorite(
+      result.path,
+      result.name,
+      isDirFinal,
+      group: (result.group ?? '').isEmpty ? null : result.group,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(L10n.of(context).msg_favorited(result.name)),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
