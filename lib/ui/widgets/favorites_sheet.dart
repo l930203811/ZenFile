@@ -88,46 +88,41 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     // 面板最高约屏高 68%；内容不足时按实际内容收矮（见下方 Flexible）。
     final maxHeight = MediaQuery.of(context).size.height * 0.68;
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      alignment: Alignment.bottomCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildDragHandle(theme),
-            _buildHeader(context, theme, l10n),
-            // Flexible（而非 Expanded）：内容矮 → 面板就矮；内容超高 → 吃满
-            // maxHeight 后由内部 SingleChildScrollView 滚动。
-            Flexible(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.provider.favorites.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Text(
-                          l10n.msg551f98ba,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
-                        ),
-                      )
-                    else
-                      ..._buildGroupedFavorites(context),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildDragHandle(theme),
+          _buildHeader(context, theme, l10n),
+          // Flexible（而非 Expanded）：内容矮 → 面板就矮；内容超高 → 吃满
+          // maxHeight 后由内部 SingleChildScrollView 滚动。
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.provider.favorites.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        l10n.msg551f98ba,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                      ),
+                    )
+                  else
+                    ..._buildGroupedFavorites(context),
 
-                    // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
-                    SizedBox(height: 12 + MediaQuery.of(context).padding.bottom),
-                  ],
-                ),
+                  // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
+                  SizedBox(height: 12 + MediaQuery.of(context).padding.bottom),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -674,118 +669,30 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     );
   }
 
-  /// 弹出「添加为收藏」对话框：自定义路径、名称、分组（含新建分组）。
+  /// 弹出「添加收藏」对话框：与编辑收藏共用同一编辑器（路径 / 名称 / 分组，
+  /// 含新建分组），仅标题不同；确认后查重再写入。
   Future<void> _showAddFavoriteDialog(BuildContext context) async {
     final l10n = L10n.of(context);
-    final pathController = TextEditingController();
-    final nameController = TextEditingController();
-    final newGroupController = TextEditingController();
-
-    final existingGroups = _existingGroups();
-    const newGroupValue = '__new__';
-    String? selectedGroup;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          return AlertDialog(
-            title: Text(l10n.ui_add_to_favorites),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: pathController,
-                    decoration: InputDecoration(labelText: l10n.ui_path),
-                    keyboardType: TextInputType.text,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nameController,
-                    decoration: InputDecoration(labelText: l10n.ui_name),
-                    keyboardType: TextInputType.text,
-                  ),
-                  const SizedBox(height: 12),
-                  InputDecorator(
-                    decoration: InputDecoration(labelText: l10n.ui_group),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String?>(
-                        value: selectedGroup,
-                        isDense: true,
-                        isExpanded: true,
-                        items: [
-                          DropdownMenuItem(value: null, child: Text(l10n.ui_default_group)),
-                          ...existingGroups.map(
-                            (g) => DropdownMenuItem(value: g, child: Text(g)),
-                          ),
-                          DropdownMenuItem(value: newGroupValue, child: Text(l10n.ui_new_group)),
-                        ],
-                        onChanged: (value) => setState(() => selectedGroup = value),
-                      ),
-                    ),
-                  ),
-                  if (selectedGroup == newGroupValue) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: newGroupController,
-                      decoration: InputDecoration(labelText: l10n.ui_group_name),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(l10n.ui_cancel),
-              ),
-              TextButton(
-                onPressed: () {
-                  final path = pathController.text.trim();
-                  final name = nameController.text.trim();
-                  if (path.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_please_enter_path)),
-                    );
-                    return;
-                  }
-                  if (name.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_please_enter_name)),
-                    );
-                    return;
-                  }
-
-                  String? group;
-                  if (selectedGroup == newGroupValue) {
-                    group = newGroupController.text.trim();
-                    if (group.isEmpty) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text(l10n.msg_please_enter_group_name)),
-                      );
-                      return;
-                    }
-                  } else {
-                    group = selectedGroup;
-                  }
-
-                  if (widget.provider.isFavorite(path)) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_favorite_exists)),
-                    );
-                    return;
-                  }
-
-                  widget.provider.addFavorite(path, name, true, group: group);
-                  Navigator.of(ctx).pop();
-                },
-                child: Text(l10n.ui_add),
-              ),
-            ],
-          );
-        },
-      ),
+    final result = await FileActionDialogs.showFavoriteEditor(
+      context,
+      existingGroups: _existingGroups(),
+      initialPath: '',
+      initialName: '',
+      title: l10n.ui_add_favorite,
+    );
+    if (result == null) return;
+    if (widget.provider.isFavorite(result.path)) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).msg_favorite_exists)),
+      );
+      return;
+    }
+    widget.provider.addFavorite(
+      result.path,
+      result.name,
+      true,
+      group: (result.group ?? '').isEmpty ? null : result.group,
     );
   }
 

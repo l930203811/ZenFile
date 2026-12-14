@@ -876,6 +876,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "編輯收藏",
+  "ui_add_favorite": "新增收藏",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },

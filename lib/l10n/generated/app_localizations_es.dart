@@ -802,6 +802,9 @@ class L10nEs extends L10n {
   String get ui_edit_favorite => 'Editar favorito';
 
   @override
+  String get ui_add_favorite => 'Añadir favorito';
+
+  @override
   String get ui_select_group => 'Seleccionar grupo';
 
   @override

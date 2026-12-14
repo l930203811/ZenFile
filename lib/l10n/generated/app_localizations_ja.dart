@@ -746,6 +746,9 @@ class L10nJa extends L10n {
   String get ui_edit_favorite => 'お気に入りを編集';
 
   @override
+  String get ui_add_favorite => 'お気に入りに追加';
+
+  @override
   String get ui_select_group => 'グループを選択';
 
   @override

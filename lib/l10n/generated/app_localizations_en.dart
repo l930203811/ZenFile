@@ -785,6 +785,9 @@ class L10nEn extends L10n {
   String get ui_edit_favorite => 'Edit Favorite';
 
   @override
+  String get ui_add_favorite => 'Add Favorite';
+
+  @override
   String get ui_select_group => 'Select Group';
 
   @override

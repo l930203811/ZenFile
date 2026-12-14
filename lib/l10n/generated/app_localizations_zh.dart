@@ -744,6 +744,9 @@ class L10nZh extends L10n {
   String get ui_edit_favorite => '编辑收藏';
 
   @override
+  String get ui_add_favorite => '添加收藏';
+
+  @override
   String get ui_select_group => '选择分组';
 
   @override
@@ -9675,6 +9678,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_edit_favorite => '編輯收藏';
+
+  @override
+  String get ui_add_favorite => '新增收藏';
 
   @override
   String get ui_select_group => '選擇分組';

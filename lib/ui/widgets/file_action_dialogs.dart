@@ -662,12 +662,14 @@ class FileActionDialogs {
 
   /// 编辑已有收藏（名称 / 路径 / 分组）。
   /// 预填 initial* 值；确认返回 [FavoriteEditResult]，取消返回 null。
+  /// [title] 自定义标题（如「添加收藏」复用本编辑器），为空时用「编辑收藏」。
   static Future<FavoriteEditResult?> showFavoriteEditor(
     BuildContext context, {
     required List<String> existingGroups,
     required String initialPath,
     required String initialName,
     String? initialGroup,
+    String? title,
   }) async {
     final l10n = L10n.of(context);
     final pathController = TextEditingController(text: initialPath);
@@ -688,7 +690,7 @@ class FileActionDialogs {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
-          title: Text(l10n.ui_edit_favorite),
+          title: Text(title ?? l10n.ui_edit_favorite),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),

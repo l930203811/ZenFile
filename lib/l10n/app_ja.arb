@@ -860,6 +860,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "お気に入りを編集",
+  "ui_add_favorite": "お気に入りに追加",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },

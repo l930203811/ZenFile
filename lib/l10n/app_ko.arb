@@ -856,6 +856,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "즐겨찾기 편집",
+  "ui_add_favorite": "즐겨찾기 추가",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },

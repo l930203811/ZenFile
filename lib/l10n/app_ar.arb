@@ -856,6 +856,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "تعديل المفضلة",
+  "ui_add_favorite": "إضافة إلى المفضلة",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },

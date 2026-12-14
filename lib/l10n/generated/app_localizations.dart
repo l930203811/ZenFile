@@ -1492,6 +1492,12 @@ abstract class L10n {
   /// **'编辑收藏'**
   String get ui_edit_favorite;
 
+  /// No description provided for @ui_add_favorite.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加收藏'**
+  String get ui_add_favorite;
+
   /// favorites select group
   ///
   /// In zh, this message translates to:

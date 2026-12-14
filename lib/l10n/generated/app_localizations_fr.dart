@@ -800,6 +800,9 @@ class L10nFr extends L10n {
   String get ui_edit_favorite => 'Modifier le favori';
 
   @override
+  String get ui_add_favorite => 'Ajouter un favori';
+
+  @override
   String get ui_select_group => 'Sélectionner un groupe';
 
   @override

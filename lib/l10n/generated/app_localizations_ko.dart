@@ -746,6 +746,9 @@ class L10nKo extends L10n {
   String get ui_edit_favorite => '즐겨찾기 편집';
 
   @override
+  String get ui_add_favorite => '즐겨찾기 추가';
+
+  @override
   String get ui_select_group => '그룹 선택';
 
   @override

@@ -799,6 +799,9 @@ class L10nDe extends L10n {
   String get ui_edit_favorite => 'Favorit bearbeiten';
 
   @override
+  String get ui_add_favorite => 'Favorit hinzufügen';
+
+  @override
   String get ui_select_group => 'Gruppe auswählen';
 
   @override

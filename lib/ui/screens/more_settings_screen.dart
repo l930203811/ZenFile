@@ -3145,28 +3145,28 @@ void _showLanguagePickerDialog(BuildContext context) {
   showModalBottomSheet(
     context: context,
     backgroundColor: theme.scaffoldBackgroundColor,
+    // 列表型选项面板：禁用拖拽关闭。默认 enableDrag 会给整个 sheet 包一层
+    // 竖直拖拽识别器，用户上下滑动浏览语言列表时极易误判为下滑手势把面板
+    // 带走；关闭走点击遮罩 / 返回键 / 选中即关。
+    enableDrag: false,
+    // 受控高度：给内容限高，超出的部分由列表内部滚动（列表明细见下方
+    // Flexible + SingleChildScrollView），避免非受控 sheet 默认半屏上限。
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
-      return SafeArea(
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+        ),
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
                 child: Text(
@@ -3279,6 +3279,7 @@ void _showLanguagePickerDialog(BuildContext context) {
               ),
             ],
           ),
+        ),
         ),
       );
     },
