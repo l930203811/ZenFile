@@ -22,7 +22,8 @@ class SpecialThanksScreen extends StatelessWidget {
 
   /// 提供建议与反馈的用户（应用内与 GitHub Issues 合并，不再区分渠道；
   /// 昵称原文照录）。'KamrulShahed' 后一位起为 issue #40「采用开源扫描器」
-  /// 建议者；末三位为 issue #83 反馈与双路由补丁贡献者。
+  /// 建议者；'LorianL98' 起三位为 issue #83 反馈与双路由补丁贡献者；
+  /// 末位报告压缩包解压/压缩中取消导致黑屏（v3.9.4 修复）。
   static const List<String> _feedback = [
     '𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮',
     '越界',
@@ -49,6 +50,8 @@ class SpecialThanksScreen extends StatelessWidget {
     'Luke040189',
     '吧唧你一口',
     'iouriglebmobile-sys',
+    // 报告压缩包解压/压缩过程中取消导致黑屏（v3.9.4 修复）。
+    '哈哈哈哈',
   ];
 
   /// 为本应用设计图标的用户（昵称原文照录，**不翻译**）。

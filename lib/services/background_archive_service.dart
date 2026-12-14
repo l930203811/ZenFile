@@ -1780,8 +1780,12 @@ static void _compressIsolateTask(Map<String, dynamic> args) async {
 
         String actualDestDir = destinationDir;
         if (shouldCreateFolder) {
-          final archiveBaseName = p.basenameWithoutExtension(archivePath);
-          actualDestDir = p.join(destinationDir, archiveBaseName);
+          // 与压缩包同名的「原文件还在」时（如 xxx.apk + xxx.apk.zip），
+          // 直接 createSync 会因文件/文件夹同名报错；自动避让为 " (n)"。
+          actualDestDir = ArchiveService.uniqueExtractFolderPath(
+            destinationDir,
+            archivePath,
+          );
           Directory(actualDestDir).createSync(recursive: true);
         }
 

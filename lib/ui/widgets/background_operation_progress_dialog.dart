@@ -230,8 +230,11 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
                 height: 36,
                 child: OutlinedButton(
                   onPressed: () {
+                    // cancelOperation() 内部 _forceCloseDialog() 已负责关闭弹窗
+                    // （isCurrent 守卫 + microtask 兜底 + activeOperation=null
+                    // 触发的 postFrame 自关）。这里再 pop 一次会连带弹掉下层
+                    // 页面——下层是根 Navigator 首页时整个应用黑屏。
                     service.cancelOperation();
-                    Navigator.of(context).pop();
                   },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.6),

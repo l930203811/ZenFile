@@ -6331,6 +6331,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "In der Nähe befindliche Geräte",
+  "quick_transfer_pair_show": "Pairing-Code anzeigen",
+  "quick_transfer_pair_scan": "Pairing-Code scannen",
+  "quick_transfer_pair_hint": "Lass das andere Geraet diesen Code mit Scannen lesen, um sich automatisch zu verbinden",
+  "quick_transfer_pair_invalid": "Ungueltiger oder abgelaufener Pairing-Code. Bitte neu erzeugen.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8783,6 +8787,14 @@
   "netdisk_unsupported": "Dieser Vorgang wird für dieses Netzlaufwerk nicht unterstützt",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "Quick-Share-QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Originaldateien unverändert senden; QR-Code anzeigen, damit der Empfänger scannt. Ideal für große Dateien/Ordner",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Normale Freigabe",
   "@share_normal_share": {

@@ -167,6 +167,39 @@ class TolerantInputFileStream extends InputFileStream {
 }
 
 class ArchiveService {
+  /// 解压到当前目录时自动创建的子文件夹路径。
+  ///
+  /// 默认与压缩包同名（去最后一层扩展名）。典型冲突：压缩
+  /// `app-arm64-v8a-release.apk` 得到 `app-arm64-v8a-release.apk.zip`，
+  /// 解压时要建同名文件夹，但原 APK 还在同一目录 —— `createSync` 因
+  /// 「文件与文件夹同名」直接失败（用户删掉原文件就能正常解压）。
+  /// 这里遇到同名文件自动加 ` (n)`；同名目录则复用，保持多次解压合并的
+  /// 既有行为。
+  static String uniqueExtractFolderPath(
+    String destinationDir,
+    String archivePath,
+  ) {
+    var base = p.basenameWithoutExtension(archivePath);
+    if (base.isEmpty || base == '.' || base == '..') base = 'archive';
+    var candidate = p.join(destinationDir, base);
+    var n = 1;
+    while (true) {
+      FileSystemEntityType type;
+      try {
+        type = FileSystemEntity.typeSync(candidate);
+      } catch (_) {
+        // 受限/不可探测路径：维持原候选，交给后续写入链路处理。
+        return candidate;
+      }
+      if (type == FileSystemEntityType.notFound ||
+          type == FileSystemEntityType.directory) {
+        return candidate;
+      }
+      candidate = p.join(destinationDir, '$base ($n)');
+      n++;
+    }
+  }
+
   /// Creates an archive or multiple separate archives.
   static Future<void> createArchive({
     required List<String> sourcePaths,
@@ -721,7 +754,7 @@ class ArchiveService {
           shouldCreateFolder = true;
         }
         if (shouldCreateFolder) {
-          destDir = p.join(destinationDir, p.basenameWithoutExtension(archivePath));
+          destDir = uniqueExtractFolderPath(destinationDir, archivePath);
           Directory(destDir).createSync(recursive: true);
         }
       }

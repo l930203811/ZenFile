@@ -6675,6 +6675,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "附近设备",
+  "quick_transfer_pair_show": "生成配对码",
+  "quick_transfer_pair_scan": "扫描配对码",
+  "quick_transfer_pair_hint": "让对方用扫一扫扫描此码，即可自动配对直连",
+  "quick_transfer_pair_invalid": "配对码无效或已过期，请重新生成",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -9154,6 +9158,14 @@
   "netdisk_unsupported": "该网盘暂不支持此操作",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "快传二维码",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "发送原文件，不脱敏；生成二维码后让对方扫码接收，适合大文件/文件夹",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "普通分享",
   "@share_normal_share": {

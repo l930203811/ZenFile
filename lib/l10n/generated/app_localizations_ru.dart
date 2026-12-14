@@ -6496,6 +6496,20 @@ class L10nRu extends L10n {
   String get quick_transfer_nearby_devices => 'Ближайшие устройства';
 
   @override
+  String get quick_transfer_pair_show => 'Показать код сопряжения';
+
+  @override
+  String get quick_transfer_pair_scan => 'Сканировать код сопряжения';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Пусть другое устройство отсканирует этот код для автоматического сопряжения';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Недействительный или устаревший код сопряжения. Создайте новый.';
+
+  @override
   String get quick_transfer_scanning => 'Поиск ближайших устройств…';
 
   @override
@@ -8851,6 +8865,13 @@ class L10nRu extends L10n {
   @override
   String get netdisk_unsupported =>
       'Данная операция не поддерживается для этого облачного диска';
+
+  @override
+  String get share_quick_transfer => 'QR быстрой передачи';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Отправить исходные файлы без изменений; показать QR-код для сканирования получателем. Для больших файлов/папок';
 
   @override
   String get share_normal_share => 'Обычная отправка';

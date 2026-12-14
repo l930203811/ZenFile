@@ -10532,6 +10532,29 @@ class FileManagerProvider extends ChangeNotifier {
         //   执行 mv/cp 必然失败。目标在此类设备上通常已获 SAF 树授权（浏览层同源），
         //   改走 SAF 写入通道（DocumentsContract 建目/写文件）。/data 等系统受限路径
         //   的 SAF 树不可授权，不进此分支、维持原 shell 行为。
+        // ★ 无授权变体写入（与「从受限目录复制出来」同源）：无 root/Shizuku
+        //   时先用零宽 / '/./' 变体把普通源直写进受限目标，无需任何 SAF 授权。
+        //   成功即收尾返回；失败（已修补内核等设备）再走下方 SAF 授权链路。
+        if (legacyResolvedRoot == null &&
+            _isRestrictedAndroidPath(currentPath)) {
+          // 变体链路自行管理 progressNotifier / _isPasting；返回 false 表示
+          // 一项都没写进去（已修补内核等情况），继续下方 SAF 授权兜底。
+          final variantWritten =
+              await _pasteLocalIntoRestrictedViaVariants(context);
+          if (variantWritten) {
+            if (clearAfterPaste) {
+              _clearActiveClipboard();
+            }
+            activeTab.isLoading = false;
+            await loadDirectory(
+              currentPath,
+              showLoading: false,
+              clearCache: true,
+            );
+            notifyListeners();
+            return;
+          }
+        }
         if (legacyResolvedRoot == null &&
             _isRestrictedAndroidPath(currentPath) &&
             await SafAndroidDataService.ensureTreeForPath(currentPath)) {
@@ -10931,10 +10954,24 @@ class FileManagerProvider extends ChangeNotifier {
           bool shouldProcess = true;
 
           // Check if there is a conflict
-          final destExists =
-              FileSystemEntity.typeSync(destPath) !=
-              FileSystemEntityType.notFound;
-          if (destExists) {
+          final destType = FileSystemEntity.typeSync(destPath);
+          final destExists = destType != FileSystemEntityType.notFound;
+          if (destExists &&
+              isDir != (destType == FileSystemEntityType.directory)) {
+            // 同名但类型不同（文件夹 → 已存在文件，或文件 → 已存在文件夹）：
+            // 文件系统里两者共用同一个目录项，真正“同名共存”不可能，但也不该
+            // 弹「文件已存在」这种误导性冲突框。直接自动避让成 `名字 (1)`，
+            // 与其它文件管理器的静默处理一致；后续同目录条目同步改路径。
+            finalDestPath = _getUniquePath(destPath, isDir);
+            if (isDir) {
+              _updateSubsequentDestPaths(
+                itemsToProcess,
+                i + 1,
+                destPath,
+                finalDestPath,
+              );
+            }
+          } else if (destExists) {
             ConflictDialogResponse? response;
             ConflictResult? resolution = cachedResolution;
 
@@ -11501,9 +11538,14 @@ class FileManagerProvider extends ChangeNotifier {
       try {
         String destPath = p.join(currentPath, name);
         final destType = FileSystemEntity.typeSync(destPath);
-        if (destType != FileSystemEntityType.notFound) {
-          // 冲突语义与主链路一致：弹同名对话框。源受限 stat 不可用，
-          // keepBoth/rename 的避让类型按目标既有条目判定。
+        final srcType = await _typeViaNoAuthVariants(srcPath);
+        final srcIsDir = srcType == FileSystemEntityType.directory;
+        if (destType != FileSystemEntityType.notFound &&
+            srcIsDir != (destType == FileSystemEntityType.directory)) {
+          // 同名但类型不同：静默避让，不弹误导性的「文件已存在」。
+          destPath = _getUniquePath(destPath, srcIsDir);
+        } else if (destType != FileSystemEntityType.notFound) {
+          // 冲突语义与主链路一致：弹同名对话框。
           ConflictDialogResponse? response;
           if (context.mounted) {
             response = await ConflictDialog.show(
@@ -11522,13 +11564,13 @@ class FileManagerProvider extends ChangeNotifier {
           } else if (resolution == ConflictResult.keepBoth) {
             destPath = _getUniquePath(
               destPath,
-              destType == FileSystemEntityType.directory,
+              srcIsDir,
             );
           } else if (resolution == ConflictResult.rename) {
             final customName = response?.customName ?? name;
             destPath = _getUniquePath(
               p.join(p.dirname(destPath), customName),
-              destType == FileSystemEntityType.directory,
+              srcIsDir,
             );
           }
           // overwrite：直接落盘（File.copy 截断写 / 目录合并）。
@@ -11622,9 +11664,14 @@ class FileManagerProvider extends ChangeNotifier {
       try {
         String destPath = p.join(currentPath, name);
         final destType = FileSystemEntity.typeSync(destPath);
-        if (destType != FileSystemEntityType.notFound) {
-          // 冲突语义与主链路一致：弹同名对话框。源受限 stat 不可用，
-          // keepBoth/rename 的避让类型按目标既有条目判定。
+        final srcType = await _typeViaNoAuthVariants(srcPath);
+        final srcIsDir = srcType == FileSystemEntityType.directory;
+        if (destType != FileSystemEntityType.notFound &&
+            srcIsDir != (destType == FileSystemEntityType.directory)) {
+          // 同名但类型不同：静默避让，不弹误导性的「文件已存在」。
+          destPath = _getUniquePath(destPath, srcIsDir);
+        } else if (destType != FileSystemEntityType.notFound) {
+          // 冲突语义与主链路一致：弹同名对话框。
           ConflictDialogResponse? response;
           if (context.mounted) {
             response = await ConflictDialog.show(
@@ -11643,13 +11690,13 @@ class FileManagerProvider extends ChangeNotifier {
           } else if (resolution == ConflictResult.keepBoth) {
             destPath = _getUniquePath(
               destPath,
-              destType == FileSystemEntityType.directory,
+              srcIsDir,
             );
           } else if (resolution == ConflictResult.rename) {
             final customName = response?.customName ?? name;
             destPath = _getUniquePath(
               p.join(p.dirname(destPath), customName),
-              destType == FileSystemEntityType.directory,
+              srcIsDir,
             );
           }
           // overwrite：直接落盘（原生 FileOutputStream 截断写 / 目录合并）
@@ -11706,6 +11753,108 @@ class FileManagerProvider extends ChangeNotifier {
     _shouldScrollToHighlight = true;
     // 粘贴产物主动触发系统媒体扫描（普通 File I/O 写入不会自动进相册索引）。
     unawaited(MediaScannerService.scanPaths(finalTopLevelDestPaths));
+  }
+
+  /// 无授权变体模式：把普通剪贴板条目写入受限目标目录（Android/{data,obb}）。
+  ///
+  /// 与「受限源复制出来」的 [_pasteRestrictedAndroidViaVariants] 互为镜像：
+  /// 那条路把变体施加在**源**侧，这里施加在**目标**侧。无需 root/Shizuku/SAF，
+  /// 仅靠内核 case-fold 忽略零宽字符的特性直写（已修补内核的设备全失败，
+  /// 由调用方回退 SAF / 报错）。文件=覆盖写；目录=整树合并写入。剪切成功后
+  /// 删除普通源（失败不中断，与既有 SAR 链路一致）。
+  /// 返回 true 表示至少成功写入一项，调用方据此决定是否跳过 SAF 兜底。
+  Future<bool> _pasteLocalIntoRestrictedViaVariants(
+    BuildContext context,
+  ) async {
+    final cutSources = _isCut
+        ? List<String>.from(_clipboardPaths)
+        : const <String>[];
+    final List<String> finalTopLevelDestPaths = [];
+    Object? failure;
+    bool cancelled = false;
+    final total = _clipboardPaths.length;
+    final cleanDestDir = stripRestrictedVariantMarkers(currentPath);
+
+    for (int i = 0; i < total; i++) {
+      final srcPath = _clipboardPaths[i];
+      if (_isOperationCancelled) {
+        cancelled = true;
+        break;
+      }
+      final name = p.basename(srcPath);
+      progressNotifier.value = FileOperationProgress(
+        totalFiles: total,
+        currentFileIndex: i + 1,
+        currentFileName: name,
+        percentage: total > 0 ? i / total : 0,
+        speedMBs: 0.0,
+        eta: Duration.zero,
+        totalBytes: 1,
+        bytesProcessed: 0,
+      );
+      try {
+        final destPath = p.join(cleanDestDir, name);
+        bool ok;
+        if (_isCut) {
+          // 剪切：先试同卷 rename（零拷贝），失败再退整树复制。
+          ok = await tryRenameToRestrictedVariant(srcPath, destPath);
+          if (!ok) {
+            ok = await tryWriteTreeToRestrictedVariant(srcPath, destPath);
+            if (ok) {
+              // 复制成功后删除普通源，保持「剪切」语义。
+              try {
+                final st = await FileSystemEntity.type(srcPath);
+                if (st == FileSystemEntityType.directory) {
+                  await Directory(srcPath).delete(recursive: true);
+                } else if (st != FileSystemEntityType.notFound) {
+                  await File(srcPath).delete();
+                }
+              } catch (delErr) {
+                debugPrint('[ZenFile] 变体剪切源删除失败: $delErr');
+              }
+            }
+          }
+        } else {
+          ok = await tryWriteTreeToRestrictedVariant(srcPath, destPath);
+        }
+        if (!ok) {
+          throw Exception('Variant write failed: $srcPath -> $destPath');
+        }
+        finalTopLevelDestPaths.add(destPath);
+      } catch (e) {
+        failure = e;
+        break;
+      }
+    }
+
+    if (cutSources.isNotEmpty) {
+      MediaProvider.instance?.pruneDeletedMediaPaths(cutSources);
+    }
+    if (failure != null && !cancelled && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(L10n.of(context).e1(failure)),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+    if (context.mounted && failure == null && !cancelled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isCut
+                ? L10n.of(context).msg05d3c93c
+                : L10n.of(context).msgb7e3a1c2,
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+    progressNotifier.value = null;
+    _isPasting = false;
+    unawaited(MediaScannerService.scanPaths(finalTopLevelDestPaths));
+    return finalTopLevelDestPaths.isNotEmpty;
   }
 
   /// 纯 SAF 模式：把普通剪贴板条目写入受限目标目录（Android/{data,obb} 树内，
@@ -14425,31 +14574,29 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   String _getUniquePath(String destPath, bool isDir) {
-    if (isDir) {
-      if (!Directory(destPath).existsSync()) return destPath;
-      int counter = 1;
-      String parent = p.dirname(destPath);
-      String base = p.basename(destPath);
-      while (true) {
-        final candidate = p.join(parent, '$base ($counter)');
-        if (!Directory(candidate).existsSync()) {
-          return candidate;
-        }
-        counter++;
+    // 文件和文件夹共用同一个目录项命名空间：避让时必须检查**任意类型**的
+    // 同名条目。旧实现 isDir=true 只看 Directory(...).existsSync()，
+    // 目标上是同名「文件」时会原样返回 destPath ⇒ 点「保留两者」仍然撞名。
+    bool occupied(String candidate) {
+      try {
+        return FileSystemEntity.typeSync(candidate) !=
+            FileSystemEntityType.notFound;
+      } catch (_) {
+        return false;
       }
-    } else {
-      if (!File(destPath).existsSync()) return destPath;
-      int counter = 1;
-      String parent = p.dirname(destPath);
-      String ext = p.extension(destPath);
-      String base = p.basenameWithoutExtension(destPath);
-      while (true) {
-        final candidate = p.join(parent, '$base ($counter)$ext');
-        if (!File(candidate).existsSync()) {
-          return candidate;
-        }
-        counter++;
-      }
+    }
+
+    if (!occupied(destPath)) return destPath;
+    int counter = 1;
+    final parent = p.dirname(destPath);
+    // 文件保留扩展名位置（`a.apk` → `a (1).apk`）；文件夹整体加后缀
+    // （`a.apk/` → `a.apk (1)/`），与原行为一致。
+    final ext = isDir ? '' : p.extension(destPath);
+    final base = isDir ? p.basename(destPath) : p.basenameWithoutExtension(destPath);
+    while (true) {
+      final candidate = p.join(parent, '$base ($counter)$ext');
+      if (!occupied(candidate)) return candidate;
+      counter++;
     }
   }
 
@@ -15231,11 +15378,23 @@ class FileManagerProvider extends ChangeNotifier {
           tag: 'createFolder',
         );
       } else if (isRestrictedPath(currentPath)) {
-        await RootShizukuService.createFolder(
+        // 干净的 /Android/data 路径下 dart:io mkdir 被 FUSE 拒绝，shell/SAF
+        // 在无特权设备上同样失败（用户截图中的「两者均不可写」）。改用与
+        // 「粘贴进受限目录」同源的零宽变体通道；失败才回退 shell/SAF。
+        final variantName = await tryCreateEntryViaRestrictedVariants(
           currentPath,
           finalName,
-          useRoot: useRootMode,
+          isDirectory: true,
         );
+        if (variantName != null) {
+          finalName = variantName;
+        } else {
+          await RootShizukuService.createFolder(
+            currentPath,
+            finalName,
+            useRoot: useRootMode,
+          );
+        }
       } else {
         final newPath = p.join(currentPath, finalName);
         await Directory(newPath).create();
@@ -15308,11 +15467,20 @@ class FileManagerProvider extends ChangeNotifier {
           tag: 'createFile',
         );
       } else if (isRestrictedPath(currentPath)) {
-        await RootShizukuService.createFile(
+        final variantName = await tryCreateEntryViaRestrictedVariants(
           currentPath,
           finalName,
-          useRoot: useRootMode,
+          isDirectory: false,
         );
+        if (variantName != null) {
+          finalName = variantName;
+        } else {
+          await RootShizukuService.createFile(
+            currentPath,
+            finalName,
+            useRoot: useRootMode,
+          );
+        }
       } else {
         final newPath = p.join(currentPath, finalName);
         await File(newPath).create();
@@ -15737,6 +15905,9 @@ class FileManagerProvider extends ChangeNotifier {
     String path, {
     List<String>? siblingPaths,
     List<String>? siblingNames,
+    // 受限目录临时副本专用：跳过「同目录播放列表」收集。列表里是干净受限
+    // 路径，逐个做加密探测会在 Navigator.push 之前抛错（点击无响应）。
+    bool includeSiblingPlaylist = true,
   }) async {
     // 保存原始路径（用于播放列表索引查找），然后对加密文件进行解密/流式处理
     final originalPath = path;
@@ -15838,19 +16009,27 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (mimeType.startsWith('video/')) {
       if (!context.mounted) return true;
-      final folderVideoItems = activeTab.currentFiles
-          .where(
-            (f) =>
-                !f.isDirectory &&
-                (lookupMimeType(f.displayPath)?.startsWith('video/') == true ||
-                    FileUtils.isVideo(f.displayPath)),
-          )
-          .toList();
+      final folderVideoItems = includeSiblingPlaylist
+          ? activeTab.currentFiles
+              .where(
+                (f) =>
+                    !f.isDirectory &&
+                    (lookupMimeType(f.displayPath)?.startsWith('video/') ==
+                            true ||
+                        FileUtils.isVideo(f.displayPath)),
+              )
+              .toList()
+          : <FileItemModel>[];
       final folderVideoFiles = folderVideoItems.map((f) => f.path).toList();
-      // 对播放列表中的加密文件也进行解密
+      // 对播放列表中的加密文件也进行解密。受限干净路径的首步 File.exists
+      // 会抛 PathAccessException，这里逐个兜底，避免整个打开链中断。
       final decryptedVideoFiles = <String>[];
       for (final vp in folderVideoFiles) {
-        decryptedVideoFiles.add(await _decryptCryptFileIfNeeded(vp));
+        try {
+          decryptedVideoFiles.add(await _decryptCryptFileIfNeeded(vp));
+        } catch (_) {
+          decryptedVideoFiles.add(vp);
+        }
       }
       int initialIndex = folderVideoFiles.indexOf(originalPath);
       if (initialIndex == -1) initialIndex = 0;
@@ -15879,22 +16058,28 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (mimeType.startsWith('audio/')) {
       if (!context.mounted) return true;
-      final folderAudioFiles = activeTab.currentFiles
-          .where(
-            (f) =>
-                !f.isDirectory &&
-                (lookupMimeType(
-                          FileUtils.stripImAppendedSuffix(f.path),
-                        )?.startsWith('audio/') ==
-                        true ||
-                    FileUtils.isAudio(f.path)),
-          )
-          .toList();
+      final folderAudioFiles = includeSiblingPlaylist
+          ? activeTab.currentFiles
+              .where(
+                (f) =>
+                    !f.isDirectory &&
+                    (lookupMimeType(
+                              FileUtils.stripImAppendedSuffix(f.path),
+                            )?.startsWith('audio/') ==
+                            true ||
+                        FileUtils.isAudio(f.path)),
+              )
+              .toList()
+          : <FileItemModel>[];
 
-      // 对播放列表中的加密文件也进行解密
+      // 对播放列表中的加密文件也进行解密（受限路径逐项兜底，同上）。
       final decryptedAudioPaths = <String>[];
       for (final f in folderAudioFiles) {
-        decryptedAudioPaths.add(await _decryptCryptFileIfNeeded(f.path));
+        try {
+          decryptedAudioPaths.add(await _decryptCryptFileIfNeeded(f.path));
+        } catch (_) {
+          decryptedAudioPaths.add(f.path);
+        }
       }
 
       List<SongModel>? allSongs;
@@ -16854,6 +17039,12 @@ class FileManagerProvider extends ChangeNotifier {
   /// 本地路径是否触达加密内容，需要会话解锁闸门（远程路径忽略）。
   Future<bool> _needsLocalCryptAccess(String path) async {
     if (path.startsWith('remote://') || path.startsWith('http')) return false;
+    // 受限目录（其它应用 Android/{data,obb}）在 app 进程里连 stat 都会被
+    // FUSE 拒绝（errno 13），下面第一句 File(path).exists() 直接抛异常 →
+    // openFile 在建立临时副本之前就中断，表现为「点击文件毫无反应」。
+    // 加密挂载点不可能建在受限区，直接按明文放行；真实读写由 openFile 的
+    // 受限临时副本链路负责。
+    if (_isRestrictedAndroidPath(path)) return false;
     // ⚠️ 顺序至关重要：必须先判「真实存在且非加密的本地明文文件」。
     // 原地加密会把父目录（甚至存储根目录）登记进「加密目录登记表」，
     // _appendRecordedDirMounts 据此构造的挂载点 containsPath 会命中该目录下
@@ -17613,6 +17804,10 @@ class FileManagerProvider extends ChangeNotifier {
         !path.startsWith('http') &&
         FileUtils.isArchive(path) &&
         !activeTab.isRemote &&
+        // 受限路径下 Dart IO 的 existsSync 会抛 errno 13，不能在这里探测；
+        // 同时也不该把干净受限路径直接交给 zip 虚拟视图，先按普通文件走
+        // 下方的临时副本链路。
+        !_isRestrictedAndroidPath(path) &&
         File(path).existsSync();
     if (isLocalArchive) {
       final archiveExt = FileUtils.effectiveExtensionWithDot(path);
@@ -18263,7 +18458,17 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    if (isRestrictedPath(path) && !FileUtils.isTextOrCode(path)) {
+    // 受限目录（Android/{data,obb}）里的文件无法被本 app 的 Dart IO / 外部
+    // 应用按干净路径打开（FUSE 拦截 errno 13），必须先拷到普通目录的临时文件
+    // 再把 targetPath 换成临时副本。所有格式（含文本/代码、音视频）统一走这里。
+    // ⚠️ 复制通道优先级：先用「无授权直访」变体（与「从受限目录复制出去」
+    //    完全同源，真机已验证可用），再回退 shell/SAF —— 纯 Shizuku 下 shell
+    //    cp 常写出 0 字节却返回成功，只看 existsSync 会把空文件交给播放器，
+    //    症状同样是「点了没反应」。因此两条通道都要按内容长度复核。
+    var restrictedTempReady = false;
+    if (isRestrictedPath(path)) {
+      Object? copyFailure;
+      debugPrint('[ZenFile][RestrictedOpen] tap path=$path');
       try {
         final tempDir = Directory('/storage/emulated/0/.nfile_temp');
         if (!tempDir.existsSync()) {
@@ -18273,27 +18478,92 @@ class FileManagerProvider extends ChangeNotifier {
           tempDir.path,
           'temp_restricted_${DateTime.now().millisecondsSinceEpoch}_${p.basename(path)}',
         );
-        var shellCopied = false;
-        try {
-          await RootShizukuService.copyItem(
-            path,
-            tempPath,
-            useRoot: activeTab.useRootMode,
-          );
-          shellCopied = File(tempPath).existsSync();
-        } catch (e) {
-          debugPrint('Shell/SAF copy failed for restricted file: $e');
+        final tempFile = File(tempPath);
+        bool tempReady() {
+          try {
+            return tempFile.existsSync() && tempFile.lengthSync() > 0;
+          } catch (_) {
+            return false;
+          }
         }
-        // shell/SAF 通道不可用或失败时，回退零宽字符变体直拷（Dart IO）。
-        if (!shellCopied) {
-          await tryCopyViaRestrictedVariants(path, tempPath);
+
+        var copied = await _copyRestrictedViaNoAuthVariants(
+          stripRestrictedVariantMarkers(path),
+          tempPath,
+        );
+        if (copied && !tempReady()) copied = false;
+
+        if (!copied) {
+          // 变体不可达（内核已修补等）才走 shell/SAF；先清掉可能残留的空副本。
+          try {
+            if (tempFile.existsSync()) tempFile.deleteSync();
+          } catch (_) {}
+          try {
+            await RootShizukuService.copyItem(
+              path,
+              tempPath,
+              useRoot: activeTab.useRootMode,
+            );
+          } catch (e) {
+            copyFailure = e;
+            debugPrint('Shell/SAF copy failed for restricted file: $e');
+          }
         }
-        if (File(tempPath).existsSync()) {
+        if (tempReady()) {
           targetPath = tempPath;
+          restrictedTempReady = true;
+          debugPrint('[ZenFile][RestrictedOpen] temp copy ready: $tempPath');
+        } else {
+          copyFailure ??= '临时副本为空或不可读';
+          debugPrint('[ZenFile][RestrictedOpen] temp copy failed: $copyFailure');
         }
       } catch (e) {
+        copyFailure = e;
         debugPrint('Error creating temporary copy for restricted file: $e');
       }
+      if (targetPath == path && context.mounted) {
+        // 不再静默把干净受限路径交给查看器（那样只会「点击无响应」）。
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).e26('$copyFailure')),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    }
+
+    // 受限文件已在普通目录落地：这里直接按真实类型分派内置查看器。
+    // 通用链路的「打开方式 / 默认动作 / 加密探测」几步会拿原始受限 path 做
+    // 判定（或弹窗后静默 return），临时副本改写后容易出现「点了一下什么都没
+    // 发生」。受限区本就不可能有加密挂载点，跳过这段最稳。
+    if (restrictedTempReady && context.mounted) {
+      debugPrint('[ZenFile][RestrictedOpen] dispatch viewer: $targetPath');
+      final restrictedDefault = PreferencesService.getDefaultOpenAction(
+        FileUtils.effectiveExtensionWithDot(path),
+      );
+      if (openAction == 'external' ||
+          (restrictedDefault?.startsWith('external:') ?? false)) {
+        await openWithSystemChooser(
+          targetPath,
+          packageName: defaultExternalPkg,
+        );
+        return;
+      }
+      final opened = await _tryOpenBuiltInDirectly(
+        context,
+        targetPath,
+        includeSiblingPlaylist: false,
+      );
+      if (!opened) {
+        await openFileNatively(
+          context,
+          targetPath,
+          showTypePickerForUnknown: true,
+        );
+      }
+      return;
     }
 
     // 本地加密文件（音视频 / 图片除外）：先临时解密成磁盘上真实存在的文件。

@@ -6525,6 +6525,20 @@ class L10nFr extends L10n {
   String get quick_transfer_nearby_devices => 'Appareils à proximité';
 
   @override
+  String get quick_transfer_pair_show => 'Afficher le code d\'appariement';
+
+  @override
+  String get quick_transfer_pair_scan => 'Scanner le code d\'appariement';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Demandez à l\'autre appareil de scanner ce code pour vous apparier automatiquement';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Code d\'appariement invalide ou expiré. Veuillez en générer un nouveau.';
+
+  @override
   String get quick_transfer_scanning => 'Recherche d\'appareils à proximité…';
 
   @override
@@ -8903,6 +8917,13 @@ class L10nFr extends L10n {
   @override
   String get netdisk_unsupported =>
       'Opération non prise en charge pour ce disque réseau';
+
+  @override
+  String get share_quick_transfer => 'QR de partage rapide';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Envoie les fichiers d’origine tels quels ; affiche un QR code à scanner par le destinataire. Idéal pour les gros fichiers/dossiers';
 
   @override
   String get share_normal_share => 'Partage normal';

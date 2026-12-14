@@ -11548,6 +11548,30 @@ abstract class L10n {
   /// **'附近设备'**
   String get quick_transfer_nearby_devices;
 
+  /// No description provided for @quick_transfer_pair_show.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成配对码'**
+  String get quick_transfer_pair_show;
+
+  /// No description provided for @quick_transfer_pair_scan.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描配对码'**
+  String get quick_transfer_pair_scan;
+
+  /// No description provided for @quick_transfer_pair_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'让对方用扫一扫扫描此码，即可自动配对直连'**
+  String get quick_transfer_pair_hint;
+
+  /// No description provided for @quick_transfer_pair_invalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对码无效或已过期，请重新生成'**
+  String get quick_transfer_pair_invalid;
+
   /// Quick Transfer P2P: quick_transfer_scanning
   ///
   /// In zh, this message translates to:
@@ -15567,6 +15591,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'该网盘暂不支持此操作'**
   String get netdisk_unsupported;
+
+  /// Quick share via QR code title
+  ///
+  /// In zh, this message translates to:
+  /// **'快传二维码'**
+  String get share_quick_transfer;
+
+  /// Quick share sends original files, receiver scans QR
+  ///
+  /// In zh, this message translates to:
+  /// **'发送原文件，不脱敏；生成二维码后让对方扫码接收，适合大文件/文件夹'**
+  String get share_quick_transfer_hint;
 
   /// Share mode: share original files as-is
   ///

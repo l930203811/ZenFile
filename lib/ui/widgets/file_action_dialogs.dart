@@ -449,22 +449,30 @@ class FileActionDialogs {
     );
   }
 
-  /// 显示重命名输入对话框，并在检测到文件后缀名变更时提示用户确认。
+  /// 显示重命名输入对话框，并在检测到**文件**后缀名变更时提示用户确认。
   /// 返回最终确认的新名称；用户取消则返回 null。
+  ///
+  /// [sourcePath] 用于判断条目是否为目录：文件夹名里的 `.apk` 等只是名字的
+  /// 一部分，改名时不该弹「修改后缀名」警告（解压生成的
+  /// `app-arm64-v8a-release.apk/` 就是典型例子）。
   static Future<String?> showRenameDialog(
     BuildContext context, {
     required String currentName,
     required String title,
     required String hint,
     required String actionText,
+    String? sourcePath,
+    bool? isDirectory,
   }) async {
+    final isDir = isDirectory ?? _isDirectoryPathForRename(sourcePath);
     final newName = await showTextInputDialog(
       context,
       title: title,
       hint: hint,
       initialValue: currentName,
       actionText: actionText,
-      selectNameWithoutExtension: true,
+      // 目录名整体选中：点号可能只是名字的一部分，不该按「主名 + 扩展名」选。
+      selectNameWithoutExtension: !isDir,
     );
     if (newName == null || newName.isEmpty || newName == currentName) {
       return newName;
@@ -482,10 +490,9 @@ class FileActionDialogs {
       );
       return null;
     }
-    // 检测后缀名是否变更（针对文件，非目录）
-    final oldExt = _extractExtension(currentName);
-    final newExt = _extractExtension(newName);
-    // 目录通常无后缀或后缀无意义；仅当原文件名存在后缀且发生变更时提示
+    // 检测后缀名是否变更：仅针对文件。文件夹名里的点号不构成后缀。
+    final oldExt = isDir ? '' : _extractExtension(currentName);
+    final newExt = isDir ? '' : _extractExtension(newName);
     if (oldExt.isNotEmpty && oldExt.toLowerCase() != newExt.toLowerCase()) {
       final l10n = L10n.of(context);
       final confirmed = await showDialog<bool>(
@@ -520,6 +527,20 @@ class FileActionDialogs {
       }
     }
     return newName;
+  }
+
+  /// 重命名场景下判断路径是否目录：zip:// 虚拟目录带尾斜杠；本地路径做
+  /// 一次受保护的 isDirectorySync（远程/虚拟/受限路径探测失败按文件处理，
+  /// 最多是多问一次「修改后缀」，不会误改名）。
+  static bool _isDirectoryPathForRename(String? path) {
+    if (path == null || path.isEmpty) return false;
+    if (path.endsWith('/') || path.endsWith('\\')) return true;
+    if (path.contains('://') || path.startsWith('zip:')) return false;
+    try {
+      return FileSystemEntity.isDirectorySync(path);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 提取文件名后缀（不含点），无后缀返回空字符串

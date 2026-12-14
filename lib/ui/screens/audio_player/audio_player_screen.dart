@@ -1253,35 +1253,20 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
     // 异步加载歌词
     Future(() async {
-      // 1. 先尝试本地加载
-      final loaded = LyricParser.loadLyricForAudio(audioPath);
-
-      // 只应用最新一次加载的结果，避免切歌竞态覆盖
-      if (generation != _lyricsLoadGeneration) return;
-
-      if (loaded != null) {
-        final sanitized = _sanitizeLyrics(loaded.lyrics);
-        if (mounted) {
-          setState(() {
-            _lyrics = sanitized;
-            _isLoadingLyrics = false;
-          });
-          if (_desktopLyricEnabled) {
-            DesktopLyricController.instance.setLyrics(sanitized);
-          }
-        }
-        return;
-      }
-
-      // 1.5 本地 .lrc 未找到：尝试音频文件内嵌歌词。本地文件直接读标签区；
-      //     remote:// 虚拟路径经 RemoteClient.downloadRange 取文件头部
-      //     （FLAC/OGG/ID3/M4A-faststart 的歌词标签区都在文件头）后解析；
-      //     纯 http 流式地址无法按字节随机读，跳过。
+      // 1. 内嵌歌词优先：文件内置的同步歌词（USLT/SYLT/©lyr/LYRICS…）最贴合
+      //    原曲，且不会被此前「自动在线下载」留在同目录或映射里的 stale .lrc
+      //    盖掉。实测有用户因自动下载残留的 .lrc 而看不到本可正常识别的内嵌
+      //    歌词，故改为内嵌最优先。
+      //    纯 http 流式地址无法按字节随机读，跳过；remote:// 虚拟路径走
+      //    RemoteClient.downloadRange 取头部标签区。
       final isHttpStream = audioPath.startsWith('http');
       final isRemoteVirtual = audioPath.startsWith('remote://');
+      List<LyricLine>? embedded;
+      String diag = '';
+      // 内嵌歌词被判定为纯音乐占位时记下，后续跳过在线搜索（与原行为一致），
+      // 但仍允许本地 .lrc 兜底（用户可能放了一份真实本地歌词）。
+      bool embeddedPlaceholder = false;
       if (!isHttpStream) {
-        List<LyricLine>? embedded;
-        String diag = '';
         try {
           if (isRemoteVirtual) {
             embedded = await _extractRemoteEmbeddedLyrics(audioPath);
@@ -1312,19 +1297,27 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
         if (embedded != null && embedded.isNotEmpty) {
           final sanitized = _sanitizeLyrics(embedded);
-          if (mounted) {
-            setState(() {
-              _isLoadingLyrics = false;
-              if (sanitized != null) _lyrics = sanitized;
-            });
-            if (sanitized != null && _desktopLyricEnabled) {
-              DesktopLyricController.instance.setLyrics(sanitized);
+          if (sanitized != null) {
+            // 真实内嵌歌词：直接用，不再看本地 / 在线。
+            if (mounted) {
+              setState(() {
+                _isLoadingLyrics = false;
+                _lyrics = sanitized;
+              });
+              if (_desktopLyricEnabled) {
+                DesktopLyricController.instance.setLyrics(sanitized);
+              }
             }
+            return;
           }
-          // 内嵌歌词视为「有词」：即使被判定为纯音乐占位文本，
-          // 也不再走在线搜索，保持与本地 .lrc 命中时一致的行为。
-          if (sanitized != null) return;
-          if (_lyricsWerePlaceholder) return;
+          // 内嵌歌词被判定为纯音乐占位：视为「本曲无词」，仍允许本地 .lrc 兜底，
+          // 但不再走在线搜索（保持与原行为一致）。
+          embeddedPlaceholder = true;
+          if (_lyricsWerePlaceholder) {
+            // 已是占位状态，直接结束。
+            if (mounted) setState(() => _isLoadingLyrics = false);
+            return;
+          }
         } else if (mounted && !isRemoteVirtual) {
           // 未命中时把原因显示在歌词卡片下方，便于真机直接定位。
           final reason = EmbeddedLyricsService.diagnoseSync(audioPath);
@@ -1334,7 +1327,38 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         }
       }
 
-      // 2. 本地未找到歌词：「自动下载歌词」开关打开时在线搜索（逐字优先）。
+      // 2. 本地 .lrc：同名文件 / 已保存的映射。内嵌未命中或为占位时兜底。
+      final loaded = LyricParser.loadLyricForAudio(audioPath);
+      if (generation != _lyricsLoadGeneration) return;
+      if (loaded != null) {
+        final sanitized = _sanitizeLyrics(loaded.lyrics);
+        if (mounted) {
+          setState(() {
+            _lyrics = sanitized;
+            _isLoadingLyrics = false;
+          });
+          if (_desktopLyricEnabled) {
+            DesktopLyricController.instance.setLyrics(sanitized);
+          }
+        }
+        return;
+      }
+
+      // 3. 内嵌为纯音乐占位：跳过在线搜索，保持无歌词状态（用户仍可手动搜）。
+      if (embeddedPlaceholder) {
+        if (mounted && generation == _lyricsLoadGeneration) {
+          setState(() {
+            _lyrics = null;
+            _isLoadingLyrics = false;
+          });
+          if (_desktopLyricEnabled) {
+            DesktopLyricController.instance.setLyrics(null);
+          }
+        }
+        return;
+      }
+
+      // 4. 本地未找到歌词：「自动下载歌词」开关打开时在线搜索（逐字优先）。
       //    每首歌本次会话只试一次；关闭开关则保持无歌词状态（用户仍可手动搜）。
       //    入场时艺术家缺失的话，标签回退此刻可能已解析完成——补一次真实
       //    艺术家（不用 _lyricSearchMeta 重算：其内部走 context，跨 await 不安全）。

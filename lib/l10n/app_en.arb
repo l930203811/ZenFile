@@ -6390,6 +6390,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Nearby devices",
+  "quick_transfer_pair_show": "Show pair code",
+  "quick_transfer_pair_scan": "Scan pair code",
+  "quick_transfer_pair_hint": "Have the other device scan this code with Scan to pair automatically",
+  "quick_transfer_pair_invalid": "Invalid or expired pairing code. Please generate a new one.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8848,6 +8852,14 @@
   "netdisk_unsupported": "This operation is not supported for this netdisk",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "Quick Share QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Send original files as-is; show a QR code for the receiver to scan. Best for large files/folders",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Normal share",
   "@share_normal_share": {

@@ -6256,6 +6256,19 @@ class L10nKo extends L10n {
   String get quick_transfer_nearby_devices => '주변 기기';
 
   @override
+  String get quick_transfer_pair_show => '페어링 코드 표시';
+
+  @override
+  String get quick_transfer_pair_scan => '페어링 코드 스캔';
+
+  @override
+  String get quick_transfer_pair_hint => '다른 기기에서 스캔하면 자동으로 페어링됩니다';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      '페어링 코드가 유효하지 않거나 만료되었습니다. 다시 생성해 주세요.';
+
+  @override
   String get quick_transfer_scanning => '주변 기기 검색 중…';
 
   @override
@@ -8495,6 +8508,13 @@ class L10nKo extends L10n {
 
   @override
   String get netdisk_unsupported => '이 클라우드 드라이브에서는 이 작업을 지원하지 않습니다';
+
+  @override
+  String get share_quick_transfer => '퀵 공유 QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      '원본 파일을 그대로 전송합니다. QR 코드를 만들어 상대가 스캔해 받게 합니다. 대용량 파일/폴더에 적합';
 
   @override
   String get share_normal_share => '일반 공유';

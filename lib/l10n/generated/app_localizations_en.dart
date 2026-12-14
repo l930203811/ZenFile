@@ -6434,6 +6434,20 @@ class L10nEn extends L10n {
   String get quick_transfer_nearby_devices => 'Nearby devices';
 
   @override
+  String get quick_transfer_pair_show => 'Show pair code';
+
+  @override
+  String get quick_transfer_pair_scan => 'Scan pair code';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Have the other device scan this code with Scan to pair automatically';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Invalid or expired pairing code. Please generate a new one.';
+
+  @override
   String get quick_transfer_scanning => 'Scanning for nearby devices…';
 
   @override
@@ -8759,6 +8773,13 @@ class L10nEn extends L10n {
   @override
   String get netdisk_unsupported =>
       'This operation is not supported for this netdisk';
+
+  @override
+  String get share_quick_transfer => 'Quick Share QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Send original files as-is; show a QR code for the receiver to scan. Best for large files/folders';
 
   @override
   String get share_normal_share => 'Normal share';

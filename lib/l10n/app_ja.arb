@@ -6338,6 +6338,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "近くのデバイス",
+  "quick_transfer_pair_show": "ペアリングコードを表示",
+  "quick_transfer_pair_scan": "ペアリングコードを読み取る",
+  "quick_transfer_pair_hint": "もう一方の端末でスキャンすると自動的にペアリングします",
+  "quick_transfer_pair_invalid": "ペアリングコードが無効または期限切れです。再生成してください。",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8790,6 +8794,14 @@
   "netdisk_unsupported": "この操作はこのネットドライブではサポートされていません",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "クイック共有QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "元ファイルをそのまま送信。QRコードを表示して相手にスキャンしてもらいます。大容量ファイル/フォルダに最適",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "通常共有",
   "@share_normal_share": {

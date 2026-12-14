@@ -198,6 +198,15 @@ class QuickTransferService {
   Future<String?> getGroupOwnerAddress() async =>
       _channel.invokeMethod<String>('getGroupOwnerAddress');
 
+  /// 等待原生 P2P 设备地址（DNS-SD / 02:00 系列），最多 3 秒。
+  Future<String?> awaitP2pDeviceAddress() async =>
+      _channel.invokeMethod<String>('awaitP2pDeviceAddress');
+
+  /// 建组后等待 GO IP 就绪。原生侧会主动 requestConnectionInfo 并轮询，
+  /// 最多 4 秒，避免 createGroup 回调早于 CONNECTION_CHANGED 广播造成取空。
+  Future<String?> awaitGroupOwnerAddress() async =>
+      _channel.invokeMethod<String>('awaitGroupOwnerAddress');
+
   // ======================= 文件收集 =======================
 
   /// 收集文件/文件夹为扁平清单（含相对路径）。文件夹递归展开。

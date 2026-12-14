@@ -6154,6 +6154,18 @@ class L10nZh extends L10n {
   String get quick_transfer_nearby_devices => '附近设备';
 
   @override
+  String get quick_transfer_pair_show => '生成配对码';
+
+  @override
+  String get quick_transfer_pair_scan => '扫描配对码';
+
+  @override
+  String get quick_transfer_pair_hint => '让对方用扫一扫扫描此码，即可自动配对直连';
+
+  @override
+  String get quick_transfer_pair_invalid => '配对码无效或已过期，请重新生成';
+
+  @override
   String get quick_transfer_scanning => '正在扫描附近设备…';
 
   @override
@@ -8309,6 +8321,12 @@ class L10nZh extends L10n {
 
   @override
   String get netdisk_unsupported => '该网盘暂不支持此操作';
+
+  @override
+  String get share_quick_transfer => '快传二维码';
+
+  @override
+  String get share_quick_transfer_hint => '发送原文件，不脱敏；生成二维码后让对方扫码接收，适合大文件/文件夹';
 
   @override
   String get share_normal_share => '普通分享';
@@ -15064,6 +15082,18 @@ class L10nZhTw extends L10nZh {
   String get quick_transfer_nearby_devices => '附近裝置';
 
   @override
+  String get quick_transfer_pair_show => '產生配對碼';
+
+  @override
+  String get quick_transfer_pair_scan => '掃描配對碼';
+
+  @override
+  String get quick_transfer_pair_hint => '讓對方用掃一掃掃描此碼，即可自動配對直連';
+
+  @override
+  String get quick_transfer_pair_invalid => '配對碼無效或已過期，請重新產生';
+
+  @override
   String get quick_transfer_scanning => '正在掃描附近裝置…';
 
   @override
@@ -17218,6 +17248,12 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get netdisk_unsupported => '此網盤暫不支援此操作';
+
+  @override
+  String get share_quick_transfer => '快傳二維碼';
+
+  @override
+  String get share_quick_transfer_hint => '傳送原檔，不去敏；產生二維碼後讓對方掃碼接收，適合大檔案/資料夾';
 
   @override
   String get share_normal_share => '一般分享';

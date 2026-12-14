@@ -6517,6 +6517,20 @@ class L10nEs extends L10n {
   String get quick_transfer_nearby_devices => 'Dispositivos cercanos';
 
   @override
+  String get quick_transfer_pair_show => 'Mostrar código de emparejamiento';
+
+  @override
+  String get quick_transfer_pair_scan => 'Escanear código de emparejamiento';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Pide al otro dispositivo que escanee este código para emparejarse automáticamente';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Código de emparejamiento inválido o caducado. Genera uno nuevo.';
+
+  @override
   String get quick_transfer_scanning => 'Buscando dispositivos cercanos…';
 
   @override
@@ -8883,6 +8897,13 @@ class L10nEs extends L10n {
 
   @override
   String get netdisk_unsupported => 'Operación no compatible con este disco';
+
+  @override
+  String get share_quick_transfer => 'QR de envío rápido';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Envía los archivos originales sin cambios; muestra un QR para que el receptor lo escanee. Ideal para archivos/carpetas grandes';
 
   @override
   String get share_normal_share => 'Compartir normal';

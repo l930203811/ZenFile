@@ -6334,6 +6334,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Ближайшие устройства",
+  "quick_transfer_pair_show": "Показать код сопряжения",
+  "quick_transfer_pair_scan": "Сканировать код сопряжения",
+  "quick_transfer_pair_hint": "Пусть другое устройство отсканирует этот код для автоматического сопряжения",
+  "quick_transfer_pair_invalid": "Недействительный или устаревший код сопряжения. Создайте новый.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8786,6 +8790,14 @@
   "netdisk_unsupported": "Данная операция не поддерживается для этого облачного диска",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "QR быстрой передачи",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Отправить исходные файлы без изменений; показать QR-код для сканирования получателем. Для больших файлов/папок",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Обычная отправка",
   "@share_normal_share": {

@@ -5,13 +5,16 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 import '../../core/icon_fonts/broken_icons.dart';
+import '../../services/quick_transfer_pair.dart';
 import '../../services/quick_transfer_service.dart';
 import '../../services/preferences_service.dart';
 import '../../providers/file_manager_provider.dart';
 import '../screens/internal_file_picker_screen.dart';
+import '../screens/qr_scanner_screen.dart';
 import '../widgets/circled_back_button.dart';
 
 /// 快传页面：基于 WiFi Direct (P2P) 的点对点直传，参考 ES 快传 / QQ 面对面快传。
@@ -24,7 +27,22 @@ import '../widgets/circled_back_button.dart';
 ///   SocketReader 被持久接收循环独占，发送响应经内部 [_pending] 转交）；
 /// - 因此页面不再有「发送/接收」切换，统一展示：设备名 → 附近设备 → 发送区 → 接收区。
 class QuickTransferScreen extends StatefulWidget {
-  const QuickTransferScreen({super.key});
+  const QuickTransferScreen({
+    super.key,
+    this.pairPayload,
+    this.initialSendPaths,
+    this.autoShowPairQr = false,
+  });
+
+  /// 扫一扫识别到的快传配对码。非空时进页即自动完成 P2P 配对连接。
+  final String? pairPayload;
+
+  /// 从「分享 → 快传二维码」进入时预置的发送文件（原始路径，不脱敏）。
+  /// 连接就绪后自动发送一次，接收端仍走确认弹窗。
+  final List<String>? initialSendPaths;
+
+  /// 进入后自动生成并展示配对二维码（配合 [initialSendPaths] 使用）。
+  final bool autoShowPairQr;
 
   @override
   State<QuickTransferScreen> createState() => _QuickTransferScreenState();
@@ -73,6 +91,21 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
   String? _error;
   bool _permissionGranted = false;
 
+  /// 当前待处理的配对码：可能来自扫码页回传，也可能由深链参数进入。
+  String? _pairPayload;
+
+  /// 二维码配对弹窗是否正在显示。对方扫码连入后据此自动关闭弹窗，
+  /// 直接进入等待页，无需用户点「确定」。
+  bool _pairQrDialogVisible = false;
+
+  /// 扫码配对诊断信息。云电脑环境无法 adb logcat，配对失败时把
+  /// 「目标是否发现 / 原始异常(含 reason=N)」显示在错误面板，便于截图反馈。
+  String? _pairDiag;
+
+  /// 「分享 → 快传二维码」预置的发送路径；连接就绪后自动发送一次。
+  List<String>? _pendingAutoSendPaths;
+  bool _autoSendTriggered = false;
+
   StreamSubscription<List<PeerDevice>>? _peersSub;
   StreamSubscription<P2pConnectionState>? _connSub;
 
@@ -94,15 +127,44 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
     }
     _deviceName = await _svc.getDeviceName();
     _receiveDir = PreferencesService.getQuickTransferReceivePath();
-    await _checkPermission();
+    // 权限不再进入页面就申请：只有用户点「附近设备」或扫码配对时才请求。
+    // 订阅必须先于配对 connect：原生 connected 广播若在订阅前发出就丢了。
     _peersSub = _svc.peersStream.listen((p) {
-      if (mounted) setState(() => _peers = p);
+      if (!mounted) return;
+      setState(() {
+        _peers = p;
+        // 二维码生成端从未点过设备名 / 扫码，_connectingPeer 一直是 null，
+        // 导致附近列表按钮与发送区目标都退化成「已连接」而无对端名。
+        // 连接建立后从发现列表补齐对端（优先 status=CONNECTED 的条目）。
+        if (_conn.connected && _connectingPeer == null && p.isNotEmpty) {
+          _connectingPeer = p.firstWhere(
+            (e) => e.status == 2,
+            orElse: () => p.first,
+          );
+        }
+      });
     });
     _connSub = _svc.connectionStream.listen((c) async {
       if (!mounted) return;
-      setState(() => _conn = c);
-      if (c.connected && c.groupOwnerAddress != null) {
-        _goIp = c.groupOwnerAddress;
+      setState(() {
+        _conn = c;
+        if (c.groupOwnerAddress != null) _goIp = c.groupOwnerAddress;
+        // 同上：connected 广播可能早于 peers 更新，这里也尝试补齐一次。
+        if (c.connected && _connectingPeer == null && _peers.isNotEmpty) {
+          _connectingPeer = _peers.firstWhere(
+            (e) => e.status == 2,
+            orElse: () => _peers.first,
+          );
+        }
+      });
+      // 注意：connected 但 GO IP 尚未填充是常见时序，不能再按 groupOwnerAddress
+      // 是否为空来判断断连，否则会把刚建立的连接误拆掉。
+      if (c.connected) {
+        // 对方扫码连入后，自动生成端关闭二维码弹窗，无需再点「确定」。
+        if (_pairQrDialogVisible && context.mounted) {
+          _pairQrDialogVisible = false;
+          Navigator.of(context, rootNavigator: true).pop();
+        }
         // WiFi Direct 的一方 connect 会把另一方也拉入 P2P 组（系统机制），
         // 所以双方都会收到 connected 广播。为了实现「双方都必须在 UI 上
         // 点连接」的体验，只有本机也点过连接（_iClickedConnect）时，才建
@@ -117,6 +179,20 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
         _waitingPeerClick = false;
       }
     });
+    _pairPayload = widget.pairPayload;
+    // 分享入口预置的发送文件：仅记录，等 P2P 握手成功、socket 就绪后自动发送。
+    final initial = widget.initialSendPaths;
+    if (initial != null && initial.isNotEmpty) {
+      _pendingAutoSendPaths = List<String>.from(initial);
+      if (mounted) setState(() => _selectedPaths = List<String>.from(initial));
+    }
+    if (_pairPayload != null) {
+      await _handlePairPayload();
+    }
+    // 生成端：进页即自动展示配对二维码（分享场景无需用户再点按钮）。
+    if (widget.autoShowPairQr && _pairPayload == null && mounted) {
+      await _showPairQr();
+    }
     if (mounted) setState(() {});
   }
 
@@ -154,6 +230,253 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
       _radarController?.stop();
       _sweepController?.stop();
     }
+  }
+
+  /// 扫码配对：把 zenfile:// 深链接管为现有 P2P connect 链路。
+  /// 对端已建组并在等握手，因此这里只需发原生 connect，后续由
+  /// connectionStream 驱动 socket 建立与双向 peer_ready 握手。
+  Future<void> _handlePairPayload() async {
+    final payload = _pairPayload;
+    if (payload == null) return;
+    final pair = QuickTransferPair.tryParse(payload);
+    if (pair == null || pair.isExpired) {
+      if (mounted) {
+        setState(() => _error = L10n.of(context).quick_transfer_pair_invalid);
+      }
+      return;
+    }
+    // 扫码是用户主动动作，此刻申请附近设备权限符合预期。
+    if (!await _svc.ensurePermission()) {
+      if (mounted) {
+        setState(() => _error = L10n.of(context).quick_transfer_permission_required);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _permissionGranted = true;
+      _iClickedConnect = true;
+      _connectingPeer = PeerDevice(
+        address: pair.deviceAddress,
+        name: pair.name,
+        status: 0,
+      );
+      _error = null;
+      _pairDiag = null;
+      _busy = true;
+    });
+    var targetFound = false;
+    var peersBrief = 'none';
+    try {
+      await _svc.disconnect();
+      await Future.delayed(const Duration(milliseconds: 300));
+
+      // 和「附近设备」链路一致：先发现（让本机可被对端看到），再 connect。
+      // 生成端已改为不预建组、同样处于 discovery，双方能互相发现；connect
+      // 由系统协商 GO，双方收到 connected 广播后各自建 socket 握手。
+      await _svc.startDiscovery();
+
+      // 关键：原生 connect 要求目标已在本机 peers 列表里。真机诊断
+      // `targetFound=false / reason=0` 说明二维码里的 P2P 地址与系统实际
+      // 发现的地址对不上（Android 的 P2P MAC 可能随机化 / 与 WiFi MAC 不同）。
+      // 改为三级匹配：地址 → 设备名 → 附近仅一台时直连，全部用真实 peer 地址。
+      final target = pair.deviceAddress.toLowerCase();
+      final wantedName = pair.name.toLowerCase();
+      PeerDevice? matchedPeer;
+      for (var i = 0; i < 50; i++) {
+        if (!mounted) return;
+        // Android 的 discoverPeers 扫描一段时间会自动停；每 10 轮重新触发
+        // 一次，确保对端始终可被发现（最多约 20 秒）。
+        if (i > 0 && i % 10 == 0) {
+          await _svc.startDiscovery();
+        }
+        final peers = await _svc.getPeers();
+        // ① 地址精确匹配
+        try {
+          matchedPeer = peers.firstWhere(
+            (p) => p.address.toLowerCase() == target,
+          );
+          break;
+        } catch (_) {}
+        // ② 设备名匹配（二维码里的名字与 peers 里的名字一致）
+        try {
+          matchedPeer = peers.firstWhere(
+            (p) => p.name.toLowerCase() == wantedName ||
+                p.name.toLowerCase().contains(wantedName) ||
+                wantedName.contains(p.name.toLowerCase()),
+          );
+          break;
+        } catch (_) {}
+        // ③ 附近恰好只有一台设备：配对场景下基本就是对方
+        if (peers.length == 1) {
+          matchedPeer = peers.first;
+          break;
+        }
+        await Future.delayed(const Duration(milliseconds: 400));
+      }
+      targetFound = matchedPeer != null;
+      peersBrief = (await _svc.getPeers())
+          .map((p) => '${p.name}|${p.address}')
+          .join(', ');
+      debugPrint('[ZenFile][QuickPair] targetFound=$targetFound qr=${pair.deviceAddress}/${pair.name} peers=$peersBrief');
+      if (matchedPeer != null && mounted) {
+        // 诊断：把二维码地址与真实匹配地址都显示出来，便于核对。
+        _pairDiag = 'qr=${pair.deviceAddress}/${pair.name}\n'
+            'matched=${matchedPeer.address}/${matchedPeer.name}\n'
+            'peers=$peersBrief';
+        setState(() => _connectingPeer = matchedPeer);
+      }
+      await _svc.connect(matchedPeer?.address ?? pair.deviceAddress);
+    } catch (e) {
+      // 打出原始异常（含原生 CONNECT_FAILED 的 reason=N），否则会被
+      // _formatConnectError 转成友好文案而丢失，无法定位连接失败原因。
+      debugPrint('[ZenFile][QuickPair] connect exception=$e');
+      if (mounted) {
+        setState(() {
+          _error = _formatConnectError(e, context);
+          // 云电脑无法 adb，把诊断写进 UI 错误面板供截图反馈。
+          _pairDiag = 'targetFound=$targetFound\n'
+              'qr=${pair.deviceAddress}/${pair.name}\n'
+              'peers=$peersBrief\n'
+              'original=$e';
+          _busy = false;
+          _iClickedConnect = false;
+          _connectingPeer = null;
+        });
+      }
+    }
+  }
+
+  /// 生成配对码：本机建组成为 GO，二维码携带 P2P 地址与 GO IP。
+  /// 对端扫码后会自动连入，本机视为已点连接，直接进入等待握手。
+  Future<void> _showPairQr() async {
+    if (_busy || _conn.connected) return;
+    if (!await _svc.isWifiEnabled()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L10n.of(context).quick_transfer_wifi_required)),
+        );
+      }
+      return;
+    }
+    if (!await _svc.ensurePermission()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).quick_transfer_permission_required),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _svc.disconnect();
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (mounted) {
+        setState(() {
+          _permissionGranted = true;
+          _iClickedConnect = true;
+        });
+      }
+      // 关键：生成端不预先 createGroup。已成组的 GO 通常不会再出现在
+      // 对端的 peers 扫描结果里，扫码端就发现不了目标、connect 必然失败。
+      // 改为像「附近设备」那样持续 discoverPeers 让本机可被发现，由系统
+      // 在 connect 时协商 GO——这条链路已在「附近设备」里真机验证可用。
+      final ok = await _svc.startDiscovery();
+      if (!ok) throw Exception('startDiscovery failed');
+      // 二维码只需要本机的 P2P 设备地址（MAC），GO IP 由连接建立后系统
+      // 广播的 groupOwnerAddress 提供，无需在这里建组获取。
+      final address = await _svc.awaitP2pDeviceAddress();
+      if (address == null || address.isEmpty) {
+        throw Exception('p2p device address unavailable');
+      }
+      final name = _deviceName ?? await _svc.getDeviceName() ?? 'ZenFile';
+      final pair = QuickTransferPair(
+        name: name,
+        deviceAddress: address,
+        groupOwnerAddress: '',
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        nonce: DateTime.now().microsecondsSinceEpoch.toString(),
+      );
+      if (!mounted) return;
+      // 本机视为已点连接：对方扫码 connect 进来后，双方收到 connected
+      // 广播即各自建 socket + 双向握手（谁做 GO 由系统协商，两侧都支持）。
+      setState(() {
+        _permissionGranted = true;
+        _iClickedConnect = true;
+        _busy = false;
+        _error = null;
+      });
+      if (!mounted) return;
+      _pairQrDialogVisible = true;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Broken.scan, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text(L10n.of(ctx).quick_transfer_pair_show)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 深色主题下必须强制白底黑码 + quiet zone，否则码点与其背景
+              // 对比度太低，多数相机扫不出来。
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(
+                  data: pair.toUriString(),
+                  version: QrVersions.auto,
+                  size: 210,
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                L10n.of(ctx).quick_transfer_pair_hint,
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          // 不放确定按钮：点对话框外部或手势返回即可关闭（showDialog 默认
+          // barrierDismissible），连接成功后也会自动关闭。
+        ),
+      ).whenComplete(() {
+        // 无论用户手动关闭还是连接成功后自动关闭，都要清掉标记。
+        _pairQrDialogVisible = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _iClickedConnect = false;
+          _error = e.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _scanPairQr() async {
+    if (_busy || _conn.connected) return;
+    // 扫一扫把配对码回传给当前快传实例，避免栈里叠加多个快传页面。
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const QrScannerScreen(returnPairPayload: true),
+      ),
+    );
+    if (code == null || !mounted) return;
+    setState(() => _pairPayload = code);
+    await _handlePairPayload();
   }
 
   Future<void> _checkPermission() async {
@@ -382,6 +705,19 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
       // 启动持久接收循环（不阻塞 UI）；连接断开由循环自然结束，会话保持
       // 直到本端断开/重置，从而支持一次连接内多次互发。
       unawaited(_session!.run());
+
+      // 「分享 → 快传二维码」场景：连接就绪后自动发送一次预置文件。
+      // 接收端仍会弹确认框（由 onIncomingManifest 驱动），不会静默收下。
+      if (_pendingAutoSendPaths != null &&
+          _pendingAutoSendPaths!.isNotEmpty &&
+          !_autoSendTriggered &&
+          mounted) {
+        _autoSendTriggered = true;
+        // 等本帧 build 完成再发，确保等待页已切走、会话状态已稳定。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_startSend());
+        });
+      }
     } on SocketException catch (e) {
       if (mounted) {
         setState(() {
@@ -605,15 +941,13 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
             ),
         ],
       ),
-      body: !_permissionGranted
-          ? _buildPermissionPanel(context)
-          : _error != null
-              ? _buildErrorPanel(context)
-              : _waitingPeerClick
-                  ? _buildWaitingPeerClick(context)
-                  : _transferring
-                      ? _buildProgress(context)
-                      : _buildMain(context),
+      body: _error != null
+          ? _buildErrorPanel(context)
+          : _waitingPeerClick
+              ? _buildWaitingPeerClick(context)
+              : _transferring
+                  ? _buildProgress(context)
+                  : _buildMain(context),
     );
   }
 
@@ -716,6 +1050,24 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
             Icon(Broken.info_circle, size: 64, color: Theme.of(context).colorScheme.error),
             const SizedBox(height: 16),
             Text(_error ?? '', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+            // 云电脑无法 adb：配对失败时把诊断直接显示在界面上，用户截图即可反馈。
+            if (_pairDiag != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SelectableText(
+                  _pairDiag!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                      ),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () {
@@ -723,7 +1075,10 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
                     _error == L10n.of(context).quick_transfer_create_group_failed) {
                   _checkPermission();
                 } else {
-                  setState(() => _error = null);
+                  setState(() {
+                    _error = null;
+                    _pairDiag = null;
+                  });
                 }
               },
               icon: const Icon(Broken.refresh),
@@ -1027,6 +1382,27 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDiscoveryRow(context),
+        const SizedBox(height: 8),
+        // issue #108：扫码配对入口，与「附近设备」并列。
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: (_busy || _conn.connected) ? null : _showPairQr,
+                icon: const Icon(Icons.qr_code, size: 18),
+                label: Text(L10n.of(context).quick_transfer_pair_show),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: (_busy || _conn.connected) ? null : _scanPairQr,
+                icon: const Icon(Broken.scan, size: 18),
+                label: Text(L10n.of(context).quick_transfer_pair_scan),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         if (_scanning) ...[
           _RadarScanner(

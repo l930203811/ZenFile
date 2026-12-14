@@ -6416,6 +6416,20 @@ class L10nAr extends L10n {
   String get quick_transfer_nearby_devices => 'الأجهزة القريبة';
 
   @override
+  String get quick_transfer_pair_show => 'إظهار رمز الاقتران';
+
+  @override
+  String get quick_transfer_pair_scan => 'مسح رمز الاقتران';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'امسح الطرف الآخر هذا الرمز عبر الماسح للاقتران تلقائياً';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'رمز الاقتران غير صالح أو منتهي الصلاحية. يُرجى إنشاء رمز جديد.';
+
+  @override
   String get quick_transfer_scanning => 'جارٍ البحث عن الأجهزة القريبة…';
 
   @override
@@ -8734,6 +8748,13 @@ class L10nAr extends L10n {
 
   @override
   String get netdisk_unsupported => 'هذه العملية غير مدعومة لهذا القرص';
+
+  @override
+  String get share_quick_transfer => 'رمز المشاركة السريعة';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'إرسال الملفات الأصلية كما هي؛ عرض رمز QR لمسح المستلم له. مناسب للملفات والمجلدات الكبيرة';
 
   @override
   String get share_normal_share => 'مشاركة عادية';

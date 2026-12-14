@@ -6334,6 +6334,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Appareils à proximité",
+  "quick_transfer_pair_show": "Afficher le code d'appariement",
+  "quick_transfer_pair_scan": "Scanner le code d'appariement",
+  "quick_transfer_pair_hint": "Demandez à l'autre appareil de scanner ce code pour vous apparier automatiquement",
+  "quick_transfer_pair_invalid": "Code d'appariement invalide ou expiré. Veuillez en générer un nouveau.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8786,6 +8790,14 @@
   "netdisk_unsupported": "Opération non prise en charge pour ce disque réseau",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "QR de partage rapide",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Envoie les fichiers d’origine tels quels ; affiche un QR code à scanner par le destinataire. Idéal pour les gros fichiers/dossiers",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Partage normal",
   "@share_normal_share": {

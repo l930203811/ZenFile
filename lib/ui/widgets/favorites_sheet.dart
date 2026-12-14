@@ -50,6 +50,11 @@ class FavoritesSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // 关掉框架自带的面板下滑关闭手势：它在标题 / 提示 / 开关一带（handle +
+      // header，约 100px 高）会**立刻**关面板而不先滚列表 → 误触。改为由
+      // FavoritesSheet 内部的 GestureDetector + ScrollController 统一协调：
+      // 下滑先把列表滚到顶，到顶后累计下滑量超过阈值才关面板。
+      enableDrag: false,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -73,10 +78,94 @@ class FavoritesSheet extends StatefulWidget {
 class _FavoritesSheetState extends State<FavoritesSheet> {
   late Set<String> _collapsedGroups;
 
+  /// 列表滚动控制器：面板自带的手势关闭后，由本类统一驱动滚动 + 关闭协调。
+  final ScrollController _scrollController = ScrollController();
+
+  /// 下滑到顶后累计的「关闭用」位移（逻辑像素）。超过阈值才真正 pop，
+  /// 避免轻滑一下就关。每次新手势归零。
+  double _dismissDrag = 0;
+
+  /// 本次手势是否已触发关闭，防止 pop 后仍收到 drag 回调。
+  bool _dismissed = false;
+
+  /// 到顶后再下滑多少逻辑像素即关闭面板。
+  static const double _kDismissThreshold = 64.0;
+
   @override
   void initState() {
     super.initState();
     _collapsedGroups = PreferencesService.getFavoritesGroupCollapsed();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // ── 面板下滑协调：先滚动列表到顶，到顶后继续下滑才关闭面板 ──
+
+  void _onPanelDragStart(DragStartDetails _) {
+    _dismissDrag = 0;
+    _dismissed = false;
+  }
+
+  void _onPanelDragUpdate(DragUpdateDetails details) {
+    if (_dismissed) return;
+    final delta = details.primaryDelta ?? 0;
+    if (delta == 0) return;
+    final pos = _scrollController.position;
+    final offset = pos.pixels;
+
+    if (delta > 0) {
+      // 下滑：先把列表滚到顶。
+      if (offset > 0) {
+        final consumed = delta < offset ? delta : offset;
+        _scrollController.jumpTo(offset - consumed);
+        final leftover = delta - consumed;
+        if (leftover > 0) _dismissDrag += leftover;
+      } else {
+        // 已到顶：累计关闭量。
+        _dismissDrag += delta;
+      }
+      if (_dismissDrag > _kDismissThreshold) {
+        _dismissed = true;
+        Navigator.of(context).maybePop();
+      }
+    } else {
+      // 上滑：往下滚列表；任何上滑都重置关闭累计。
+      _dismissDrag = 0;
+      final maxExtent = pos.maxScrollExtent;
+      if (offset < maxExtent) {
+        final room = maxExtent - offset;
+        final consumed = (-delta) < room ? (-delta) : room;
+        _scrollController.jumpTo(offset + consumed);
+      }
+    }
+  }
+
+  void _onPanelDragEnd(DragEndDetails details) {
+    if (_dismissed) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 200) return; // 非甩动：交给位移逻辑
+    final pos = _scrollController.position;
+    final offset = pos.pixels;
+    if (velocity < 0 && offset < pos.maxScrollExtent) {
+      // 上滑甩动：列表向下滚（估算目标，简单 fling）。
+      final target = (offset + (-velocity) * 0.4).clamp(
+        0.0,
+        pos.maxScrollExtent,
+      );
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.decelerate,
+      );
+    } else if (velocity > 0 && _dismissDrag > 0) {
+      // 到顶后下滑甩动：直接关。
+      _dismissed = true;
+      Navigator.of(context).maybePop();
+    }
   }
 
   @override
@@ -88,41 +177,58 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     // 面板最高约屏高 68%；内容不足时按实际内容收矮（见下方 Flexible）。
     final maxHeight = MediaQuery.of(context).size.height * 0.68;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildDragHandle(theme),
-          _buildHeader(context, theme, l10n),
-          // Flexible（而非 Expanded）：内容矮 → 面板就矮；内容超高 → 吃满
-          // maxHeight 后由内部 SingleChildScrollView 滚动。
-          Flexible(
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.provider.favorites.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        l10n.msg551f98ba,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
-                      ),
-                    )
-                  else
-                    ..._buildGroupedFavorites(context),
+    return GestureDetector(
+      // 整个面板的垂直拖拽由本类协调（见 _onPanelDragUpdate）：下滑先把列表
+      // 滚到顶，到顶后累计下滑超过阈值才关面板；上滑正常往下滚列表。只识别
+      // 垂直拖拽，点击 / 长按（收藏项、分组、开关）不受影响。
+      onVerticalDragStart: _onPanelDragStart,
+      onVerticalDragUpdate: _onPanelDragUpdate,
+      onVerticalDragEnd: _onPanelDragEnd,
+      behavior: HitTestBehavior.opaque,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildDragHandle(theme),
+            _buildHeader(context, theme, l10n),
+            // Flexible（而非 Expanded）：内容矮 → 面板就矮；内容超高 → 吃满
+            // maxHeight 后由内部 SingleChildScrollView 滚动。
+            Flexible(
+              child: SingleChildScrollView(
+                // 滚动由外层 GestureDetector 统一驱动（_scrollController），
+                // 这里不再让滚动视图自己响应手势，避免与面板协调逻辑抢手势。
+                controller: _scrollController,
+                physics: const NeverScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.provider.favorites.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          l10n.msg551f98ba,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      ..._buildGroupedFavorites(context),
 
-                  // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
-                  SizedBox(height: 12 + MediaQuery.of(context).padding.bottom),
-                ],
+                    // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
+                    SizedBox(
+                      height: 12 + MediaQuery.of(context).padding.bottom,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -154,7 +260,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         children: [
           Row(
             children: [
-              Icon(Broken.folder_favorite, color: theme.colorScheme.primary, size: 26),
+              Icon(
+                Broken.folder_favorite,
+                color: theme.colorScheme.primary,
+                size: 26,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -168,7 +278,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                 ),
               ),
               IconButton(
-                icon: Icon(Broken.add_circle, color: theme.colorScheme.primary, size: 26),
+                icon: Icon(
+                  Broken.add_circle,
+                  color: theme.colorScheme.primary,
+                  size: 26,
+                ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 tooltip: l10n.ui_new_favorite,
@@ -188,7 +302,9 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                       child: Text(
                         l10n.ui_favorites_swipe_hint,
                         style: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.55,
+                          ),
                           fontSize: 12,
                         ),
                       ),
@@ -261,7 +377,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   child: Row(
                     children: [
                       Stack(
@@ -270,7 +389,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                           Icon(
                             isDirectory ? Broken.folder : Broken.document,
                             size: 22,
-                            color: isDirectory ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                            color: isDirectory
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.7,
+                                  ),
                           ),
                           if (isRemote)
                             Positioned(
@@ -295,7 +418,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                       Expanded(
                         child: Text(
                           name,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -418,7 +544,12 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
   }
 
   /// 单个收藏分组的折叠区块：标题靠左，支持折叠/展开，状态持久化。
-  Widget _buildGroupSection(BuildContext context, String key, String groupName, List<Map<String, dynamic>> favs) {
+  Widget _buildGroupSection(
+    BuildContext context,
+    String key,
+    String groupName,
+    List<Map<String, dynamic>> favs,
+  ) {
     final theme = Theme.of(context);
     final collapsed = _collapsedGroups.contains(key);
     return ExpansionTile(
@@ -436,7 +567,9 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
       },
       tilePadding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
       title: GestureDetector(
-        onLongPress: key.isEmpty ? null : () => _showGroupMenu(context, key, groupName),
+        onLongPress: key.isEmpty
+            ? null
+            : () => _showGroupMenu(context, key, groupName),
         child: Row(
           children: [
             Expanded(
@@ -521,7 +654,9 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
   /// 编辑已有收藏：弹出对话框修改名称 / 路径 / 分组，再写回。
   Future<void> _editFavorite(Map<String, dynamic> fav) async {
     final provider = widget.provider;
-    final initialGroup = (fav['group'] as String?)?.trim().isNotEmpty == true ? fav['group'] as String : null;
+    final initialGroup = (fav['group'] as String?)?.trim().isNotEmpty == true
+        ? fav['group'] as String
+        : null;
     final result = await FileActionDialogs.showFavoriteEditor(
       context,
       existingGroups: _existingGroups(),
@@ -628,7 +763,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.ui_delete, style: const TextStyle(color: Colors.redAccent)),
+            child: Text(
+              l10n.ui_delete,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
           ),
         ],
       ),

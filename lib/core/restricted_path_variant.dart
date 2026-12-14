@@ -214,6 +214,55 @@ Future<void> _copyDirViaVariant(Directory src, Directory dest) async {
   }
 }
 
+/// 把普通路径的条目（文件/目录）递归复制**进**受限目标（变体施加在目标侧）。
+/// 用于『从普通目录复制/剪切文件到 Android/data』这类源可读、目标受限的场景。
+///
+/// 每个候选变体独立尝试，递归全程复用同一变体前缀（避免对已带零宽字符的子路径
+/// 二次注入变体）；全部候选失败返回 false，由调用方回退 SAF / 提示失败。
+Future<bool> tryWriteTreeToRestrictedVariant(
+  String srcPath,
+  String destPath,
+) async {
+  FileSystemEntityType srcType;
+  try {
+    srcType = await FileSystemEntity.type(srcPath);
+  } catch (_) {
+    return false;
+  }
+  if (srcType == FileSystemEntityType.notFound) return false;
+  for (final variant in androidRestrictedVariants(destPath)) {
+    try {
+      await _writeTreeToVariantPath(srcPath, variant, srcType);
+      return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+/// [tryWriteTreeToRestrictedVariant] 的内部递归：沿同一变体前缀写入整棵树。
+Future<void> _writeTreeToVariantPath(
+  String srcPath,
+  String variantDest,
+  FileSystemEntityType srcType,
+) async {
+  if (srcType == FileSystemEntityType.directory) {
+    final destDir = Directory(variantDest);
+    if (!destDir.existsSync()) {
+      await destDir.create(recursive: true);
+    }
+    await for (final entity in Directory(srcPath).list(followLinks: false)) {
+      final name = entity.path.split('/').last;
+      final childType = entity is Directory
+          ? FileSystemEntityType.directory
+          : FileSystemEntityType.file;
+      await _writeTreeToVariantPath(entity.path, '$variantDest/$name', childType);
+    }
+    return;
+  }
+  // 同名文件直接覆盖（File.copy 截断写），与 SAF 写入链路的覆盖语义一致。
+  await File(srcPath).copy(variantDest);
+}
+
 /// 尝试以零宽字符变体用 Dart IO 直接写入受限文件（整文件读后写出）。
 /// 任一变异路径写入成功即返回 true；全部失败返回 false。
 Future<bool> tryWriteViaRestrictedVariants(
@@ -231,4 +280,39 @@ Future<bool> tryWriteViaRestrictedVariants(
     } catch (_) {}
   }
   return false;
+}
+
+/// 经零宽字符变体在受限目录内新建条目（目录或空文件）。
+///
+/// 与「从普通目录粘贴进 Android/data」完全同源：干净路径的 mkdir 会被 FUSE
+/// 拦截（shell/SAF 在无特权设备上也常失败），变体路径则可由 Dart IO 直接创建。
+/// 重名检查按任意类型占用判定，自动避让为 `name (1)`，与 _getUniquePath 一致。
+/// 全部候选失败返回 null，由调用方回退 shell/SAF。
+Future<String?> tryCreateEntryViaRestrictedVariants(
+  String parentPath,
+  String name, {
+  required bool isDirectory,
+}) async {
+  for (final variant in androidRestrictedVariants(parentPath)) {
+    try {
+      if (!await Directory(variant).exists()) continue;
+      var actualName = name;
+      var counter = 1;
+      while (true) {
+        final candidate = '$variant/$actualName';
+        final type = await FileSystemEntity.type(candidate);
+        if (type == FileSystemEntityType.notFound) break;
+        actualName = '$name ($counter)';
+        counter++;
+      }
+      final target = '$variant/$actualName';
+      if (isDirectory) {
+        await Directory(target).create();
+      } else {
+        await File(target).create();
+      }
+      return actualName;
+    } catch (_) {}
+  }
+  return null;
 }

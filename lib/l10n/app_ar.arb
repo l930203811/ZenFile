@@ -6334,6 +6334,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "الأجهزة القريبة",
+  "quick_transfer_pair_show": "إظهار رمز الاقتران",
+  "quick_transfer_pair_scan": "مسح رمز الاقتران",
+  "quick_transfer_pair_hint": "امسح الطرف الآخر هذا الرمز عبر الماسح للاقتران تلقائياً",
+  "quick_transfer_pair_invalid": "رمز الاقتران غير صالح أو منتهي الصلاحية. يُرجى إنشاء رمز جديد.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8786,6 +8790,14 @@
   "netdisk_unsupported": "هذه العملية غير مدعومة لهذا القرص",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "رمز المشاركة السريعة",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "إرسال الملفات الأصلية كما هي؛ عرض رمز QR لمسح المستلم له. مناسب للملفات والمجلدات الكبيرة",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "مشاركة عادية",
   "@share_normal_share": {

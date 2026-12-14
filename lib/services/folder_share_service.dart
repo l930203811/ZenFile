@@ -3,37 +3,41 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
+import '../ui/screens/quick_transfer_screen.dart';
 import 'archive_service.dart';
 import 'native_share_service.dart';
 import 'share_metadata_stripper.dart';
 
 class FolderShareService {
-  /// 分享路径列表：
-  /// - 全部选中项都支持安全分享（JPEG/PNG 图片、ZIP/PDF 文档）时，
-  ///   先弹出「普通分享 / 安全分享」选择；
-  /// - 其余情况（含其他格式、文件夹、混合选择）直接普通分享，不弹窗。
+  /// 分享路径列表：统一先弹选择框。
+  /// - 全部选中项都支持安全分享（JPEG/PNG 图片、ZIP/PDF 文档）时：
+  ///   普通分享 / 安全分享 / 快传二维码 三项；
+  /// - 其余情况（其他格式、文件夹、混合选择）：普通分享 / 快传二维码 两项
+  ///   （安全分享本就不可用，不显示）。
+  /// 快传二维码只传原文件、不做元数据脱敏，副标题已明确说明。
   static Future<void> sharePaths(BuildContext context, List<String> paths) async {
     if (paths.isEmpty) return;
 
-    if (_allStrippable(paths)) {
-      final l10n = L10n.of(context);
-      final mode = await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.share_outlined),
-                title: Text(
-                  l10n.share_normal_share,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(l10n.share_normal_share_hint),
-                onTap: () => Navigator.pop(ctx, 'normal'),
+    final canSafeShare = _allStrippable(paths);
+    final l10n = L10n.of(context);
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: Text(
+                l10n.share_normal_share,
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+              subtitle: Text(l10n.share_normal_share_hint),
+              onTap: () => Navigator.pop(ctx, 'normal'),
+            ),
+            if (canSafeShare) ...[
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.shield_outlined),
@@ -45,16 +49,38 @@ class FolderShareService {
                 onTap: () => Navigator.pop(ctx, 'safe'),
               ),
             ],
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            ListTile(
+              leading: const Icon(Icons.qr_code_2_outlined),
+              title: Text(
+                l10n.share_quick_transfer,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(l10n.share_quick_transfer_hint),
+              onTap: () => Navigator.pop(ctx, 'quick'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mode == null) return; // 用户取消分享
+    if (!context.mounted) return;
+
+    if (mode == 'quick') {
+      // 快传只传原文件：把选中的原始路径交给快传页，进页自动生成配对码，
+      // 对端扫码连上后自动推送文件清单（接收端仍弹确认框）。
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => QuickTransferScreen(
+            initialSendPaths: List<String>.from(paths),
+            autoShowPairQr: true,
           ),
         ),
       );
-      if (mode == null) return; // 用户取消分享
-      if (!context.mounted) return;
-      await _sharePathsInternal(context, paths, stripMetadata: mode == 'safe');
       return;
     }
 
-    await _sharePathsInternal(context, paths, stripMetadata: false);
+    await _sharePathsInternal(context, paths, stripMetadata: mode == 'safe');
   }
 
   /// 是否**全部**条目都能安全分享。

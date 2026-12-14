@@ -6252,6 +6252,18 @@ class L10nJa extends L10n {
   String get quick_transfer_nearby_devices => '近くのデバイス';
 
   @override
+  String get quick_transfer_pair_show => 'ペアリングコードを表示';
+
+  @override
+  String get quick_transfer_pair_scan => 'ペアリングコードを読み取る';
+
+  @override
+  String get quick_transfer_pair_hint => 'もう一方の端末でスキャンすると自動的にペアリングします';
+
+  @override
+  String get quick_transfer_pair_invalid => 'ペアリングコードが無効または期限切れです。再生成してください。';
+
+  @override
   String get quick_transfer_scanning => '近くのデバイスをスキャン中…';
 
   @override
@@ -8487,6 +8499,13 @@ class L10nJa extends L10n {
 
   @override
   String get netdisk_unsupported => 'この操作はこのネットドライブではサポートされていません';
+
+  @override
+  String get share_quick_transfer => 'クイック共有QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      '元ファイルをそのまま送信。QRコードを表示して相手にスキャンしてもらいます。大容量ファイル/フォルダに最適';
 
   @override
   String get share_normal_share => '通常共有';

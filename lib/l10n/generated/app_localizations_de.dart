@@ -6494,6 +6494,20 @@ class L10nDe extends L10n {
   String get quick_transfer_nearby_devices => 'In der Nähe befindliche Geräte';
 
   @override
+  String get quick_transfer_pair_show => 'Pairing-Code anzeigen';
+
+  @override
+  String get quick_transfer_pair_scan => 'Pairing-Code scannen';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Lass das andere Geraet diesen Code mit Scannen lesen, um sich automatisch zu verbinden';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Ungueltiger oder abgelaufener Pairing-Code. Bitte neu erzeugen.';
+
+  @override
   String get quick_transfer_scanning => 'Suche nach Geräten in der Nähe…';
 
   @override
@@ -8863,6 +8877,13 @@ class L10nDe extends L10n {
   @override
   String get netdisk_unsupported =>
       'Dieser Vorgang wird für dieses Netzlaufwerk nicht unterstützt';
+
+  @override
+  String get share_quick_transfer => 'Quick-Share-QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Originaldateien unverändert senden; QR-Code anzeigen, damit der Empfänger scannt. Ideal für große Dateien/Ordner';
 
   @override
   String get share_normal_share => 'Normale Freigabe';

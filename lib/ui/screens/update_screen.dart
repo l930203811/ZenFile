@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.3';
+  static const String _latestChangelogVersion = 'v3.9.4';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v394,
     _v393,
     _v392,
     _v391,
@@ -1086,7 +1087,43 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.3 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.4 ────────────────────────────────────────────────
+  static const _Changelog _v394 = _Changelog(
+    version: 'v3.9.4',
+    date: '2026-12-14',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '分享新增「快传二维码」：分享文件时直接弹出快传配对二维码，对方扫码连接后自动发送、确认后即可接收；快传发送原始文件（不做元数据脱敏），适合大文件与文件夹。分享时统一先弹出选择面板（图片 / ZIP / PDF 额外提供安全分享）',
+        '工具箱新增「扫一扫」：基于 zxing-cpp 的内置扫码，不依赖 Google 移动服务，并用于快传的扫码配对',
+        '收藏入口统一：文件「收藏」与「收藏此页」改用统一的「添加收藏」编辑弹窗，保存前可确认名称 / 路径 / 分组',
+        '部分设备上访问 /Android/data、/Android/obb 受限目录的兼容性增强：按设备探测可用路径变体，全部失败时自动回退原有通道',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复压缩包解压 / 压缩过程中点「取消」导致整个应用黑屏的问题（感谢用户「哈哈哈哈」反馈）',
+        '修复部分用户看不到音频文件内嵌歌词的问题：歌词加载优先级改为内嵌歌词 → 本地 .lrc → 在线搜索（此前自动下载残留的本地 .lrc 会盖掉可正常识别的内嵌歌词）',
+        '修复收藏夹面板下滑有时误触关闭的问题：下滑时先滚动列表到顶部，到顶后继续下滑超过阈值才关闭面板（不再被标题 / 开关一带的下滑手势直接关掉）',
+        '修复快传扫码配对偶发连接失败的问题：二维码地址与系统实际发现的地址不一致时，改为按设备名 / 唯一设备自动匹配并持续重试发现',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'New "Quick Transfer QR" in Share: sharing files now opens a quick-transfer pairing QR code; the other device scans it, connects, and the files are sent automatically after the receiver confirms. Quick transfer sends the original files (no metadata stripping), ideal for large files and folders. Sharing now always opens a chooser first (images / ZIP / PDF additionally offer safe share)',
+        'New "Scan" tool in the toolbox: built-in scanning based on zxing-cpp without Google mobile services, also used for quick-transfer pairing',
+        'Unified favorite entries: "Favorite" and "Favorite this page" now use the same "Add favorite" editor so you can confirm the name / path / group before saving',
+        'Improved compatibility for accessing restricted folders (/Android/data, /Android/obb) on some devices: usable path variants are probed per device and the original channel is used as a fallback',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the whole app going black when tapping "Cancel" during archive extraction / compression (thanks to user "哈哈哈哈" for the report)',
+        'Fixed some users not seeing lyrics embedded in audio files: the lyric loading order is now embedded → local .lrc → online (previously a leftover auto-downloaded .lrc could shadow correctly readable embedded lyrics)',
+        'Fixed the favorites panel sometimes closing by accident when swiping down: swiping down now scrolls the list to the top first, and only closes the panel after continued downward swipe past a threshold (the title / switch area no longer closes it immediately)',
+        'Fixed occasional quick-transfer pairing failures: when the address in the QR code mismatches the one discovered by the system, it now matches by device name / sole device and keeps re-discovering',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.3（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v393 = _Changelog(
     version: 'v3.9.3',
     date: '2026-12-12',

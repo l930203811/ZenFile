@@ -708,6 +708,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             title: L10n.of(context).msgc8ce4b36,
             hint: L10n.of(context).msgf139c5cf,
             actionText: L10n.of(context).msgc8ce4b36,
+            sourcePath: path,
           );
           if (newName != null && newName.isNotEmpty) {
             try {

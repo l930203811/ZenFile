@@ -6334,6 +6334,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Dispositivos cercanos",
+  "quick_transfer_pair_show": "Mostrar código de emparejamiento",
+  "quick_transfer_pair_scan": "Escanear código de emparejamiento",
+  "quick_transfer_pair_hint": "Pide al otro dispositivo que escanee este código para emparejarse automáticamente",
+  "quick_transfer_pair_invalid": "Código de emparejamiento inválido o caducado. Genera uno nuevo.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -8786,6 +8790,14 @@
   "netdisk_unsupported": "Operación no compatible con este disco",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "QR de envío rápido",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Envía los archivos originales sin cambios; muestra un QR para que el receptor lo escanee. Ideal para archivos/carpetas grandes",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Compartir normal",
   "@share_normal_share": {

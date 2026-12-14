@@ -24,6 +24,7 @@ import 'liquid_pressable.dart';
 import 'remote_conn_actions_sheet.dart';
 import '../screens/recycle_bin_screen.dart';
 import '../screens/quick_transfer_screen.dart';
+import '../screens/qr_scanner_screen.dart';
 import '../screens/decibel_meter_screen.dart';
 import '../screens/text_editor_screen.dart';
 import '../../services/preferences_service.dart';
@@ -310,6 +311,15 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                           onTap: () {
                             Navigator.pop(context);
                             Navigator.push(context, MaterialPageRoute(builder: (_) => const QuickTransferScreen()));
+                          },
+                        ),
+                        _buildDrawerTile(
+                          context,
+                          icon: Broken.scan,
+                          title: L10n.of(context).toolbox_scan,
+                          onTap: () {
+                            Navigator.pop(context);
+                            ShellNavigator.push(context, MaterialPageRoute(builder: (_) => const QrScannerScreen()));
                           },
                         ),
                         _buildDrawerTile(
