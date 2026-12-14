@@ -3148,6 +3148,52 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     } else if (action == 'favorite') {
       final paths = await _resolveSelectedFilePaths();
       if (paths.isEmpty) return;
+      // 单选与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」；
+      // 多选没有单一名称/路径可编辑，保持「选择分组」批量加收藏。
+      if (paths.length == 1) {
+        final path = paths.first;
+        final result = await FileActionDialogs.showFavoriteEditor(
+          context,
+          existingGroups: fm.getFavoriteGroups(),
+          initialPath: path,
+          initialName: path_helper.basename(path),
+          title: l10n.ui_add_favorite,
+        );
+        if (result == null) return;
+        if (fm.isFavorite(result.path) && result.path != path) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(l10n.msg_favorite_exists),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
+        }
+        final isRemote = result.path.startsWith('remote://');
+        fm.addFavorite(
+          result.path,
+          result.name,
+          isRemote ? true : Directory(result.path).existsSync(),
+          isRemote: isRemote,
+          connectionId: isRemote
+              ? FileManagerProvider.connectionForRemotePath(result.path)?.id
+              : null,
+          group: (result.group ?? '').isEmpty ? null : result.group,
+        );
+        _clearSelection();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.msg_favorited(result.name)),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
       final group = await FileActionDialogs.showFavoriteGroupPicker(
         context,
         existingGroups: fm.getFavoriteGroups(),

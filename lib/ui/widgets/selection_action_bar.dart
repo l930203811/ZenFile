@@ -347,15 +347,67 @@ class SelectionActionBar extends StatelessWidget {
                       } else if (action == 'favorite') {
                         final selectedPaths = provider.selectedPaths.toList();
                         if (selectedPaths.isEmpty) return;
+                        final isRemote = provider.currIsRemote;
+                        final connectionId =
+                            provider.activeTab.remoteConnection?.id;
+                        // 单选与「编辑收藏」同一编辑器（路径/名称/分组），
+                        // 标题「添加收藏」；多选没有单一名称/路径可编辑，
+                        // 保持「选择分组」批量加收藏。
+                        if (selectedPaths.length == 1) {
+                          final path = selectedPaths.first;
+                          final result =
+                              await FileActionDialogs.showFavoriteEditor(
+                            context,
+                            existingGroups: provider.getFavoriteGroups(),
+                            initialPath: path,
+                            initialName: p.basename(path),
+                            title: L10n.of(context).ui_add_favorite,
+                          );
+                          if (result == null) return;
+                          if (provider.isFavorite(result.path) &&
+                              result.path != path) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    L10n.of(context).msg_favorite_exists,
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                          provider.addFavorite(
+                            result.path,
+                            result.name,
+                            isRemote ? true : Directory(path).existsSync(),
+                            isRemote: isRemote,
+                            connectionId: connectionId,
+                            group: (result.group ?? '').isEmpty
+                                ? null
+                                : result.group,
+                          );
+                          provider.clearSelection();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  L10n.of(context).msg_favorited(result.name),
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                          return;
+                        }
                         final group =
                             await FileActionDialogs.showFavoriteGroupPicker(
                               context,
                               existingGroups: provider.getFavoriteGroups(),
                             );
                         if (group == null) return;
-                        final isRemote = provider.currIsRemote;
-                        final connectionId =
-                            provider.activeTab.remoteConnection?.id;
                         for (final path in selectedPaths) {
                           final name = p.basename(path);
                           final isDir = isRemote
