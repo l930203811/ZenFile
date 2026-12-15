@@ -8679,6 +8679,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "تصفح متصل",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "إنشاء ملف نصي",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"

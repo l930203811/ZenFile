@@ -8823,6 +8823,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "無縫瀏覽",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "新增文字檔",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"

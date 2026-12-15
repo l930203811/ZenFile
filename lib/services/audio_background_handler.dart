@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../ui/screens/audio_player/audio_artwork_widget.dart';
+import 'media_thumbnail_service.dart';
 import '../core/navigator_key.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'desktop_lyric_controller.dart';
@@ -31,23 +32,73 @@ ZenFileAudioHandler getAudioHandler() {
 
 /// Utility to query artwork bytes, cache them locally in a temporary directory,
 /// and return the local file [Uri] for the [MediaItem].
-Future<Uri?> getArtworkUri(int audioId) async {
-  if (audioId <= 0) return null;
+Future<Uri?> getArtworkUri(int audioId, {String? audioPath}) async {
   try {
     final tempDir = await getTemporaryDirectory();
-    final file = File('${tempDir.path}/artwork_$audioId.png');
-    if (await file.exists()) {
-      return file.uri;
+    if (audioId > 0) {
+      final file = File('${tempDir.path}/artwork_$audioId.png');
+      if (await file.exists()) {
+        return file.uri;
+      }
+      final data = await AudioArtworkCache.getArtwork(audioId);
+      if (data != null && data.isNotEmpty) {
+        await file.writeAsBytes(data);
+        return file.uri;
+      }
     }
-    final data = await AudioArtworkCache.getArtwork(audioId);
-    if (data != null && data.isNotEmpty) {
-      await file.writeAsBytes(data);
-      return file.uri;
+    // id 不可靠（文件管理器 / 快传直接打开、未进媒体库）时按真实路径读
+    // 内嵌封面，让锁屏 / 状态栏 / 通知栏媒体控制也能显示正确封面。
+    if (audioPath != null && audioPath.isNotEmpty) {
+      final data = await AudioArtworkCache.getArtworkByPath(audioPath);
+      if (data != null && data.isNotEmpty) {
+        final byPath = File(
+          '${tempDir.path}/artwork_path_${audioPath.hashCode}.jpg',
+        );
+        if (!await byPath.exists() || byPath.lengthSync() != data.length) {
+          await byPath.writeAsBytes(data);
+        }
+        return byPath.uri;
+      }
     }
   } catch (e) {
     debugPrint('[ZenFile] Error getting artwork URI: $e');
   }
   return null;
+}
+
+/// 视频后台媒体通知的封面：按**源路径**缓存一次（通知/锁屏/状态栏都要它）。
+/// 只对本地真实文件生成缩略图；远程 / 流式路径没有可解码文件，直接返回 null。
+final Map<String, Future<Uri?>> _videoArtworkUris = {};
+
+Future<Uri?> getVideoArtworkUri(String sourcePath) async {
+  if (sourcePath.isEmpty ||
+      sourcePath.startsWith('remote://') ||
+      sourcePath.startsWith('http://') ||
+      sourcePath.startsWith('https://') ||
+      sourcePath.startsWith('content://')) {
+    return null;
+  }
+  final pending = _videoArtworkUris[sourcePath];
+  if (pending != null) return pending;
+  final future = _makeVideoArtworkUri(sourcePath);
+  _videoArtworkUris[sourcePath] = future;
+  return future;
+}
+
+Future<Uri?> _makeVideoArtworkUri(String sourcePath) async {
+  try {
+    final bytes = await MediaThumbnailService.generateVideoThumbnail(sourcePath);
+    if (bytes == null || bytes.isEmpty) return null;
+    final tempDir = await getTemporaryDirectory();
+    final file = File('${tempDir.path}/artwork_video_${sourcePath.hashCode}.jpg');
+    if (!await file.exists() || file.lengthSync() != bytes.length) {
+      await file.writeAsBytes(bytes);
+    }
+    return file.uri;
+  } catch (e) {
+    debugPrint('[ZenFile] Error getting video artwork URI: $e');
+    return null;
+  }
 }
 
 /// Bridges media_kit [Player] to [audio_service] so the OS shows a proper

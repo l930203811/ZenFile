@@ -8810,6 +8810,9 @@ class L10nFr extends L10n {
   String get ui_image_fit_mode => 'Mode d\'affichage';
 
   @override
+  String get ui_image_seamless => 'Défilement continu';
+
+  @override
   String get ui_text_editor_new_file => 'Nouveau fichier texte';
 
   @override

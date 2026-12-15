@@ -1649,6 +1649,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                     // 为什么不交给系统解析器记默认：裸 ACTION_VIEW 在视频/音频/图片上普遍
                     // 被系统**预置的默认应用**直接接管，用户根本没机会选第三方应用（2026-11-04）。
                     val targetPackage = call.argument<String>("packageName")
+                    // 媒体真实文件名：本地反代 URL 形如 /stream.mp3，不带真实名字，
+                    // 外部播放器会拿 URL 路径当标题（用户截图：.168.100.1:5244/dav/%）。
+                    // VLC 官方认 "title"，Android 标准 extra 是 EXTRA_TITLE，两者都设。
+                    val mediaTitle = call.argument<String>("mediaTitle")
                     executor.execute {
                         try {
                             val intent = Intent(Intent.ACTION_VIEW)
@@ -1656,6 +1660,11 @@ class MainActivity : AudioServiceFragmentActivity() {
                             if (path.startsWith("http://") || path.startsWith("https://")) {
                                 // HTTP(S) URL — 用于远程流式播放（VLC 等播放器可直接流式播放）
                                 uri = Uri.parse(path)
+                                // VLC 等播放器的「网络流」Activity 的 intent-filter 声明了
+                                // CATEGORY_BROWSABLE；不带它时部分版本匹配不到网络流入口，
+                                // 表现为视频能播、音频流（audio/* + http）直接失败。
+                                // 该 category 只影响 http(s) URL，本地文件/content 链路不变。
+                                intent.addCategory(Intent.CATEGORY_BROWSABLE)
                             } else if (path.startsWith("content://")) {
                                 uri = Uri.parse(path)
                             } else {
@@ -1674,6 +1683,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                                 intent.setDataAndType(uri, mimeType)
                             } else {
                                 intent.data = uri
+                            }
+                            if (!mediaTitle.isNullOrEmpty()) {
+                                intent.putExtra(Intent.EXTRA_TITLE, mediaTitle)
+                                intent.putExtra("title", mediaTitle)
                             }
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -3796,7 +3809,28 @@ class MainActivity : AudioServiceFragmentActivity() {
     private fun decodeThumbnailBytes(filePath: String, isVideo: Boolean): ByteArray? {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(filePath)
+            try {
+                retriever.setDataSource(filePath)
+            } catch (e: Exception) {
+                // 部分 ROM 对个别容器（实测 FLAC）setDataSource 直接抛异常 →
+                // 提取器链路整体不可用，连 embeddedPicture 都拿不到。音频此时
+                // 直接走容器手动解析兜底；视频保持原语义（异常上抛 → null）。
+                if (!isVideo) {
+                    val containerCover = parseFlacCoverArt(filePath)
+                        ?: parseOggCoverArt(filePath)
+                    if (containerCover != null) {
+                        val bmp = decodeSampled(containerCover, thumbMaxSize)
+                        if (bmp != null) {
+                            val stream = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                            bmp.recycle()
+                            return stream.toByteArray()
+                        }
+                    }
+                    return null
+                }
+                throw e
+            }
             val bitmap: Bitmap? = if (isVideo) {
                 // 视频容器封面优先：MP4（moov/udta/covr 原子）与 MKV（Attachments
                 // 附件）常内嵌海报图。有封面（如电影海报）用封面，无封面回退首帧
@@ -3818,7 +3852,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                 cover ?: decodeVideoFrame(retriever)
             } else {
                 val embedded = retriever.embeddedPicture
-                if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                var cover = if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                // MediaMetadataRetriever.embeddedPicture 对 FLAC 的 PICTURE 块
+                // 与 OGG/Opus 的 Vorbis Comment(METADATA_BLOCK_PICTURE) 支持残缺，
+                // 基本只对 MP3(APIC)/M4A(covr) 生效 → 这两类内嵌封面读出来恒为 null。
+                // 按容器手动解析兜底（同视频侧的 MP4/MKV 兜底思路）。
+                if (cover == null) {
+                    val containerCover = parseFlacCoverArt(filePath)
+                        ?: parseOggCoverArt(filePath)
+                    if (containerCover != null) {
+                        cover = decodeSampled(containerCover, thumbMaxSize)
+                    }
+                }
+                cover
             }
             if (bitmap == null) return null
             try {
@@ -3832,6 +3878,138 @@ class MainActivity : AudioServiceFragmentActivity() {
         } finally {
             retriever.release()
         }
+    }
+
+    // ── FLAC / OGG 容器内嵌封面手动解析 ──────────────────────────────────
+    //
+    // MediaMetadataRetriever.embeddedPicture 对 FLAC 的 PICTURE 元数据块与
+    // OGG/Opus 的 Vorbis Comment `METADATA_BLOCK_PICTURE`（base64）支持残缺，
+    // 内嵌封面恒返回 null。这里按容器格式手动读封面字节，让播放页背景与
+    // 系统媒体通知都能显示内嵌封面。
+    //
+    // 只读文件头部的 metadata 区（FLAC）或页首 OggS 页（OGG），不搬运整段
+    // 音频数据；RandomAccessFile 按需 seek，内存占用与封面图大小同阶。
+
+    /** 从字节数组 [b] 的 [off] 处读 big-endian 无符号 32 位整数。 */
+    private fun be32(b: ByteArray, off: Int): Long =
+        ((b[off].toLong() and 0xFF) shl 24) or ((b[off + 1].toLong() and 0xFF) shl 16) or
+            ((b[off + 2].toLong() and 0xFF) shl 8) or (b[off + 3].toLong() and 0xFF)
+
+    /**
+     * FLAC 内嵌封面：遍历 metadata blocks，找 PICTURE(type=6) 且 picture
+     * type=3(front cover) 的块，返回其图片字节（JPEG/PNG 原样，交给
+     * BitmapFactory 解码）。
+     */
+    private fun parseFlacCoverArt(filePath: String): ByteArray? {
+        val raf = RandomAccessFile(filePath, "r")
+        try {
+            if (raf.length() < 4) return null
+            val magic = ByteArray(4)
+            raf.readFully(magic)
+            if (!magic.contentEquals(byteArrayOf(0x66, 0x4C, 0x61, 0x43))) return null // "fLaC"
+
+            var fallback: ByteArray? = null
+            while (true) {
+                val header = ByteArray(4)
+                if (raf.read(header) < 4) return fallback
+                val isLast = (header[0].toInt() and 0x80) != 0
+                val type = header[0].toInt() and 0x7F
+                val len = ((header[1].toInt() and 0xFF) shl 16) or
+                    ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
+                if (len <= 0 || len > 64 * 1024 * 1024) return fallback
+
+                if (type == 6) { // PICTURE block
+                    val body = ByteArray(len)
+                    raf.readFully(body)
+                    var off = 0
+                    if (off + 4 > body.size) return fallback
+                    val pictureType = be32(body, off).toInt(); off += 4
+                    if (off + 4 > body.size) return fallback
+                    val mimeLen = be32(body, off).toInt(); off += 4
+                    if (mimeLen < 0 || off + mimeLen > body.size) return fallback
+                    off += mimeLen // MIME type (image/jpeg 等)
+                    if (off + 4 > body.size) return fallback
+                    val descLen = be32(body, off).toInt(); off += 4
+                    if (descLen < 0 || off + descLen > body.size) return fallback
+                    off += descLen // description
+                    off += 16 // width(4) + height(4) + depth(4) + colors(4)
+                    if (off + 4 > body.size) return fallback
+                    val imgLen = be32(body, off).toInt(); off += 4
+                    if (imgLen <= 0 || off + imgLen > body.size) return fallback
+                    val img = body.copyOfRange(off, off + imgLen)
+                    if (pictureType == 3) return img // front cover 优先
+                    if (fallback == null) fallback = img
+                } else {
+                    raf.seek(raf.filePointer + len) // 跳过其它块，不读入内存
+                }
+                if (isLast) break
+            }
+            return fallback
+        } catch (e: Exception) {
+            return null
+        } finally {
+            raf.close()
+        }
+    }
+
+    /**
+     * OGG / Opus 内嵌封面：`METADATA_BLOCK_PICTURE=<base64>` 位于 Vorbis
+     * Comment 里。这里不逐页解析 Ogg 容器，直接在文件头部窗口内搜索该
+     * key 与其 base64 值；封面数据通常写在第一、二页（几十 KB 内）。
+     */
+    private fun parseOggCoverArt(filePath: String): ByteArray? {
+        val raf = RandomAccessFile(filePath, "r")
+        try {
+            val windowSize = minOf(raf.length(), 1024 * 1024L).toInt() // 头 1MB
+            if (windowSize < 32) return null
+            val head = ByteArray(windowSize)
+            raf.readFully(head)
+            val key = "METADATA_BLOCK_PICTURE=".toByteArray(Charsets.US_ASCII)
+            // 在头部窗口里找 key（ASCII，大小写敏感，Vorbis Comment 规范固定大写）
+            outer@ for (i in 0..(head.size - key.size)) {
+                for (j in key.indices) if (head[i + j] != key[j]) continue@outer
+                var e = i + key.size
+                while (e < head.size && head[e] != '\n'.code.toByte() &&
+                    head[e] != '\r'.code.toByte() && head[e] != 0.toByte()
+                ) e++
+                if (e <= i + key.size) continue@outer
+                val b64 = String(head, i + key.size, e - (i + key.size), Charsets.US_ASCII).trim()
+                if (b64.isEmpty()) continue@outer
+                return try {
+                    val pic = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    // 解码结果即 FLAC PICTURE block body（同结构）：type/mime/desc/.../img
+                    if (pic.size < 32) null else extractFlacPictureBody(pic)
+                } catch (e2: Exception) {
+                    null
+                }
+            }
+            return null
+        } catch (e: Exception) {
+            return null
+        } finally {
+            raf.close()
+        }
+    }
+
+    /** 从一段 FLAC PICTURE block body（base64 解码结果）里取图片字节。 */
+    private fun extractFlacPictureBody(body: ByteArray): ByteArray? {
+        var off = 0
+        if (off + 4 > body.size) return null
+        val pictureType = be32(body, off).toInt(); off += 4
+        if (off + 4 > body.size) return null
+        val mimeLen = be32(body, off).toInt(); off += 4
+        if (mimeLen < 0 || off + mimeLen > body.size) return null
+        off += mimeLen
+        if (off + 4 > body.size) return null
+        val descLen = be32(body, off).toInt(); off += 4
+        if (descLen < 0 || off + descLen > body.size) return null
+        off += descLen
+        off += 16 // width/height/depth/colors
+        if (off + 4 > body.size) return null
+        val imgLen = be32(body, off).toInt(); off += 4
+        if (imgLen <= 0 || off + imgLen > body.size) return null
+        if (pictureType != 3) return null // 仅 front cover
+        return body.copyOfRange(off, off + imgLen)
     }
 
     // ── MP4 容器内嵌封面（covr 原子）手动解析 ───────────────────────────

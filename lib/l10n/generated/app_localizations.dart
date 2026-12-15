@@ -15400,6 +15400,12 @@ abstract class L10n {
   /// **'显示模式'**
   String get ui_image_fit_mode;
 
+  /// image viewer: seamless vertical browsing mode
+  ///
+  /// In zh, this message translates to:
+  /// **'无缝浏览'**
+  String get ui_image_seamless;
+
   /// text editor: new blank text file (plus button menu)
   ///
   /// In zh, this message translates to:

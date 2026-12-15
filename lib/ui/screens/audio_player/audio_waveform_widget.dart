@@ -70,9 +70,10 @@ class _AudioWaveformWidgetState extends State<AudioWaveformWidget>
 
   // ── 布局几何（[AudioWaveformWidget.compact] 时整体收缩）──────────
   /// 频谱区总高：柱体向上生长到 [_baselineFromTop]，其下为倒影区。
-  double get _zoneHeight => widget.compact ? 56 : 92;
-  double get _barMax => widget.compact ? 34 : 60;
-  double get _baselineFromTop => widget.compact ? 42 : 74;
+  /// 2026-12-15：非紧凑档 92→80，播放页下方区域整体收紧，给单行歌词槽位让空间。
+  double get _zoneHeight => widget.compact ? 56 : 80;
+  double get _barMax => widget.compact ? 34 : 54;
+  double get _baselineFromTop => widget.compact ? 42 : 66;
   double get _trackHeight => widget.compact ? 12 : 16;
 
   /// 正在按压 / 拖动进度条的指针 id（只跟踪第一个按下的指针，避免多指互相打断）。

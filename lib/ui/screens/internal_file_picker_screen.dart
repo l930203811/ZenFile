@@ -13,6 +13,7 @@ import '../widgets/file_action_dialogs.dart';
 import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
+import 'global_search_screen.dart';
 import '../widgets/folder_grid_item.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
@@ -50,6 +51,32 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
   final Set<String> _selectedPaths = {};
   final Map<String, double> _scrollOffsets = {};
   final ScrollController _scrollController = ScrollController();
+
+  /// 选择器自己的排序方式：与浏览页共用 FileSortType，但**只作用于本地 _items**，
+  /// 不写入 provider（避免污染浏览页/其它 tab 的排序设置）。
+  FileSortType _sortType = FileSortType.nameAsc;
+
+  /// 分类筛选：空集合=全部。用稳定 key（不随语言切换变化）。
+  static const String _fAll = 'all';
+  static const String _fFolders = 'folders';
+  static const String _fImages = 'images';
+  static const String _fVideos = 'videos';
+  static const String _fAudio = 'audio';
+  static const String _fDocuments = 'documents';
+  final Set<String> _activeFilters = {};
+
+  /// (稳定 key, l10n 标签) 对，chip 渲染用。
+  List<({String key, String label})> get _filterOptions {
+    final l = L10n.of(context);
+    return [
+      (key: _fAll, label: l.ui_all),
+      (key: _fFolders, label: l.ui_folders),
+      (key: _fImages, label: l.ui_images),
+      (key: _fVideos, label: l.ui_videos),
+      (key: _fAudio, label: l.ui_audio),
+      (key: _fDocuments, label: l.ui_documents),
+    ];
+  }
 
   static bool _isUsableDir(String? path) =>
       path != null && path.isNotEmpty && Directory(path).existsSync();
@@ -260,6 +287,126 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
         _selectedPaths.add(path);
       }
     });
+  }
+
+  // --- 排序 / 分类筛选（本地，互不写回 provider）---
+
+  /// 按 [FileSortType] 对「文件夹组 / 文件组」分别排序，再拼接。
+  /// 与浏览页 provider._sortList 同语义（文件夹恒在前），但只依赖已加载的
+  /// FileItemModel 字段，不触碰 provider 的文件夹大小缓存。
+  List<FileItemModel> _applySorting(List<FileItemModel> items) {
+    final folders = items.where((e) => e.isDirectory).toList();
+    final files = items.where((e) => !e.isDirectory).toList();
+    switch (_sortType) {
+      case FileSortType.nameAsc:
+        folders.sort((a, b) => FileUtils.compareNatural(a.name, b.name));
+        files.sort((a, b) => FileUtils.compareNatural(a.name, b.name));
+        break;
+      case FileSortType.nameDesc:
+        folders.sort((a, b) => FileUtils.compareNatural(b.name, a.name));
+        files.sort((a, b) => FileUtils.compareNatural(b.name, a.name));
+        break;
+      case FileSortType.dateNewest:
+        folders.sort((a, b) => b.modified.compareTo(a.modified));
+        files.sort((a, b) => b.modified.compareTo(a.modified));
+        break;
+      case FileSortType.dateOldest:
+        folders.sort((a, b) => a.modified.compareTo(b.modified));
+        files.sort((a, b) => a.modified.compareTo(b.modified));
+        break;
+      case FileSortType.sizeLargest:
+        folders.sort((a, b) => b.size.compareTo(a.size));
+        files.sort((a, b) => b.size.compareTo(a.size));
+        break;
+      case FileSortType.sizeSmallest:
+        folders.sort((a, b) => a.size.compareTo(b.size));
+        files.sort((a, b) => a.size.compareTo(b.size));
+        break;
+      case FileSortType.type:
+        folders.sort((a, b) {
+          final ea = p.extension(a.name).toLowerCase();
+          final eb = p.extension(b.name).toLowerCase();
+          final c = ea.compareTo(eb);
+          return c != 0 ? c : FileUtils.compareNatural(a.name, b.name);
+        });
+        files.sort((a, b) {
+          final ea = p.extension(a.name).toLowerCase();
+          final eb = p.extension(b.name).toLowerCase();
+          final c = ea.compareTo(eb);
+          return c != 0 ? c : FileUtils.compareNatural(a.name, b.name);
+        });
+        break;
+    }
+    return [...folders, ...files];
+  }
+
+  /// 扩展名判定，忽略 IM 追加序号后缀（a.jpg.1 -> .jpg），与全局搜索页一致。
+  /// 多个类型筛选同时选中时按「或」匹配（与浏览页分类过滤一致）。
+  bool _matchesFilter(FileItemModel item) {
+    if (_activeFilters.isEmpty) return true;
+    final isFolderFilter = _activeFilters.contains(_fFolders);
+    if (item.isDirectory) return isFolderFilter;
+    if (isFolderFilter) return false;
+
+    final ext = FileUtils.effectiveExtensionWithDot(item.name);
+    var hit = false;
+    if (_activeFilters.contains(_fImages)) {
+      hit |= ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.avif', '.jxl'].contains(ext);
+    }
+    if (_activeFilters.contains(_fVideos)) {
+      hit |= ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.ts'].contains(ext);
+    }
+    if (_activeFilters.contains(_fAudio)) {
+      hit |= ['.mp3', '.m4a', '.wav', '.flac', '.aac', '.ogg', '.opus', '.amr'].contains(ext);
+    }
+    if (_activeFilters.contains(_fDocuments)) {
+      hit |= ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv'].contains(ext);
+    }
+    return hit;
+  }
+
+  List<FileItemModel> get _visibleItems =>
+      _applySorting(_items.where(_matchesFilter).toList());
+
+  void _toggleFilter(String key) {
+    setState(() {
+      if (key == _fAll) {
+        _activeFilters.clear();
+        return;
+      }
+      if (_activeFilters.contains(key)) {
+        _activeFilters.remove(key);
+      } else {
+        _activeFilters.add(key);
+      }
+    });
+  }
+
+  /// 打开可勾选的搜索页（复用全局搜索），把勾选路径并入选择器已选集合。
+  Future<void> _openPickSearch() async {
+    final picked = await GlobalSearchScreen.showForPick(
+      context,
+      searchFolderPath: _currentPath,
+      pickDirectory: widget.pickDirectory,
+      initialSelectedPaths: _selectedPaths,
+    );
+    if (picked != null && picked.isNotEmpty && mounted) {
+      setState(() => _selectedPaths.addAll(picked));
+    }
+  }
+
+  /// 排序菜单条目（复用浏览页的 FileSortType 与文案）。
+  List<PopupMenuEntry<FileSortType>> _sortMenuItems(BuildContext context) {
+    final l = L10n.of(context);
+    return [
+      PopupMenuItem(value: FileSortType.nameAsc, child: Text(l.ui_name_asc)),
+      PopupMenuItem(value: FileSortType.nameDesc, child: Text(l.za)),
+      PopupMenuItem(value: FileSortType.dateNewest, child: Text(l.ui_newest)),
+      PopupMenuItem(value: FileSortType.dateOldest, child: Text(l.ui_oldest)),
+      PopupMenuItem(value: FileSortType.sizeLargest, child: Text(l.msg2e2a26bb)),
+      PopupMenuItem(value: FileSortType.sizeSmallest, child: Text(l.ui_size_small)),
+      PopupMenuItem(value: FileSortType.type, child: Text(l.ui_type)),
+    ];
   }
 
   void _showStorageVolumeModal(BuildContext context) {
@@ -500,8 +647,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, {required bool isGrid, required double iconScale, required double paddingMultiplier}) {
+  Widget _buildBody(BuildContext context, {
+    required bool isGrid,
+    required double iconScale,
+    required double paddingMultiplier,
+    required List<FileItemModel> visibleItems,
+  }) {
     final mediaQuery = MediaQuery.of(context);
+    final filterOptions = _filterOptions;
     // FAB 悬浮在 body 之上，会给列表末尾的条目留出可点区域，
     // 否则最底部的文件/文件夹会被「添加所选」按钮遮挡，无法选中。
     final hasFab = widget.pickDirectory || _selectedPaths.isNotEmpty;
@@ -513,6 +666,64 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
       controller: _scrollController,
       physics: const BouncingScrollPhysics(),
       slivers: [
+        // 分类筛选条（与全局搜索页同款 chip），空选=全部。
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 52,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: filterOptions.length,
+              itemBuilder: (ctx, idx) {
+                final option = filterOptions[idx];
+                final selected = _activeFilters.contains(option.key) ||
+                    (option.key == _fAll && _activeFilters.isEmpty);
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    onTap: () => _toggleFilter(option.key),
+                    borderRadius: BorderRadius.circular(16),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
+                            : Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: selected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).dividerColor.withValues(alpha: 0.2),
+                          width: 1.3,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (selected) ...[
+                            Icon(Broken.tick_circle, size: 15, color: Theme.of(context).colorScheme.primary),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            option.label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                              color: selected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.75),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
         SliverPadding(
           padding: EdgeInsets.only(
             top: 8,
@@ -530,21 +741,21 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => _buildGridItem(
-                      _items[index],
+                      visibleItems[index],
                       iconScale: iconScale,
                       paddingMultiplier: paddingMultiplier,
                     ),
-                    childCount: _items.length,
+                    childCount: visibleItems.length,
                   ),
                 )
               : SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => _buildListItem(
-                      _items[index],
+                      visibleItems[index],
                       iconScale: iconScale,
                       paddingMultiplier: paddingMultiplier,
                     ),
-                    childCount: _items.length,
+                    childCount: visibleItems.length,
                   ),
                 ),
         ),
@@ -560,6 +771,9 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     final isGrid = context.select<FileManagerProvider, bool>((p) => p.isGridView);
     final iconScale = context.select<FileManagerProvider, double>((p) => p.iconScale);
     final paddingMultiplier = context.select<FileManagerProvider, double>((p) => p.itemPaddingMultiplier);
+
+    // 每帧只算一次「排序 + 分类过滤」后的列表，空态与 _buildBody 共用。
+    final visibleItems = _visibleItems;
 
     return PopScope(
       canPop: _currentPath == _activeRootPath || _currentPath == '/',
@@ -586,6 +800,21 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
             ],
           ),
           actions: [
+            IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: L10n.of(context).ui_global_search,
+              onPressed: _openPickSearch,
+            ),
+            PopupMenuButton<FileSortType>(
+              icon: const Icon(Icons.sort),
+              tooltip: L10n.of(context).msga2946a1a,
+              onSelected: (type) {
+                if (type != _sortType && mounted) {
+                  setState(() => _sortType = type);
+                }
+              },
+              itemBuilder: _sortMenuItems,
+            ),
             IconButton(
               icon: Icon(isGrid ? Broken.row_vertical : Broken.element_3),
               tooltip: L10n.of(context).ui_layout_mode,
@@ -614,13 +843,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : _items.isEmpty
+            : visibleItems.isEmpty
                 ? Center(child: Text(L10n.of(context).msg4614630a))
                 : _buildBody(
                     context,
                     isGrid: isGrid,
                     iconScale: iconScale,
                     paddingMultiplier: paddingMultiplier,
+                    visibleItems: visibleItems,
                   ),
         floatingActionButton: widget.pickDirectory
             ? _selectedPaths.isNotEmpty

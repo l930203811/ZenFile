@@ -8403,6 +8403,9 @@ class L10nJa extends L10n {
   String get ui_image_fit_mode => '表示モード';
 
   @override
+  String get ui_image_seamless => 'シームレス表示';
+
+  @override
   String get ui_text_editor_new_file => 'テキストファイルを新規作成';
 
   @override

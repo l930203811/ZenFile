@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.4';
+  static const String _latestChangelogVersion = 'v3.9.5';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v395,
     _v394,
     _v393,
     _v392,
@@ -1087,7 +1088,69 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.4 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.5 ────────────────────────────────────────────────
+  static const _Changelog _v395 = _Changelog(
+    version: 'v3.9.5',
+    date: '2026-12-15',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '图片查看器新增「无缝浏览」：同一目录下的图片可上下连续滚动浏览，适合漫画 / 长图场景，开关状态自动记住（感谢 issue #109 用户建议）',
+        '文件选择器补齐浏览页能力：支持搜索（勾选搜索结果即可带回所选文件）、按名称 / 日期 / 大小 / 类型排序，以及按文件夹 / 图片 / 视频 / 音频 / 文档分类筛选（感谢 issue #110 用户建议）',
+        '双窗口顶栏新增手势：按住顶栏左右拖动可互换两个窗口，向下拖切换为上下分屏、向上拖切回左右分屏；拖动时窗口跟手位移预览、松手缓动回弹',
+        '单 / 双窗口切换按钮移到窗口顶栏右上角：单窗口顶部新增计数栏并常驻切换按钮，双窗口下两个窗口右上角各有一个按钮，点按即可切回单窗口',
+        '恢复远程拖放：双窗口下远程文件可直接拖到本地窗口互传，本地文件也可拖到远程，带进度提示',
+        'QQ 等第三方「用其他应用打开」.apk.1 等特殊格式时不再弹确认框：选 ZenFile 后直接定位到文件所在目录并高亮，冷启动也能准确定位',
+        '音频播放页背景改用音频内嵌封面做模糊铺底（无封面时保持原渐变）；锁屏 / 通知栏媒体控制封面现在对未被媒体库收录、直接从文件管理器或快传打开的音视频也能正常显示',
+        '远程音频选择外部播放器（VLC / 系统音乐等）改为本地流式播放、不下载到本地，且播放器标题显示真实文件名；收藏远程根目录时自动填入客户端名称',
+        '顶栏文件夹 / 文件计数改为默认常驻显示：单窗口计数栏居中展示、移除「显示计数标题」开关；双窗口计数靠左排布，大位数计数更不容易被截断',
+        '「时间与日期显示」设置改为下拉选择，新增「关闭（不显示时间和日期）」选项，条目位置移到「滑动切换页面」下方',
+        '分类页设置新增「启用分类页」总开关：关闭后启动直接进入浏览页，底部导航不再显示分类页入口',
+        '音频播放页封面背景观感调校：降低模糊强度并改用黑色渐变蒙层压暗，封面照片细节更清晰、不再发灰发闷',
+        '其他细节优化：抽屉远程列表与分类列表的三点按钮对齐；取消传输后不再长时间显示底部提示条遮挡操作栏',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复本地 / 远程音视频点击打开后不自动播放的问题',
+        '修复远程音频用 VLC / 系统音乐等外部播放器播放失败、标题显示成网址的问题',
+        '修复远程拖放到本地后弹窗点确定无响应、无进度的问题',
+        '修复远程条目长按误触拖放的问题：未选中时长按仅选中，选中后才可拖拽',
+        '修复拖放时划过远程目录被误导航、误弹拖放弹窗的问题',
+        '修复 FLAC / OGG 格式内嵌封面不显示的问题：此前播放页背景与锁屏 / 通知栏均读不出这两类封面，现已支持',
+        '修复音频分类页总大小统计偏小的问题：部分音频文件的大小此前未被计入统计',
+        '修复单行歌词被下方歌曲信息区遮挡一半的问题：播放页下方区域收紧、空间不足时封面自动缩小，歌词始终完整可见',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'New "Seamless browsing" in the image viewer: scroll continuously through all images in a folder, ideal for comics and long images; the toggle is remembered (thanks to the issue #109 suggestion)',
+        'The file picker now matches the browser: search (tick results to bring the selected files back), sort by name / date / size / type, and filter by folders / images / videos / audio / documents (thanks to the issue #110 suggestion)',
+        'New gestures for the dual-pane top bar: drag it left / right to swap the two panes, drag down for a top-bottom split and up to return to a left-right split, with follow-the-finger preview and a smooth spring-back on release',
+        'The single / dual-pane toggle moved to the top-right of the window bar: the single pane now has a count bar with a permanent toggle button, and in dual-pane mode each window has its own top-right button to switch back to a single pane',
+        'Restored drag and drop for remote files: in dual-pane mode drag remote files straight into the local pane and vice versa, with progress feedback',
+        'When QQ and other apps "open with" special formats such as .apk.1, choosing ZenFile no longer shows a confirmation dialog: it jumps straight to the file\'s folder and highlights it, even on a cold start',
+        'The audio player background now uses the embedded cover art as a blurred backdrop (files without artwork keep the original gradient); media-control artwork in the lock screen and notification now also works for audio and video opened directly from the file manager or quick transfer that are not in the media library',
+        'Opening remote audio in an external player (VLC / system music, etc.) now streams locally instead of downloading, and shows the real file name as the title; favoriting a remote root folder now pre-fills the client name',
+        'Folder / file counts in the top bar are now always visible: the single-pane count bar is centered and the show-counts toggle was removed; in dual-pane mode the counts sit at the left so large numbers are less likely to be truncated',
+        'The "Time & date display" setting is now a dropdown with a new "Off (hide time and date)" option, and the entry moved right below "Swipe to switch pages"',
+        'The category page settings gained an "Enable category page" master switch: when off, the app starts straight into the browse page and the bottom navigation no longer shows the category page',
+        'Tuned the audio player cover backdrop: reduced blur and switched to a black gradient scrim, so cover photo details stay crisp instead of looking washed out',
+        'Other refinements: aligned the three-dot menus in the drawer\'s remote and category lists, and removed the bottom banner that used to linger after cancelling a transfer and cover the action bar',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed local / remote audio and video not starting to play when opened',
+        'Fixed remote audio failing to play in VLC / system music and showing a URL as the title',
+        'Fixed remote drag-and-drop doing nothing with no progress after tapping OK in the dialog',
+        'Fixed accidental drag when long-pressing remote items: a long press on an unselected item now only selects it, and dragging is enabled once selected',
+        'Fixed dragging over a remote folder navigating into it by mistake and popping up the drop dialog',
+        'Fixed embedded cover art not showing for FLAC / OGG files: previously neither the player background nor the lock-screen / notification artwork could read these formats',
+        'Fixed the audio category total size being far too small: the sizes of some audio files were not counted',
+        'Fixed the single-line lyric being half covered by the song info area below: the player\'s bottom area was tightened and the cover now shrinks automatically when space is tight, keeping lyrics fully visible',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.4 ──────────────────────────────────────────────────
   static const _Changelog _v394 = _Changelog(
     version: 'v3.9.4',
     date: '2026-12-14',

@@ -53,7 +53,10 @@ class HttpRangeProxyService {
     String? fileName,
     int? fileSize,
   }) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    // 绑定 all interfaces：内置播放器继续用返回的 127.0.0.1 URL；外部播放器
+    // 由调用方换成本机 LAN IP 后走同一端口流式播放（详见 remote_streaming_service
+    // 的同款说明）。0.0.0.0 含 loopback，内置链路零回归。
+    final server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     final name = fileName ?? remotePath.split('/').where((s) => s.isNotEmpty).last;
     final ext = _ext(name);
     final dir = _ensureTempDir(server.port);

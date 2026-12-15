@@ -8771,6 +8771,9 @@ class L10nDe extends L10n {
   String get ui_image_fit_mode => 'Anzeigemodus';
 
   @override
+  String get ui_image_seamless => 'Nahtlos-Ansicht';
+
+  @override
   String get ui_text_editor_new_file => 'Neue Textdatei';
 
   @override

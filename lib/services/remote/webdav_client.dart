@@ -943,9 +943,15 @@ class WebDavRemoteClient extends RemoteClient {
         .replaceFirst('https://', '')
         .split('/')
         .first;
-    // media_kit / libmpv supports HTTP Basic Auth via URL credentials
+    // media_kit / libmpv supports HTTP Basic Auth via URL credentials.
+    // 2026-12-15：账号/密码必须做 percent 编码。VLC 等外部播放器用严格的
+    // RFC 3986 解析 URL，密码里若含 @ : # / % 等字符，未编码会在第一个分隔符
+    // 处被截断 → 认证失败 → 音频流播不了（系统内置播放器解析宽松故正常）。
+    // libmpv / 系统播放器都会对 userinfo 做 percent-decode，故内置播放零回归。
+    final encodedUsername = Uri.encodeComponent(username);
+    final encodedPassword = Uri.encodeComponent(password);
     final streamUrl =
-        '$protocol://$username:$password@$cleanHost:$port${Uri.encodeFull(normalizedPath)}';
+        '$protocol://$encodedUsername:$encodedPassword@$cleanHost:$port${Uri.encodeFull(normalizedPath)}';
     WebdavDebugLog.log(
       'getStreamUrl -> WebDAV 直连(带认证) ${WebdavDebugLog.mask(streamUrl)}',
     );

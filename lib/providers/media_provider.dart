@@ -657,7 +657,9 @@ Future<_FSScanResult> _scanMediaFileSystemIsolate(_FSScanParams params) async {
                 'artist': '',
                 'album': '',
                 'duration': 0,
-                'size': size,
+                // SongModel.size 读取的是 '_size' 键（on_audio_query 约定），
+                // 用 'size' 会让这类条目大小恒为 0，分类页音频总大小严重偏小。
+                '_size': size,
                 'display_name': p.basename(entity.path),
                 'display_name_wo_ext': nameNoExt,
                 'is_music': true,
@@ -3897,7 +3899,8 @@ class MediaProvider extends ChangeNotifier {
                 'artist': '',
                 'album': '',
                 'duration': 0,
-                'size': fileSize,
+                // SongModel.size 读取 '_size'（同 isolate 扫描处注释）。
+                '_size': fileSize,
                 'display_name': fileName,
                 'display_name_wo_ext': nameNoExt,
                 'is_music': true,
@@ -4722,7 +4725,8 @@ class MediaProvider extends ChangeNotifier {
             'artist': '',
             'album': '',
             'duration': 0,
-            'size': fileSize,
+            // SongModel.size 读取 '_size'（同 isolate 扫描处注释）。
+            '_size': fileSize,
             'display_name': fileName,
             'display_name_wo_ext': fileName.contains('.')
                 ? fileName.substring(0, fileName.lastIndexOf('.'))

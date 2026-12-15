@@ -43,8 +43,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final int? initialIndex;
   final bool isRemote;
 
-  /// 进场时是否保持暂停。默认 true（沿用旧行为：打开停在首帧/记忆进度）。
-  /// 分类页「继续播放」控制器的左侧播放按钮传 false，进场即自动播放。
+  /// 进场时是否保持暂停。默认 false：点击文件/分类页卡片打开即自动播放。
+  /// 仅分类页「继续播放」卡片显式传 true（停在记忆进度、不自动出声）。
   final bool startPaused;
 
   const VideoPlayerScreen({
@@ -55,7 +55,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.assetPlaylist,
     this.initialIndex,
     this.isRemote = false,
-    this.startPaused = true,
+    this.startPaused = false,
   });
 
   @override
@@ -651,8 +651,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
     _startBlackScreenCheck();
     player.open(Media(widget.videoPath), play: false);
-    // startPaused=false（「继续播放」控制器的左侧播放键）→ 进场即自动播放；
-    // 其余入口默认 true，保持「打开停在首帧」的原行为不变。
+    // startPaused=false（默认 / 分类页卡片 / 各打开入口）→ 进场即自动播放；
+    // 仅「继续播放」卡片显式传 true，停在记忆进度保持暂停。
     if (!widget.startPaused) player.play();
     // 崩溃定位哨兵：`open()` 之后紧邻的一段没有任何日志，若进程崩在这里，上面那行
     // 「打开视频」就是日志最后一行 —— 用它把「崩在 open 里」和「崩在之后」分开。
@@ -2371,10 +2371,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
       _startProgressSaveTimer();
     }
-    // 修复：这里原先无条件 play()，是视频所有入口「打开即自动播放」的真正
-    // 来源（open(play:false) 之后由 duration 事件走到本方法起播）。
-    // startPaused（「继续播放」卡片）进场保持暂停；默认入口（点文件即播）
-    // 或本会话已开播过（切下一集 / 完播连播 / 后台接管）才自动起播。
+    // startPaused=true（仅分类页「继续播放」卡片）进场保持暂停、停在记忆进度；
+    // 默认入口（点文件/卡片即播）或本会话已开播过（切下一集 / 完播连播 /
+    // 后台接管）都自动起播。
     if (!widget.startPaused || _everPlayed) {
       await player.play();
     }
@@ -4341,6 +4340,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final handler = getAudioHandler();
     final currentPath = _currentStreamUrl ?? widget.videoPath;
     if (currentPath.isEmpty) return;
+    // 用**源路径**取封面（流地址可能是本地代理 URL，不是真实文件）。
+    // 异步生成不阻塞 attach；拿到后单独更新 mediaItem，不影响播放器挂载。
+    unawaited(() async {
+      final artUri = await getVideoArtworkUri(widget.videoPath);
+      if (artUri == null || !mounted || !handler.videoSession) return;
+      final item = handler.currentMediaItem;
+      if (item == null) return;
+      handler.updateCurrentItem(item.copyWith(artUri: artUri));
+    }());
 
     // 后台播放保持当前播放状态：视频暂停着就暂停着进后台，播放中就继续播放，
     // 不再强制 player.play()（避免点击后台播放导致暂停中的视频被重新拉起）。

@@ -8225,6 +8225,9 @@ class L10nZh extends L10n {
   String get ui_image_fit_mode => '显示模式';
 
   @override
+  String get ui_image_seamless => '无缝浏览';
+
+  @override
   String get ui_text_editor_new_file => '新建文本文件';
 
   @override
@@ -17166,6 +17169,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_image_fit_mode => '顯示模式';
+
+  @override
+  String get ui_image_seamless => '無縫瀏覽';
 
   @override
   String get ui_text_editor_new_file => '新增文字檔';

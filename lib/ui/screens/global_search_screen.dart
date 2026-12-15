@@ -22,7 +22,45 @@ import 'app_clone_manager_screen.dart';
 
 class GlobalSearchScreen extends StatefulWidget {
   final String? searchFolderPath;
-  const GlobalSearchScreen({super.key, this.searchFolderPath});
+
+  /// 文件选择器模式：结果点击=勾选，确认后把勾选路径返回给调用方。
+  /// 关闭时除必要的「搜索框 + 过滤条 + 结果列表」外，功能入口/切标签/横滑等
+  /// 浏览页专属行为一律隐藏，保证 picker 的语义单一。
+  final bool pickMode;
+
+  /// pickMode 下为 true 时只展示、只允许勾选文件夹。
+  final bool pickDirectory;
+
+  /// pickMode 下进入搜索时预置的已勾选路径（来自文件选择器）。
+  final Set<String>? initialSelectedPaths;
+
+  const GlobalSearchScreen({
+    super.key,
+    this.searchFolderPath,
+    this.pickMode = false,
+    this.pickDirectory = false,
+    this.initialSelectedPaths,
+  });
+
+  /// 供文件选择器调用：打开可勾选的搜索页，返回勾选到的路径。
+  static Future<List<String>?> showForPick(
+    BuildContext context, {
+    required String searchFolderPath,
+    bool pickDirectory = false,
+    Set<String>? initialSelectedPaths,
+  }) {
+    return Navigator.push<List<String>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GlobalSearchScreen(
+          searchFolderPath: searchFolderPath,
+          pickMode: true,
+          pickDirectory: pickDirectory,
+          initialSelectedPaths: initialSelectedPaths,
+        ),
+      ),
+    );
+  }
 
   @override
   State<GlobalSearchScreen> createState() => _GlobalSearchScreenState();
@@ -111,7 +149,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     _searchFolderPath = widget.searchFolderPath ??
         (current.isNotEmpty ? current : '/storage/emulated/0');
     _lastActivePath = fileProvider.currentPath;
-    fileProvider.addListener(_onFileManagerChanged);
+    // pickMode：搜索范围固定为调用方（文件选择器）传入的目录，不随浏览页
+    // currentPath 变化；并把选择器里已勾选的路径带进搜索页。
+    if (widget.pickMode) {
+      if (widget.initialSelectedPaths != null) {
+        _selectedPaths.addAll(widget.initialSelectedPaths!);
+      }
+    } else {
+      fileProvider.addListener(_onFileManagerChanged);
+    }
   }
 
   @override
@@ -131,12 +177,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     _searchSubscription?.cancel();
     _searchController.dispose();
     // 用缓存的引用注销监听：此处 context 已失效，不能再 read（会抛 NPE）。
-    _fileManager.removeListener(_onFileManagerChanged);
+    if (!widget.pickMode) _fileManager.removeListener(_onFileManagerChanged);
     super.dispose();
   }
 
   void _onFileManagerChanged() {
-    if (!mounted) return;
+    if (!mounted || widget.pickMode) return;
     final fileProvider = _fileManager;
     final newPath = fileProvider.currentPath;
     if (newPath != _lastActivePath) {
@@ -777,16 +823,22 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       appBar: AppBar(
         elevation: 0,
         backgroundColor: theme.colorScheme.surface,
-        leading: _isSelectionMode
+        leading: widget.pickMode
             ? IconButton(
-                icon: const Icon(Broken.close_square),
-                onPressed: _clearSelection,
-              )
-            : IconButton(
                 icon: const Icon(Broken.arrow_left),
-                onPressed: () => Navigator.pop(context),
-              ),
-        title: _isSelectionMode
+                // 选择模式：返回键等同「完成」，把已勾选项带回选择器。
+                onPressed: () => Navigator.pop(context, _selectedPaths.toList()),
+              )
+            : _isSelectionMode
+                ? IconButton(
+                    icon: const Icon(Broken.close_square),
+                    onPressed: _clearSelection,
+                  )
+                : IconButton(
+                    icon: const Icon(Broken.arrow_left),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+        title: (!widget.pickMode && _isSelectionMode)
             ? Text(
                 L10n.of(context).ui_n_selected(_selectedPaths.length, FileUtils.formatBytes(_totalSelectedSize, 1)),
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -811,11 +863,24 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       : null,
                 ),
               ),
-        bottom: (_isSelectionMode || !fileProvider.enableMultipleTabs)
+        bottom: (widget.pickMode || _isSelectionMode || !fileProvider.enableMultipleTabs)
             ? null
             : DirectoryTabBar(provider: fileProvider),
-        actions: _isSelectionMode
+        actions: widget.pickMode
             ? [
+                IconButton(
+                  icon: const Icon(Broken.close_square),
+                  tooltip: L10n.of(context).ui_cancel,
+                  onPressed: _clearSelection,
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, _selectedPaths.toList()),
+                  icon: const Icon(Broken.tick_circle),
+                  label: Text(L10n.of(context).ui_add_selected(_selectedPaths.length)),
+                ),
+              ]
+            : _isSelectionMode
+                ? [
                 IconButton(
                   icon: const Icon(Broken.document_copy),
                   tooltip: L10n.of(context).ui_copy_tooltip,
@@ -896,7 +961,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       body: GestureDetector(
         onHorizontalDragEnd: (details) {
           final fileProvider = context.read<FileManagerProvider>();
-          if (!fileProvider.enableMultipleTabs || fileProvider.enableSplitScreen || _isSelectionMode) {
+          if (widget.pickMode || !fileProvider.enableMultipleTabs || fileProvider.enableSplitScreen || _isSelectionMode) {
             return;
           }
           final velocity = details.primaryVelocity ?? 0.0;
@@ -1012,14 +1077,16 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final l10n = L10n.of(context);
     return Column(
       children: [
-        _buildFeatureTile(
-          theme,
-          icon: Broken.setting_2,
-          title: l10n.ui_search_in_settings,
-          subtitle: '\u201C$_query\u201D',
-          onTap: _openSettingsSearch,
-        ),
-        Divider(height: 1, color: theme.dividerColor.withAlpha(51)),
+        if (!widget.pickMode) ...[
+          _buildFeatureTile(
+            theme,
+            icon: Broken.setting_2,
+            title: l10n.ui_search_in_settings,
+            subtitle: '\u201C$_query\u201D',
+            onTap: _openSettingsSearch,
+          ),
+          Divider(height: 1, color: theme.dividerColor.withAlpha(51)),
+        ],
         Expanded(
           child: _buildEmptyState(
             theme,
@@ -1035,26 +1102,31 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   /// 搜索结果列表：功能入口（设置 / 左右抽屉）分组在前，文件结果在后。
   Widget _buildResultList(ThemeData theme) {
     // 多选模式下隐藏功能入口，避免与文件批量操作混淆。
-    final featureTiles = _isSelectionMode
+    final featureTiles = (_isSelectionMode || widget.pickMode)
         ? const <Widget>[]
         : _buildFeatureTiles(theme);
+    // pickDirectory：选目录模式下搜索结果只保留文件夹。
+    final results = widget.pickMode && widget.pickDirectory
+        ? _results.where((e) => e.isDirectory).toList()
+        : _results;
     return ListView.builder(
       physics: const BouncingScrollPhysics(),
-      itemCount: featureTiles.length + _results.length,
+      itemCount: featureTiles.length + results.length,
       itemBuilder: (context, index) {
         if (index < featureTiles.length) {
           return featureTiles[index];
         }
-        final item = _results[index - featureTiles.length];
+        final item = results[index - featureTiles.length];
         final isItemSelected = _selectedPaths.contains(item.path);
 
         if (item.isDirectory) {
           return FolderItem(
             folder: item,
             isSelected: isItemSelected,
-            showShowInLocationOption: true,
+            showShowInLocationOption: !widget.pickMode,
+            showActionMenu: !widget.pickMode,
             onTap: () {
-              if (_isSelectionMode) {
+              if (_isSelectionMode || widget.pickMode) {
                 _toggleSelection(item.path);
               } else {
                 // 使用与"查看远程缓存目录"相同的导航模式：
@@ -1073,9 +1145,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           return FileItem(
             file: item,
             isSelected: isItemSelected,
-            showShowInLocationOption: true,
+            showShowInLocationOption: !widget.pickMode,
+            showActionMenu: !widget.pickMode,
             onTap: () {
-              if (_isSelectionMode) {
+              if (_isSelectionMode || widget.pickMode) {
                 _toggleSelection(item.path);
               } else {
                 context.read<FileManagerProvider>().openFile(context, item.path);
@@ -1094,7 +1167,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   /// 第一条固定是「在设置中搜索 <查询词>」—— 把查询词直接交给设置页自己的过滤
   /// 逻辑，从而覆盖设置页全部二级页条目（无需为上百个开关维护一份索引）。
   List<Widget> _buildFeatureTiles(ThemeData theme) {
-    if (_query.isEmpty) return const <Widget>[];
+    if (widget.pickMode || _query.isEmpty) return const <Widget>[];
     final l10n = L10n.of(context);
     final widgets = <Widget>[];
 

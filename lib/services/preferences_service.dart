@@ -2136,6 +2136,8 @@ class PreferencesService {
   static const String _keyVideoVolume = 'video_volume';
   static const String _keyImageFitMode =
       'image_fit_mode'; // 0=适应宽度(contained) 1=适应高度 2=原始大小
+  static const String _keyImageSeamlessMode =
+      'image_seamless_mode'; // 图片查看器无缝浏览（纵向连续滚动）开关
   static const String _keyVideoBackgroundMode = 'video_background_mode';
 
   /// 获取视频解码方式：true=硬解, false=软解，默认 true（硬解）
@@ -2378,6 +2380,16 @@ class PreferencesService {
   /// 保存图片显示模式
   static Future<void> saveImageFitMode(int value) async {
     await _prefs?.setInt(_keyImageFitMode, value);
+  }
+
+  /// 获取图片查看器无缝浏览模式开关，默认 false（左右翻页）
+  static bool getImageSeamlessMode() {
+    return _prefs?.getBool(_keyImageSeamlessMode) ?? false;
+  }
+
+  /// 保存图片查看器无缝浏览模式开关
+  static Future<void> saveImageSeamlessMode(bool value) async {
+    await _prefs?.setBool(_keyImageSeamlessMode, value);
   }
 
   /// 获取视频后台播放偏好（记住上次选择），默认 false

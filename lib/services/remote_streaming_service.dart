@@ -191,7 +191,11 @@ class RemoteStreamingService {
     }
 
     debugPrint('RemoteStreamingService: startStreaming remotePath=$remotePath fileName=$fileName knownSize=$fileSize');
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    // 绑定 all interfaces（而非 loopback）：内置播放器仍用返回的 127.0.0.1 URL
+    // 访问（0.0.0.0 包含 loopback，零回归）；外部播放器跨进程无法访问 127.0.0.1
+    // （会指向它自己），需由调用方把 URL host 换成本机 LAN IP 后交给 chooser
+    // （2026-12-15：远程媒体外部打开改为流式，不再下载）。
+    final server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     WebdavDebugLog.log(
         '代理启动 port=${server.port} remotePath=$remotePath fileName=$fileName knownSize=$fileSize');
     final session = _StreamSession(

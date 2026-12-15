@@ -1,13 +1,180 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/media_provider.dart';
+import '../../../services/media_thumbnail_service.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class AudioArtworkCache {
   static final Map<int, Uint8List?> _cache = {};
   static final Map<int, Future<Uint8List?>> _pending = {};
+
+  /// 按本地文件路径读取音频**内嵌封面**（不依赖 MediaStore id）。
+  ///
+  /// 用于两类此前拿不到封面的场景：
+  /// 1. 从文件管理器 / 快传直接打开、未被媒体库收录的音频（id 不可靠）；
+  /// 2. 播放页的模糊背景（需要字节，而不是 MediaStore 的 Uri）。
+  ///
+  /// remote:// / http(s) / content:// 一律跳过：原生解码只认真实本地文件，
+  /// 对这些路径调用只会白跑一次 MethodChannel。
+  static final Map<String, Uint8List?> _pathCache = {};
+  static final Map<String, Future<Uint8List?>> _pathPending = {};
+
+  static Future<Uint8List?> getArtworkByPath(String path) {
+    if (path.isEmpty ||
+        path.startsWith('remote://') ||
+        path.startsWith('http://') ||
+        path.startsWith('https://') ||
+        path.startsWith('content://')) {
+      return Future.value(null);
+    }
+    if (_pathCache.containsKey(path)) return Future.value(_pathCache[path]);
+    final pending = _pathPending[path];
+    if (pending != null) return pending;
+    final future = _loadArtworkBytes(path);
+    _pathPending[path] = future;
+    return future.then((bytes) {
+      _pathCache[path] = bytes;
+      _pathPending.remove(path);
+      return bytes;
+    }).catchError((Object _) {
+      // 读失败也缓存 null，避免切歌来回时反复触发原生解码。
+      _pathCache[path] = null;
+      _pathPending.remove(path);
+      return null;
+    });
+  }
+
+  /// 加载封面字节：原生提取优先，FLAC / OGG 由 Dart 解析兜底。
+  ///
+  /// 为什么需要 Dart 兜底：Android 提取器对 FLAC PICTURE 块 / OGG 的
+  /// `METADATA_BLOCK_PICTURE` 支持残缺，且部分 ROM 在 `setDataSource`
+  /// 阶段就抛异常——原生链路在开头就失败时，容器解析兜底根本执行不到。
+  /// 这里用 dart:io 直接解析容器元数据，不依赖提取器行为，稳定可靠。
+  static Future<Uint8List?> _loadArtworkBytes(String path) async {
+    final native = await MediaThumbnailService.generateAudioThumbnail(path);
+    if (native != null) return native;
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.flac')) return _parseFlacPicture(path);
+    if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
+      return _parseOggPicture(path);
+    }
+    return null;
+  }
+
+  /// 解析 FLAC 内嵌封面：遍历头部 metadata blocks，取 PICTURE(type=6) 块。
+  /// 只读元数据区（几十 KB），按需 seek，不搬运整段音频数据。
+  static Future<Uint8List?> _parseFlacPicture(String path) async {
+    final RandomAccessFile raf;
+    try {
+      raf = File(path).openSync();
+    } catch (_) {
+      return null;
+    }
+    try {
+      final magic = raf.readSync(4);
+      const fLaC = [0x66, 0x4C, 0x61, 0x43]; // "fLaC"
+      if (magic.length < 4) return null;
+      for (var i = 0; i < 4; i++) {
+        if (magic[i] != fLaC[i]) return null;
+      }
+      while (true) {
+        final header = raf.readSync(4);
+        if (header.length < 4) return null;
+        final isLast = (header[0] & 0x80) != 0;
+        final type = header[0] & 0x7F;
+        final len = (header[1] << 16) | (header[2] << 8) | header[3];
+        if (len <= 0 || len > 64 * 1024 * 1024) return null;
+        if (type == 6) {
+          // PICTURE 块：直接读入并解析（一般只有几十 KB）。
+          final body = raf.readSync(len);
+          if (body.length < len) return null;
+          final pic = _parseFlacPictureBody(body);
+          if (pic != null) return pic;
+        } else {
+          // 其它块 seek 跳过，不载入内存。
+          raf.setPositionSync(raf.positionSync() + len);
+        }
+        if (isLast) break;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        raf.closeSync();
+      } catch (_) {}
+    }
+  }
+
+  /// 从 FLAC PICTURE block body 提取图片字节。
+  /// body 结构：pictureType(4) / mimeLen(4) / mime / descLen(4) / desc /
+  /// width(4) / height(4) / depth(4) / colors(4) / imgLen(4) / 图片数据。
+  static Uint8List? _parseFlacPictureBody(Uint8List body) {
+    int off = 0;
+    int be32() {
+      if (off + 4 > body.length) throw const FormatException('truncated');
+      final v = (body[off] << 24) |
+          (body[off + 1] << 16) |
+          (body[off + 2] << 8) |
+          body[off + 3];
+      off += 4;
+      return v;
+    }
+
+    try {
+      be32(); // pictureType（首个 PICTURE 块直接采用，绝大多数文件只有一个）
+      final mimeLen = be32();
+      off += mimeLen;
+      final descLen = be32();
+      off += descLen;
+      off += 16; // width / height / depth / colors
+      final imgLen = be32();
+      if (imgLen <= 0 || off + imgLen > body.length) return null;
+      return Uint8List.sublistView(body, off, off + imgLen);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// OGG / Opus：在头部窗口内搜 `METADATA_BLOCK_PICTURE=<base64>`。
+  /// 尽力而为（不重构跨页数据）；Ogg 页会把长包切开，失败时返回 null。
+  static Future<Uint8List?> _parseOggPicture(String path) async {
+    try {
+      final f = File(path);
+      final size = f.lengthSync();
+      if (size < 32) return null;
+      final raf = f.openSync();
+      try {
+        final head = raf.readSync(size < 1048576 ? size : 1048576);
+        const key = 'METADATA_BLOCK_PICTURE=';
+        final s = latin1.decode(head);
+        final i = s.indexOf(key);
+        if (i < 0) return null;
+        var e = i + key.length;
+        while (e < s.length &&
+            s[e] != '\n' &&
+            s[e] != '\r' &&
+            s.codeUnitAt(e) != 0) {
+          e++;
+        }
+        final b64 = s.substring(i + key.length, e).trim();
+        if (b64.isEmpty) return null;
+        final pic = base64.decode(b64);
+        if (pic.length < 32) return null;
+        return _parseFlacPictureBody(pic);
+      } finally {
+        try {
+          raf.closeSync();
+        } catch (_) {}
+      }
+    } catch (_) {
+      return null;
+    }
+  }
 
   static Future<Uint8List?> getArtwork(int audioId) async {
     if (_cache.containsKey(audioId)) return _cache[audioId];
@@ -117,29 +284,29 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
       }
     }
 
-    if (resolvedId == 0) {
-      if (mounted) {
-        setState(() {
-          _artworkBytes = null;
-          _isLoading = false;
-        });
+    Uint8List? data;
+    if (resolvedId != 0) {
+      final cached = AudioArtworkCache._cache[resolvedId];
+      if (cached != null) {
+        if (mounted) {
+          setState(() {
+            _artworkBytes = cached;
+            _isLoading = false;
+          });
+        }
+        return;
       }
-      return;
+      if (mounted) setState(() => _isLoading = true);
+      data = await AudioArtworkCache.getArtwork(resolvedId);
     }
-
-    final cached = AudioArtworkCache._cache[resolvedId];
-    if (cached != null) {
-      if (mounted) {
-        setState(() {
-          _artworkBytes = cached;
-          _isLoading = false;
-        });
-      }
-      return;
+    // MediaStore 侧拿不到封面（文件未被媒体库收录 / 记录里没有内嵌图）时，
+    // 按真实路径直接读内嵌封面兜底 —— 与锁屏 / 通知栏同一条路径链路，
+    // FLAC / OGG 等提取器读不出的格式也由这里的容器解析兜底覆盖。
+    if ((data == null || data.isEmpty) &&
+        widget.audioPath != null &&
+        widget.audioPath!.isNotEmpty) {
+      data = await AudioArtworkCache.getArtworkByPath(widget.audioPath!);
     }
-
-    setState(() => _isLoading = true);
-    final data = await AudioArtworkCache.getArtwork(resolvedId);
     if (mounted) {
       setState(() {
         _artworkBytes = data;

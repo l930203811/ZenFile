@@ -16274,9 +16274,38 @@ class FileManagerProvider extends ChangeNotifier {
     List<String>? siblingPaths,
     List<String>? siblingNames,
   }) async {
-    final ext = FileUtils.effectiveExtensionWithDot(path);
+    // 扩展名口径：远程路径（remote:// 或远程 tab 的服务器路径）必须从
+    // **真实远程文件名**取 ext —— 否则用本地缓存名会让不同远程文件记住
+    // 同一个应用（2026-12-15 用户反馈：文本记住的应用串到图片）。
+    var extSource = path;
+    if (path.startsWith('remote://')) {
+      final sep = path.indexOf('|');
+      if (sep >= 0) extSource = path.substring(sep + 1);
+    }
+    final ext = FileUtils.effectiveExtensionWithDot(extSource);
+    final mime = lookupMimeType(FileUtils.stripImAppendedSuffix(extSource)) ?? '';
 
-    final choice = await showOpenWithAppChoiceDialog(context, path);
+    // 是否远程文件：remote:// 前缀，或远程 tab 下本机不存在的服务器路径。
+    // 远程文件交给外部应用必须先下载到本地（原生 chooser 只认真实本地文件）。
+    final isRemotePath = path.startsWith('remote://') ||
+        (activeTab.isRemote &&
+            !path.startsWith('http') &&
+            !_isPathOnLocalStorage(path) &&
+            !File(path).existsSync());
+    String? remoteServerPath;
+    NetworkConnectionModel? remoteConn;
+    if (isRemotePath) {
+      remoteServerPath = path.startsWith('remote://')
+          ? (path.contains('|') ? path.substring(path.indexOf('|') + 1) : path)
+          : path;
+      remoteConn = activeTab.remoteConnection;
+    }
+
+    final choice = await showOpenWithAppChoiceDialog(
+      context,
+      path,
+      mimeType: mime.isEmpty ? null : mime,
+    );
     if (choice == null || !context.mounted) return;
 
     if (choice.isNative) {
@@ -16306,7 +16335,77 @@ class FileManagerProvider extends ChangeNotifier {
     if (choice.always) {
       await PreferencesService.saveDefaultOpenAction(ext, 'external:$pkg');
     }
-    await openWithSystemChooser(path, packageName: pkg);
+    if (isRemotePath && remoteServerPath != null && remoteConn != null) {
+      final isMedia = mime.startsWith('video/') || mime.startsWith('audio/');
+      if (isMedia) {
+        // 远程媒体三点菜单「打开方式」→ 外部流式播放，不下载（用户要求：
+        // 点击打开=播放）。复用 openFile 媒体分支同一套流式链路：WebDAV 直连
+        // URL 优先，其余协议起本地代理（已绑 anyIPv4，交外部时换 LAN IP）。
+        RemoteClient? streamClient;
+        RemoteClient? seekClient;
+        try {
+          streamClient = createRemoteClient(remoteConn);
+          await streamClient.connect();
+          // 音频外部打开必须走本地无认证反代：WebDAV 直连 URL 内嵌
+          // user:pass@，VLC / 系统音乐等外部播放器不会把它转成 Basic Auth 头，
+          // 拿到 401 → VLC 无响应 / 系统音乐一直转圈（2026-12-15 截图反馈）。
+          // 视频直连已验证正常，保持不变；音频置 null 让下方启动本地反代。
+          String? streamUrl = mime.startsWith('audio/')
+              ? null
+              : await streamClient.getStreamUrl(remoteServerPath);
+          if (streamUrl == null) {
+            int? fileSize;
+            try {
+              final size = await streamClient
+                  .getFileSize(remoteServerPath)
+                  .timeout(const Duration(seconds: 5));
+              if (size > 0) fileSize = size;
+            } catch (_) {}
+            seekClient = createRemoteClient(remoteConn);
+            await seekClient.connect();
+            streamUrl = await RemoteStreamingService.instance.startStreaming(
+              streamClient,
+              remoteServerPath,
+              p.basename(remoteServerPath),
+              fileSize: fileSize,
+              seekClient: seekClient,
+            );
+          }
+          if (!context.mounted) return;
+          await openRemoteStreamWithExternalApp(
+            context,
+            streamUrl,
+            mimeType: mime,
+            packageName: pkg,
+            displayName: p.basename(remoteServerPath),
+          );
+        } catch (e) {
+          if (_isRemoteCacheCancelled || e.toString().contains('Cancelled')) {
+            return;
+          }
+          debugPrint('[showOpenWithSheet] 远程媒体流式启动失败，回退下载: $e');
+          if (!context.mounted) return;
+          await openRemoteFileWithExternalApp(
+            context,
+            remoteServerPath,
+            mimeType: mime,
+            packageName: pkg,
+            connection: remoteConn,
+          );
+        }
+      } else {
+        // 远程非媒体（图片/文档/压缩包等）：下载到本地缓存后交外部应用。
+        await openRemoteFileWithExternalApp(
+          context,
+          remoteServerPath,
+          mimeType: mime,
+          packageName: pkg,
+          connection: remoteConn,
+        );
+      }
+    } else {
+      await openWithSystemChooser(path, packageName: pkg);
+    }
   }
 
   /// 媒体分类页直达查看器/播放器之前的「打开方式」闸门。
@@ -16361,6 +16460,68 @@ class FileManagerProvider extends ChangeNotifier {
     }
     await openWithSystemChooser(path, packageName: pkg);
     return false;
+  }
+
+  /// 远程媒体（视频/音频）「打开方式」决策闸门（2026-12-15 用户要求：首次点击
+  /// 或没有「始终记住」时都弹「打开方式」，与本地行为一致）。
+  ///
+  /// * 已存默认（`native` / `external:<pkg>`）→ 直达，不弹窗。
+  /// * 设置里开了「跳过打开方式对话框」→ 本应用内置播放，不弹窗。
+  /// * `forceNative`（用户从三点菜单选「本应用打开」）→ 内置播放，不弹窗。
+  /// * 其余（首次 / 上次选了「仅此一次」）→ 弹统一「打开方式」：
+  ///   - 本应用（+始终存 `native`）→ 内置流式播放；
+  ///   - 外部应用（+始终存 `external:<pkg>`）→ 外部流式播放；
+  ///   - 取消 → `shouldOpen=false`，什么都不做。
+  ///
+  /// [ext]：真实远程扩展名（存默认用）；[mime]：传给应用列表弹窗筛出可播应用。
+  Future<({bool shouldOpen, String? action, String? pkg})>
+      _decideRemoteMediaOpenAction(
+    BuildContext context,
+    String displayName,
+    String ext,
+    String mime, {
+    required bool forceNative,
+  }) async {
+    if (forceNative) {
+      return (shouldOpen: true, action: 'native', pkg: null);
+    }
+    final saved = PreferencesService.getDefaultOpenAction(ext);
+    if (saved != null) {
+      if (saved.startsWith('external:')) {
+        return (
+          shouldOpen: true,
+          action: 'external',
+          pkg: saved.substring('external:'.length),
+        );
+      }
+      if (saved == 'external') {
+        return (shouldOpen: true, action: 'external', pkg: null);
+      }
+      return (shouldOpen: true, action: 'native', pkg: null);
+    }
+    if (_skipOpenWithDialog) {
+      return (shouldOpen: true, action: 'native', pkg: null);
+    }
+
+    final choice = await showOpenWithAppChoiceDialog(
+      context,
+      displayName,
+      mimeType: mime,
+    );
+    if (choice == null || !context.mounted) {
+      return (shouldOpen: false, action: null, pkg: null);
+    }
+    if (choice.isNative) {
+      if (choice.always) {
+        await PreferencesService.saveDefaultOpenAction(ext, 'native');
+      }
+      return (shouldOpen: true, action: 'native', pkg: null);
+    }
+    final pkg = choice.app!.packageName;
+    if (choice.always) {
+      await PreferencesService.saveDefaultOpenAction(ext, 'external:$pkg');
+    }
+    return (shouldOpen: true, action: 'external', pkg: pkg);
   }
 
   /// 按指定内置类型（text/audio/video/image）以应用内查看器/播放器打开文件
@@ -16990,6 +17151,7 @@ class FileManagerProvider extends ChangeNotifier {
     String path, {
     String? mimeType,
     String? packageName,
+    String? mediaTitle,
   }) async {
     // IM 追加后缀（`app.apk.1`）也要给出正确的系统 MIME，否则系统选择器认不出。
     final mime =
@@ -17006,6 +17168,8 @@ class FileManagerProvider extends ChangeNotifier {
           'mimeType': mime,
           if (pkg != null) 'packageName': pkg,
           if (chooserCtx != null) 'title': L10n.of(chooserCtx).open_with_title,
+          if (mediaTitle != null && mediaTitle.isNotEmpty)
+            'mediaTitle': mediaTitle,
         });
     try {
       await invoke(packageName);
@@ -17019,6 +17183,107 @@ class FileManagerProvider extends ChangeNotifier {
           await invoke(null);
         } catch (_) {}
       }
+    }
+  }
+
+  /// 把本地流代理 URL（http://127.0.0.1:port/...）转换为外部应用可跨进程访问的
+  /// 本机 LAN IP URL。代理已改绑 [InternetAddress.anyIPv4]，故 LAN IP 可达。
+  ///
+  /// * WebDAV 直连 URL（http(s)://user:pass@host/path）：host 非 127.0.0.1，原样返回。
+  /// * 本地代理 URL：host 换成本机 LAN IP（优先 wlan，其次任一非回环 IPv4）。
+  /// * 取不到 LAN IP（极端：仅移动数据且无 wlan）：原样返回，外部大概率打不开，
+  ///   但保持行为不崩溃；内置播放器仍用 127.0.0.1 不受影响。
+  Future<String> _externalStreamUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    final host = uri.host.toLowerCase();
+    if (host != '127.0.0.1' && host != 'localhost' && host != '::1') {
+      return url; // 直连 URL，外部可达
+    }
+    final ips = await LanClient.getLocalIps();
+    if (ips.isEmpty) return url;
+    return uri.replace(host: ips.first).toString();
+  }
+
+  /// 远程**媒体**文件交给外部应用「流式播放」的入口（2026-12-15 用户明确要求：
+  /// 点击打开=播放，不是保存，故绝不下载到本地）。
+  ///
+  /// 原生 openWithChooser 对 http(s):// URL 直接 ACTION_VIEW —— 外部播放器
+  /// （VLC / MX Player 等）本就支持流式 URL。本地代理 URL 经 [_externalStreamUrl]
+  /// 换成本机 LAN IP 后即可跨进程访问。
+  ///
+  /// [streamUrl]：已启动的流式 URL —— WebDAV 直连（带认证）或本地代理 127.0.0.1。
+  /// [packageName]：已记住的「始终」应用包名，非空时直达。
+  Future<void> openRemoteStreamWithExternalApp(
+    BuildContext context,
+    String streamUrl, {
+    required String mimeType,
+    String? packageName,
+    String? displayName,
+  }) async {
+    final externalUrl = await _externalStreamUrl(streamUrl);
+    debugPrint('[远程外部流式] ${WebdavDebugLog.mask(streamUrl)} -> '
+        '${WebdavDebugLog.mask(externalUrl)} mime=$mimeType pkg=$packageName');
+    await openWithSystemChooser(
+      externalUrl,
+      mimeType: mimeType,
+      packageName: packageName,
+      // 本地反代 URL 是 /stream.mp3，不带真实文件名；传给外部播放器显示正确
+      // 标题（VLC 认 "title"，Android 标准 extra 是 EXTRA_TITLE）。
+      mediaTitle: displayName,
+    );
+  }
+
+  /// 远程文件交给外部应用打开的统一入口。
+  ///
+  /// 原生层的 openWithChooser 只认三类 path：http(s)://、content://、**真实存在的本地
+  /// 文件路径**。远程服务器路径（/Tencent/...）本机不存在、本地代理流 URL
+  /// （http://127.0.0.1:port）跨进程不可达 —— 直接交给 chooser 必然失败
+  /// （2026-12-15 用户反馈：远程图片/视频/音频选外部应用打不开）。
+  /// 因此统一先下载到本应用缓存目录，再把**本地文件**交给外部应用。
+  ///
+  /// [remotePath]：远程服务器上的真实路径（用于下载与扩展名判定）。
+  /// [mimeType]：按远程真实文件名解析出的 MIME（外部应用据此匹配 intent filter）。
+  /// [packageName]：已记住的「始终」应用包名，非空时直达。
+  /// [connection]：连接对象；为空时从 activeTab.remoteConnection 兜底。
+  Future<void> openRemoteFileWithExternalApp(
+    BuildContext context,
+    String remotePath, {
+    required String mimeType,
+    String? packageName,
+    NetworkConnectionModel? connection,
+  }) async {
+    final conn = connection ?? activeTab.remoteConnection;
+    if (conn == null) return;
+    RemoteClient? client;
+    try {
+      client = createRemoteClient(conn);
+      await client.connect();
+      final fileName = p.basename(remotePath);
+      final localPath = await _downloadRemoteFileVerified(
+        client,
+        remotePath,
+        fileName,
+        progressContext: context,
+      );
+      if (!context.mounted) return;
+      await openWithSystemChooser(
+        localPath,
+        mimeType: mimeType,
+        packageName: packageName,
+      );
+    } catch (e) {
+      if (_isRemoteCacheCancelled || e.toString().contains('Cancelled')) return;
+      debugPrint('[openRemoteFileWithExternalApp] 下载/外部打开失败: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L10n.of(context).e26(e))),
+        );
+      }
+    } finally {
+      try {
+        await client?.disconnect();
+      } catch (_) {}
     }
   }
 
@@ -18001,6 +18266,31 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
+    // ===== 远程媒体首次/未记住弹「打开方式」闸门（2026-12-15 用户要求）=====
+    // 位置：openAction 初算（上方）之后、remote:// 与 activeTab 两条媒体分支之前。
+    // 只对**远程媒体**生效：本地文件 / 非媒体远程文件各有自己的弹窗链路，不受影响。
+    // 决策结果覆盖 openAction / defaultExternalPkg，下面两处媒体分支直接复用。
+    final _mediaCheckMime = lookupMimeType(checkExt) ?? '';
+    final isRemoteMediaCandidate = _mediaCheckMime.startsWith('video/') ||
+        _mediaCheckMime.startsWith('audio/');
+    final isRemoteContextForMedia = path.startsWith('remote://') ||
+        (!isRemoteStream &&
+            activeTab.isRemote &&
+            !_isPathOnLocalStorage(path) &&
+            !File(path).existsSync());
+    if (isRemoteMediaCandidate && isRemoteContextForMedia) {
+      final decision = await _decideRemoteMediaOpenAction(
+        context,
+        p.basename(checkPath),
+        checkExt,
+        _mediaCheckMime,
+        forceNative: forceNative,
+      );
+      if (!decision.shouldOpen || !context.mounted) return;
+      openAction = decision.action;
+      defaultExternalPkg = decision.pkg;
+    }
+
     // 处理 remote:// 格式的远程路径（来自自定义快捷方式扫描的媒体文件）
     if (path.startsWith('remote://')) {
       try {
@@ -18029,16 +18319,23 @@ class FileManagerProvider extends ChangeNotifier {
         // "打开" → 本应用内置播放器；"打开方式..." → 系统选择器（VLC 等也可流式播放）
         if (isVideoFile || isAudioFile) {
           // 优先尝试直接流式 URL（WebDAV 支持 HTTP 流）
-          final streamUrl = await remoteClient.getStreamUrl(remotePath);
+          // 音频外部打开强制走本地无认证反代（详见 showOpenWithSheet 注释）。
+          final streamUrl = isAudioFile && openAction == 'external'
+              ? null
+              : await remoteClient.getStreamUrl(remotePath);
           if (streamUrl != null) {
             if (openAction == 'external') {
-              // 外部打开：记住的「始终」应用直达，否则弹系统选择器
-              await openWithSystemChooser(
+              // 外部打开：流式播放，不下载（2026-12-15 用户明确要求）。
+              // WebDAV 直连 URL 已内嵌认证，外部播放器可直接流式；调用前断开
+              // 本客户端连接避免泄漏（流式由播放器直连，不再经本进程取流）。
+              await remoteClient.disconnect();
+              await openRemoteStreamWithExternalApp(
+                context,
                 streamUrl,
                 mimeType: fileMime,
                 packageName: defaultExternalPkg,
+                displayName: fileName,
               );
-              await remoteClient.disconnect();
               return;
             }
             // WebDAV 流式播放：保持连接直到播放完成（由 GC 清理）
@@ -18082,11 +18379,13 @@ class FileManagerProvider extends ChangeNotifier {
                   seekClient: seekClient,
                 );
             if (openAction == 'external') {
-              // 外部打开（VLC 等可流式播放）：记住的应用直达，否则弹系统选择器
-              await openWithSystemChooser(
+              // 外部打开：本地代理 URL 换 LAN IP 后交外部播放器流式（不下载）。
+              await openRemoteStreamWithExternalApp(
+                context,
                 proxyUrl,
                 mimeType: fileMime,
                 packageName: defaultExternalPkg,
+                displayName: fileName,
               );
               return;
             }
@@ -18184,14 +18483,19 @@ class FileManagerProvider extends ChangeNotifier {
         // 媒体文件：无论选择"打开"还是"打开方式..."都采用流式播放
         if (isVideoFile || isAudioFile) {
           // 优先尝试直接流式 URL（WebDAV 支持 HTTP 流）
-          final streamUrl = await remoteClient.getStreamUrl(path);
+          // 音频外部打开强制走本地无认证反代（详见 showOpenWithSheet 注释）。
+          final streamUrl = isAudioFile && openAction == 'external'
+              ? null
+              : await remoteClient.getStreamUrl(path);
           if (streamUrl != null) {
             if (openAction == 'external') {
-              // 外部打开：记住的「始终」应用直达，否则弹系统选择器
-              await openWithSystemChooser(
+              // 外部打开：WebDAV 直连 URL（含认证）直接交外部播放器流式，不下载。
+              await openRemoteStreamWithExternalApp(
+                context,
                 streamUrl,
                 mimeType: fileMime,
                 packageName: defaultExternalPkg,
+                displayName: p.basename(path),
               );
               return;
             }
@@ -18260,11 +18564,13 @@ class FileManagerProvider extends ChangeNotifier {
                   seekClient: seekClient,
                 );
             if (openAction == 'external') {
-              // 外部打开：记住的应用直达，否则弹系统选择器
-              await openWithSystemChooser(
+              // 外部打开：本地代理 URL 换 LAN IP 后交外部播放器流式（不下载）。
+              await openRemoteStreamWithExternalApp(
+                context,
                 proxyUrl,
                 mimeType: fileMime,
                 packageName: defaultExternalPkg,
+                displayName: p.basename(path),
               );
               return;
             }
@@ -18310,6 +18616,9 @@ class FileManagerProvider extends ChangeNotifier {
 
             String selectedType; // 'external' or 'native'
             String? builtInType;
+            // 首次弹窗选了「本应用 + 始终」：类型选择器选定后要把具体类型
+            // 一并落盘，下次连类型选择也不再弹。
+            bool rememberNative = false;
             // 已记住的「始终」外部应用包名（默认值 `external:<包名>`）
             String? savedExternalPkg;
 
@@ -18344,6 +18653,7 @@ class FileManagerProvider extends ChangeNotifier {
                     fileExt,
                     'native',
                   );
+                  rememberNative = true;
                 }
                 selectedType = 'native';
               } else {
@@ -18384,6 +18694,94 @@ class FileManagerProvider extends ChangeNotifier {
               return;
             }
 
+            // ===== 已知类型免「第二次弹窗」（2026-12-15 用户反馈优化）=====
+            // 位置说明：必须在上方「打开方式」弹窗判定链**之后** —— 首次点击
+            // 照常弹一次「打开方式」（与本地 showOpenWithSheet 一致）；用户
+            // 记住「本应用」后（savedAction == 'native' 或某具体内置类型），
+            // 已知 MIME 的文件不再弹「选择打开类型」，直接按真实类型打开。
+            // 这与本地链路的同源逻辑一致：本地选本应用后走
+            // _tryOpenBuiltInDirectly 按 MIME 直开，只有真未知格式才弹类型选择。
+            if (selectedType == 'native' &&
+                (fileMime.isNotEmpty || FileUtils.isTextOrCode(path))) {
+              try {
+                if (fileMime.startsWith('image/')) {
+                  // 图片：构造远程目录图片列表（remote:// 形式）交给查看器，
+                  // 支持左右滑动/无缝浏览整个远程目录。
+                  final imgConn = activeTab.remoteConnection;
+                  if (imgConn != null) {
+                    const imageExts = [
+                      '.jpg',
+                      '.jpeg',
+                      '.png',
+                      '.gif',
+                      '.bmp',
+                      '.webp',
+                      '.heic',
+                      '.heif',
+                      '.avif',
+                      '.jxl',
+                    ];
+                    final remoteImages = currentFiles
+                        .where(
+                          (f) =>
+                              !f.isDirectory &&
+                              imageExts.contains(
+                                FileUtils.effectiveExtensionWithDot(f.path),
+                              ),
+                        )
+                        .map((f) => 'remote://${imgConn.id}|${f.path}')
+                        .toList();
+                    if (context.mounted) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ImageViewerScreen(
+                            imagePath: 'remote://${imgConn.id}|$path',
+                            siblingPaths: remoteImages,
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                }
+                // 文本/PDF/Office/数据库等：下载后走 openFileNatively，由
+                // _tryOpenBuiltInDirectly 按真实类型分发（文档进文档查看器，
+                // 不误进 TextEditor）。
+                final localPath = await _downloadRemoteFileVerified(
+                  remoteClient,
+                  path,
+                  fileName,
+                  progressContext: context,
+                );
+                if (!context.mounted) return;
+                if (builtInType != null) {
+                  // 用户此前明确选过类型：按记住的类型打开（未知格式靠它
+                  // 才不会反复弹窗）。
+                  await _openBuiltInByType(context, localPath, builtInType);
+                } else {
+                  await openFileNatively(
+                    context,
+                    localPath,
+                    siblingPaths: siblingPaths,
+                    siblingNames: siblingNames,
+                  );
+                }
+                return;
+              } catch (e) {
+                if (_isRemoteCacheCancelled ||
+                    e.toString().contains('Cancelled')) {
+                  return;
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(L10n.of(context).e26(e))),
+                  );
+                }
+                return;
+              }
+            }
+
             // selectedType == 'native'：本应用打开
             if (builtInType == null) {
               builtInType = await showModalBottomSheet<String>(
@@ -18399,6 +18797,12 @@ class FileManagerProvider extends ChangeNotifier {
               );
 
               if (builtInType == null || !context.mounted) return;
+              if (savedAction == 'native' || rememberNative) {
+                await PreferencesService.saveDefaultOpenAction(
+                  fileExt,
+                  builtInType,
+                );
+              }
             }
 
             // 视频/音频直接流式播放，不下载到本地缓存

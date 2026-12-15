@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -106,6 +108,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   String get _currentArtist => _currentSong?.artist ?? widget.artist;
   int get _currentId => _currentSong?.id ?? 0;
   String get _currentPath => _currentSong?.data ?? widget.audioPath;
+
+  /// 播放页模糊背景使用的内嵌封面字节。
+  /// 只记录「已为哪个路径加载过」，切歌回来不重复读文件（字节本身在
+  /// AudioArtworkCache 里按路径缓存）。
+  Uint8List? _backgroundCoverBytes;
+  String _backgroundCoverPath = '';
 
   /// 返回用于界面显示的艺术家名称，空值 / "unknown" / 界面占位文案时使用标签回退。
   String _getDisplayArtist() {
@@ -479,6 +487,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // Controller 正在运行说明桌面歌词已开启（可能从后台播放恢复），同步开关状态
       setState(() => _desktopLyricEnabled = true);
     }
+    // 复用已有 player 的分支不会走 _openTrack，这里补一次背景封面加载。
+    unawaited(_loadBackgroundCover());
   }
 
   /// 把 [index] 收敛到 [len] 的合法区间（`_currentSong` 直接下标访问，越界会抛 RangeError）。
@@ -711,6 +721,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   void _openTrack({bool play = true}) async {
     // 重置进度恢复标记
     _hasSeekedToSavedPosition = false;
+    // 异步加载内嵌封面作为模糊背景；不阻塞起播，切歌/后台切歌都会走到这里。
+    unawaited(_loadBackgroundCover());
     // 保存当前播放的音频信息（用于从分类页恢复播放；不受「记住播放位置」影响）
     PreferencesService.saveLastPlayedAudio(
       _currentPath,
@@ -3602,9 +3614,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
     // Asynchronously fetch high-fidelity artwork and update notification once ready
     final song = _allSongs.isNotEmpty ? _allSongs[_currentIndex] : null;
-    if (song != null && song.id > 0) {
+    if (song != null || _currentPath.isNotEmpty) {
       try {
-        final artUri = await getArtworkUri(song.id);
+        final artUri = await getArtworkUri(
+          song?.id ?? 0,
+          audioPath: song?.data ?? _currentPath,
+        );
         if (artUri != null && mounted) {
           final updatedItem = _buildMediaItem(_currentIndex, artUri: artUri);
           getAudioHandler().updateCurrentItem(
@@ -3958,6 +3973,82 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
+  /// 读取当前曲目的内嵌封面作为播放页模糊背景。
+  /// 本地真实文件才处理；remote:// / http / content:// 回退到渐变背景。
+  Future<void> _loadBackgroundCover() async {
+    final path = _currentPath;
+    if (path.isEmpty || path == _backgroundCoverPath) return;
+    _backgroundCoverPath = path;
+    final bytes = await AudioArtworkCache.getArtworkByPath(path);
+    // 切歌竞态：加载期间用户已切到别的曲目，丢弃这次结果。
+    if (!mounted || _currentPath != path) return;
+    if (bytes != _backgroundCoverBytes) {
+      setState(() => _backgroundCoverBytes = bytes);
+    }
+  }
+
+  /// 播放页背景：内嵌封面（模糊铺底）+ 渐变蒙层。
+  /// 无封面时保留原来的渐变，不改变旧观感；有封面时蒙层改为半透明，
+  /// 让封面透出来，同时保证标题/控件文字仍可读。
+  Widget _buildBackdrop(ThemeData theme, bool isDark, Color accent) {
+    final cover = _backgroundCoverBytes;
+    final scaffold = theme.scaffoldBackgroundColor;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (cover != null)
+          Opacity(
+            opacity: isDark ? 0.9 : 0.55,
+            child: RepaintBoundary(
+              child: ImageFiltered(
+                // 模糊适中（原 48 会把封面糊成一片均匀色块，看起来像蒙层），
+                // 保持封面轮廓/色块可辨，同时不抢前景内容的视觉焦点。
+                imageFilter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+                // 放大 1.25 倍，避免模糊后四边出现透明收边。
+                child: Transform.scale(
+                  scale: 1.25,
+                  child: Image.memory(
+                    cover,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: cover == null
+                  ? (isDark
+                      ? [accent.withValues(alpha: 0.2), scaffold, scaffold]
+                      : [accent.withValues(alpha: 0.12), scaffold, scaffold])
+                  : (isDark
+                      ? [
+                          // 顶部压深保证状态栏/标题可读，中部大幅透出封面，
+                          // 底部再压深保证进度条/控件可读——不再用背景色
+                          // 整片覆盖（那会把封面衬成一层灰雾）。
+                          Colors.black.withValues(alpha: 0.42),
+                          Colors.black.withValues(alpha: 0.15),
+                          Colors.black.withValues(alpha: 0.52),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.30),
+                          Colors.white.withValues(alpha: 0.55),
+                          Colors.white.withValues(alpha: 0.78),
+                        ]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -3981,26 +4072,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Background Soft Glow
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? [
-                        accent.withValues(alpha: 0.2),
-                        theme.scaffoldBackgroundColor,
-                        theme.scaffoldBackgroundColor,
-                      ]
-                    : [
-                        accent.withValues(alpha: 0.12),
-                        theme.scaffoldBackgroundColor,
-                        theme.scaffoldBackgroundColor,
-                      ],
-              ),
-            ),
-          ),
+          // Background: embedded cover art (blurred) + scrim, or plain glow.
+          _buildBackdrop(theme, isDark, accent),
           // Floating Particles
           AudioParticlesWidget(isPlaying: isPlaying, accentColor: accent),
           // Main Layout Matching Screenshot 2
@@ -4143,13 +4216,27 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 : Column(
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _buildArtworkOrLyrics(accent, theme, isDark),
-                              _buildSingleLineLyrics(accent, theme, isDark),
-                            ],
+                        // 视口高度下传（LayoutBuilder + ConstrainedBox）：
+                        // 滚动视图内封面组件拿到的可用高度原本是无限的，恒按
+                        // 宽度取 360dp —— 封面 360 + 歌词槽 44 超出视口时，
+                        // 单行歌词正好卡在分界线上被下方信息区挡住一半。把
+                        // maxHeight 钳到视口后，封面组件自身的按高度自适应
+                        // 逻辑会在空间不足时等比缩小封面，歌词保持完整可见。
+                        child: LayoutBuilder(
+                          builder: (context, viewport) => SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: viewport.maxHeight,
+                                maxHeight: viewport.maxHeight,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _buildArtworkOrLyrics(accent, theme, isDark),
+                                  _buildSingleLineLyrics(accent, theme, isDark),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -4158,7 +4245,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       // 沉浸态整块收起（见 [_immersiveChrome]）。
                       _immersiveChrome(
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 20),
+                          // 2026-12-15：底部留白 20→12，给单行歌词槽位让出
+                          // 空间（配合上方视口高度下传，避免歌词被裁）。
+                          padding: const EdgeInsets.only(bottom: 12),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -4211,7 +4300,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 24,
@@ -4232,7 +4321,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                   },
                                 ),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               AudioControlsWidget(
                                 isPlaying: isPlaying,
                                 onPlayPause: () => player.playOrPause(),
