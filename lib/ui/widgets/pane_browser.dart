@@ -88,7 +88,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final w = MediaQuery.of(context).size.width;
     if (w <= 0) return;
     final fx = (_topBarDragDx / w).clamp(-0.35, 0.35).toDouble();
-    provider.setSplitDragPreview(Offset(fx, 0));
+    provider.setSplitDragPreview(widget.paneIndex, Offset(fx, 0));
   }
 
   void _onTopBarHorizontalDragEnd(DragEndDetails d) {
@@ -97,7 +97,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     _topBarDragDy = 0;
     final provider = context.read<FileManagerProvider>();
     provider.setSplitDragFollow(false); // → AnimatedSlide 缓动回弹
-    provider.setSplitDragPreview(Offset.zero);
+    provider.setSplitDragPreview(widget.paneIndex, Offset.zero);
     if (!provider.enableSplitScreen) return;
     final velocity = d.primaryVelocity ?? 0;
     if (dx.abs() > 60 || velocity.abs() > 400) {
@@ -115,7 +115,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final h = MediaQuery.of(context).size.height;
     if (h <= 0) return;
     final fy = (_topBarDragDy / h).clamp(-0.35, 0.35).toDouble();
-    provider.setSplitDragPreview(Offset(0, fy));
+    provider.setSplitDragPreview(widget.paneIndex, Offset(0, fy));
   }
 
   void _onTopBarVerticalDragEnd(DragEndDetails d) {
@@ -124,7 +124,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     _topBarDragDy = 0;
     final provider = context.read<FileManagerProvider>();
     provider.setSplitDragFollow(false);
-    provider.setSplitDragPreview(Offset.zero);
+    provider.setSplitDragPreview(widget.paneIndex, Offset.zero);
     if (!provider.enableSplitScreen) return;
     final velocity = d.primaryVelocity ?? 0;
     if (dy > 60 || velocity > 400) {
@@ -951,11 +951,24 @@ class _PaneBrowserState extends State<PaneBrowser> {
       });
     }
 
-    return GestureDetector(
-      key: _clipboardBoundaryKey,
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _activatePane(provider),
-      child: AnimatedContainer(
+    // 顶栏拖拽跟手预览：只有被按住的窗口位移（位移通道按 paneIndex 隔离），
+    // 拖动中零时长直跟手指，松手 AnimatedSlide 缓动回弹。另一窗口不受影响。
+    return ValueListenableBuilder<Offset>(
+      valueListenable:
+          provider.splitDragPreviews[widget.paneIndex.clamp(0, 1)],
+      builder: (ctx, off, child) => AnimatedSlide(
+        offset: off,
+        duration: provider.splitDragFollow
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: child!,
+      ),
+      child: GestureDetector(
+        key: _clipboardBoundaryKey,
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _activatePane(provider),
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
         margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
@@ -1638,6 +1651,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -2311,12 +2311,15 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 顶栏拖拽的跟手预览位移（占整屏宽/高的比例，AnimatedSlide 用）。
-  /// 拖动中 `splitDragFollow=true`（零时长直跟手指）；松手置 false 并把
-  /// preview 归零 → AnimatedSlide 以缓动动画回弹。用 ValueNotifier 直连
-  /// 双窗口区域的 ValueListenableBuilder，60fps 跟手不整页重建。
-  final ValueNotifier<Offset> splitDragPreview =
-      ValueNotifier<Offset>(Offset.zero);
+  /// 顶栏拖拽的跟手预览位移（按 paneIndex 分通道，归一化占屏比例，
+  /// AnimatedSlide 用）。只有被按住的那个窗口位移，另一窗保持不动；
+  /// 拖动中 `splitDragFollow=true`（零时长直跟手指），松手置 false 并把
+  /// 该通道归零 → AnimatedSlide 以缓动动画回弹。ValueNotifier 直连各
+  /// PaneBrowser 的 ValueListenableBuilder，60fps 跟手不整页重建。
+  final List<ValueNotifier<Offset>> splitDragPreviews = [
+    ValueNotifier<Offset>(Offset.zero),
+    ValueNotifier<Offset>(Offset.zero),
+  ];
   bool _splitDragFollow = false;
   bool get splitDragFollow => _splitDragFollow;
 
@@ -2326,8 +2329,9 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSplitDragPreview(Offset v) {
-    splitDragPreview.value = v;
+  void setSplitDragPreview(int paneIndex, Offset v) {
+    if (paneIndex < 0 || paneIndex > 1) return;
+    splitDragPreviews[paneIndex].value = v;
   }
 
   Set<CategoryFilterType> _categoryFilter = {};
