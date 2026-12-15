@@ -199,11 +199,18 @@ class _DragDropHandlerState extends State<DragDropHandler> {
               });
 
               _hoverTimer?.cancel();
-              _hoverTimer = Timer(const Duration(milliseconds: 900), () {
-                if (mounted) {
-                  provider.loadDirectory(widget.path);
-                }
-              });
+              // 远程目录不自动进入：loadDirectory 走的是**活动 tab**，拖拽期间
+              // 活动 tab 就是拖拽源 pane——悬停路过的远程目录会把源 pane 导航走
+              // （远程加载慢、列表重建多），松手落点从「同父目录=拒绝」变成
+              // 「另一个父目录=接受」，于是误触拖放操作弹窗。本地目录加载快、
+              // 行为符合直觉，保留 900ms 自动进入。
+              if (!widget.isRemote) {
+                _hoverTimer = Timer(const Duration(milliseconds: 900), () {
+                  if (mounted) {
+                    provider.loadDirectory(widget.path);
+                  }
+                });
+              }
 
               return true;
             },
