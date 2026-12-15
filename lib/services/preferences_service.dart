@@ -38,6 +38,8 @@ class PreferencesService {
   static const String _keyShowBottomActionBar = 'show_bottom_action_bar';
   static const String _keyEnableMultipleTabs = 'enable_multiple_tabs';
   static const String _keyEnableSplitScreen = 'enable_split_screen';
+  /// 双窗口布局方向：false=左右分屏，true=上下分屏（上半区/下半区）。
+  static const String _keySplitPaneVertical = 'split_pane_vertical';
   // 多标签页的适用范围：singleOnly / splitOnly / all
   static const String _keyMultiTabPaneMode = 'multi_tab_pane_mode';
   static const String _keyShowAddressBar = 'show_address_bar';
@@ -313,6 +315,14 @@ class PreferencesService {
 
   static Future<void> saveEnableSplitScreen(bool val) async {
     await _prefs?.setBool(_keyEnableSplitScreen, val);
+  }
+
+  static bool getSplitPaneVertical() {
+    return _prefs?.getBool(_keySplitPaneVertical) ?? false;
+  }
+
+  static Future<void> saveSplitPaneVertical(bool val) async {
+    await _prefs?.setBool(_keySplitPaneVertical, val);
   }
 
   /// 多标签页的适用范围，默认 'all'（单窗口与双窗口均启用多标签页）。

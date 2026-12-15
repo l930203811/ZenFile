@@ -2186,22 +2186,46 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 // ⚠️ 两个窗口必须紧贴：这里只能是两个 Expanded，中间不能
                                 // 插任何定宽盒子（会把窗口推开一条缝）、也不能再叠东西
                                 // 压在状态条上。「互换左右窗口」的入口已迁到底部操作栏。
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: PaneBrowser(
-                                        tabIndex: provider.paneTabIndex(0),
-                                        paneIndex: 0,
+                                // 双窗口布局方向：左右分屏 / 上下分屏
+                                // （上半区/下半区），窗口顶栏手势可切换
+                                // （左右拖=互换位置，下拖=上下分屏，上拖=左右分屏）。
+                                child: provider.splitVertical
+                                    ? Column(
+                                        children: [
+                                          Expanded(
+                                            child: PaneBrowser(
+                                              tabIndex:
+                                                  provider.paneTabIndex(0),
+                                              paneIndex: 0,
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: PaneBrowser(
+                                              tabIndex:
+                                                  provider.paneTabIndex(1),
+                                              paneIndex: 1,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        children: [
+                                          Expanded(
+                                            child: PaneBrowser(
+                                              tabIndex:
+                                                  provider.paneTabIndex(0),
+                                              paneIndex: 0,
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: PaneBrowser(
+                                              tabIndex:
+                                                  provider.paneTabIndex(1),
+                                              paneIndex: 1,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    Expanded(
-                                      child: PaneBrowser(
-                                        tabIndex: provider.paneTabIndex(1),
-                                        paneIndex: 1,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               )
                             : (provider.isLoading &&
                                   provider.currentFiles.isEmpty &&

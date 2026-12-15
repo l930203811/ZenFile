@@ -71,6 +71,43 @@ class _PaneBrowserState extends State<PaneBrowser> {
   // 双窗口各占屏幕一半，clamp 到它即可保证按钮无法越过中缝进入另一窗口。
   final GlobalKey _clipboardBoundaryKey = GlobalKey();
 
+  // 顶栏手势累计位移（onDragUpdate 累加，onDragEnd 判定后清零）：
+  // 左右拖超过阈值 → swapPanes 互换两窗位置；下拖 → 上下分屏，上拖 → 左右分屏。
+  double _topBarDragDx = 0;
+  double _topBarDragDy = 0;
+
+  void _onTopBarHorizontalDragUpdate(DragUpdateDetails d) =>
+      _topBarDragDx += d.delta.dx;
+
+  void _onTopBarHorizontalDragEnd(DragEndDetails d) {
+    final dx = _topBarDragDx;
+    _topBarDragDx = 0;
+    _topBarDragDy = 0;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final velocity = d.primaryVelocity ?? 0;
+    if (dx.abs() > 60 || velocity.abs() > 400) {
+      provider.swapPanes();
+    }
+  }
+
+  void _onTopBarVerticalDragUpdate(DragUpdateDetails d) =>
+      _topBarDragDy += d.delta.dy;
+
+  void _onTopBarVerticalDragEnd(DragEndDetails d) {
+    final dy = _topBarDragDy;
+    _topBarDragDx = 0;
+    _topBarDragDy = 0;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final velocity = d.primaryVelocity ?? 0;
+    if (dy > 60 || velocity > 400) {
+      provider.setSplitVertical(true); // 下拖 → 上半区/下半区
+    } else if (dy < -60 || velocity < -400) {
+      provider.setSplitVertical(false); // 上拖 → 左右分屏
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -961,8 +998,21 @@ class _PaneBrowserState extends State<PaneBrowser> {
                       child: Stack(
                         children: [
                           // 底层：进度浮窗按钮 + 文件/文件夹计数（左对齐填充整行）
+                          // 整层包顶栏手势：左右拖互换两窗位置、下拖上下分屏、
+                          // 上拖左右分屏。剪贴板胶囊/进度按钮在其上层，各自的
+                          // 点按与长按拖动不受影响（Stack 命中测试自顶向下，
+                          // 命中上层后不再下探本层）。
                           Positioned.fill(
-                            child: Row(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onHorizontalDragUpdate:
+                                  _onTopBarHorizontalDragUpdate,
+                              onHorizontalDragEnd:
+                                  _onTopBarHorizontalDragEnd,
+                              onVerticalDragUpdate:
+                                  _onTopBarVerticalDragUpdate,
+                              onVerticalDragEnd: _onTopBarVerticalDragEnd,
+                              child: Row(
                               children: [
                                 // 左侧：复制/剪切进度最小化浮窗按钮（点击后台后出现，可重新打开进度页）
                                 ValueListenableBuilder<bool>(
@@ -1076,6 +1126,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                   ),
                                 ],
                               ],
+                            ),
                             ),
                           ),
                           // 顶层：剪贴板摘要（右对齐，临时显示，可覆盖计数，不被挤压）

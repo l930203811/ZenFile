@@ -404,6 +404,7 @@ class FileManagerProvider extends ChangeNotifier {
       orElse: () => MultiTabPaneMode.all,
     );
     _enableSplitScreen = PreferencesService.getEnableSplitScreen();
+    _splitVertical = PreferencesService.getSplitPaneVertical();
     _accentColorOption = PreferencesService.getAccentColor();
     _fontFamilyOption = PreferencesService.getFontFamily();
     _customFontPath = PreferencesService.getCustomFontPath();
@@ -2297,6 +2298,18 @@ class FileManagerProvider extends ChangeNotifier {
 
   bool _enableSplitScreen = false;
   bool get enableSplitScreen => _enableSplitScreen;
+
+  /// 双窗口布局方向：false=左右分屏，true=上下分屏（上半区/下半区）。
+  /// 顶栏手势切换（下拖=上下分屏，上拖=左右分屏），持久化保存。
+  bool _splitVertical = false;
+  bool get splitVertical => _splitVertical;
+
+  void setSplitVertical(bool v) {
+    if (_splitVertical == v) return;
+    _splitVertical = v;
+    PreferencesService.saveSplitPaneVertical(v);
+    notifyListeners();
+  }
 
   Set<CategoryFilterType> _categoryFilter = {};
   Set<CategoryFilterType> get selectedCategoryFilters => _categoryFilter;
