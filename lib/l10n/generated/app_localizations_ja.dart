@@ -9163,4 +9163,14 @@ class L10nJa extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'このパスは他のアプリの内部プライベートディレクトリ内にあるため、対応する外部ディレクトリのビューを開きました（存在しない場合は読み取れません）';
+
+  @override
+  String get ui_category_page_enable => 'カテゴリページを有効化';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'オフにすると起動時にブラウズページを表示し、下部ナビゲーションにもカテゴリページを表示しません';
+
+  @override
+  String get ui_time_date_off => 'オフ（日付と時刻を非表示）';
 }

@@ -146,9 +146,13 @@ class _HomeScreenState extends State<HomeScreen>
     if (hasPendingShortcut) {
       _launchingRemoteShortcut = true;
     }
+    // 分类页被关闭时一律从浏览页启动（与「默认进浏览页」同口径）。
+    final categoryDisabled =
+        !context.read<FileManagerProvider>().enableCategoryPage;
     _currentIndex =
         (hasPendingShortcut ||
-            context.read<FileManagerProvider>().defaultToBrowseScreen)
+            context.read<FileManagerProvider>().defaultToBrowseScreen ||
+            categoryDisabled)
         ? 1
         : 0;
     // 默认停在浏览页时（设置里的开关）必须当帧就构建，否则首帧是空白。
@@ -306,6 +310,12 @@ class _HomeScreenState extends State<HomeScreen>
     // 边界保护：IndexedStack 共 4 页（分类/文件/传输/设置），越界 index 直接忽略，
     // 避免 IndexedStack index 越界崩溃。
     if (index < 0 || index > _settingsTabIndex) return;
+    // 分类页被关闭（分类页设置总开关）：一切指向分类页（index 0）的切换——
+    // 返回键回首页 / 浏览页右滑 / 底栏或槽位指向分类页等——统一落到浏览页。
+    if (index == 0 &&
+        !context.read<FileManagerProvider>().enableCategoryPage) {
+      index = 1;
+    }
     // 标记设置页已激活：让 IndexedStack 在该槽位换成真正的设置页（惰性构建）。
     if (index == _settingsTabIndex) _settingsTabBuilt = true;
     // 浏览页同理（惰性构建）：第一次切过去时才真正创建，避免解锁那一帧

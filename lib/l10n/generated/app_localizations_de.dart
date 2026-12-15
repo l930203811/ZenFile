@@ -9574,4 +9574,14 @@ class L10nDe extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'Dieser Pfad liegt im privaten internen Speicher einer anderen App; die zugeordnete externe Verzeichnisansicht wurde geöffnet (falls dort nicht vorhanden, nicht lesbar)';
+
+  @override
+  String get ui_category_page_enable => 'Kategorieseite aktivieren';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'Bei Deaktivierung startet die App im Browse-Tab und die Kategorieseite wird in der unteren Navigation ausgeblendet';
+
+  @override
+  String get ui_time_date_off => 'Aus (Datum und Uhrzeit ausblenden)';
 }

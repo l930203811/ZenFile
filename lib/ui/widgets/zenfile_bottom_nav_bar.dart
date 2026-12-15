@@ -126,9 +126,18 @@ class ZenFileBottomNavBar extends StatelessWidget {
       if (PreferencesService.getBottomTabSlotEnabled(3)) slot3,
       if (PreferencesService.getBottomTabSlotEnabled(4)) slot4,
     ];
+    // 「启用分类页」关闭（分类页设置顶部总开关）：过滤所有指向内置分类页
+    // （IndexedStack tab 0）的槽位 —— 默认第 1 槽（分类）与被自定义成
+    // 「分类页」内置页的槽位都不再渲染。select 订阅保证开关切换即时刷新。
+    final bool categoryEnabled =
+        context.select<FileManagerProvider, bool>((p) => p.enableCategoryPage);
+    if (!categoryEnabled) {
+      tabData.removeWhere((t) => !(t[3] as bool) && (t[2] as int) == 0);
+    }
     // 兜底：极端情况下 5 个槽位全被关闭时保留第 1 槽，
     // 避免 itemCount=0 触发 LiquidBottomBar 的 assert 崩溃。
-    if (tabData.isEmpty) tabData.add(slot0);
+    // 分类页关闭时第 1 槽是分类入口，兜底改保浏览槽。
+    if (tabData.isEmpty) tabData.add(categoryEnabled ? slot0 : slot1);
 
     // ── 液态玻璃底栏 ──────────────────────────────────────────────────
     //

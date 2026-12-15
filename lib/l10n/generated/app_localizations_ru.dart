@@ -9563,4 +9563,14 @@ class L10nRu extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'Этот путь находится во внутренней приватной папке другого приложения; открыто сопоставленное представление внешнего каталога (если его там нет, чтение невозможно)';
+
+  @override
+  String get ui_category_page_enable => 'Включить страницу категорий';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'Если выключено, приложение запускается на странице файлов, а страница категорий не отображается в нижней навигации';
+
+  @override
+  String get ui_time_date_off => 'Выключено (скрыть дату и время)';
 }

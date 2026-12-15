@@ -9619,4 +9619,14 @@ class L10nFr extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'Ce chemin se trouve dans le stockage interne privé d\'une autre application ; la vue du répertoire externe mappé a été ouverte (illisible si elle n\'y existe pas)';
+
+  @override
+  String get ui_category_page_enable => 'Activer la page de catégories';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'Désactivé, l\'application démarre sur la page de navigation et la page de catégories n\'apparaît pas dans la barre inférieure';
+
+  @override
+  String get ui_time_date_off => 'Désactivé (masquer la date et l\'heure)';
 }

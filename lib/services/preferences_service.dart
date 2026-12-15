@@ -22,6 +22,8 @@ class PreferencesService {
   static const String _keyCategoryFilter = 'category_filter';
   static const String _keyRememberCategoryFilter = 'remember_category_filter';
   static const String _keyDefaultToBrowseScreen = 'default_to_browse_screen';
+  /// 分类页总开关：false = 启动进浏览页、不显示分类页、底部导航隐藏分类入口。
+  static const String _keyEnableCategoryPage = 'enable_category_page';
   static const String _keyIsGridView = 'is_grid_view';
   static const String _keyIconScale = 'icon_scale';
   static const String _keyItemPaddingMultiplier = 'item_padding_multiplier';
@@ -106,6 +108,15 @@ class PreferencesService {
 
   static Future<void> saveDefaultToBrowseScreen(bool val) async {
     await _prefs?.setBool(_keyDefaultToBrowseScreen, val);
+  }
+
+  /// 分类页总开关，默认开启。
+  static bool getEnableCategoryPage() {
+    return _prefs?.getBool(_keyEnableCategoryPage) ?? true;
+  }
+
+  static Future<void> saveEnableCategoryPage(bool val) async {
+    await _prefs?.setBool(_keyEnableCategoryPage, val);
   }
 
   /// 「记住上次打开的文件夹」：**默认关闭**。

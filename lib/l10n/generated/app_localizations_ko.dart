@@ -9175,4 +9175,14 @@ class L10nKo extends L10n {
   @override
   String get path_alias_internal_mapped =>
       '이 경로는 다른 앱의 내부 비공개 디렉터리에 있습니다. 매핑된 외부 디렉터리 뷰를 열었습니다(존재하지 않으면 읽을 수 없음)';
+
+  @override
+  String get ui_category_page_enable => '카테고리 페이지 사용';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      '비활성화하면 앱이 탐색 페이지로 시작되며 하단 내비게이션에 카테고리 페이지가 표시되지 않습니다';
+
+  @override
+  String get ui_time_date_off => '끔 (날짜 및 시간 숨기기)';
 }

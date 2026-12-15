@@ -9104,5 +9104,8 @@
   "path_alias_mapped": "Über den zugeordneten Standardpfad geöffnet",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "Dieser Pfad liegt im privaten internen Speicher einer anderen App; die zugeordnete externe Verzeichnisansicht wurde geöffnet (falls dort nicht vorhanden, nicht lesbar)",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Kategorieseite aktivieren",
+  "ui_category_page_enable_desc": "Bei Deaktivierung startet die App im Browse-Tab und die Kategorieseite wird in der unteren Navigation ausgeblendet",
+  "ui_time_date_off": "Aus (Datum und Uhrzeit ausblenden)"
 }

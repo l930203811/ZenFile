@@ -9251,5 +9251,8 @@
   "path_alias_mapped": "已對應為標準路徑開啟",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "該路徑在其他應用程式的內部私人目錄中，已嘗試開啟對應的外部目錄檢視（若不存在則無法讀取）",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "啟用分類頁",
+  "ui_category_page_enable_desc": "關閉後啟動應用直接進入瀏覽頁，且底部導航不顯示分類頁入口",
+  "ui_time_date_off": "關閉（不顯示時間和日期）"
 }

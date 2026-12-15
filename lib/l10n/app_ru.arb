@@ -9107,5 +9107,8 @@
   "path_alias_mapped": "Открыто по сопоставленному стандартному пути",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "Этот путь находится во внутренней приватной папке другого приложения; открыто сопоставленное представление внешнего каталога (если его там нет, чтение невозможно)",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Включить страницу категорий",
+  "ui_category_page_enable_desc": "Если выключено, приложение запускается на странице файлов, а страница категорий не отображается в нижней навигации",
+  "ui_time_date_off": "Выключено (скрыть дату и время)"
 }

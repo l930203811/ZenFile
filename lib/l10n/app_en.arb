@@ -9169,5 +9169,8 @@
   "path_alias_mapped": "Opened via the mapped standard path",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "This path is inside another app's private internal storage; the mapped external directory view was opened (unreadable if it does not exist there)",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Enable category page",
+  "ui_category_page_enable_desc": "When off, the app starts on the browse page and the category page is hidden from the bottom navigation",
+  "ui_time_date_off": "Off (hide time and date)"
 }

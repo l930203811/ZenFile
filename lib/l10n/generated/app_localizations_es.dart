@@ -9598,4 +9598,14 @@ class L10nEs extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'Esta ruta está dentro del almacenamiento interno privado de otra aplicación; se abrió la vista del directorio externo asignado (no legible si no existe allí)';
+
+  @override
+  String get ui_category_page_enable => 'Activar página de categorías';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'Al desactivarlo, la aplicación inicia en la página de archivos y la página de categorías no se muestra en la barra de navegación inferior';
+
+  @override
+  String get ui_time_date_off => 'Desactivado (ocultar fecha y hora)';
 }

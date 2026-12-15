@@ -9438,4 +9438,14 @@ class L10nAr extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'هذا المسار داخل وحدة التخزين الداخلية الخاصة لتطبيق آخر؛ تم فتح العرض الخارجي المقابل (إذا لم يكن موجودًا فلا يمكن قراءته)';
+
+  @override
+  String get ui_category_page_enable => 'تفعيل صفحة الفئات';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'عند الإيقاف، يبدأ التطبيق على صفحة التصفح ولا تظهر صفحة الفئات في شريط التنقل السفلي';
+
+  @override
+  String get ui_time_date_off => 'إيقاف (إخفاء التاريخ والوقت)';
 }

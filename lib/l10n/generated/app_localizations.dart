@@ -16767,6 +16767,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）'**
   String get path_alias_internal_mapped;
+
+  /// 分类页设置顶部总开关：是否启用分类页
+  ///
+  /// In zh, this message translates to:
+  /// **'启用分类页'**
+  String get ui_category_page_enable;
+
+  /// 「启用分类页」开关的说明副标题
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后启动应用直接进入浏览页，且底部导航不显示分类页入口'**
+  String get ui_category_page_enable_desc;
+
+  /// 「时间与日期显示」选择列表中的关闭选项
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭（不显示时间和日期）'**
+  String get ui_time_date_off;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

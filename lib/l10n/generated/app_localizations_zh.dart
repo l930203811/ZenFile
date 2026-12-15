@@ -8966,6 +8966,15 @@ class L10nZh extends L10n {
   @override
   String get path_alias_internal_mapped =>
       '该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）';
+
+  @override
+  String get ui_category_page_enable => '启用分类页';
+
+  @override
+  String get ui_category_page_enable_desc => '关闭后启动应用直接进入浏览页，且底部导航不显示分类页入口';
+
+  @override
+  String get ui_time_date_off => '关闭（不显示时间和日期）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17900,4 +17909,13 @@ class L10nZhTw extends L10nZh {
   @override
   String get path_alias_internal_mapped =>
       '該路徑在其他應用程式的內部私人目錄中，已嘗試開啟對應的外部目錄檢視（若不存在則無法讀取）';
+
+  @override
+  String get ui_category_page_enable => '啟用分類頁';
+
+  @override
+  String get ui_category_page_enable_desc => '關閉後啟動應用直接進入瀏覽頁，且底部導航不顯示分類頁入口';
+
+  @override
+  String get ui_time_date_off => '關閉（不顯示時間和日期）';
 }

@@ -9107,5 +9107,8 @@
   "path_alias_mapped": "تم الفتح عبر المسار القياسي المعيّن",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "هذا المسار داخل وحدة التخزين الداخلية الخاصة لتطبيق آخر؛ تم فتح العرض الخارجي المقابل (إذا لم يكن موجودًا فلا يمكن قراءته)",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "تفعيل صفحة الفئات",
+  "ui_category_page_enable_desc": "عند الإيقاف، يبدأ التطبيق على صفحة التصفح ولا تظهر صفحة الفئات في شريط التنقل السفلي",
+  "ui_time_date_off": "إيقاف (إخفاء التاريخ والوقت)"
 }

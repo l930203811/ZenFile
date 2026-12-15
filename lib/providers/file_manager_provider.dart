@@ -387,6 +387,7 @@ class FileManagerProvider extends ChangeNotifier {
         : <CategoryFilterType>{};
     _categoryFilterVersion++;
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
+    _enableCategoryPage = PreferencesService.getEnableCategoryPage();
     _swipeMode = PreferencesService.getSwipeMode();
     _showBottomActionBar = PreferencesService.getShowBottomActionBar();
     _bottomNavBarEnabled = PreferencesService.getBottomNavBarEnabled();
@@ -1392,6 +1393,18 @@ class FileManagerProvider extends ChangeNotifier {
     if (_defaultToBrowseScreen == val) return;
     _defaultToBrowseScreen = val;
     PreferencesService.saveDefaultToBrowseScreen(_defaultToBrowseScreen);
+    notifyListeners();
+  }
+
+  /// 分类页总开关（分类页设置顶部）：false = 应用不显示分类页——
+  /// 启动直接进浏览页，底部导航不显示分类入口，一切指向分类页的切换落到浏览页。
+  bool _enableCategoryPage = true;
+  bool get enableCategoryPage => _enableCategoryPage;
+
+  void setEnableCategoryPage(bool val) {
+    if (_enableCategoryPage == val) return;
+    _enableCategoryPage = val;
+    PreferencesService.saveEnableCategoryPage(val);
     notifyListeners();
   }
 

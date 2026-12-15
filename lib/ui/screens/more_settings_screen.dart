@@ -724,26 +724,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                                 context,
                                 fileManager,
                               ),
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  // 开启=显示时间/日期（即 !hideTimeAndDate），关闭=隐藏
-                                  value: !fileManager.hideTimeAndDate,
-                                  activeColor: theme.colorScheme.primary,
-                                  // 仅在「开启（显示）」时弹出设置面板；关闭不弹。
-                                  onChanged: (val) {
-                                    fileManager.setHideTimeAndDate(!val);
-                                    if (val) {
-                                      _showTimeDateFormatPicker(
-                                        context,
-                                        fileManager,
-                                        theme,
-                                      );
-                                    }
-                                  },
-                                ),
-                              ),
-                              trailingInteractive: true,
+                              // 2026-12-15：右侧开关移除，点按打开下拉选择列表。
                               onTap: () => _showTimeDateFormatPicker(
                                 context,
                                 fileManager,
@@ -1459,12 +1440,14 @@ Future<bool> _openVirusTotalConfigAndSync(BuildContext context) async {
 // 此处保留时间与日期副标题等「通用设置」仍在用的顶层工具）
 // ----------------------------------------------------
 
-/// 时间与日期格式设置的副标题：当前日期格式 + 12/24 小时制。
+/// 时间与日期格式设置的副标题：当前日期格式 + 12/24 小时制；已关闭时显示关闭提示。
 String _getTimeDateSubtitle(
   BuildContext context,
   FileManagerProvider fileManager,
 ) {
   final l10n = L10n.of(context);
+  // 已通过选择列表里的「关闭」选项隐藏时间与日期。
+  if (fileManager.hideTimeAndDate) return l10n.ui_bottom_tab_slot_disabled;
   final time = fileManager.use24HourFormat
       ? l10n.ui_time_fmt_24h
       : l10n.ui_time_fmt_12h;
@@ -1478,7 +1461,11 @@ String _getTimeDateSubtitle(
 // 时间与日期格式选择弹窗（顶层函数，供多个设置页面复用）
 // ----------------------------------------------------
 
-/// 「时间与日期格式」选择弹窗：日期格式 3 选 + 时间格式 2 选，点选即时生效。
+/// 「时间与日期格式」选择弹窗：关闭选项 + 日期格式 3 选 + 时间格式 2 选，点选即时生效。
+///
+/// 2026-12-15 起「时间与日期显示」条目右侧的开关移除，显示/隐藏统一走本
+/// 列表顶部的「关闭」选项：选中即隐藏（hideTimeAndDate=true），改选任何
+/// 日期/时间格式即恢复显示。
 Future<void> _showTimeDateFormatPicker(
   BuildContext context,
   FileManagerProvider fileManager,
@@ -1511,6 +1498,18 @@ Future<void> _showTimeDateFormatPicker(
                     ),
                   ),
                 ),
+                // 「关闭」选项：选中后整个应用不再显示时间和日期。
+                _buildTimeDateOffOption(
+                  sheetContext,
+                  setSheetState,
+                  theme,
+                  label: l10n.ui_time_date_off,
+                  selected: fileManager.hideTimeAndDate,
+                  onSelect: () {
+                    fileManager.setHideTimeAndDate(true);
+                    setSheetState(() {});
+                  },
+                ),
                 _buildPickerSectionLabel(theme, l10n.ui_date_format),
                 _buildDateFormatOption(
                   sheetContext,
@@ -1522,6 +1521,10 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    // 改选任何格式 = 从「关闭」恢复显示。
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1535,6 +1538,9 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1548,6 +1554,9 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1562,6 +1571,9 @@ Future<void> _showTimeDateFormatPicker(
                   selectedUse24: fileManager.use24HourFormat,
                   onSelect: (v) {
                     fileManager.setUse24HourFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1575,6 +1587,9 @@ Future<void> _showTimeDateFormatPicker(
                   selectedUse24: fileManager.use24HourFormat,
                   onSelect: (v) {
                     fileManager.setUse24HourFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1595,6 +1610,36 @@ Future<void> _showTimeDateFormatPicker(
         );
       },
     ),
+  );
+}
+
+/// 「关闭」单选选项（选择列表顶部：选中后整个应用不显示时间和日期）。
+Widget _buildTimeDateOffOption(
+  BuildContext sheetContext,
+  StateSetter setSheetState,
+  ThemeData theme, {
+  required String label,
+  required bool selected,
+  required VoidCallback onSelect,
+}) {
+  return ListTile(
+    leading: Icon(
+      Icons.visibility_off_outlined,
+      color: selected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+    ),
+    title: Text(label),
+    trailing: Icon(
+      selected
+          ? Icons.radio_button_checked_rounded
+          : Icons.radio_button_off_rounded,
+      color: selected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+      size: 22,
+    ),
+    onTap: () => onSelect(),
   );
 }
 
@@ -2143,26 +2188,16 @@ class _BehaviorGroupScreen extends StatelessWidget {
                 ),
               ),
               // —— 时间与日期显示（原「列表与布局样式」迁入）——
+              // 2026-12-15：右侧开关移除，点按打开下拉选择列表（含「关闭」选项）。
               SettingsTile(
                 icon: Icons.access_time_rounded,
                 title: L10n.of(context).ui_time_date_format,
                 subtitle: _getTimeDateSubtitle(context, fileManager),
-                trailing: Transform.scale(
-                  scale: 0.85,
-                  child: Switch(
-                    // 开启=显示时间/日期，关闭=隐藏
-                    value: !fileManager.hideTimeAndDate,
-                    activeColor: theme.colorScheme.primary,
-                    // 仅在「开启（显示）」时弹出设置面板；关闭不弹。
-                    onChanged: (val) {
-                      fileManager.setHideTimeAndDate(!val);
-                      if (val) {
-                        _showTimeDateFormatPicker(context, fileManager, theme);
-                      }
-                    },
-                  ),
+                trailing: Icon(
+                  Broken.arrow_right_3,
+                  size: 18,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
                 ),
-                trailingInteractive: true,
                 onTap: () =>
                     _showTimeDateFormatPicker(context, fileManager, theme),
               ),

@@ -9107,5 +9107,8 @@
   "path_alias_mapped": "Abierto mediante la ruta estándar asignada",
   "@path_alias_mapped": {"description": "Path alias mapping notice"},
   "path_alias_internal_mapped": "Esta ruta está dentro del almacenamiento interno privado de otra aplicación; se abrió la vista del directorio externo asignado (no legible si no existe allí)",
-  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"}
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Activar página de categorías",
+  "ui_category_page_enable_desc": "Al desactivarlo, la aplicación inicia en la página de archivos y la página de categorías no se muestra en la barra de navegación inferior",
+  "ui_time_date_off": "Desactivado (ocultar fecha y hora)"
 }

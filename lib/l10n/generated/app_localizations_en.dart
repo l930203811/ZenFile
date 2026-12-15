@@ -9466,4 +9466,14 @@ class L10nEn extends L10n {
   @override
   String get path_alias_internal_mapped =>
       'This path is inside another app\'s private internal storage; the mapped external directory view was opened (unreadable if it does not exist there)';
+
+  @override
+  String get ui_category_page_enable => 'Enable category page';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'When off, the app starts on the browse page and the category page is hidden from the bottom navigation';
+
+  @override
+  String get ui_time_date_off => 'Off (hide time and date)';
 }
