@@ -2146,6 +2146,21 @@ class _BehaviorGroupScreen extends StatelessWidget {
                 ),
                 onTap: () => _showSwipeModeDialog(context, fileManager),
               ),
+              // —— 时间与日期显示（原「列表与布局样式」迁入）——
+              // 2026-12-15：右侧开关移除，点按弹下拉选择列表（含「关闭」选项）；
+              // 同日调整排序：移到「滑动切换页面」下方。
+              SettingsTile(
+                icon: Icons.access_time_rounded,
+                title: L10n.of(context).ui_time_date_format,
+                subtitle: _getTimeDateSubtitle(context, fileManager),
+                trailing: Icon(
+                  Broken.arrow_right_3,
+                  size: 18,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                ),
+                onTap: () =>
+                    _showTimeDateFormatPicker(context, fileManager, theme),
+              ),
               SettingsTile(
                 icon: Broken.folder_open,
                 title: L10n.of(context).msg59c7debc,
@@ -2186,20 +2201,6 @@ class _BehaviorGroupScreen extends StatelessWidget {
                     setLocalState(() {});
                   },
                 ),
-              ),
-              // —— 时间与日期显示（原「列表与布局样式」迁入）——
-              // 2026-12-15：右侧开关移除，点按打开下拉选择列表（含「关闭」选项）。
-              SettingsTile(
-                icon: Icons.access_time_rounded,
-                title: L10n.of(context).ui_time_date_format,
-                subtitle: _getTimeDateSubtitle(context, fileManager),
-                trailing: Icon(
-                  Broken.arrow_right_3,
-                  size: 18,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-                ),
-                onTap: () =>
-                    _showTimeDateFormatPicker(context, fileManager, theme),
               ),
             ],
           ),

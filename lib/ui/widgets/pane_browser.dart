@@ -1117,10 +1117,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                 // 2026-12-10：图标已表意，去掉「文件夹：/文件：」文字标题，
                                 // 把空间全部让给数字，避免低 dpi 设备 + 千位计数被 ellipsis
                                 // 截断。数字用 tabularFigures 等宽，位数变化时宽度稳定。
-                                // 布局：文件夹数靠左，文件数居中，切换按钮靠右
+                                // 布局：文件夹数靠左（2026-12-15 去掉前导 10px 间隔，
+                                // 大位数计数不易截断），文件数居中，切换按钮靠右
                                 // （两个 Spacer 均分，计数不再贴着切换按钮）。
                                 ...[
-                                  const SizedBox(width: 10),
                                   Icon(
                                     Broken.folder,
                                     size: 12,
