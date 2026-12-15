@@ -2008,10 +2008,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   }) async {
     final fm = context.read<FileManagerProvider>();
     String? target = filePath;
-    bool isDir = false;
-    if (target != null) {
-      isDir = Directory(target).existsSync();
-    } else if (assetId != null) {
+    if (target == null && assetId != null) {
       final provider = context.read<MediaProvider>();
       final allAssets = [
         ...provider.images,

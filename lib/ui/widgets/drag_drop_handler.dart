@@ -58,14 +58,13 @@ class _DragDropHandlerState extends State<DragDropHandler> {
       return widget.child;
     }
 
-    // 远程文件不使用 LongPressDraggable，避免轮询刷新打断长按手势
-    // 远程文件的拖拽操作通过选中后使用底部操作栏实现
-    if (widget.isRemote) {
-      return GestureDetector(
-        onLongPress: widget.onLongPress,
-        child: widget.child,
-      );
-    }
+    // 远程条目与本地条目走同一条 DraggableItem 拖拽链路（此前远程被整体禁用，
+    // 只能靠选中后走底部操作栏）。当时禁用的两个理由均已被架构演进化解：
+    // ① 「轮询刷新打断长按手势」——DraggableItem 自身不监听 provider，外层
+    //    Selector 只在本条目选中态变化时才重建 builder，远程列表轮询触发的
+    //    重建到不了手势识别器，长按死线计时不受影响；
+    // ② 「误触长按多选弹窗」——DraggableItem 已统一「按住不动=选中、
+    //    移动=拖拽」语义（onDragStarted 触发一次长按动作），与本地一致。
 
     final theme = Theme.of(context);
     final fileName = p.posix.basename(widget.path);
@@ -128,6 +127,18 @@ class _DragDropHandlerState extends State<DragDropHandler> {
 
     // 统一使用 DraggableItem：未选中时长按不移动则选中，移动则自动选中并开始拖拽
     // 选中状态：响应拖拽操作，拖拽释放不触发 onLongPress（避免弹出多选菜单）
+    // 多选拖拽（远程）：与 cutSelected 同口径，把全部选中条目的 remoteSource
+    // 打进 payload，否则松手只会传输被拖的那一个（local 多选直接带 paths）。
+    List<RemoteFileItem>? multiRemoteItems = widget.remoteItems;
+    if (widget.isRemote && dragPaths.length > 1) {
+      multiRemoteItems = provider.currentFiles
+          .where(
+            (f) => dragPaths.contains(f.path) && f.remoteSource != null,
+          )
+          .map((f) => f.remoteSource!)
+          .toList();
+    }
+
     Widget itemWidget = DraggableItem(
       key: ValueKey('draggable_${widget.path}'),
       data: DragPayload(
@@ -135,7 +146,7 @@ class _DragDropHandlerState extends State<DragDropHandler> {
         isDirectory: widget.isDirectory,
         paths: dragPaths,
         isRemote: widget.isRemote,
-        remoteItems: widget.remoteItems,
+        remoteItems: multiRemoteItems,
         connection: widget.connection,
       ),
       feedback: feedback,
@@ -198,30 +209,33 @@ class _DragDropHandlerState extends State<DragDropHandler> {
                   sourcePaths: data.paths,
                   initialTargetPath: widget.path,
                 );
-              } else if (data.isRemote && data.remoteItems != null) {
-                // 远程文件拖放到本地目录
-                provider.setRemoteClipboard(data.remoteItems!, isCut: true, connection: data.connection!);
-                await provider.pasteFile(context, clearAfterPaste: true);
-              } else if (provider.currIsRemote) {
-                // 本地文件拖放到远程目录
-                provider.setClipboard(data.paths, isCut: true);
-                await provider.pasteFile(context, clearAfterPaste: true);
-              } else {
-                // 本地拖放到本地目录 — 通过剪贴板+paste路径获得字节级进度
-                // 找到目标路径所在的tab
-                int targetTab = provider.activeTabIndex;
-                for (int i = 0; i < provider.tabs.length; i++) {
-                  if (provider.tabs[i].currentPath == widget.path ||
-                      widget.path.startsWith(provider.tabs[i].currentPath + p.posix.separator)) {
-                    targetTab = i;
-                    break;
-                  }
-                }
-                provider.setActiveTab(targetTab);
-                provider.setClipboard(data.paths, isCut: true);
-                await provider.pasteFileToTab(context, targetTab, clearAfterPaste: true);
-                provider.clearSelection();
+                return;
               }
+              // 找到包含目标目录的 tab（拖到另一窗口的文件夹上时目标 pane
+              // 往往尚未激活），统一按该 tab 为粘贴目的地；找不到退回活动 tab。
+              int targetTab = provider.activeTabIndex;
+              for (int i = 0; i < provider.tabs.length; i++) {
+                if (provider.tabs[i].currentPath == widget.path ||
+                    widget.path
+                        .startsWith(provider.tabs[i].currentPath + p.posix.separator)) {
+                  targetTab = i;
+                  break;
+                }
+              }
+              provider.setActiveTab(targetTab);
+              if (data.isRemote && data.remoteItems != null && data.connection != null) {
+                // 远程文件拖放：远程剪贴板（下载到本地 / 远程内移动）
+                provider.setRemoteClipboard(
+                  data.remoteItems!,
+                  isCut: true,
+                  connection: data.connection!,
+                );
+              } else {
+                // 本地文件拖放：本地剪贴板（本地移动 / 上传到远程）
+                provider.setClipboard(data.paths, isCut: true);
+              }
+              await provider.pasteFileToTab(context, targetTab, clearAfterPaste: true);
+              provider.clearSelection();
             },
             builder: (context, candidateData, rejectedData) {
               return AnimatedContainer(

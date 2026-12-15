@@ -1521,11 +1521,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case 'favorite':
         final currentPath = provider.currentPath;
-        // 根目录 basename 为空，编辑器要求名称非空，回退用完整路径当名称。
-        final name = p.posix.basename(currentPath).isEmpty
-            ? currentPath
-            : p.posix.basename(currentPath);
         final isRemote = provider.currIsRemote;
+        // 根目录 basename 为空：远程根优先预填已保存的远程客户端名称，
+        // 避免编辑器名称栏为空/显示内部路径；本地根回退完整路径当名称。
+        final connName = provider.activeTab.remoteConnection?.name;
+        final name = p.posix.basename(currentPath).isNotEmpty
+            ? p.posix.basename(currentPath)
+            : (isRemote && connName != null && connName.isNotEmpty
+                  ? connName
+                  : currentPath);
         final connectionId = provider.activeTab.remoteConnection?.id;
         // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
         final result = await FileActionDialogs.showFavoriteEditor(
@@ -2141,6 +2145,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           sourcePaths: data.paths,
                           initialTargetPath: provider.currentPath,
                         );
+                      } else if (data.isRemote &&
+                          data.remoteItems != null &&
+                          data.connection != null) {
+                        // 远程文件拖到目录背景：远程剪贴板 + 粘贴（远程内移动）
+                        provider.setRemoteClipboard(
+                          data.remoteItems!,
+                          isCut: true,
+                          connection: data.connection!,
+                        );
+                        provider.pasteFile(context, clearAfterPaste: true);
                       } else {
                         // 本地拖放到本地目录 — 通过剪贴板+paste路径获得字节级进度
                         provider.setClipboard(data.paths, isCut: true);
@@ -2688,6 +2702,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FolderGridItem(
                                                                       folder:
                                                                           item,
@@ -2749,6 +2767,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FileGridItem(
                                                                       file:
                                                                           item,
@@ -2850,6 +2872,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FolderItem(
                                                                       folder:
                                                                           item,
@@ -2911,6 +2937,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FileItem(
                                                                       file:
                                                                           item,
