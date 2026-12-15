@@ -73,17 +73,31 @@ class _PaneBrowserState extends State<PaneBrowser> {
 
   // 顶栏手势累计位移（onDragUpdate 累加，onDragEnd 判定后清零）：
   // 左右拖超过阈值 → swapPanes 互换两窗位置；下拖 → 上下分屏，上拖 → 左右分屏。
+  // 拖动过程中同步更新 provider.splitDragPreview，让整个双窗口区域跟手位移，
+  // 松手后 AnimatedSlide 缓动回弹（详见 directory_screen 的布局分支）。
   double _topBarDragDx = 0;
   double _topBarDragDy = 0;
 
-  void _onTopBarHorizontalDragUpdate(DragUpdateDetails d) =>
-      _topBarDragDx += d.delta.dx;
+  void _onTopBarHorizontalDragStart(DragStartDetails d) =>
+      context.read<FileManagerProvider>().setSplitDragFollow(true);
+
+  void _onTopBarHorizontalDragUpdate(DragUpdateDetails d) {
+    _topBarDragDx += d.delta.dx;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final w = MediaQuery.of(context).size.width;
+    if (w <= 0) return;
+    final fx = (_topBarDragDx / w).clamp(-0.35, 0.35).toDouble();
+    provider.setSplitDragPreview(Offset(fx, 0));
+  }
 
   void _onTopBarHorizontalDragEnd(DragEndDetails d) {
     final dx = _topBarDragDx;
     _topBarDragDx = 0;
     _topBarDragDy = 0;
     final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(false); // → AnimatedSlide 缓动回弹
+    provider.setSplitDragPreview(Offset.zero);
     if (!provider.enableSplitScreen) return;
     final velocity = d.primaryVelocity ?? 0;
     if (dx.abs() > 60 || velocity.abs() > 400) {
@@ -91,14 +105,26 @@ class _PaneBrowserState extends State<PaneBrowser> {
     }
   }
 
-  void _onTopBarVerticalDragUpdate(DragUpdateDetails d) =>
-      _topBarDragDy += d.delta.dy;
+  void _onTopBarVerticalDragStart(DragStartDetails d) =>
+      context.read<FileManagerProvider>().setSplitDragFollow(true);
+
+  void _onTopBarVerticalDragUpdate(DragUpdateDetails d) {
+    _topBarDragDy += d.delta.dy;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final h = MediaQuery.of(context).size.height;
+    if (h <= 0) return;
+    final fy = (_topBarDragDy / h).clamp(-0.35, 0.35).toDouble();
+    provider.setSplitDragPreview(Offset(0, fy));
+  }
 
   void _onTopBarVerticalDragEnd(DragEndDetails d) {
     final dy = _topBarDragDy;
     _topBarDragDx = 0;
     _topBarDragDy = 0;
     final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(false);
+    provider.setSplitDragPreview(Offset.zero);
     if (!provider.enableSplitScreen) return;
     final velocity = d.primaryVelocity ?? 0;
     if (dy > 60 || velocity > 400) {
@@ -1005,12 +1031,14 @@ class _PaneBrowserState extends State<PaneBrowser> {
                           Positioned.fill(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
+                              onHorizontalDragStart:
+                                  _onTopBarHorizontalDragStart,
                               onHorizontalDragUpdate:
                                   _onTopBarHorizontalDragUpdate,
                               onHorizontalDragEnd:
                                   _onTopBarHorizontalDragEnd,
-                              onVerticalDragUpdate:
-                                  _onTopBarVerticalDragUpdate,
+                              onVerticalDragStart: _onTopBarVerticalDragStart,
+                              onVerticalDragUpdate: _onTopBarVerticalDragUpdate,
                               onVerticalDragEnd: _onTopBarVerticalDragEnd,
                               child: Row(
                               children: [

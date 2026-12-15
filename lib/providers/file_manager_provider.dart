@@ -2311,6 +2311,25 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 顶栏拖拽的跟手预览位移（占整屏宽/高的比例，AnimatedSlide 用）。
+  /// 拖动中 `splitDragFollow=true`（零时长直跟手指）；松手置 false 并把
+  /// preview 归零 → AnimatedSlide 以缓动动画回弹。用 ValueNotifier 直连
+  /// 双窗口区域的 ValueListenableBuilder，60fps 跟手不整页重建。
+  final ValueNotifier<Offset> splitDragPreview =
+      ValueNotifier<Offset>(Offset.zero);
+  bool _splitDragFollow = false;
+  bool get splitDragFollow => _splitDragFollow;
+
+  void setSplitDragFollow(bool v) {
+    if (_splitDragFollow == v) return;
+    _splitDragFollow = v;
+    notifyListeners();
+  }
+
+  void setSplitDragPreview(Offset v) {
+    splitDragPreview.value = v;
+  }
+
   Set<CategoryFilterType> _categoryFilter = {};
   Set<CategoryFilterType> get selectedCategoryFilters => _categoryFilter;
   bool get isCategoryFilterActive => _categoryFilter.isNotEmpty;
