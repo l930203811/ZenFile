@@ -2,8 +2,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
+import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
+import '../../services/remote/remote_client.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import 'create_archive_dialog.dart';
@@ -14,17 +16,29 @@ class DragDropActionDialog extends StatefulWidget {
   final String initialTargetPath;
   final BuildContext parentContext;
 
+  /// 远程拖放载荷：源为远程条目时非空，确认后走远程剪贴板链路
+  /// （下载到本地 / 远程内移动复制）。为空按本地路径处理。
+  final bool isRemote;
+  final List<RemoteFileItem>? remoteItems;
+  final NetworkConnectionModel? connection;
+
   const DragDropActionDialog({
     super.key,
     required this.sourcePaths,
     required this.initialTargetPath,
     required this.parentContext,
+    this.isRemote = false,
+    this.remoteItems,
+    this.connection,
   });
 
   static Future<void> show({
     required BuildContext context,
     required List<String> sourcePaths,
     required String initialTargetPath,
+    bool isRemote = false,
+    List<RemoteFileItem>? remoteItems,
+    NetworkConnectionModel? connection,
   }) {
     return showDialog(
       context: context,
@@ -33,6 +47,9 @@ class DragDropActionDialog extends StatefulWidget {
         sourcePaths: sourcePaths,
         initialTargetPath: initialTargetPath,
         parentContext: context,
+        isRemote: isRemote,
+        remoteItems: remoteItems,
+        connection: connection,
       ),
     );
   }
@@ -320,7 +337,8 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
     final stableContext = widget.parentContext;
     final targetPath = widget.initialTargetPath;
 
-    // 找到目标路径所在的tab索引并激活
+    // 找到目标路径所在的tab索引并激活：优先精确匹配（背景投放），未命中
+    // （拖到子文件夹上且该 pane 尚未进入该目录）时回退到目标路径的祖先 tab。
     int targetTabIndex = provider.activeTabIndex;
     final tabs = provider.tabs;
     for (int i = 0; i < tabs.length; i++) {
@@ -329,7 +347,35 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
         break;
       }
     }
+    if (tabs[targetTabIndex].currentPath != targetPath) {
+      for (int i = 0; i < tabs.length; i++) {
+        if (targetPath.startsWith(tabs[i].currentPath + p.posix.separator)) {
+          targetTabIndex = i;
+          break;
+        }
+      }
+    }
     provider.setActiveTab(targetTabIndex);
+
+    if (widget.isRemote &&
+        widget.remoteItems != null &&
+        widget.connection != null) {
+      // 远程 → 本地/远程：远程剪贴板 + 粘贴（下载/远程内移动复制），
+      // 走既有远程粘贴链路，自带传输进度弹窗。
+      // 移动 = isCut（粘贴成功后删远程源）；复制 = 仅下载。
+      provider.setRemoteClipboard(
+        widget.remoteItems!,
+        isCut: _selectedAction == 'move',
+        connection: widget.connection!,
+      );
+      await provider.pasteFileToTab(
+        stableContext,
+        targetTabIndex,
+        clearAfterPaste: true,
+      );
+      provider.clearSelection();
+      return;
+    }
 
     if (_selectedAction == 'move') {
       // 通过剪贴板+pasteFile路径获得字节级进度

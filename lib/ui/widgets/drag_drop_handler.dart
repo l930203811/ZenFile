@@ -223,6 +223,9 @@ class _DragDropHandlerState extends State<DragDropHandler> {
                   context: Navigator.of(context).context,
                   sourcePaths: data.paths,
                   initialTargetPath: widget.path,
+                  isRemote: data.isRemote,
+                  remoteItems: data.remoteItems,
+                  connection: data.connection,
                 );
                 return;
               }

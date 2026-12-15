@@ -1121,6 +1121,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             context: context,
                             sourcePaths: data.paths,
                             initialTargetPath: targetPath,
+                            isRemote: data.isRemote,
+                            remoteItems: data.remoteItems,
+                            connection: data.connection,
                           );
                         } else if (data.isRemote &&
                             data.remoteItems != null &&

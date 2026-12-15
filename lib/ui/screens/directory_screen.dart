@@ -2144,6 +2144,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           context: context,
                           sourcePaths: data.paths,
                           initialTargetPath: provider.currentPath,
+                          isRemote: data.isRemote,
+                          remoteItems: data.remoteItems,
+                          connection: data.connection,
                         );
                       } else if (data.isRemote &&
                           data.remoteItems != null &&
