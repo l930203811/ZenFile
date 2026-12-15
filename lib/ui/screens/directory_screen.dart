@@ -2353,9 +2353,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                         ),
                                                       ),
                                                     ),
-                                                  // 中间：文件/文件夹计数（开启计数即显示，多选时也保留，避免顶部区域高度变化导致列表跳动）
-                                                  if (provider
-                                                      .showFolderFileCount) ...[
+                                                  // 中间：文件/文件夹计数（常驻显示，计数开关已移除，多选时也保留）
+                                                  // 布局：文件夹数靠左，文件数居中，切换按钮靠右。
+                                                  ...[
                                                     const SizedBox(width: 10),
                                                     Icon(
                                                       Broken.folder,
@@ -2444,6 +2444,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                         ),
                                                       ),
                                                     ),
+                                                    // 文件数居中：与切换按钮之间
+                                                    // 再均分一个 Spacer。
+                                                    const Spacer(),
                                                   ],
                                                   // 右上角：单/双窗口切换
                                                   // （单窗模式显「2」=切到双窗）。

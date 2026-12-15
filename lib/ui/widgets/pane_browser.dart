@@ -1113,12 +1113,13 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                     );
                                   },
                                 ),
-                                // 中间：文件/文件夹计数（开启「显示文件名和文件计数标题」且非多选时显示）
+                                // 中间：文件/文件夹计数（常驻显示，计数开关已移除）
                                 // 2026-12-10：图标已表意，去掉「文件夹：/文件：」文字标题，
                                 // 把空间全部让给数字，避免低 dpi 设备 + 千位计数被 ellipsis
                                 // 截断。数字用 tabularFigures 等宽，位数变化时宽度稳定。
-                                if (provider.showFolderFileCount &&
-                                    !isSelectionMode) ...[
+                                // 布局：文件夹数靠左，文件数居中，切换按钮靠右
+                                // （两个 Spacer 均分，计数不再贴着切换按钮）。
+                                ...[
                                   const SizedBox(width: 10),
                                   Icon(
                                     Broken.folder,
@@ -1140,7 +1141,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                           .withValues(alpha: 0.75),
                                     ),
                                   ),
-                                  // 文件夹靠左、文件靠右，均匀分布（不再挤在一起）
                                   const Spacer(),
                                   Icon(
                                     Broken.document,
@@ -1162,12 +1162,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                           .withValues(alpha: 0.75),
                                     ),
                                   ),
+                                  const Spacer(),
                                 ],
                                 // 右上角：单/双窗口切换（双窗模式显「1」=切回单窗）。
-                                // 计数关闭/多选时也常驻，保证顶栏拖拽手势区有可见锚点。
-                                if (!(provider.showFolderFileCount &&
-                                    !isSelectionMode))
-                                  const Spacer(),
                                 const SizedBox(width: 8),
                                 SplitWindowToggle(
                                   isDual: true,

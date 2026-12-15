@@ -388,7 +388,6 @@ class FileManagerProvider extends ChangeNotifier {
     _categoryFilterVersion++;
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
     _swipeMode = PreferencesService.getSwipeMode();
-    _showFolderFileCount = PreferencesService.getShowFolderFileCount();
     _showBottomActionBar = PreferencesService.getShowBottomActionBar();
     _bottomNavBarEnabled = PreferencesService.getBottomNavBarEnabled();
     _persistentTabBar = PreferencesService.getPersistentTabBar();
@@ -1549,15 +1548,9 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 默认开启（与 PreferencesService.getShowFolderFileCount 的兜底值一致）。
-  bool _showFolderFileCount = true;
-  bool get showFolderFileCount => _showFolderFileCount;
-
-  void toggleFolderFileCount() {
-    _showFolderFileCount = !_showFolderFileCount;
-    PreferencesService.saveShowFolderFileCount(_showFolderFileCount);
-    notifyListeners();
-  }
+  /// 文件/文件夹计数标题：开关已移除（2026-12-15），恒为常驻显示。
+  /// 保留 getter 以兼容各处条件判断（单/双窗口顶栏布局均按 true 走）。
+  bool get showFolderFileCount => true;
 
   bool _use24HourFormat = true;
   bool get use24HourFormat => _use24HourFormat;

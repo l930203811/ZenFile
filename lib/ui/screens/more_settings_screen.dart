@@ -357,10 +357,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
           L10n.of(context).ui_confirm_drag_drop,
           L10n.of(context).msg5dff8f2d,
         );
-    final folderFileCountVis = _shouldShow(
-      L10n.of(context).msg86f3d70f,
-      L10n.of(context).msg40e9c325,
-    );
     final folderContentsVis = _shouldShow(
       L10n.of(context).ui_show_folder_contents_count,
       L10n.of(context).msga517863e,
@@ -388,7 +384,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       splitScreenVis,
       dragDropVis,
       confirmDragVis,
-      folderFileCountVis,
       folderContentsVis,
       folderSizesVis,
       adaptiveNamesVis,
@@ -1221,22 +1216,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             theme,
                             L10n.of(context).ui_list_layout_style,
                           ),
-                          if (folderFileCountVis)
-                            SettingsTile(
-                              icon: Broken.document_text_1,
-                              title: L10n.of(context).msg86f3d70f,
-                              subtitle: L10n.of(context).msg40e9c325,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value: fileManager.showFolderFileCount,
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (_) =>
-                                      fileManager.toggleFolderFileCount(),
-                                ),
-                              ),
-                              onTap: () => fileManager.toggleFolderFileCount(),
-                            ),
                           if (folderContentsVis)
                             SettingsTile(
                               icon: Broken.folder_open,

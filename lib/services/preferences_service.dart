@@ -34,7 +34,6 @@ class PreferencesService {
   // 旧版本(< 当前版本)的用户启动时才补全新分类到 active，
   // 之后不再干预用户主动关闭的分类，避免重启后被重新启用。
   static const int kCurrentCategoriesMigratedVersion = 8;
-  static const String _keyShowFolderFileCount = 'show_folder_file_count';
   static const String _keyShowBottomActionBar = 'show_bottom_action_bar';
   static const String _keyEnableMultipleTabs = 'enable_multiple_tabs';
   static const String _keyEnableSplitScreen = 'enable_split_screen';
@@ -221,15 +220,6 @@ class PreferencesService {
 
   static Future<void> saveRememberCategoryFilter(bool val) async {
     await _prefs?.setBool(_keyRememberCategoryFilter, val);
-  }
-
-  /// 列表与布局样式：文件夹 / 文件计数标题（默认开启）。
-  static bool getShowFolderFileCount() {
-    return _prefs?.getBool(_keyShowFolderFileCount) ?? true;
-  }
-
-  static Future<void> saveShowFolderFileCount(bool val) async {
-    await _prefs?.setBool(_keyShowFolderFileCount, val);
   }
 
   static bool getShowBottomActionBar() {

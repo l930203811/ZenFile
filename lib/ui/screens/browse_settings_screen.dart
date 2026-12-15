@@ -597,20 +597,6 @@ class _ListLayoutGroupScreen extends StatelessWidget {
           padding: EdgeInsets.only(top: 16, left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16),
           children: [
             SettingsTile(
-              icon: Broken.document_text_1,
-              title: L10n.of(context).msg86f3d70f,
-              subtitle: L10n.of(context).msg40e9c325,
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showFolderFileCount,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleFolderFileCount(),
-                ),
-              ),
-              onTap: () => fileManager.toggleFolderFileCount(),
-            ),
-            SettingsTile(
               icon: Broken.folder_open,
               title: L10n.of(context).ui_show_folder_contents_count,
               subtitle: L10n.of(context).msga517863e,
