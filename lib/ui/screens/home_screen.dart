@@ -1538,36 +1538,9 @@ class _HomeScreenState extends State<HomeScreen>
                         //
                         // ⚠️ 这里必须用 Selector 单独订阅 enableSplitScreen（2026-12-03 修复）：
                         // 本方法由 ListenableBuilder 的 builder 闭包调用，HomeScreen 自己的
-                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态；
-                        // 之前的 context.read 只取值不订阅，导致浏览页点按后图标/tooltip
-                        // 不变（只有分类页碰巧伴随整页重建才刷新）。Selector 让这一个
-                        // 按钮在分屏状态变化时单独重建，不牵连顶栏和 4 个 tab。
-                        Selector<FileManagerProvider, bool>(
-                          selector: (_, fm) => fm.enableSplitScreen,
-                          builder: (context, isDual, _) => IconButton(
-                            // 单/双窗口：在圆角方框底子上叠一个数字徽标——单窗显「2」、
-                            // 双窗显「1」，表示点按后将切换到的目标模式。纯图形在 24dp 下
-                            // 几乎分不出差别，数字一眼可辨，且不破坏顶栏的断线描边风格。
-                            icon: _SplitWindowBadge(
-                              isDual: isDual,
-                              color: theme.colorScheme.primary,
-                              background:
-                                  theme.appBarTheme.backgroundColor ??
-                                  theme.colorScheme.surface,
-                            ),
-                            tooltip: isDual
-                                ? L10n.of(context).ui_single_window
-                                : L10n.of(context).ui_dual_window,
-                            onPressed: () {
-                              // 切换单/双窗口前先跳到文件浏览页，方便用户直接看到布局
-                              // 变化（参考排序按钮：_switchTab(1) 切到浏览页）。
-                              _switchTab(1);
-                              context
-                                  .read<FileManagerProvider>()
-                                  .toggleSplitScreen();
-                            },
-                          ),
-                        ),
+                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态。
+                        // 单/双窗口切换按钮已迁移至浏览页窗口顶部状态栏右上角
+                        // （见 split_window_toggle.dart），顶栏不再保留入口。
                       ],
                     ),
                   ),
@@ -1873,70 +1846,6 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         );
       },
-    );
-  }
-}
-
-/// 单 / 双窗口切换按钮：圆角方框底 + 数字徽标（语义为「显示切换目标」）。
-///
-/// 单 / 双窗统一用 Broken.stop（单个圆角方框，无中间竖线）：
-/// 单窗口模式中央一个 2（点按切到双窗）；双窗口模式中央一个 1（点按切回单窗）。
-///
-/// 数字必须带一圈与顶栏同色的描边阴影：方框的笔触会从数字上穿过，
-/// 直接叠字会被线条切花。
-class _SplitWindowBadge extends StatelessWidget {
-  final bool isDual;
-  final Color color;
-
-  /// 顶栏背景色（数字描边用，必须与按钮背后的颜色一致）。
-  final Color background;
-
-  const _SplitWindowBadge({
-    required this.isDual,
-    required this.color,
-    required this.background,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // 八向同色阴影 = 给数字描一圈背景色的边，把压在笔画上的方框/竖线切断。
-    // 只做四向会在斜角留下毛刺。
-    final outline = <Shadow>[
-      for (final d in const [
-        Offset(-1, 0),
-        Offset(1, 0),
-        Offset(0, -1),
-        Offset(0, 1),
-        Offset(-0.8, -0.8),
-        Offset(0.8, -0.8),
-        Offset(-0.8, 0.8),
-        Offset(0.8, 0.8),
-      ])
-        Shadow(color: background, offset: d),
-    ];
-    return SizedBox(
-      width: 24,
-      height: 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // 单/双窗统一用 Broken.stop（圆角矩形轮廓）：去掉 grid_4 的中间竖线，
-          // 两种模式底子一致，仅靠中间数字区分（与顶栏其它断线描边按钮同风格）。
-          Icon(Broken.stop, size: 24, color: color),
-          // 语义为「显示切换目标」：单窗模式下数字 2（点按切到双窗），
-          // 双窗模式下数字 1（点按切回单窗），与长按 tooltip 的目标态文案一致。
-          Text(
-            isDual ? '1' : '2',
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-              shadows: outline,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -16,6 +16,7 @@ import '../widgets/file_grid_item.dart';
 import '../widgets/folder_grid_item.dart';
 import '../widgets/drag_drop_handler.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../widgets/split_window_toggle.dart';
 import 'app_clone_manager_screen.dart';
 import '../../services/crypt/crypt.dart';
 import 'crypt_mount_edit_screen.dart';
@@ -2253,12 +2254,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                           milliseconds: 200,
                                         ),
                                         curve: Curves.easeInOut,
-                                        height:
-                                            (progressMin ||
-                                                provider.hasClipboard ||
-                                                provider.showFolderFileCount)
-                                            ? 28.0
-                                            : 0.0,
+                                        // 单/双窗口切换按钮常驻 ⇒ 高度恒为 28
+                                        // （与双窗口各窗顶栏一致）。
+                                        height: 28.0,
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                         ),
@@ -2447,6 +2445,22 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                       ),
                                                     ),
                                                   ],
+                                                  // 右上角：单/双窗口切换
+                                                  // （单窗模式显「2」=切到双窗）。
+                                                  const Spacer(),
+                                                  const SizedBox(width: 8),
+                                                  SplitWindowToggle(
+                                                    isDual: false,
+                                                    color:
+                                                        theme.colorScheme.primary,
+                                                    background:
+                                                        theme.colorScheme.surface,
+                                                    tooltip: L10n.of(
+                                                      context,
+                                                    ).ui_dual_window,
+                                                    onTap: () => provider
+                                                        .toggleSplitScreen(),
+                                                  ),
                                                 ],
                                               ),
                                             ),

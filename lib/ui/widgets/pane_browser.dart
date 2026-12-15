@@ -44,6 +44,7 @@ import '../screens/crypt_mount_edit_screen.dart';
 import '../screens/vault_session_unlock_dialog.dart';
 import '../../services/folder_share_service.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
+import 'split_window_toggle.dart';
 import '../../services/remote/remote_client.dart';
 import '../../services/media_thumbnail_service.dart';
 import '../../services/zip_thumbnail_service.dart';
@@ -1011,17 +1012,13 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
 
                   // 双窗口顶部状态栏：激活指示器 + 剪贴板内容（折叠/展开）
+                  // + 右上角单/双窗口切换按钮（徽标「1」=点按回单窗口）。
+                  // 切换按钮常驻 ⇒ 高度恒为 28。
                   if (provider.enableSplitScreen)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       curve: Curves.easeInOut,
-                      height:
-                          (provider.hasClipboard ||
-                              provider.progressMinimized.value ||
-                              (provider.showFolderFileCount &&
-                                  !isSelectionMode))
-                          ? 28.0
-                          : 16.0,
+                      height: 28.0,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       decoration: BoxDecoration(
                         color: isActive
@@ -1166,6 +1163,19 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                     ),
                                   ),
                                 ],
+                                // 右上角：单/双窗口切换（双窗模式显「1」=切回单窗）。
+                                // 计数关闭/多选时也常驻，保证顶栏拖拽手势区有可见锚点。
+                                if (!(provider.showFolderFileCount &&
+                                    !isSelectionMode))
+                                  const Spacer(),
+                                const SizedBox(width: 8),
+                                SplitWindowToggle(
+                                  isDual: true,
+                                  color: theme.colorScheme.primary,
+                                  background: theme.colorScheme.surface,
+                                  tooltip: L10n.of(context).ui_single_window,
+                                  onTap: () => provider.toggleSplitScreen(),
+                                ),
                               ],
                             ),
                             ),
