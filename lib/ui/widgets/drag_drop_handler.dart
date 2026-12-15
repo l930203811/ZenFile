@@ -65,6 +65,12 @@ class _DragDropHandlerState extends State<DragDropHandler> {
     //    重建到不了手势识别器，长按死线计时不受影响；
     // ② 「误触长按多选弹窗」——DraggableItem 已统一「按住不动=选中、
     //    移动=拖拽」语义（onDragStarted 触发一次长按动作），与本地一致。
+    //
+    // 但真机反馈（2026-12-15）：远程长按「想选中」时仍会误触拖放——
+    // LongPressDraggable 到达死线即起拖（无需移动），拖动反馈跟着手指走，
+    // 轻微漂移悬停到相邻目录会自动进入该目录，松手即弹拖放操作弹窗。
+    // 因此远程改为两段式：未选中时长按仅选中（GestureDetector，不进入拖拽）；
+    // 选中后才可拖拽（此时长按拖拽是明确意图）。本地保持原统一语义。
 
     final theme = Theme.of(context);
     final fileName = p.posix.basename(widget.path);
@@ -139,16 +145,24 @@ class _DragDropHandlerState extends State<DragDropHandler> {
           .toList();
     }
 
-    Widget itemWidget = DraggableItem(
-      key: ValueKey('draggable_${widget.path}'),
-      data: DragPayload(
-        path: widget.path,
-        isDirectory: widget.isDirectory,
-        paths: dragPaths,
-        isRemote: widget.isRemote,
-        remoteItems: multiRemoteItems,
-        connection: widget.connection,
-      ),
+    // 远程未选中：长按仅选中，不进入拖拽（见上方两段式说明）。
+    final Widget itemWidget;
+    if (widget.isRemote && !isSelected) {
+      itemWidget = GestureDetector(
+        onLongPress: widget.onLongPress,
+        child: widget.child,
+      );
+    } else {
+      itemWidget = DraggableItem(
+        key: ValueKey('draggable_${widget.path}'),
+        data: DragPayload(
+          path: widget.path,
+          isDirectory: widget.isDirectory,
+          paths: dragPaths,
+          isRemote: widget.isRemote,
+          remoteItems: multiRemoteItems,
+          connection: widget.connection,
+        ),
       feedback: feedback,
       // 未选中状态：长按即选中（由 DraggableItem 在**长按被识别的瞬间**触发）；
       // 选中状态：不再触发长按动作（避免弹出多选菜单）。
@@ -166,7 +180,8 @@ class _DragDropHandlerState extends State<DragDropHandler> {
       // 语义清晰且「按住不动」也能生效。
       onDragStarted: null,
       child: widget.child,
-    );
+      );
+    }
 
         // If it's a directory, wrap in a DragTarget to allow dropping items onto it
         if (widget.isDirectory) {
