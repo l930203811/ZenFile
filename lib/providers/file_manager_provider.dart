@@ -1446,6 +1446,17 @@ class FileManagerProvider extends ChangeNotifier {
     _categoryReorderInteracting = value;
   }
 
+  // 双窗口顶栏拖拽（左右换窗 / 上下换布局）抑制页面滑动切换手势：
+  // 顶栏手势在 pane_browser 的 GestureDetector 赢得竞技场后，home 的
+  // Listener 仍会收到同一指针的 move/up（Listener 不受竞技场裁决影响），
+  // 若不抑制，长按顶栏往左拖换窗会被误判为左右滑切页。
+  bool _splitTopBarInteracting = false;
+  bool get splitTopBarInteracting => _splitTopBarInteracting;
+  void setSplitTopBarInteracting(bool value) {
+    // 故意不 notifyListeners：仅 home 的滑动 Listener 直接读取当前值，无需重建整树。
+    _splitTopBarInteracting = value;
+  }
+
   // 文件浏览页"长按拖放文件"抑制页面滑动切换手势：
   // 在 DraggableItem 长按开始/拖动期间置为 true，拖动结束/取消时置为 false，
   // home 的滑动 Listener 据此取消本次手势追踪，避免长按拖放被误判为左右切页。

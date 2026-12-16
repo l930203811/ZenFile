@@ -937,6 +937,14 @@ class _HomeScreenState extends State<HomeScreen>
                       _singleFingerLast = null;
                       return;
                     }
+                    // 双窗口顶栏拖拽（换窗/换布局）期间：同一指针的 move 仍会
+                    // 进到本 Listener（Listener 不受手势竞技场裁决影响），
+                    // 放弃单指滑动追踪，避免长按顶栏拖拽被误判为切页。
+                    if (fp.splitTopBarInteracting) {
+                      _singleFingerStart = null;
+                      _singleFingerLast = null;
+                      return;
+                    }
                     // 文件长按拖拽「真正开始」后：放弃本次滑动追踪。仅凭
                     // fileDragInteracting 不够——它在任一文件项按下时就置位，
                     // 会把正常滑动一并误杀（v1.1.41 切页迟钝的根因）。
@@ -991,10 +999,12 @@ class _HomeScreenState extends State<HomeScreen>
                     if (_activePointers.length == 1 &&
                         _singleFingerStart != null) {
                       final fileProvider = context.read<FileManagerProvider>();
-                      // 本次手势真的拖拽过文件 / 正在拖拽 / 分类排序拖拽：不切页
+                      // 本次手势真的拖拽过文件 / 正在拖拽 / 分类排序拖拽 /
+                      // 双窗口顶栏拖拽：不切页
                       if (_dragStartedDuringGesture ||
                           fileProvider.isDragging ||
-                          fileProvider.categoryReorderInteracting) {
+                          fileProvider.categoryReorderInteracting ||
+                          fileProvider.splitTopBarInteracting) {
                         _singleFingerStart = null;
                         _singleFingerLast = null;
                       } else if (fileProvider.enableSingleFingerSwipe) {
