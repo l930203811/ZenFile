@@ -299,5 +299,49 @@ void main() {
         }
       }
     });
+
+    test('Kuwo .lrcx: word stamps use real 0.1ms timeline, not even spacing', () {
+      // 取自真实样本「南方姑娘 - 赵雷.lrcx」：
+      //   行 [00:57.504]=57504ms，下一行 [00:59.913]=59913ms → 窗口 2409ms
+      //   字戳起点 4080/8700/11550/14190/19560（单位 0.1ms）
+      //   ÷10 后应为 408/870/1155/1419/1956ms，落在窗口内且不等距。
+      const content = '''
+[offset:0]
+[00:57.504]<4080,-4080>北<8700,3540>方<11550,8430>的<14190,10470>村<19560,10680>庄
+[00:59.913]<2700,-2700>住<5910,2190>着<8820,4860>一<14610,5010>个
+''';
+      final lyrics = LyricParser.parse(content);
+
+      final line = lyrics.firstWhere((l) => l.text == '北方的村庄');
+      expect(line.hasWordTimestamps, isTrue);
+      final words = line.words!;
+      expect(words.length, 5);
+      expect(words.map((w) => w.text).join(), '北方的村庄');
+
+      // 字起点应逐字递增（真实时间轴），且 = 行时间 + 字戳÷10
+      final starts = words.map((w) => w.timestamp.inMilliseconds).toList();
+      for (int i = 1; i < starts.length; i++) {
+        expect(starts[i], greaterThan(starts[i - 1]),
+            reason: '字起点应严格递增: $starts');
+      }
+      expect(starts[0], 57504 + 408);
+      expect(starts[1], 57504 + 870);
+      expect(starts[2], 57504 + 1155);
+      expect(starts[3], 57504 + 1419);
+      expect(starts[4], 57504 + 1956);
+
+      // 关键：不是均匀分布（间隔 462/285/264/537 毫秒，各不相等），
+      // 证明走了真实时间轴而非早期版本的"窗口内均分"退化路径。
+      final gaps = [
+        for (int i = 1; i < starts.length; i++) starts[i] - starts[i - 1]
+      ];
+      expect(gaps.toSet().length, greaterThan(1),
+          reason: '逐字间隔不应全部相等（否则退化为机械均分）: $gaps');
+      // 全部字落在行窗口 [57504, 59913) 内
+      for (final s in starts) {
+        expect(s, greaterThanOrEqualTo(57504));
+        expect(s, lessThan(59913));
+      }
+    });
   });
 }

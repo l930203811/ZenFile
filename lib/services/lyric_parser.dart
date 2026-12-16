@@ -51,6 +51,8 @@ class _TimestampMatch {
 /// - 毫秒制逐字(KRC明文变体): [795,4678]你(795,285)离(1080,282)歌词
 ///   行戳 [起始毫秒,行时长毫秒]，字戳 (起始毫秒,字时长毫秒)；
 ///   酷狗 KRC 明文 / 汽水音乐等导出的 FLAC/MP3 内嵌歌词常见此格式
+/// - 酷我 .lrcx 逐字: [00:57.504]<4080,3540>北<8700,3540>方
+///   行戳 [mm:ss.xxx]，字戳 <起点,数值>，起点单位 0.1ms（÷10 为毫秒）
 /// - 元数据标签: [ti:], [ar:], [al:], [by:], [offset:]
 class LyricParser {
   /// 方括号时间戳: [mm:ss.xx] 或 [mm:ss.xxx]
@@ -67,10 +69,11 @@ class LyricParser {
   /// 毫秒制逐字时间戳: 字(起始毫秒,字时长毫秒)
   static final _msWordRegex = RegExp(r'\((\d{1,7}),(\d{1,7})\)');
 
-  /// 酷我 .lrcx 逐字时间戳: 字<起始毫秒,时长毫秒>（尖括号 + 毫秒对，
-  /// 与 Enhanced LRC 的 <mm:ss.xx> 天然区分开）。行时间戳仍是 [mm:ss.xxx]，
-  /// 字起点为相对行时间戳的毫秒；实测部分文件字起点/时长数据不可靠，
-  /// 解析后经 [_sanitizeKuwoWords] 校正。
+  /// 酷我 .lrcx 逐字时间戳: 字<起点,数值>（尖括号 + 数字对，
+  /// 与 Enhanced LRC 的 <mm:ss.xx> 天然区分开）。行时间戳是 [mm:ss.xxx]，
+  /// 字起点为「相对行首的 0.1 毫秒」（数值 ÷10 才是毫秒，见 parse 注释）；
+  /// 第二个数字语义因源文件而异，逐字只用起点。解析后经
+  /// [_sanitizeKuwoWords] 做最小边界校正。
   static final _kuwoWordRegex = RegExp(r'<(-?\d{1,8}),(-?\d{1,8})>');
 
   /// 解析时间戳字符串为 Duration
@@ -201,8 +204,14 @@ class LyricParser {
       final bracketTimes = _findAllBracketTimestamps(line);
       if (bracketTimes.isEmpty) continue;
 
-      // 酷我 .lrcx 逐字行: [00:57.504]<4080,4080>北<8700,3540>方…
-      // 字戳前置标注其后的字/词，起点相对行时间戳（毫秒）。
+      // 酷我 .lrcx 逐字行: [00:57.504]<4080,3540>北<8700,3540>方…
+      // 字戳前置标注其后的字/词，起点相对行时间戳。
+      // ⚠️ 单位是关键：酷我 lrcx 字戳的数字是「0.1 毫秒」（百分之一毫秒的十倍），
+      // 不是毫秒。实测 7 份真实样本（南方姑娘/成都/不孝有三/春雨里/梦里水乡/
+      // 泪海/小小的太阳）中，字戳值 ÷10 后 369/370 行全部落在各自行窗口内且
+      // 绝大多数严格递增；若不除直接当毫秒用会放大 10 倍、大面积越界。
+      // 早期版本正是因此误判为坏数据而退化成「行内均匀分布」，导致逐字变成
+      // 机械均分而非真实时间轴 —— 这里按真实单位还原。
       final kuwoMatches = _kuwoWordRegex
           .allMatches(line)
           .where((m) => m.start > bracketTimes.last.end)
@@ -220,8 +229,9 @@ class LyricParser {
           if (wordText.isEmpty) continue;
           words.add(LyricWord(
             timestamp: Duration(
-              milliseconds:
-                  lineMs + (int.tryParse(m.group(1)!) ?? 0) + offsetMs,
+              milliseconds: lineMs +
+                  ((int.tryParse(m.group(1)!) ?? 0) / 10).round() +
+                  offsetMs,
             ),
             text: wordText,
           ));
@@ -402,13 +412,14 @@ class LyricParser {
     return lines;
   }
 
-  /// 酷我 .lrcx 逐字时间戳消毒。
+  /// 酷我 .lrcx 逐字时间戳轻量校正。
   ///
-  /// 字起点为「相对行时间戳的毫秒」，但实测不少 .lrcx（转换器产出）里
-  /// 大量字起点越出本行显示窗口（下一行的行时间戳），直接用会让逐字
-  /// 扫过动画停在行外、观感错乱。策略：
-  /// ① 一半以上的字起点落在窗口外 ⇒ 整行退化为窗口内均匀分布；
-  /// ② 否则把字起点 clamp 进窗口并强制递增，仍装不下再回退均匀分布。
+  /// 字戳在 parse() 里已按真实单位（0.1ms）换算成相对行首的毫秒，
+  /// 绝大多数直接可用。这里只做最小修正，绝不改写真实时间轴：
+  /// ① 负数 / 越出窗口起点的个别字 → clamp 进 [0, window)；
+  /// ② 重复或不递增的字戳（部分合成文件字戳相同）→ 强制至少 +1ms，
+  ///    保证逐字高亮单调推进、不会出现多个字同一帧齐亮。
+  /// 仅当窗口本身非法（<=0）这种极端情况才退化为均匀分布兜底。
   static void _sanitizeKuwoWords(
     List<LyricLine> lines,
     List<LyricLine> kuwoLines,
@@ -422,38 +433,35 @@ class LyricParser {
       final words = line.words!;
       final n = words.length;
       final lineMs = line.timestamp.inMilliseconds;
+      // 末行没有「下一行」作窗口终点：取固定兜底与最后字戳的较大者，
+      // 避免把本就正常的末行字戳 clamp 掉。
+      final lastStamp = words.last.timestamp.inMilliseconds - lineMs;
       final windowEnd = i + 1 < lines.length
           ? lines[i + 1].timestamp.inMilliseconds
-          : lineMs + 8000;
+          : lineMs + (lastStamp + 1000 > 8000 ? lastStamp + 1000 : 8000);
       final window = windowEnd - lineMs;
+      if (window <= 0) continue; // 非法窗口：保留原字戳，不做均分
 
-      List<int> starts;
       final rawStarts = words
           .map((w) => w.timestamp.inMilliseconds - lineMs)
           .toList();
-      final inWindow = rawStarts.where((s) => s >= 0 && s < window).length;
-      if (window <= 0 || inWindow * 2 <= n) {
-        // 退化：窗口内均匀分布
-        starts = [for (int k = 0; k < n; k++) window * k ~/ n];
-      } else {
-        starts = rawStarts;
-        var prev = -1;
-        var overflow = false;
-        for (int k = 0; k < n; k++) {
-          var s = starts[k];
-          if (s < 0) s = 0;
-          if (s > window - 1) s = window - 1;
-          if (s <= prev) s = prev + 1;
-          if (s >= window) {
-            overflow = true;
-            break;
+      final starts = List<int>.from(rawStarts);
+      var prev = -1;
+      for (int k = 0; k < n; k++) {
+        var s = starts[k];
+        if (s < 0) s = 0;
+        if (s > window - 1) s = window - 1;
+        if (s <= prev) s = prev + 1;
+        // 极端：超出窗口（大量字被后续 +1 顶到窗口外）才整体均分兜底。
+        if (s >= window) {
+          for (int j = 0; j < n; j++) {
+            starts[j] = window * j ~/ n;
           }
-          starts[k] = s;
-          prev = s;
+          prev = -1;
+          break;
         }
-        if (overflow) {
-          starts = [for (int k = 0; k < n; k++) window * k ~/ n];
-        }
+        starts[k] = s;
+        prev = s;
       }
       lines[i] = LyricLine(
         timestamp: line.timestamp,
