@@ -273,6 +273,7 @@ class FileUtils {
     '.ass',
     '.ssa',
     '.lrc',
+    '.lrcx', // 酷我逐字歌词：纯文本，MIME 库不识别，需与 .lrc 一视同仁
     '.cue',
   ];
 

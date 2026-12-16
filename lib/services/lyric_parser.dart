@@ -212,9 +212,13 @@ class LyricParser {
       // 绝大多数严格递增；若不除直接当毫秒用会放大 10 倍、大面积越界。
       // 早期版本正是因此误判为坏数据而退化成「行内均匀分布」，导致逐字变成
       // 机械均分而非真实时间轴 —— 这里按真实单位还原。
+      // ⚠️ 必须用 >=：酷我 lrcx 的第一个字戳标签紧贴行时间戳之后
+      //（如 `[00:57.504]<4080,4080>北`，标签 start == 行时间戳 end）。
+      // 若用 >，首字戳会被过滤掉 ⇒ 每个字戳标签后的第一个字永远进不了 words，
+      // 表现为「每句歌词的第一个字不显示」。
       final kuwoMatches = _kuwoWordRegex
           .allMatches(line)
-          .where((m) => m.start > bracketTimes.last.end)
+          .where((m) => m.start >= bracketTimes.last.end)
           .toList();
       if (kuwoMatches.isNotEmpty) {
         final lineMs = bracketTimes.first.duration.inMilliseconds;
