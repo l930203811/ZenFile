@@ -1335,7 +1335,7 @@ class PreferencesService {
   static const String _keyAutoDownloadLyrics = 'auto_download_lyrics';
 
   static bool getAutoDownloadLyrics() {
-    return _prefs?.getBool(_keyAutoDownloadLyrics) ?? true;
+    return _prefs?.getBool(_keyAutoDownloadLyrics) ?? false;
   }
 
   static Future<void> saveAutoDownloadLyrics(bool val) async {
