@@ -2317,15 +2317,17 @@ class MediaProvider extends ChangeNotifier {
         (_fsCategorySizes['截图'] ?? 0) +
         _sumCachedEntitySize(_customScreenshots);
 
-    // 音频：isolate 已计 base 音频，自定义音频使用 SongModel.size（由 _scanCustomCategories 从 file.stat() 填入，无需 lengthSync）。
-    int audioSize = _fsCategorySizes['音频'] ?? 0;
+    // issue #110：展示缓存不能依赖 _fsCategorySizes + 仅自定义条目的组合——
+    // 两条链路更新时机不同步时会把刚 stat 出来的真实大小冲掉（8.5GB 显示 8MB）。
+    // _fillAudioSizesFromDisk 已把所有本地音频的 _size 写成磁盘真实值，
+    // 这里直接对全量 _audios 求和，自定义条目只计一次，且与列表/缓存同源。
+    int audioSize = 0;
     for (final s in _audios) {
-      if (s.id >= 900000) {
-        try {
-          audioSize += s.size;
-        } catch (_) {}
-      }
+      try {
+        audioSize += s.size;
+      } catch (_) {}
     }
+    if (audioSize == 0) audioSize = _fsCategorySizes['音频'] ?? 0;
     _categorySizeCache['音频'] = audioSize;
 
     // 非媒体大小只读取 MediaStore/isolate 已缓存的字节数，主线程不再同步 stat
@@ -2438,9 +2440,9 @@ class MediaProvider extends ChangeNotifier {
     final paths = <String>[];
     for (var i = 0; i < songs.length; i++) {
       final s = songs[i];
-      if (s.size > 0 || s.data.isEmpty || s.data.startsWith('remote://')) {
-        continue;
-      }
+      // 不能只补 size<=0：该 ROM 上 SIZE 列还会给出截断/陈旧的非零值，
+      // 这类条目同样要用磁盘真实大小覆盖，否则总大小依旧偏小（issue #110）。
+      if (s.data.isEmpty || s.data.startsWith('remote://')) continue;
       idx.add(i);
       paths.add(s.data);
     }
@@ -2526,7 +2528,7 @@ class MediaProvider extends ChangeNotifier {
         // 缓存恢复同样要过滤本会话已删除的路径，否则从缓存"复活"刚删的音频。
         _audios = _stripDeletedAudios(songs);
         _audioFolders = _groupAudiosByParentDir(audios);
-        _fsCategorySizes['音频'] = _calcAudioSize(_audios);
+        _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(_audios);
         // 对齐内存计数：本次会话的「上次保存数量」即磁盘缓存数量，使
         // _saveAudioCache 的骤减保护跨进程生效——恢复全量后若某次保存
         // 试图写入远小于它的部分结果，会被拦截而不污染缓存。
@@ -3976,7 +3978,7 @@ class MediaProvider extends ChangeNotifier {
             _audios.add(SongModel(map));
           }
         }
-        _fsCategorySizes['音频'] = _calcAudioSize(_audios);
+        _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(_audios);
       }
       _screenshots = screenshots;
       // fallback 整表替换同样会清掉补充媒体（上次主动刷新持久化的
@@ -4443,7 +4445,8 @@ class MediaProvider extends ChangeNotifier {
       // 兜底：无论音频来自 querySongs 还是缓存恢复，只要 _audios 非空就确保
       // _fsCategorySizes['音频'] 已计算。大存储设备 querySongs 可能返回空/部分结果，
       // 而缓存恢复分支只填充 _audios 未补大小——会导致分类页音频「有数量无大小」。
-      if (_audios.isNotEmpty && (_fsCategorySizes['音频'] ?? 0) == 0) {
+      if (_audios.isNotEmpty) {
+        // 无条件重算：只判 ==0 会让「非零但错误」的旧值永久固化（issue #110）。
         _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(_audios);
         debugPrint(
           '[ZenFile] _loadAudios 兜底补算音频大小: '

@@ -91,6 +91,28 @@ class AudioQuery : ViewModel() {
                             val tempExtraData = helper.loadSongExtraInfo(uri, tempData)
                             tempData.putAll(tempExtraData)
 
+                            // issue #110: HyperOS 4 / Android 17 returns 0 (or stale) for
+                            // MediaStore.Audio.Media.SIZE on many tracks, so the category
+                            // total collapses from 8.5 GB to 8 MB. When SIZE is unusable,
+                            // read real byte count via content:// openFileDescriptor -
+                            // the scoped-storage supported way, independent of DATA path.
+                            var realSize = (tempData["_size"] as? Number)?.toLong() ?: 0L
+                            if (realSize <= 0L) {
+                                val contentUri = tempData["_uri"] as? String
+                                if (!contentUri.isNullOrEmpty()) {
+                                    try {
+                                        val afd = resolver.openFileDescriptor(Uri.parse(contentUri), "r")
+                                        if (afd != null) {
+                                            val len = afd.length
+                                            if (len > 0L) realSize = len
+                                            afd.close()
+                                        }
+                                    } catch (ignore: Exception) {
+                                    }
+                                }
+                                tempData["_size"] = realSize
+                            }
+
                             songList.add(tempData)
                         } catch (ignore: Exception) {
                             continue
