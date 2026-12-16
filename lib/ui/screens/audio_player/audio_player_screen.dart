@@ -1127,8 +1127,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // 内层 DraggableScrollableSheet 已负责拖拽；外层模态拖拽会和队列列表
       // 滚动抢手势，下拉到顶时可能直接关闭面板。
       enableDrag: false,
+      // 点击队列面板外的遮罩区域可关闭（报告者反馈点空白处无响应）。
+      isDismissible: true,
       backgroundColor: Colors.transparent,
+      // ⚠️ DraggableScrollableSheet 默认 expand:true 会占满整个 modal（含上方遮罩区），
+      // 点击面板外「空白」其实点在了 sheet 的透明区上，barrier 永远收不到点击。
+      // expand:false 让 sheet 仅占 initialChildSize~maxChildSize 高度（贴底），
+      // 上方露出的才是真正的 barrier，点击即可关闭队列面板。
       builder: (context) => DraggableScrollableSheet(
+        expand: false,
         initialChildSize: 0.65,
         maxChildSize: 0.9,
         minChildSize: 0.4,

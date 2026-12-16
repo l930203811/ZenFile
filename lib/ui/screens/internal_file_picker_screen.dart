@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 import 'package:path/path.dart' as p;
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
@@ -8,6 +9,7 @@ import '../../core/file_name_validation.dart';
 import '../../models/file_item_model.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
+import '../../providers/media_provider.dart';
 import '../../services/root_shizuku_service.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/file_item.dart';
@@ -365,8 +367,74 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     return hit;
   }
 
-  List<FileItemModel> get _visibleItems =>
-      _applySorting(_items.where(_matchesFilter).toList());
+  /// 聚合视图缓存：仅在选中媒体分类时，从 MediaProvider 全量数据跨目录聚合，
+  /// 行为与「分类页」一致。key 为已选分类的稳定签名，避免每帧重建（音频可达数千条）。
+  String? _aggregateKey;
+  List<FileItemModel> _aggregateCache = const [];
+
+  /// 是否为「跨目录聚合」模式：选中了图片/视频/音频/文档中任一（不含「全部」「文件夹」）。
+  /// 「文件夹」「全部」仍按当前目录浏览；媒体分类则像分类页那样列出全盘该类别文件。
+  bool get _isAggregateMode => _activeFilters.any(
+        (k) => k == _fImages || k == _fVideos || k == _fAudio || k == _fDocuments,
+      );
+
+  /// 从 FileSystemEntity / SongModel 转 FileItemModel（聚合视图用）。
+  /// size/modified 尽力取，取不到给占位值——选择器只关心路径与名称。
+  FileItemModel _entityToItem(Object e) {
+    if (e is FileItemModel) return e;
+    if (e is SongModel) {
+      return FileItemModel.fromEntity(File(e.data));
+    }
+    if (e is FileSystemEntity) {
+      return FileItemModel.fromEntity(e);
+    }
+    // 极端兜底：路径字符串
+    return FileItemModel.fromEntity(File(e.toString()));
+  }
+
+  /// 按选中的媒体分类从 provider 聚合全盘文件（跨目录），与分类页同源。
+  List<FileItemModel> _buildAggregateItems() {
+    final key = _activeFilters.toList()..sort();
+    final signature = key.join(',');
+    if (signature == _aggregateKey) return _aggregateCache;
+
+    final provider = context.read<MediaProvider>();
+    final result = <FileItemModel>[];
+    final seen = <String>{};
+    void addAll(Iterable<Object> src) {
+      for (final e in src) {
+        final item = _entityToItem(e);
+        if (item.isDirectory || item.path.isEmpty) continue;
+        if (!seen.add(item.path)) continue; // 去重：自定义路径可能与扫描结果重叠
+        result.add(item);
+      }
+    }
+
+    if (_activeFilters.contains(_fImages)) {
+      addAll(provider.images.whereType<Object>());
+      addAll(provider.screenshots.whereType<Object>());
+    }
+    if (_activeFilters.contains(_fVideos)) {
+      addAll(provider.videos.whereType<Object>());
+    }
+    if (_activeFilters.contains(_fAudio)) {
+      addAll(provider.audios.whereType<Object>());
+    }
+    if (_activeFilters.contains(_fDocuments)) {
+      addAll(provider.documents.whereType<Object>());
+    }
+
+    _aggregateKey = signature;
+    _aggregateCache = result;
+    return result;
+  }
+
+  List<FileItemModel> get _visibleItems {
+    if (_isAggregateMode) {
+      return _applySorting(_buildAggregateItems());
+    }
+    return _applySorting(_items.where(_matchesFilter).toList());
+  }
 
   void _toggleFilter(String key) {
     setState(() {

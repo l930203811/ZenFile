@@ -4360,7 +4360,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     handler.attach(
       player: player,
       queue: [
-        MediaItem(id: currentPath, title: _displayTitle, duration: _duration),
+        MediaItem(
+          id: currentPath,
+          title: _displayTitle,
+          // 进后台瞬间 duration 流可能还没解析完（_duration 仍是 Duration.zero），
+          // 用 player.state.duration 兜底；否则通知栏进度轴拿到 0 时长会显示错乱，
+          // 出现白色的异常方块、点击后播放状态错乱（报告者 issue #110 追复）。
+          duration: _duration == Duration.zero
+              ? (player.state.duration == Duration.zero ? null : player.state.duration)
+              : _duration,
+        ),
       ],
       currentIndex: 0,
       // 视频后台播放不写入音频"上次播放"记录

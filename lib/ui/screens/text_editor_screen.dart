@@ -316,8 +316,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
   }
 
   /// 文本编辑器能安全打开的文件上限。超过后整文件 readAsBytes + 全量解码 +
-  /// 单 TextField 渲染会烧死光栅线程导致 ANR（issue #84：用文本打开 .jar 卡死）。
-  static const int _maxTextFileBytes = 10 * 1024 * 1024;
+  /// 单 TextField 文本布局会烧死 UI 线程导致 ANR。
+  ///
+  /// 历史值为 10MB，但 issue #113（3.9.6）的 ANR tombstone 显示主线程在 libapp.so
+  /// 里持续 realloc/memcpy——单个 TextField 渲染上百万字符时，文本换行布局本身就是
+  /// O(n) 且极重，即使跳过语法高亮（>5 万字符已跳过）仍会卡死 5 秒触发 ANR。
+  /// 降到 2MB：约 200 万字符以内仍流畅；超过则拒绝并提示改用外部查看器，
+  /// 避免"打开就卡顿闪退"。
+  static const int _maxTextFileBytes = 2 * 1024 * 1024;
 
   /// 读文件前若干字节做二进制嗅探：NUL 字节占比超阈值即判定为二进制。
   /// 二进制当文本解码会产生海量乱码，塞进编辑器同样卡死，必须提前拦下。
@@ -444,7 +450,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     } catch (_) {}
     try {
       final content = utf8.decode(bytes, allowMalformed: true);
-      final replacementCount = '\uFFFD'.allMatches(content).length;
+      // 逐字符计数替代 '\uFFFD'.allMatches()：后者对整段字符串做正则扫描并
+      // 产生大量 match 对象，百万字符时明显拖慢主线程（issue #113 ANR）。
+      var replacementCount = 0;
+      for (int i = 0; i < content.length; i++) {
+        if (content.codeUnitAt(i) == 0xFFFD) replacementCount++;
+      }
       if (replacementCount <= bytes.length * 0.01) return content;
     } catch (_) {}
     try {

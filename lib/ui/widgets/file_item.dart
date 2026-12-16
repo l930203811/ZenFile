@@ -18,6 +18,7 @@ import '../../services/app_manager_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/media_thumbnail_service.dart';
 import '../../services/zip_thumbnail_service.dart';
+import '../screens/audio_player/audio_artwork_widget.dart';
 import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -703,10 +704,11 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
 
   Future<void> _loadAudioThumb() async {
     if (!mounted) return;
+    final path = widget.file.path;
     try {
       final mediaProvider = context.read<MediaProvider>();
       // O(1) 路径查表（此前 where().firstOrNull 每项全表扫描，O(n²)）
-      final match = mediaProvider.audioByPath(widget.file.path);
+      final match = mediaProvider.audioByPath(path);
       if (match != null) {
         final artwork = await OnAudioQuery().queryArtwork(
           match.id,
@@ -718,7 +720,20 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
           setState(() {
             _audioThumb = artwork;
           });
+          return;
         }
+      }
+    } catch (_) {}
+
+    // 兜底：媒体库没有封面（未收录媒体库 / 该文件被系统按路径匹配不到 / FLAC、OGG
+    // 等 queryArtwork 取不到内嵌图）时，直接按文件路径解析内嵌封面（PICTURE 块 /
+    // ID3 APIC），与分类页 _AudioListArtwork 同源。文件选择器聚合视图里的音频尤其
+    // 依赖这条链路——那些文件可能根本不在媒体库里。
+    if (!mounted || path.isEmpty || path.startsWith('remote://')) return;
+    try {
+      final embedded = await AudioArtworkCache.getArtworkByPath(path);
+      if (mounted && embedded != null && embedded.isNotEmpty) {
+        setState(() => _audioThumb = embedded);
       }
     } catch (_) {}
   }

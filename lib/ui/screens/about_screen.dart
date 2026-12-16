@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:share_plus/share_plus.dart';
@@ -722,22 +725,51 @@ class AboutZenFileScreen extends StatelessWidget {
       final byteData = await DefaultAssetBundle.of(context).load(assetPath);
       final bytes = byteData.buffer.asUint8List();
       
-      final PermissionState ps = await PhotoManager.requestPermissionExtend();
-      if (!ps.isAuth) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(L10n.of(context).msgc2790d54)),
-          );
+      final String fileName = assetPath.split('/').last;
+
+      // 已授予「管理所有文件」(MANAGE_EXTERNAL_STORAGE) 时，直接写入公共 Pictures
+      // 目录即可，无需再申请「照片和视频」权限——避免权限冗余（用户反馈，且可能
+      // 影响应用商店审核）。仅在无该权限时才走 PhotoManager（会弹照片权限）。
+      bool savedDirect = false;
+      try {
+        if (await Permission.manageExternalStorage.isGranted) {
+          final dir = Directory('/storage/emulated/0/Pictures/ZenFile');
+          if (!await dir.exists()) await dir.create(recursive: true);
+          // 同名不覆盖：追加时间戳，避免多次保存丢失
+          var target = p.join(dir.path, fileName);
+          if (await File(target).exists()) {
+            final dot = fileName.lastIndexOf('.');
+            final stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+            final ext = dot > 0 ? fileName.substring(dot) : '';
+            target = p.join(
+              dir.path,
+              '${stem}_${DateTime.now().millisecondsSinceEpoch}$ext',
+            );
+          }
+          await File(target).writeAsBytes(bytes, flush: true);
+          savedDirect = true;
         }
-        return;
+      } catch (_) {
+        savedDirect = false; // 直接写失败则回退 PhotoManager
       }
 
-      final String fileName = assetPath.split('/').last;
-      await PhotoManager.editor.saveImage(
-        bytes,
-        title: fileName,
-        filename: fileName,
-      );
+      if (!savedDirect) {
+        // 无「管理所有文件」权限：回退 PhotoManager，此时才需要照片权限。
+        final PermissionState ps = await PhotoManager.requestPermissionExtend();
+        if (!ps.isAuth) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(L10n.of(context).msgc2790d54)),
+            );
+          }
+          return;
+        }
+        await PhotoManager.editor.saveImage(
+          bytes,
+          title: fileName,
+          filename: fileName,
+        );
+      }
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
