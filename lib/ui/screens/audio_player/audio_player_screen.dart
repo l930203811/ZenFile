@@ -3998,11 +3998,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  /// 播放页背景：内嵌封面（模糊铺底）+ 渐变蒙层。
+  /// 播放页背景：歌词关闭/单行时内嵌封面（模糊铺底）+ 渐变蒙层；
+  /// 半屏/全屏歌词时只保留渐变，避免不同封面改变整页观感。
   /// 无封面时保留原来的渐变，不改变旧观感；有封面时蒙层改为半透明，
   /// 让封面透出来，同时保证标题/控件文字仍可读。
+  /// ⚠️ 只影响播放页背景；锁屏/通知栏封面由 audio_background_handler 独立提供。
   Widget _buildBackdrop(ThemeData theme, bool isDark, Color accent) {
-    final cover = _backgroundCoverBytes;
+    // 半屏(2)/全屏(3)歌词模式下封面卡片本就隐藏，但模糊封面仍会随曲目
+    // 改变整页底色与文字可读性（不同封面显示效果不一样）。这里只保留
+    // 渐变 + 粒子；关闭(0)/单行(1)仍照常显示封面。
+    // ⚠️ _backgroundCoverBytes 仅用于本播放页，锁屏/通知封面不受影响。
+    final cover = _lyricsDisplayMode <= 1 ? _backgroundCoverBytes : null;
     final scaffold = theme.scaffoldBackgroundColor;
     return Stack(
       fit: StackFit.expand,
