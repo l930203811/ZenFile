@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.5';
+  static const String _latestChangelogVersion = 'v3.9.6';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v396,
     _v395,
     _v394,
     _v393,
@@ -1088,7 +1089,47 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.5 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.6 ────────────────────────────────────────────────
+  static const _Changelog _v396 = _Changelog(
+    version: 'v3.9.6',
+    date: '2026-12-16',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '在线歌词匹配升级为多维评分：综合时长、歌名、歌手匹配度并在下载后校验内容，命中更准',
+        '新增酷我 .lrcx 逐字歌词支持',
+        '「自动下载歌词」改为默认关闭，避免未经确认的网络下载',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复设置页左上角返回按钮无响应，只能靠系统导航栏返回的问题',
+        '修复通知栏 / 系统媒体控制点「上一首 / 下一首」重播当前曲而非真正切歌，以及切歌后封面 / 小图标异常的问题（单曲与视频场景不再显示无效切歌按钮）',
+        '修复音频列表页与播放页封面全部丢失的问题：封面数组为空或未收录媒体库时按文件路径回退读取内嵌封面',
+        '修复音频 / 视频切歌时崩溃（JNI mid == null 与「Too many elements」两类，增加多实例音频输出兜底与滚动位置安全访问）',
+        '修复音频分类页总大小严重偏小的问题：MediaStore SIZE 列异常时改从文件描述符读取真实字节数，并对全量音频求和（如 453 项从 8.0MB 恢复为约 8.5GB）',
+        '修复歌词区错误诊断信息外显、在线搜索 / 导入按钮无响应、内嵌歌词加载异常的问题',
+        '修复分类页关闭后浏览页滑动直接弹出左抽屉、双窗口顶栏拖拽误触左右滑切页的问题',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Online lyric matching upgraded to multi-factor scoring: duration, title and artist similarity plus post-download content validation for more accurate hits',
+        'Added support for Kugou .lrcx word-by-word lyrics',
+        '"Auto-download lyrics" is now off by default to avoid unsolicited network downloads',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the top-left back button on the settings page being unresponsive (only the system navigation bar worked)',
+        'Fixed "previous / next" in the notification and system media controls replaying the current track instead of actually skipping, plus abnormal artwork / small icon after skipping (invalid skip buttons are no longer shown for single tracks and videos)',
+        'Fixed all cover art disappearing in the audio list and player: when the artwork array is empty or the file is not in the media library, embedded cover art is now read from the file path as a fallback',
+        'Fixed crashes when skipping audio / video (JNI mid == null and "Too many elements" — added a fallback for multiple audio-output instances and safer scroll-position access)',
+        'Fixed the audio category total size being far too small: when the MediaStore SIZE column is inaccurate, the real byte count is read via a file descriptor and all audio is summed (e.g. 453 items restored from 8.0 MB to about 8.5 GB)',
+        'Fixed lyric error diagnostics showing on screen, the online search / import buttons being unresponsive, and embedded lyric loading errors',
+        'Fixed the browse page popping open the left drawer with one swipe after closing the category page, and top-bar dragging accidentally switching panes in dual-window mode',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.5 ──────────────────────────────────────────────────
   static const _Changelog _v395 = _Changelog(
     version: 'v3.9.5',
     date: '2026-12-15',

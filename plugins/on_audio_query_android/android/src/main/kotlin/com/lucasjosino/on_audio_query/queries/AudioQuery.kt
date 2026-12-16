@@ -103,7 +103,7 @@ class AudioQuery : ViewModel() {
                                     try {
                                         val afd = resolver.openFileDescriptor(Uri.parse(contentUri), "r")
                                         if (afd != null) {
-                                            val len = afd.length
+                                            val len = afd.statSize
                                             if (len > 0L) realSize = len
                                             afd.close()
                                         }
