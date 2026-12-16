@@ -1387,10 +1387,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         debugPrint(
           '[LyricSearch] 本地无歌词，自动在线搜索: ${effectiveMeta.title} - ${effectiveMeta.artist}',
         );
+        // 时长来源：优先媒体库元数据（入场即有，不依赖播放器加载完成），
+        // 回退播放器已加载的时长；都拿不到传 null（评分中性 + 跳过内容校验）。
+        final songDurMs = _currentSong?.duration ?? 0;
+        final autoSongDuration = songDurMs > 0
+            ? Duration(milliseconds: songDurMs)
+            : (duration != Duration.zero ? duration : null);
         final auto = await LyricSearchService.searchAndDownload(
           title: effectiveMeta.title,
           artist: effectiveMeta.artist,
           audioPath: audioPath,
+          songDuration: autoSongDuration,
         );
         if (auto != null && mounted && generation == _lyricsLoadGeneration) {
           final sanitized = _sanitizeLyrics(auto.lyrics);
