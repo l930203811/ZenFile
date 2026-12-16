@@ -190,9 +190,15 @@ class AudioArtworkCache {
     _pending[audioId] = future;
     try {
       final data = await future;
-      _cache[audioId] = data;
+      final usable = (data != null && data.isNotEmpty) ? data : null;
+      // ⚠️ 空字节数组不能缓存成「有效封面」：on_audio_query 在部分 ROM /
+      // Android 17 上无封面时返回 0 字节数组（而非 null）。若缓存它，播放页
+      // 缓存命中分支只判 null 就会拿空数组去 Image.memory → 显示默认图标，
+      // 而后台通知链路判了 isNotEmpty 会走 path 兜底 → 出现「前台全丢、后台正常」。
+      // 统一按 null 缓存，让调用方都走按路径读内嵌封面的兜底。
+      _cache[audioId] = usable;
       _pending.remove(audioId);
-      return data;
+      return usable;
     } catch (_) {
       _pending.remove(audioId);
       return null;
@@ -287,7 +293,7 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
     Uint8List? data;
     if (resolvedId != 0) {
       final cached = AudioArtworkCache._cache[resolvedId];
-      if (cached != null) {
+      if (cached != null && cached.isNotEmpty) {
         if (mounted) {
           setState(() {
             _artworkBytes = cached;

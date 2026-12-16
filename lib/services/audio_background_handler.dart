@@ -615,41 +615,60 @@ class ZenFileAudioHandler extends BaseAudioHandler
     _lastPositionEmitMs = 0;
   }
 
+  /// 当前会话的播放队列只有 1 项（视频后台就是这种模式）：
+  /// 「上一个/下一个」按模取回自己 = 重播当前项，属于无效操作，
+  /// 直接忽略；同时通知栏也不应给出切歌按钮（见 [_emitPlaybackState]）。
+  bool get _hasSkipTargets => queue.value.length > 1;
+
   @override
-  Future<void> skipToNext() async {
+  Future<void> skipToNext() => _skipBy(1);
+
+  @override
+  Future<void> skipToPrevious() => _skipBy(-1);
+
+  Future<void> _skipBy(int step) async {
     final q = queue.value;
-    if (q.isEmpty) return;
-    final nextIdx = _advanceIndex(q, 1);
-    final nextItem = q[nextIdx];
-    _queueIndex = nextIdx;
-    mediaItem.add(nextItem);
+    if (q.isEmpty || !_hasSkipTargets) return;
+
+    final idx = _advanceIndex(q, step);
+    final nextItem = q[idx];
+    _queueIndex = idx;
+
+    // ⚠️ 不能无条件用队列里的 MediaItem 覆盖当前项：队列是 attach() 时的快照，
+    // 不含异步取回的 artUri。直接 add 会把通知栏封面打回默认图标
+    // （issue #110 追复：「封面和小图标变成异常状态」）。
+    // 切歌时先继承当前项的 artUri 兜底，新封面由播放页 _updateBackgroundItem
+    // 异步取回后再覆盖；无页面接管时下面自己取。
+    final prevArt = mediaItem.value?.artUri;
+    final shown = prevArt == null ? nextItem : nextItem.copyWith(artUri: prevArt);
+    mediaItem.add(shown);
     _persistCurrentMediaItem();
 
-    if (_onSkipCallback != null) {
-      _onSkipCallback?.call(nextIdx);
-    } else {
-      if (_player != null) {
-        await _player!.open(Media(nextItem.id), play: true);
-      }
+    final cb = _onSkipCallback;
+    if (cb != null) {
+      // 播放页仍在：由它切 _currentIndex + open 新曲目 + 刷新封面。
+      cb(idx);
+      return;
     }
-  }
 
-  @override
-  Future<void> skipToPrevious() async {
-    final q = queue.value;
-    if (q.isEmpty) return;
-    final prevIdx = _advanceIndex(q, -1);
-    final prevItem = q[prevIdx];
-    _queueIndex = prevIdx;
-    mediaItem.add(prevItem);
-    _persistCurrentMediaItem();
-
-    if (_onSkipCallback != null) {
-      _onSkipCallback?.call(prevIdx);
-    } else {
-      if (_player != null) {
-        await _player!.open(Media(prevItem.id), play: true);
-      }
+    final p = _player;
+    if (p == null) return;
+    try {
+      // 后台无页面接管：直接换曲。⚠️ media_kit 的 open 内部涉及 mpv native ctx，
+      // 必须串行等待，不能与 detach/dispose 并发（JNI mid==null 崩溃点）。
+      await p.open(Media(nextItem.id), play: true);
+      // 封面异步补齐：只写 id 仍匹配的项，避免切歌竞态把封面贴到别的曲目上。
+      unawaited(() async {
+        try {
+          final art = await getArtworkUri(0, audioPath: nextItem.id);
+          if (art != null && mediaItem.value?.id == nextItem.id) {
+            mediaItem.add(nextItem.copyWith(artUri: art));
+            _persistCurrentMediaItem();
+          }
+        } catch (_) {}
+      }());
+    } catch (e) {
+      WebdavDebugLog.log('[bg] skipBy($step) open 失败: $e');
     }
   }
 
@@ -715,24 +734,29 @@ class ZenFileAudioHandler extends BaseAudioHandler
     // 通知「停止」按钮的无障碍文案随应用语言变化；拿不到 context 时回落中文，
     // 避免在 runApp 之前/无 Navigator 的场景抛异常。
     final stopLabelCtx = navigatorKey.currentContext;
+    // 视频后台只有 1 项队列，切歌按钮按模总是取回自己（重播当前视频），
+    // 属于无效操作：直接不下发这两个按钮（issue #110 追复）。
+    // 音频队列 >1 项时保持原样。
+    final canSkip = !videoSession && _hasSkipTargets;
+    final controls = <MediaControl>[
+      if (canSkip) MediaControl.skipToPrevious,
+      playing ? MediaControl.pause : MediaControl.play,
+      if (canSkip) MediaControl.skipToNext,
+      MediaControl(
+        androidIcon: 'drawable/audio_service_stop',
+        label: stopLabelCtx == null ? '关闭' : L10n.of(stopLabelCtx).ui_close,
+        action: MediaAction.stop,
+      ),
+    ];
     playbackState.add(
       PlaybackState(
-        controls: [
-          MediaControl.skipToPrevious,
-          playing ? MediaControl.pause : MediaControl.play,
-          MediaControl.skipToNext,
-          MediaControl(
-            androidIcon: 'drawable/audio_service_stop',
-            label: stopLabelCtx == null ? '关闭' : L10n.of(stopLabelCtx).ui_close,
-            action: MediaAction.stop,
-          ),
-        ],
+        controls: controls,
         systemActions: {
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: const [0, 1, 2],
+        androidCompactActionIndices: canSkip ? const [0, 1, 2] : const [0, 1],
         processingState: AudioProcessingState.ready,
         playing: playing,
         updatePosition: currentPos,

@@ -1806,6 +1806,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (handler.hasActivePlayer && !handler.videoSession) {
       return MpvAoMode.openSlEs;
     }
+    // issue #110 追复：对称兜底——多个 mpv 实例并存时统一避开 audiotrack
+    // 的进程级 JNI 方法缓存竞态（mid==null / CallIntMethod，SIGABRT）。
+    if (MpvAudioOutputService.livePlayers > 1) {
+      return MpvAoMode.openSlEs;
+    }
     return PreferencesService.getAudioOutputMode();
   }
 

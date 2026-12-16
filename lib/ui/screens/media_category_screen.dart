@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:auto_size_text/auto_size_text.dart';
@@ -29,6 +30,7 @@ import '../../models/media_type.dart';
 import 'image_viewer_screen.dart';
 import 'video_player/video_player_screen.dart';
 import 'audio_player/audio_player_screen.dart';
+import 'audio_player/audio_artwork_widget.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/action_bar_button.dart';
 import '../widgets/fast_scroll_thumb.dart';
@@ -4750,14 +4752,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               color: theme.colorScheme.primaryContainer,
             ),
             child: showMediaPreviews
-                ? QueryArtworkWidget(
-                    id: audio.id,
-                    type: ArtworkType.AUDIO,
-                    artworkBorder: BorderRadius.circular(10),
-                    artworkFit: BoxFit.cover,
-                    artworkWidth: kCategoryListThumbWidth,
-                    artworkHeight: kCategoryListThumbHeight,
-                    nullArtworkWidget: Icon(
+                ? _AudioListArtwork(
+                    audioId: audio.id,
+                    audioPath: audio.data,
+                    placeholder: Icon(
                       Broken.music,
                       size: 22,
                       color: theme.colorScheme.onPrimaryContainer,
@@ -8408,4 +8406,70 @@ String _videoImageLabel(String src, {required bool video}) {
   return video
       ? FileUtils.getVideoTypeLabel('x.$ext')
       : FileUtils.getImageTypeLabel('x.$ext');
+}
+
+
+/// 音频分类列表的封面瓦片。
+///
+/// 与播放页 / 后台通知共用 [AudioArtworkCache]：先走 MediaStore id，
+/// 拿不到（空数组 / null）再按真实文件路径读内嵌封面。
+/// 此前直接用 QueryArtworkWidget 只认 id：Android 17 上 queryArtwork 返回
+/// 空数组、且媒体库未收录的文件根本没有可用 id ⇒ 列表封面全部丢失，
+/// 而后台因有 path 兜底仍正常（issue #110 追复）。
+class _AudioListArtwork extends StatefulWidget {
+  final int audioId;
+  final String audioPath;
+  final Widget placeholder;
+
+  const _AudioListArtwork({
+    required this.audioId,
+    required this.audioPath,
+    required this.placeholder,
+  });
+
+  @override
+  State<_AudioListArtwork> createState() => _AudioListArtworkState();
+}
+
+class _AudioListArtworkState extends State<_AudioListArtwork> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AudioListArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.audioId != widget.audioId ||
+        oldWidget.audioPath != widget.audioPath) {
+      _bytes = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    Uint8List? data = await AudioArtworkCache.getArtwork(widget.audioId);
+    if ((data == null || data.isEmpty) && widget.audioPath.isNotEmpty) {
+      data = await AudioArtworkCache.getArtworkByPath(widget.audioPath);
+    }
+    if (!mounted || (data == null || data.isEmpty)) return;
+    setState(() => _bytes = data);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    if (bytes == null || bytes.isEmpty) return widget.placeholder;
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      width: kCategoryListThumbWidth,
+      height: kCategoryListThumbHeight,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => widget.placeholder,
+    );
+  }
 }

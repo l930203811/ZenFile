@@ -2426,6 +2426,36 @@ class MediaProvider extends ChangeNotifier {
     return File('${dir.path}/audio_index_cache.json');
   }
 
+  /// MediaStore 的 SIZE 列在部分 ROM（实测 HyperOS 4 / Android 17）上
+  /// 只对少数文件给出真实值，其余恒为 0 —— 453 首 8.5GB 的音频被统计成
+  /// 8.0MB（issue #110 追复）。对 size<=0 的本地文件用磁盘 stat 补齐，
+  /// 批量放到 isolate 做，避免主线程同步 IO 卡 UI。
+  ///
+  /// 直接写回 SongModel.getMap 的 `_size` 键，让内存列表、文件夹分组、
+  /// 磁盘缓存（_saveAudioCache 存 getMap）与分类页总量全部同源。
+  Future<int> _fillAudioSizesFromDisk(List<SongModel> songs) async {
+    final idx = <int>[];
+    final paths = <String>[];
+    for (var i = 0; i < songs.length; i++) {
+      final s = songs[i];
+      if (s.size > 0 || s.data.isEmpty || s.data.startsWith('remote://')) {
+        continue;
+      }
+      idx.add(i);
+      paths.add(s.data);
+    }
+    if (paths.isEmpty) return _calcAudioSize(songs);
+    final sizes = await compute(_fileSizesInIsolate, paths);
+    for (var i = 0; i < idx.length; i++) {
+      if (sizes[i] <= 0) continue;
+      final song = songs[idx[i]];
+      try {
+        song.getMap['_size'] = sizes[i];
+      } catch (_) {}
+    }
+    return _calcAudioSize(songs);
+  }
+
   /// 计算音频列表总字节数（含缓存恢复的音频），用于分类页总大小展示。
   /// 独立于 _loadAudios 内部代码，便于缓存恢复、部分结果保留等多路径复用。
   int _calcAudioSize(List<SongModel> songs) {
@@ -4361,13 +4391,9 @@ class MediaProvider extends ChangeNotifier {
         // （MediaStore 重索引中），不得用更少的结果把已显示的音频冲掉导致「消失」。
         if (_audios.isEmpty || songs.length >= _audios.length) {
           _audios = songs;
-          int audioSize = 0;
-          for (final s in songs) {
-            try {
-              audioSize += s.size;
-            } catch (_) {}
-          }
-          _fsCategorySizes['音频'] = audioSize;
+          // MediaStore 的 SIZE 列在部分 ROM 上大量返回 0：用磁盘 stat 补齐，
+          // 否则分类页总大小会从 8.5GB 缩水成 8MB（issue #110 追复）。
+          _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(songs);
           // 紧跟 _audios 重建音频文件夹分组，确保分类页「文件夹」视图与全部项目
           // 始终同源（避免 _audios 已就绪但 _audioFolders 仍为空导致文件夹视图空白）。
           _audioFolders = _groupAudiosByParentDir(audios);
@@ -4398,7 +4424,7 @@ class MediaProvider extends ChangeNotifier {
             }
           }
           if (added > 0) {
-            _fsCategorySizes['音频'] = _calcAudioSize(_audios);
+            _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(_audios);
             _audioFolders = _groupAudiosByParentDir(audios);
             await _saveAudioCache(_audios);
           }
@@ -4418,7 +4444,7 @@ class MediaProvider extends ChangeNotifier {
       // _fsCategorySizes['音频'] 已计算。大存储设备 querySongs 可能返回空/部分结果，
       // 而缓存恢复分支只填充 _audios 未补大小——会导致分类页音频「有数量无大小」。
       if (_audios.isNotEmpty && (_fsCategorySizes['音频'] ?? 0) == 0) {
-        _fsCategorySizes['音频'] = _calcAudioSize(_audios);
+        _fsCategorySizes['音频'] = await _fillAudioSizesFromDisk(_audios);
         debugPrint(
           '[ZenFile] _loadAudios 兜底补算音频大小: '
           'count=${_audios.length}, size=${_fsCategorySizes['音频']}',

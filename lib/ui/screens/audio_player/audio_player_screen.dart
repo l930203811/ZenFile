@@ -3488,6 +3488,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     if (handler.hasActivePlayer && handler.videoSession) {
       return MpvAoMode.openSlEs;
     }
+    // issue #110 追复：libmpv 的 ao_audiotrack 在进程级共享 JNI 方法缓存
+    // （static + 引用计数），两个及以上 mpv 实例同时用 audiotrack 时，
+    // 一方销毁把计数清到 0、另一方还在 CallIntMethod ⇒ ART abort
+    // （JNI mid==null）。handler 的 videoSession 判断只覆盖「一音一视频」这一种
+    // 交叉；切歌/切视频瞬间还可能有多个实例并存，这里按活跃实例数兜底。
+    if (MpvAudioOutputService.livePlayers > 1) {
+      return MpvAoMode.openSlEs;
+    }
     return PreferencesService.getAudioOutputMode();
   }
 

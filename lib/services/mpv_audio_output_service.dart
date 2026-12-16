@@ -251,6 +251,10 @@ class MpvAudioOutputService {
   /// 崩溃点就落在 N≥3 的时候。
   static int _livePlayers = 0;
 
+  /// 当前存活（已 notePlayerCreated 且未 abandon）的 mpv 实例数。
+  /// AO 档位决策据此兜底：>1 时避免多实例交叉使用 ao_audiotrack 的 JNI 竞态。
+  static int get livePlayers => _livePlayers;
+
   /// 记录一次 `Player()` 构造（**新增创建点时必须一并接入**，否则计数偏小）。
   static void notePlayerCreated(Player player, String where) {
     _livePlayers++;

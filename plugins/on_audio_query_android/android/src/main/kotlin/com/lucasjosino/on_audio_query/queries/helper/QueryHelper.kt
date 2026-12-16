@@ -47,7 +47,16 @@ class QueryHelper {
                 }
             }
 
-            "_size",
+            // MediaStore.Audio.Media.SIZE 是 64 位 INTEGER；用 getInt 会截断到
+            // 32 位（>2GB 的文件变成负数/小值），是大存储设备总大小严重偏小的
+            // 根因之一。单独用 getLong 读取（issue #110 追复）。
+            "_size" -> {
+                try {
+                    return cursor.getLong(cursor.getColumnIndexOrThrow(itemProperty))
+                } catch (ignore: Exception) {
+                }
+            }
+
             "bookmark",
             "date_added",
             "date_modified",
