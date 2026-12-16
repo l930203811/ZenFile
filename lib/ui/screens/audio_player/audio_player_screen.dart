@@ -248,8 +248,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   bool _isLoadingLyrics = false;
   int _lyricsLoadGeneration = 0; // 防止歌词加载竞态
   bool _lyricsWerePlaceholder = false; // 检测歌词为占位文本时显示多语言提示
-  /// 内嵌歌词未命中时的原因（真机排查用，显示在"未找到歌词"卡片下方）。
-  String? _lyricDiag;
 
   /// 已尝试过「自动在线下载歌词」的歌曲路径：本次会话内每首歌只试一次，
   /// 避免切歌来回切时反复打搜索接口（也避免搜不到的歌每切一次都重试）。
@@ -1231,9 +1229,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       }
 
       final snapshot = tmp;
-      return await Isolate.run(
-        () => EmbeddedLyricsService.extractSync(snapshot.path),
-      );
+      return await _extractEmbeddedIsolate(snapshot.path);
     } catch (_) {
       return null;
     } finally {
@@ -1242,6 +1238,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       } catch (_) {}
     }
   }
+
+  /// 内嵌歌词的 isolate 提取入口。必须经由静态方法转发：在 async 闭包里
+  /// 直接写 `Isolate.run(() => ...extractSync(path))` 时，闭包的 context
+  /// 父链会连到外层 async 闭包捕获的 State（State 持有 Timer 等
+  /// dart:isolate 不可发送对象），发送即抛「object is unsendable」，
+  /// 随后每次都静默回退主线程解析。静态方法的闭包只捕获 path 参数，
+  /// context 链干净，可安全跨 isolate 发送。
+  static Future<List<LyricLine>?> _extractEmbeddedIsolate(String path) =>
+      Isolate.run(() => EmbeddedLyricsService.extractSync(path));
 
   /// 自动加载当前歌曲的歌词
   void _loadLyrics() {
@@ -1260,7 +1265,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       _lyrics = null;
       _isLoadingLyrics = true;
       _lyricsWerePlaceholder = false;
-      _lyricDiag = null;
     });
 
     // 异步加载歌词
@@ -1283,9 +1287,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           if (isRemoteVirtual) {
             embedded = await _extractRemoteEmbeddedLyrics(audioPath);
           } else {
-            embedded = await Isolate.run(
-              () => EmbeddedLyricsService.extractSync(audioPath),
-            );
+            embedded = await _extractEmbeddedIsolate(audioPath);
             if (embedded == null || embedded.isEmpty) {
               // isolate 内若因依赖图 / 平台通道差异解析失败，主 isolate 直接重试一次。
               diag = 'isolate 未命中';
@@ -1329,12 +1331,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             // 已是占位状态，直接结束。
             if (mounted) setState(() => _isLoadingLyrics = false);
             return;
-          }
-        } else if (mounted && !isRemoteVirtual) {
-          // 未命中时把原因显示在歌词卡片下方，便于真机直接定位。
-          final reason = EmbeddedLyricsService.diagnoseSync(audioPath);
-          if (generation == _lyricsLoadGeneration) {
-            setState(() => _lyricDiag = '内嵌歌词: $diag $reason');
           }
         }
       }
@@ -2736,96 +2732,96 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   /// 内联模式下的"无歌词"提示
   Widget _buildInlineNoLyrics(ThemeData theme, bool isDark, Color accent) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Broken.document,
-              size: 48,
-              color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                  .withValues(alpha: 0.2),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _lyricsWerePlaceholder
-                  ? L10n.of(context).ui_instrumental_track_hint
-                  : L10n.of(context).ui_no_lyrics_found,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                    .withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              L10n.of(context).ui_lyrics_auto_load_hint,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                    .withValues(alpha: 0.35),
-              ),
-            ),
-            if (_lyricDiag != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  _lyricDiag!,
-                  textAlign: TextAlign.center,
+    // LayoutBuilder + 滚动兜底：半屏模式下本视图被外层 Container 的
+    // maxHeight（屏幕 35%）约束，内容一旦超高（提示文案较多 / 大字号时），
+    // Column 会溢出容器边界——溢出部分虽然可见但不可命中，下方两个按钮
+    // 就会「看得见点不动」。改为「放得下就居中、放不下就内部滚动」，
+    // 按钮永远可点。
+    return LayoutBuilder(
+      builder: (context, viewport) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: viewport.maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Broken.document,
+                  size: 48,
+                  color:
+                      (isDark ? Colors.white : theme.colorScheme.onSurface)
+                          .withValues(alpha: 0.2),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _lyricsWerePlaceholder
+                      ? L10n.of(context).ui_instrumental_track_hint
+                      : L10n.of(context).ui_no_lyrics_found,
                   style: TextStyle(
-                    fontSize: 10,
-                    height: 1.4,
-                    color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                        .withValues(alpha: 0.28),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color:
+                        (isDark ? Colors.white : theme.colorScheme.onSurface)
+                            .withValues(alpha: 0.5),
                   ),
                 ),
-              ),
-            const SizedBox(height: 16),
-            TextButton.icon(
-              onPressed: _showLyricSearchDialog,
-              icon: const Icon(Icons.search_rounded, size: 18),
-              label: Text(
-                L10n.of(context).ui_search_lyrics_online,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
+                const SizedBox(height: 6),
+                Text(
+                  L10n.of(context).ui_lyrics_auto_load_hint,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color:
+                        (isDark ? Colors.white : theme.colorScheme.onSurface)
+                            .withValues(alpha: 0.35),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  onPressed: _showLyricSearchDialog,
+                  icon: const Icon(Icons.search_rounded, size: 18),
+                  label: Text(
+                    L10n.of(context).ui_search_lyrics_online,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    backgroundColor: accent.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: _selectLyricFile,
+                  icon: const Icon(Icons.folder_open_rounded, size: 18),
+                  label: Text(
+                    L10n.of(context).ui_select_lyrics_file,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    backgroundColor: accent.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: _selectLyricFile,
-              icon: const Icon(Icons.folder_open_rounded, size: 18),
-              label: Text(
-                L10n.of(context).ui_select_lyrics_file,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

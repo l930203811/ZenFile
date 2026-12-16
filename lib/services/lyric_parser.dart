@@ -67,6 +67,12 @@ class LyricParser {
   /// 毫秒制逐字时间戳: 字(起始毫秒,字时长毫秒)
   static final _msWordRegex = RegExp(r'\((\d{1,7}),(\d{1,7})\)');
 
+  /// 酷我 .lrcx 逐字时间戳: 字<起始毫秒,时长毫秒>（尖括号 + 毫秒对，
+  /// 与 Enhanced LRC 的 <mm:ss.xx> 天然区分开）。行时间戳仍是 [mm:ss.xxx]，
+  /// 字起点为相对行时间戳的毫秒；实测部分文件字起点/时长数据不可靠，
+  /// 解析后经 [_sanitizeKuwoWords] 校正。
+  static final _kuwoWordRegex = RegExp(r'<(-?\d{1,8}),(-?\d{1,8})>');
+
   /// 解析时间戳字符串为 Duration
   static Duration _parseTimeStr(String minutes, String seconds, String? fraction) {
     final mins = int.parse(minutes);
@@ -118,6 +124,7 @@ class LyricParser {
   /// 解析 LRC 文件内容，返回按时间排序的歌词行列表。
   static List<LyricLine> parse(String content) {
     final lines = <LyricLine>[];
+    final kuwoLines = <LyricLine>[];
     int offsetMs = 0;
 
     for (final rawLine in content.split('\n')) {
@@ -193,6 +200,44 @@ class LyricParser {
       // 查找方括号时间戳
       final bracketTimes = _findAllBracketTimestamps(line);
       if (bracketTimes.isEmpty) continue;
+
+      // 酷我 .lrcx 逐字行: [00:57.504]<4080,4080>北<8700,3540>方…
+      // 字戳前置标注其后的字/词，起点相对行时间戳（毫秒）。
+      final kuwoMatches = _kuwoWordRegex
+          .allMatches(line)
+          .where((m) => m.start > bracketTimes.last.end)
+          .toList();
+      if (kuwoMatches.isNotEmpty) {
+        final lineMs = bracketTimes.first.duration.inMilliseconds;
+        final words = <LyricWord>[];
+        for (int i = 0; i < kuwoMatches.length; i++) {
+          final m = kuwoMatches[i];
+          final textStart = m.end;
+          final textEnd = i + 1 < kuwoMatches.length
+              ? kuwoMatches[i + 1].start
+              : line.length;
+          final wordText = _cleanText(line.substring(textStart, textEnd));
+          if (wordText.isEmpty) continue;
+          words.add(LyricWord(
+            timestamp: Duration(
+              milliseconds:
+                  lineMs + (int.tryParse(m.group(1)!) ?? 0) + offsetMs,
+            ),
+            text: wordText,
+          ));
+        }
+        if (words.isNotEmpty) {
+          final lyricLine = LyricLine(
+            timestamp: Duration(milliseconds: lineMs + offsetMs),
+            text: words.map((w) => w.text).join(),
+            words: words,
+          );
+          kuwoLines.add(lyricLine);
+          lines.add(lyricLine);
+          continue;
+        }
+        // 字戳存在但没解析出文本 ⇒ 按普通行继续走（下方逻辑会清掉标签）。
+      }
 
       // 查找尖括号时间戳（Enhanced LRC 逐字格式）
       final angleTimes = _findAllAngleTimestamps(line);
@@ -349,11 +394,79 @@ class LyricParser {
     }
 
     lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    _sanitizeKuwoWords(lines, kuwoLines);
     if (kDebugMode) {
       final wordByWordCount = lines.where((l) => l.hasWordTimestamps).length;
       debugPrint('[LrcParse] total=${lines.length} wordByWordLines=$wordByWordCount');
     }
     return lines;
+  }
+
+  /// 酷我 .lrcx 逐字时间戳消毒。
+  ///
+  /// 字起点为「相对行时间戳的毫秒」，但实测不少 .lrcx（转换器产出）里
+  /// 大量字起点越出本行显示窗口（下一行的行时间戳），直接用会让逐字
+  /// 扫过动画停在行外、观感错乱。策略：
+  /// ① 一半以上的字起点落在窗口外 ⇒ 整行退化为窗口内均匀分布；
+  /// ② 否则把字起点 clamp 进窗口并强制递增，仍装不下再回退均匀分布。
+  static void _sanitizeKuwoWords(
+    List<LyricLine> lines,
+    List<LyricLine> kuwoLines,
+  ) {
+    if (kuwoLines.isEmpty) return;
+    final kuwoSet = Set<LyricLine>.identity();
+    kuwoSet.addAll(kuwoLines);
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (!kuwoSet.contains(line) || !line.hasWordTimestamps) continue;
+      final words = line.words!;
+      final n = words.length;
+      final lineMs = line.timestamp.inMilliseconds;
+      final windowEnd = i + 1 < lines.length
+          ? lines[i + 1].timestamp.inMilliseconds
+          : lineMs + 8000;
+      final window = windowEnd - lineMs;
+
+      List<int> starts;
+      final rawStarts = words
+          .map((w) => w.timestamp.inMilliseconds - lineMs)
+          .toList();
+      final inWindow = rawStarts.where((s) => s >= 0 && s < window).length;
+      if (window <= 0 || inWindow * 2 <= n) {
+        // 退化：窗口内均匀分布
+        starts = [for (int k = 0; k < n; k++) window * k ~/ n];
+      } else {
+        starts = rawStarts;
+        var prev = -1;
+        var overflow = false;
+        for (int k = 0; k < n; k++) {
+          var s = starts[k];
+          if (s < 0) s = 0;
+          if (s > window - 1) s = window - 1;
+          if (s <= prev) s = prev + 1;
+          if (s >= window) {
+            overflow = true;
+            break;
+          }
+          starts[k] = s;
+          prev = s;
+        }
+        if (overflow) {
+          starts = [for (int k = 0; k < n; k++) window * k ~/ n];
+        }
+      }
+      lines[i] = LyricLine(
+        timestamp: line.timestamp,
+        text: line.text,
+        words: [
+          for (int k = 0; k < n; k++)
+            LyricWord(
+              timestamp: Duration(milliseconds: lineMs + starts[k]),
+              text: words[k].text,
+            ),
+        ],
+      );
+    }
   }
 
   /// 调试日志输出
@@ -404,7 +517,7 @@ class LyricParser {
     final dir = p.dirname(audioPath);
     final baseName = p.basenameWithoutExtension(audioPath);
 
-    for (final ext in ['.lrc', '.LRC']) {
+    for (final ext in ['.lrc', '.LRC', '.lrcx', '.LRCX']) {
       final lrcPath = p.join(dir, '$baseName$ext');
       final lyrics = loadFromFile(lrcPath);
       if (lyrics != null) return (lyrics: lyrics, sourcePath: lrcPath);
@@ -418,7 +531,7 @@ class LyricParser {
           if (entry is! File) continue;
           final entryName = p.basename(entry.path);
           final entryExt = p.extension(entryName).toLowerCase();
-          if (entryExt != '.lrc') continue;
+          if (entryExt != '.lrc' && entryExt != '.lrcx') continue;
           final entryBase = p.basenameWithoutExtension(entryName);
           if (entryBase.toLowerCase() == baseLower) {
             final lyrics = loadFromFile(entry.path);
