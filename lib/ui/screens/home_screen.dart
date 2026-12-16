@@ -981,15 +981,20 @@ class _HomeScreenState extends State<HomeScreen>
                             _switchTab(_currentIndex + 1);
                           }
                         } else if (deltaX > _dualFingerSwipeThreshold) {
-                          // 向右滑动：分类页开左抽屉，浏览页切回分类
+                          // 向右滑动：分类页开左抽屉，浏览页切回分类。
+                          // 分类页被总开关关闭时，直接弹左抽屉（两步并一步）。
                           if (_currentIndex == 0) {
                             _scaffoldKey.currentState?.openDrawer();
                           } else {
                             if (!fileProvider.isSelectionMode) {
-                              _switchTab(0);
-                              context
-                                  .read<MediaProvider>()
-                                  .refreshMediaBackground();
+                              if (!fileProvider.enableCategoryPage) {
+                                _scaffoldKey.currentState?.openDrawer();
+                              } else {
+                                _switchTab(0);
+                                context
+                                    .read<MediaProvider>()
+                                    .refreshMediaBackground();
+                              }
                             }
                           }
                         }
@@ -1046,15 +1051,22 @@ class _HomeScreenState extends State<HomeScreen>
                                   _switchTab(_currentIndex + 1);
                                 }
                               } else {
-                                // 向右滑动：分类页开左抽屉，浏览页切回分类
+                                // 向右滑动：分类页开左抽屉，浏览页切回分类。
+                                // 分类页被总开关关闭时，原「浏览→分类→抽屉」
+                                // 两步并作一步，直接弹左抽屉。
                                 if (_currentIndex == 0) {
                                   _scaffoldKey.currentState?.openDrawer();
                                 } else {
                                   if (!fileProvider.isSelectionMode) {
-                                    _switchTab(0);
-                                    context
-                                        .read<MediaProvider>()
-                                        .refreshMediaBackground();
+                                    if (!fileProvider.enableCategoryPage) {
+                                      _scaffoldKey.currentState
+                                          ?.openDrawer();
+                                    } else {
+                                      _switchTab(0);
+                                      context
+                                          .read<MediaProvider>()
+                                          .refreshMediaBackground();
+                                    }
                                   }
                                 }
                               }
