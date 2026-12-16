@@ -832,6 +832,17 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             ),
           );
         }
+        // zip:// 虚拟路径不是真实文件，SvgPicture.file 内部 File.readAsBytesSync
+        // 会抛 PathNotFoundException（#112 崩溃报告：zip 内 svg 加载）。
+        // _zipThumb 尚未解出 / 解压失败时先占位，解压成功后 setState 自动重渲染。
+        if (widget.file.path.startsWith('zip://')) {
+          return FileTypeIcon(
+            icon: Broken.image,
+            label: FileUtils.getImageTypeLabel(_displayPath),
+            color: widget.iconColor,
+            iconScale: widget.iconScale,
+          );
+        }
         return SvgPicture.file(
           File(widget.file.path),
           fit: BoxFit.cover,
@@ -900,6 +911,16 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             color: widget.iconColor,
             iconScale: widget.iconScale,
           ),
+        );
+      }
+      // zip:// 虚拟路径不是真实文件，SvgPicture.file 会抛
+      // PathNotFoundException（#112 崩溃报告），占位等待 _zipThumb。
+      if (widget.file.path.startsWith('zip://')) {
+        return FileTypeIcon(
+          icon: Broken.image,
+          label: FileUtils.getImageTypeLabel(_displayPath),
+          color: widget.iconColor,
+          iconScale: widget.iconScale,
         );
       }
       return SvgPicture.file(
