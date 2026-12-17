@@ -61,11 +61,10 @@ class FileGridItem extends StatelessWidget {
     final theme = Theme.of(context);
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
-    // GitHub issue #116：网格缩略图框原为 48dp 见方，媒体缩略图/类型图标偏小。
-    // 放大到 64dp（4/3 倍），并把传给缩略图组件的 iconScale 同比放大，
-    // 让无缩略图时的类型图标也跟着填满新框，避免「框变大、图标反而显小」。
-    final thumbBoxSize = 64 * iconScale;
-    final thumbIconScale = iconScale * (64 / 48);
+    // GitHub issue #116：网格图标/缩略图框与文件夹共用 FileUtils 统一口径，
+    // 两者一样大且比原来更大；框内图标同比放大填满新框。
+    final thumbBoxSize = FileUtils.gridIconBoxSize(iconScale);
+    final thumbIconScale = FileUtils.gridIconScale(iconScale);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
     final hideActionMenu =

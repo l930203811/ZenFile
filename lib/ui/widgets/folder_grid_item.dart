@@ -55,6 +55,11 @@ class FolderGridItem extends StatelessWidget {
           (p.enableFolderHighlight && p.highlightedPaths.contains(folder.path)),
     );
 
+    // GitHub issue #116：与 FileGridItem 共用统一图标框口径，缩略图与文件夹图标一样大；
+    // 框内图标同步放大填满新框。
+    final thumbBoxSize = FileUtils.gridIconBoxSize(iconScale);
+    final thumbIconScale = FileUtils.gridIconScale(iconScale);
+
     final child = Card(
       color: isSelected
           ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
@@ -111,8 +116,8 @@ class FolderGridItem extends StatelessWidget {
                                 ),
                               ),
                             Container(
-                              width: 48 * iconScale,
-                              height: 48 * iconScale,
+                              width: thumbBoxSize,
+                              height: thumbBoxSize,
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? theme.colorScheme.primary
@@ -156,8 +161,8 @@ class FolderGridItem extends StatelessWidget {
                                         borderRadius: BorderRadius.circular(10),
                                         child: Image.memory(
                                           snapshot.data!,
-                                          width: 38 * iconScale,
-                                          height: 38 * iconScale,
+                                          width: 38 * thumbIconScale,
+                                          height: 38 * thumbIconScale,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Icon(
                                             FileUtils.getFolderIcon(
@@ -167,7 +172,7 @@ class FolderGridItem extends StatelessWidget {
                                               >((p) => p.folderIconOption),
                                             ),
                                             color: theme.colorScheme.primary,
-                                            size: 28 * iconScale,
+                                            size: 28 * thumbIconScale,
                                           ),
                                         ),
                                       ),
@@ -181,7 +186,7 @@ class FolderGridItem extends StatelessWidget {
                                           ),
                                     ),
                                     color: theme.colorScheme.primary,
-                                    size: 28 * iconScale,
+                                    size: 28 * thumbIconScale,
                                   );
                                 },
                               );
@@ -199,7 +204,7 @@ class FolderGridItem extends StatelessWidget {
                               color: isSelected
                                   ? theme.colorScheme.onPrimary
                                   : theme.colorScheme.primary,
-                              size: 28 * iconScale,
+                              size: 28 * thumbIconScale,
                             );
                           })(),
                             ),
