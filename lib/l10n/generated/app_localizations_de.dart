@@ -7401,7 +7401,7 @@ class L10nDe extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'Grünes Haus = LAN direkt, blauer Tunnel = SOCKS5, gelbe Synchronisation = wird geprüft';
+      'Die Verbindungsstatusanzeige wird in der Navigationsleiste auf dem Symbol der erstellten Dual-Verbindung angezeigt - grünes Haus (LAN), blauer Tunnel (SOCKS5), gelbe Suche (keine Verbindung).';
 
   @override
   String get dual_host_vpn_indicator =>
@@ -9587,4 +9587,28 @@ class L10nDe extends L10n {
 
   @override
   String get ui_time_date_off => 'Aus (Datum und Uhrzeit ausblenden)';
+
+  @override
+  String get cancelling_operation => 'Vorgang wird abgebrochen…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 importiert: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'SagerNet-/SOCKS5-Link importieren';
+
+  @override
+  String get sagernet_link_invalid =>
+      'Ungültiges Linkformat. Erwartet: socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'SagerNet-Link einfügen (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5: Benutzername oder Passwort falsch';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: ungültiger Proxy-Host oder -Port';
 }

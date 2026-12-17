@@ -6977,7 +6977,7 @@ class L10nZh extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中';
+      '连接状态指示器显示在导航栏已创建的双线路连接图标上 - 绿色房子（LAN）、蓝色隧道（SOCKS5）、黄色搜索（无连接）。';
 
   @override
   String get dual_host_vpn_indicator => '系统 VPN 激活时显示 VPN 徽标';
@@ -8978,6 +8978,29 @@ class L10nZh extends L10n {
 
   @override
   String get ui_time_date_off => '关闭（不显示时间和日期）';
+
+  @override
+  String get cancelling_operation => '正在取消操作…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 已导入：$tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => '导入 SagerNet / SOCKS5 链接';
+
+  @override
+  String get sagernet_link_invalid => '链接格式无效，应为 socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => '粘贴 SagerNet 链接 (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：用户名或密码错误';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：代理地址或端口无效';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15924,7 +15947,7 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '綠色房子 = 區網直連，藍色隧道 = SOCKS5，黃色轉動 = 探測中';
+      '連線狀態指示器顯示在導覽列已建立的雙線路連線圖示上 - 綠色房子（LAN）、藍色隧道（SOCKS5）、黃色搜尋（無連線）。';
 
   @override
   String get dual_host_vpn_indicator => '系統 VPN 作用中時顯示 VPN 徽章';
@@ -17924,4 +17947,27 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_time_date_off => '關閉（不顯示時間和日期）';
+
+  @override
+  String get cancelling_operation => '正在取消操作…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 已匯入：$tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => '匯入 SagerNet / SOCKS5 連結';
+
+  @override
+  String get sagernet_link_invalid => '連結格式無效，應為 socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => '貼上 SagerNet 連結 (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：使用者名稱或密碼錯誤';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：Proxy 位址或連接埠無效';
 }

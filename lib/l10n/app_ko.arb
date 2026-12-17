@@ -7231,7 +7231,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "초록 집 = LAN 직접, 파란 터널 = SOCKS5, 노란 동기화 = 탐색 중",
+  "dual_host_route_indicator_desc": "\uc5f0\uacb0 \uc0c1\ud0dc \ud45c\uc2dc\ub294 \ud0d0\uc0c9 \ubaa8\uc74c\uc758 \uc0dd\uc131\ub41c \uc774\uc911 \uc5f0\uacb0 \uc544\uc774\ucf58\uc5d0 \ud45c\uc2dc\ub429\ub2c8\ub2e4 - \ucd08\ub85d \uc9d1(LAN), \ud30c\ub780 \ud130\ub110(SOCKS5), \ub178\ub780 \uac80\uc0c9(\uc5f0\uacb0 \uc5c6\uc74c).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9114,5 +9114,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "카테고리 페이지 사용",
   "ui_category_page_enable_desc": "비활성화하면 앱이 탐색 페이지로 시작되며 하단 내비게이션에 카테고리 페이지가 표시되지 않습니다",
-  "ui_time_date_off": "끔 (날짜 및 시간 숨기기)"
-}
+  "ui_time_date_off": "끔 (날짜 및 시간 숨기기)",
+  "cancelling_operation": "작업을 취소하는 중…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 가져옴: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "SagerNet / SOCKS5 링크 가져오기",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "링크 형식이 잘못되었습니다. socks5://user:pass@host:port 형식이 필요합니다",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "SagerNet 링크 붙여넣기 (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: 사용자 이름 또는 비밀번호가 잘못되었습니다",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: 프록시 호스트 또는 포트가 잘못되었습니다",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

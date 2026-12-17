@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xml/xml.dart' as xml;
 import 'remote_client.dart';
 import 'socks5_socket.dart';
@@ -167,6 +168,7 @@ class WebDavRemoteClient extends RemoteClient {
       throw Exception('Failed to connect to WebDAV: ${response.statusCode}');
     }
     await response.drain();
+    unawaited(_flushPendingCleanups());
 
     // 检测是否支持直接流式播放（无 302 重定向）
     // 使用单独的 HttpClient（followRedirects: false）发送 HEAD 请求，
@@ -235,6 +237,7 @@ class WebDavRemoteClient extends RemoteClient {
     String path, {
     bool forceRefresh = false,
   }) async {
+    WebdavDebugLog.log('[WebDAV] PROPFIND list $path');
     if (isCancelled) resetCancel();
     var normalizedPath = path;
     if (!normalizedPath.startsWith('/')) {
@@ -411,6 +414,7 @@ class WebDavRemoteClient extends RemoteClient {
 
   @override
   Future<void> delete(String path, bool isDir) async {
+    WebdavDebugLog.log('[WebDAV] DELETE $path (isDir=$isDir)');
     // WebDAV 删除偶尔会因网络抖动或服务器锁文件失败，增加重试逻辑
     const maxRetries = 3;
     Exception? lastError;
@@ -513,8 +517,8 @@ class WebDavRemoteClient extends RemoteClient {
   }
 
   @override
-  Future<void> cleanupAbortedRemotePath(String remotePath) =>
-      _cleanupAbortedUpload(remotePath);
+  Future<void> cleanupAbortedRemotePath(String remotePath, {int? expectedSize}) =>
+      _cleanupAbortedUpload(remotePath, expectedSize: expectedSize ?? 0);
 
   @override
   Future<void> copy(String oldPath, String newPath) async {
@@ -700,6 +704,7 @@ class WebDavRemoteClient extends RemoteClient {
     int startByte,
     int length,
   ) async {
+    WebdavDebugLog.log('[Stream] downloadRange $remotePath offset=$startByte len=$length');
     final response = await _followRedirectGet(
       _baseUrl + Uri.encodeFull(remotePath),
       range: 'bytes=$startByte-${startByte + length - 1}',
@@ -730,35 +735,101 @@ class WebDavRemoteClient extends RemoteClient {
     }
   }
 
-  Future<void> _cleanupAbortedUpload(String remotePath) async {
+  static const String _pendingCleanupPrefsKey = 'webdav_pending_cleanup_v1';
+
+  Future<void> _enqueuePendingCleanup(String normalizedPath) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey) ?? <String>[];
+      final entry = '$_baseUrl|$normalizedPath';
+      if (!list.contains(entry)) {
+        list.add(entry);
+        await prefs.setStringList(_pendingCleanupPrefsKey, list);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _removePendingCleanup(String normalizedPath) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey);
+      if (list == null || list.isEmpty) return;
+      final entry = '$_baseUrl|$normalizedPath';
+      if (list.remove(entry)) {
+        await prefs.setStringList(_pendingCleanupPrefsKey, list);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _flushPendingCleanups() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey);
+      if (list == null || list.isEmpty) return;
+      final prefix = '$_baseUrl|';
+      final matching = list.where((e) => e.startsWith(prefix)).toList();
+      for (final entry in matching) {
+        final remotePath = entry.substring(prefix.length);
+        final ok = await _tryDeleteOnce(remotePath);
+        if (ok) {
+          await _removePendingCleanup(remotePath);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _tryDeleteOnce(String normalizedPath) async {
+    final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final auth = _authHeader();
+    HttpClient? cleanupClient;
+    try {
+      cleanupClient = _createHttpClient();
+      final req = await cleanupClient.openUrl('DELETE', targetUrl);
+      if (auth.isNotEmpty) {
+        req.headers.set('Authorization', auth);
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final code = resp.statusCode;
+      WebdavDebugLog.log('[OP] Cleanup DELETE $normalizedPath -> HTTP $code');
+      await resp.drain();
+      return code == 200 || code == 204 || code == 404;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        cleanupClient?.close(force: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _cleanupAbortedUpload(String remotePath, {int expectedSize = 0}) async {
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
-    final auth = _authHeader();
+    WebdavDebugLog.log('[OP] Cleanup START: $normalizedPath (expectedSize=$expectedSize)');
+    await _enqueuePendingCleanup(normalizedPath);
+
     final delays = <int>[200, 1000, 2500, 4500, 7000, 10000];
+    if (expectedSize > 100 * 1024 * 1024) {
+      final extraSeconds = ((expectedSize / (15 * 1024 * 1024)).ceil() + 30).clamp(30, 300);
+      final extraRounds = (extraSeconds / 5).ceil();
+      for (int i = 0; i < extraRounds; i++) {
+        delays.add(5000);
+      }
+    }
+
+    bool cleaned = false;
     for (final delayMs in delays) {
       await Future.delayed(Duration(milliseconds: delayMs));
-      HttpClient? cleanupClient;
-      try {
-        cleanupClient = _createHttpClient();
-        final req = await cleanupClient.openUrl('DELETE', targetUrl);
-        if (auth.isNotEmpty) {
-          req.headers.set('Authorization', auth);
-        }
-        final resp = await req.close().timeout(const Duration(seconds: 10));
-        final code = resp.statusCode;
-        await resp.drain();
-        if (code == 200 || code == 204 || code == 404) {
-          break;
-        }
-      } catch (_) {
-      } finally {
-        try {
-          cleanupClient?.close(force: true);
-        } catch (_) {}
+      final ok = await _tryDeleteOnce(normalizedPath);
+      if (ok) {
+        cleaned = true;
+        break;
       }
+    }
+    if (cleaned) {
+      await _removePendingCleanup(normalizedPath);
     }
     NetworkConnectionsService.onAbortedUploadCleaned?.call();
   }
@@ -778,7 +849,6 @@ class WebDavRemoteClient extends RemoteClient {
 
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
-
     final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
     _activeUploadRequest = request;
@@ -796,7 +866,7 @@ class WebDavRemoteClient extends RemoteClient {
     // 用 4MB 大块读取替代 openRead() 默认的 64KB 分块。
     // 更大的块减少 request.add() 调用次数和 TCP 小包数量，提升上传吞吐。
     // flush 间隔也从 512KB 增大到 4MB，与读取块对齐，减少 flush 阻塞打断发送循环。
-    const blockSize = 4 * 1024 * 1024; // 4MB
+    const blockSize = 4 * 1024 * 1024;
     final raf = await localFile.open();
     final readBuffer = Uint8List(blockSize);
 
@@ -837,6 +907,14 @@ class WebDavRemoteClient extends RemoteClient {
 
       if (response.statusCode >= 400) {
         throw Exception('WebDAV upload error: ${response.statusCode}');
+      }
+      if (totalSize > 0) {
+        final remoteSize = await getFileSize(normalizedPath);
+        WebdavDebugLog.log('[OP] PUT size check $normalizedPath: local=$totalSize, remote=$remoteSize');
+        if (remoteSize >= 0 && remoteSize != totalSize) {
+          unawaited(_cleanupAbortedUpload(normalizedPath));
+          throw Exception('WebDAV upload size mismatch: expected $totalSize, got $remoteSize');
+        }
       }
       onProgress(1.0);
     } catch (e) {
@@ -1082,7 +1160,6 @@ class WebDavRemoteClient extends RemoteClient {
           .where((el) => el.name.local.toLowerCase() == 'getcontentlength')
           .map((el) => el.innerText.trim())
           .firstWhere((t) => t.isNotEmpty, orElse: () => '');
-      await response.drain();
       if (sizeText.isNotEmpty) {
         return int.tryParse(sizeText) ?? -1;
       }

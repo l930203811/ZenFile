@@ -1,3 +1,4 @@
+import '../webdav_debug_log.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -292,6 +293,7 @@ class SmartFallbackRemoteClient extends RemoteClient {
   DateTime _lastReprobeAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   void _updateRoute(DualHostRouteState state) {
+    WebdavDebugLog.log('[Route] ${conn.name} -> $state');
     if (_invalidated) return;
     DualHostRouteTracker.update(conn.id, state);
   }
@@ -382,40 +384,53 @@ class SmartFallbackRemoteClient extends RemoteClient {
           rethrow;
         }
         for (int retry = 0; retry < 2; retry++) {
+          if (isCancelled) throw Exception('Cancelled');
           await Future.delayed(Duration(milliseconds: 200 * (retry + 1)));
+          if (isCancelled) throw Exception('Cancelled');
           if (await _probePrimaryLan(timeoutMs: 1800)) {
+            if (isCancelled) throw Exception('Cancelled');
             try {
               try {
                 await primaryClient.disconnect();
               } catch (_) {}
               _primaryConnected = false;
               await _ensurePrimaryConnected();
+              if (isCancelled) throw Exception('Cancelled');
               _updateRoute(DualHostRouteState.directLan);
               return await action(primaryClient);
-            } catch (_) {}
+            } catch (retryErr) {
+              if (isCancelled || _isLogicalHttpError(retryErr)) rethrow;
+            }
           }
         }
+        if (isCancelled) throw Exception('Cancelled');
         await _switchToSecondary();
+        if (isCancelled) throw Exception('Cancelled');
         final res = await action(secondaryClient);
         _updateRoute(DualHostRouteState.tunnelFallback);
         return res;
       }
     }
 
+    if (isCancelled) throw Exception('Cancelled');
     if (_activeClient == null && await _probePrimaryLan(timeoutMs: 1400)) {
+      if (isCancelled) throw Exception('Cancelled');
       try {
         await _ensurePrimaryConnected();
+        if (isCancelled) throw Exception('Cancelled');
         _activeClient = primaryClient;
         _updateRoute(DualHostRouteState.directLan);
         return await action(primaryClient);
       } catch (e) {
-        if (_isLogicalHttpError(e)) rethrow;
+        if (isCancelled || _isLogicalHttpError(e)) rethrow;
         _primaryConnected = false;
       }
     }
 
+    if (isCancelled) throw Exception('Cancelled');
     _scheduleSilentLanRecheck();
     await _ensureSecondaryConnected();
+    if (isCancelled) throw Exception('Cancelled');
     final res = await action(secondaryClient);
     _updateRoute(DualHostRouteState.tunnelFallback);
     return res;
@@ -499,10 +514,13 @@ class SmartFallbackRemoteClient extends RemoteClient {
   Future<void> copy(String oldPath, String newPath) =>
       _runWithFailover((c) => c.copy(oldPath, newPath));
   @override
-  void cancelActiveServerOp() => _activeClient?.cancelActiveServerOp();
+  void cancelActiveServerOp() {
+    super.cancel();
+    _activeClient?.cancelActiveServerOp();
+  }
   @override
-  Future<void> cleanupAbortedRemotePath(String remotePath) =>
-      _activeClient?.cleanupAbortedRemotePath(remotePath) ?? Future.value();
+  Future<void> cleanupAbortedRemotePath(String remotePath, {int? expectedSize}) =>
+      _activeClient?.cleanupAbortedRemotePath(remotePath, expectedSize: expectedSize) ?? Future.value();
   @override
   Future downloadFile(
     String remotePath,

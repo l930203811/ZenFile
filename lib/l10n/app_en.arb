@@ -7293,7 +7293,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing",
+  "dual_host_route_indicator_desc": "Connection status indicator is shown in the navigation bar on the created dual connection icon - green house (LAN), blue tunnel (SOCKS5), yellow search (no connection).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9176,5 +9176,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "Enable category page",
   "ui_category_page_enable_desc": "When off, the app starts on the browse page and the category page is hidden from the bottom navigation",
-  "ui_time_date_off": "Off (hide time and date)"
-}
+  "ui_time_date_off": "Off (hide time and date)",
+  "cancelling_operation": "Cancelling operation…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 imported: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "Import SagerNet / SOCKS5 Link",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "Invalid link format. Expected socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "Paste SagerNet link (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: invalid username or password",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: invalid proxy host or port",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

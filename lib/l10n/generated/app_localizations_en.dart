@@ -7318,7 +7318,7 @@ class L10nEn extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing';
+      'Connection status indicator is shown in the navigation bar on the created dual connection icon - green house (LAN), blue tunnel (SOCKS5), yellow search (no connection).';
 
   @override
   String get dual_host_vpn_indicator =>
@@ -9479,4 +9479,28 @@ class L10nEn extends L10n {
 
   @override
   String get ui_time_date_off => 'Off (hide time and date)';
+
+  @override
+  String get cancelling_operation => 'Cancelling operation…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 imported: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'Import SagerNet / SOCKS5 Link';
+
+  @override
+  String get sagernet_link_invalid =>
+      'Invalid link format. Expected socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'Paste SagerNet link (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5: invalid username or password';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: invalid proxy host or port';
 }

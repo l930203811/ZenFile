@@ -559,6 +559,7 @@ class FileManagerProvider extends ChangeNotifier {
   RemoteClient? _activeServerOpClient;
   String? _activeServerOpDestPath;
   String? _activeServerOpRefreshDir;
+  int? _activeServerOpExpectedSize;
   bool _isPasting = false;
   bool get isPasting => _isPasting;
   bool _isDragging = false;
@@ -581,24 +582,28 @@ class FileManagerProvider extends ChangeNotifier {
   bool get isOperationCancelled => _isOperationCancelled;
 
   void cancelOperation() {
+    WebdavDebugLog.log('[OP] CANCEL pressed (serverOp=${_activeServerOpDestPath ?? 'none'}, transfer=${_activeTransferClient != null})');
+    _isOperationCancelled = true;
+    _abortedUploadCleanupDone = false;
     if (_activeServerOpClient != null) {
       final client = _activeServerOpClient!;
       final dest = _activeServerOpDestPath;
       final dir = _activeServerOpRefreshDir;
+      final expectedSize = _activeServerOpExpectedSize;
       _activeServerOpClient = null;
       _activeServerOpDestPath = null;
       _activeServerOpRefreshDir = null;
+      _activeServerOpExpectedSize = null;
       client.cancelActiveServerOp();
       if (dest != null) {
         unawaited(() async {
-          await client.cleanupAbortedRemotePath(dest);
+          await client.cleanupAbortedRemotePath(dest, expectedSize: expectedSize);
           if (dir != null && activeTab.isRemote && activeTab.currentPath == dir) {
             await loadDirectory(dir, showLoading: false, recordHistory: false, forceRefresh: true);
           }
         }());
       }
     }
-    _isOperationCancelled = true;
     // 调用当前活跃客户端的 cancel() 中断进行中的传输
     _activeTransferClient?.cancel();
   }
@@ -606,6 +611,8 @@ class FileManagerProvider extends ChangeNotifier {
   /// 设置活跃传输客户端，供 remote_explorer_screen 的上传流程使用，
   /// 使 cancelOperation() 能正确中断 _uploadFromLocalClipboard 中的传输。
   bool get hasActiveTransfer => _activeTransferClient != null;
+  VoidCallback? _dismissCancelSnackBar;
+  bool _abortedUploadCleanupDone = false;
 
   void setActiveTransferClient(RemoteClient? client) {
     _activeTransferClient = client;
@@ -7615,17 +7622,23 @@ class FileManagerProvider extends ChangeNotifier {
       if (homeRight != null) homeRight = migrateWindowsLegacyPath(homeRight);
 
       NetworkConnectionsService.onAbortedUploadCleaned = () {
-        // 「正在取消操作…」SnackBar 已移除（2026-12-15 用户确认）：本回调只剩
-        // 收尾职责——中止上传的后台清理完成后刷新当前远程目录。
-        if (activeTab.isRemote && !activeTab.isLoading) {
-          unawaited(loadDirectory(
-            activeTab.currentPath,
-            showLoading: false,
-            recordHistory: false,
-            forceRefresh: true,
-          ));
-        }
+        unawaited(() async {
+          if (activeTab.isRemote) {
+            try {
+              await loadDirectory(
+                activeTab.currentPath,
+                showLoading: false,
+                recordHistory: false,
+                forceRefresh: true,
+              );
+            } catch (_) {}
+          }
+          _abortedUploadCleanupDone = true;
+          _dismissCancelSnackBar?.call();
+        }());
       };
+      // 「正在取消操作…」SnackBar 已移除（2026-12-15 用户确认）：本回调只剩
+      // 收尾职责——中止上传的后台清理完成后刷新当前远程目录。
 
       NetworkConnectionsService.onConnectionUpdated = (updatedConn) {
         if (_remoteClipboardConnection?.id == updatedConn.id) {
@@ -12604,19 +12617,19 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error pasting from remote: $e');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e.toString().contains('Cancelled')
-                  ? L10n.of(context).msga45bac47
-                  : L10n.of(context).e1(e),
+        if (_isOperationCancelled ||
+            e.toString().contains('Cancelled') ||
+            e.toString().contains('aborted')) {
+          // Local download cancelled: no server cleanup needed
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).e1(e)),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
             ),
-            backgroundColor: e.toString().contains('Cancelled')
-                ? null
-                : Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+          );
+        }
       }
     } finally {
       _activeTransferClient = null;
@@ -13108,7 +13121,45 @@ class FileManagerProvider extends ChangeNotifier {
       // 「正在取消操作…」SnackBar——点取消时进度弹窗立即关闭已是足够反馈，
       // 长时间底部横幅反而遮挡操作栏）。中止上传的后台清理照常进行，完成后
       // 由 onAbortedUploadCleaned 刷新当前远程目录。
-      if (!e.toString().contains('Cancelled') && context.mounted) {
+      if (_isOperationCancelled ||
+          e.toString().contains('Cancelled') ||
+          e.toString().contains('aborted')) {
+        if (context.mounted) {
+          final messenger = ScaffoldMessenger.of(context);
+          final shownAt = DateTime.now();
+          messenger.hideCurrentSnackBar();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(child: Text(L10n.of(context).cancelling_operation)),
+                ],
+              ),
+              duration: Duration(minutes: 5),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          _dismissCancelSnackBar = () {
+            _dismissCancelSnackBar = null;
+            final elapsed = DateTime.now().difference(shownAt).inMilliseconds;
+            final waitMs = elapsed < 1200 ? (1200 - elapsed) : 0;
+            Future.delayed(Duration(milliseconds: waitMs), () {
+              try {
+                messenger.hideCurrentSnackBar();
+              } catch (_) {}
+            });
+          };
+          if (_abortedUploadCleanupDone) {
+            _dismissCancelSnackBar?.call();
+          }
+        }
+      } else if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(L10n.of(context).e1(e)),
@@ -13621,6 +13672,7 @@ class FileManagerProvider extends ChangeNotifier {
             _activeServerOpClient = targetClient;
             _activeServerOpDestPath = destPath;
             _activeServerOpRefreshDir = currentPath;
+            _activeServerOpExpectedSize = remoteItem.size > 0 ? remoteItem.size : null;
             try {
               if (sameServerCut) {
                 await targetClient.rename(remoteItem.path, destPath);
@@ -13631,6 +13683,7 @@ class FileManagerProvider extends ChangeNotifier {
               _activeServerOpClient = null;
               _activeServerOpDestPath = null;
               _activeServerOpRefreshDir = null;
+              _activeServerOpExpectedSize = null;
             }
             processedFileCount++;
             emitMoveProgress(remoteItem.name, processedFileCount, totalTopLevel, fileSize: remoteItem.size);
@@ -13639,6 +13692,7 @@ class FileManagerProvider extends ChangeNotifier {
             }
             movedInPlace = true;
           } catch (e) {
+            if (_isOperationCancelled) rethrow;
             debugPrint(
               'Remote in-place move failed, fallback to download+upload: $e',
             );
@@ -13734,19 +13788,51 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error pasting remote to remote: $e');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e.toString().contains('Cancelled')
-                  ? L10n.of(context).msga45bac47
-                  : L10n.of(context).e1(e),
+        if (_isOperationCancelled ||
+            e.toString().contains('Cancelled') ||
+            e.toString().contains('aborted')) {
+          final messenger = ScaffoldMessenger.of(context);
+          final shownAt = DateTime.now();
+          messenger.hideCurrentSnackBar();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(child: Text(L10n.of(context).cancelling_operation)),
+                ],
+              ),
+              duration: Duration(minutes: 5),
+              behavior: SnackBarBehavior.floating,
             ),
-            backgroundColor: e.toString().contains('Cancelled')
-                ? null
-                : Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+          );
+          _dismissCancelSnackBar = () {
+            _dismissCancelSnackBar = null;
+            final elapsed = DateTime.now().difference(shownAt).inMilliseconds;
+            final waitMs = elapsed < 1200 ? (1200 - elapsed) : 0;
+            Future.delayed(Duration(milliseconds: waitMs), () {
+              try {
+                messenger.hideCurrentSnackBar();
+              } catch (_) {}
+            });
+          };
+          if (_abortedUploadCleanupDone) {
+            _dismissCancelSnackBar?.call();
+          }
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).e1(e)),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
       }
     } finally {
       try {
@@ -14056,6 +14142,7 @@ class FileManagerProvider extends ChangeNotifier {
             // isCancelled 并中断底层 socket，避免残留半截文件 / 继续无意义传输。
             client.cancel();
             _isOperationCancelled = true;
+    _abortedUploadCleanupDone = false;
           }
           return;
         }

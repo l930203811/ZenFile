@@ -7303,7 +7303,7 @@ class L10nAr extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'منزل أخضر = LAN مباشر، نفق أزرق = SOCKS5، مزامنة صفراء = جارٍ الفحص';
+      'يظهر مؤشر حالة الاتصال في شريط التنقل على أيقونة الاتصال المزدوج المُنشأ - منزل أخضر (LAN)، نفق أزرق (SOCKS5)، بحث أصفر (لا يوجد اتصال).';
 
   @override
   String get dual_host_vpn_indicator => 'إظهار شارة VPN عند نشاط VPN نظامي';
@@ -9451,4 +9451,29 @@ class L10nAr extends L10n {
 
   @override
   String get ui_time_date_off => 'إيقاف (إخفاء التاريخ والوقت)';
+
+  @override
+  String get cancelling_operation => 'جارٍ إلغاء العملية…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'تم استيراد SOCKS5: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'استيراد رابط SagerNet / SOCKS5';
+
+  @override
+  String get sagernet_link_invalid =>
+      'تنسيق الرابط غير صالح. المتوقع socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'لصق رابط SagerNet (socks5://...)';
+
+  @override
+  String get socks5_auth_failed =>
+      'SOCKS5: اسم المستخدم أو كلمة المرور غير صحيحة';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: مضيف أو منفذ البروكسي غير صالح';
 }

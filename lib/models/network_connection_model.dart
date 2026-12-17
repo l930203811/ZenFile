@@ -37,6 +37,7 @@ class NetworkConnectionModel {
   final bool fallbackUseProxy;
   final bool showRouteIndicator;
   final bool showVpnIndicator;
+  final bool blockVideoThumbOnTunnel;
   final int routePingIntervalSec;
 
   NetworkConnectionModel({
@@ -62,6 +63,7 @@ class NetworkConnectionModel {
     this.fallbackUseProxy = true,
     this.showRouteIndicator = true,
     this.showVpnIndicator = true,
+    this.blockVideoThumbOnTunnel = true,
     this.routePingIntervalSec = 5,
   });
 
@@ -104,6 +106,7 @@ class NetworkConnectionModel {
         'fallbackUseProxy': fallbackUseProxy,
         'showRouteIndicator': showRouteIndicator,
         'showVpnIndicator': showVpnIndicator,
+        'blockVideoThumbOnTunnel': blockVideoThumbOnTunnel,
         'routePingIntervalSec': routePingIntervalSec,
       };
 
@@ -131,6 +134,7 @@ class NetworkConnectionModel {
         fallbackUseProxy: (json['fallbackUseProxy'] as bool?) ?? true,
         showRouteIndicator: (json['showRouteIndicator'] as bool?) ?? true,
         showVpnIndicator: (json['showVpnIndicator'] as bool?) ?? true,
+        blockVideoThumbOnTunnel: (json['blockVideoThumbOnTunnel'] as bool?) ?? true,
         routePingIntervalSec: (json['routePingIntervalSec'] as int?) ?? 5,
       );
 }

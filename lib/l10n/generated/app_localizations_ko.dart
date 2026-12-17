@@ -7103,7 +7103,7 @@ class L10nKo extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '초록 집 = LAN 직접, 파란 터널 = SOCKS5, 노란 동기화 = 탐색 중';
+      '연결 상태 표시는 탐색 모음의 생성된 이중 연결 아이콘에 표시됩니다 - 초록 집(LAN), 파란 터널(SOCKS5), 노란 검색(연결 없음).';
 
   @override
   String get dual_host_vpn_indicator => '시스템 VPN 활성 시 VPN 배지 표시';
@@ -9188,4 +9188,28 @@ class L10nKo extends L10n {
 
   @override
   String get ui_time_date_off => '끔 (날짜 및 시간 숨기기)';
+
+  @override
+  String get cancelling_operation => '작업을 취소하는 중…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 가져옴: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'SagerNet / SOCKS5 링크 가져오기';
+
+  @override
+  String get sagernet_link_invalid =>
+      '링크 형식이 잘못되었습니다. socks5://user:pass@host:port 형식이 필요합니다';
+
+  @override
+  String get paste_sagernet_link => 'SagerNet 링크 붙여넣기 (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5: 사용자 이름 또는 비밀번호가 잘못되었습니다';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: 프록시 호스트 또는 포트가 잘못되었습니다';
 }

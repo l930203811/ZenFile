@@ -7235,7 +7235,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中",
+  "dual_host_route_indicator_desc": "\u63a5\u7d9a\u72b6\u614b\u30a4\u30f3\u30b8\u30b1\u30fc\u30bf\u30fc\u306f\u30ca\u30d3\u30b2\u30fc\u30b7\u30e7\u30f3\u30d0\u30fc\u306e\u4f5c\u6210\u6e08\u307f\u30c7\u30e5\u30a2\u30eb\u63a5\u7d9a\u30a2\u30a4\u30b3\u30f3\u306b\u8868\u793a\u3055\u308c\u307e\u3059 - \u7dd1\u306e\u5bb6\uff08LAN\uff09\u3001\u9752\u3044\u30c8\u30f3\u30cd\u30eb\uff08SOCKS5\uff09\u3001\u9ec4\u8272\u306e\u691c\u7d22\uff08\u672a\u63a5\u7d9a\uff09\u3002",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9118,5 +9118,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "カテゴリページを有効化",
   "ui_category_page_enable_desc": "オフにすると起動時にブラウズページを表示し、下部ナビゲーションにもカテゴリページを表示しません",
-  "ui_time_date_off": "オフ（日付と時刻を非表示）"
-}
+  "ui_time_date_off": "オフ（日付と時刻を非表示）",
+  "cancelling_operation": "操作をキャンセルしています…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 をインポートしました: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "SagerNet / SOCKS5 リンクをインポート",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "リンク形式が無効です。socks5://user:pass@host:port 形式で指定してください",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "SagerNet リンクを貼り付け (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5：ユーザー名またはパスワードが正しくありません",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5：プロキシのアドレスまたはポートが無効です",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

@@ -7231,7 +7231,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "منزل أخضر = LAN مباشر، نفق أزرق = SOCKS5، مزامنة صفراء = جارٍ الفحص",
+  "dual_host_route_indicator_desc": "\u064a\u0638\u0647\u0631 \u0645\u0624\u0634\u0631 \u062d\u0627\u0644\u0629 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0641\u064a \u0634\u0631\u064a\u0637 \u0627\u0644\u062a\u0646\u0642\u0644 \u0639\u0644\u0649 \u0623\u064a\u0642\u0648\u0646\u0629 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0627\u0644\u0645\u0632\u062f\u0648\u062c \u0627\u0644\u0645\u064f\u0646\u0634\u0623 - \u0645\u0646\u0632\u0644 \u0623\u062e\u0636\u0631 (LAN)\u060c \u0646\u0641\u0642 \u0623\u0632\u0631\u0642 (SOCKS5)\u060c \u0628\u062d\u062b \u0623\u0635\u0641\u0631 (\u0644\u0627 \u064a\u0648\u062c\u062f \u0627\u062a\u0635\u0627\u0644).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9114,5 +9114,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "تفعيل صفحة الفئات",
   "ui_category_page_enable_desc": "عند الإيقاف، يبدأ التطبيق على صفحة التصفح ولا تظهر صفحة الفئات في شريط التنقل السفلي",
-  "ui_time_date_off": "إيقاف (إخفاء التاريخ والوقت)"
-}
+  "ui_time_date_off": "إيقاف (إخفاء التاريخ والوقت)",
+  "cancelling_operation": "جارٍ إلغاء العملية…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "تم استيراد SOCKS5: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "استيراد رابط SagerNet / SOCKS5",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "تنسيق الرابط غير صالح. المتوقع socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "لصق رابط SagerNet (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: اسم المستخدم أو كلمة المرور غير صحيحة",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: مضيف أو منفذ البروكسي غير صالح",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

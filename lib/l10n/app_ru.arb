@@ -7231,7 +7231,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "Зелёный домик (LAN), синий туннель (SOCKS5), жёлтый поиск (нет связи)",
+  "dual_host_route_indicator_desc": "\u0418\u043d\u0434\u0438\u043a\u0430\u0446\u0438\u044f \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044f \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f \u043e\u0442\u043e\u0431\u0440\u0430\u0436\u0430\u0435\u0442\u0441\u044f \u0432 \u043f\u0430\u043d\u0435\u043b\u0438 \u043d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u0438 \u043d\u0430 \u0438\u043a\u043e\u043d\u043a\u0435 \u0441\u043e\u0437\u0434\u0430\u043d\u043d\u043e\u0433\u043e \u0434\u0432\u043e\u0439\u043d\u043e\u0433\u043e \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f - \u0437\u0435\u043b\u0435\u043d\u044b\u0439 \u0434\u043e\u043c\u0438\u043a (LAN), \u0441\u0438\u043d\u0438\u0439 \u0442\u0443\u043d\u043d\u0435\u043b\u044c (SOCKS5), \u0436\u0435\u043b\u0442\u044b\u0439 \u043f\u043e\u0438\u0441\u043a (\u043d\u0435\u0442 \u0441\u0432\u044f\u0437\u0438).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9114,5 +9114,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "Включить страницу категорий",
   "ui_category_page_enable_desc": "Если выключено, приложение запускается на странице файлов, а страница категорий не отображается в нижней навигации",
-  "ui_time_date_off": "Выключено (скрыть дату и время)"
-}
+  "ui_time_date_off": "Выключено (скрыть дату и время)",
+  "cancelling_operation": "Операция отменяется…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 импортирован: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "Импорт ссылки SagerNet / SOCKS5",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "Неверный формат ссылки. Ожидается socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "Вставить ссылку SagerNet (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: неверный логин или пароль",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: неверный адрес или порт прокси",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

@@ -7100,7 +7100,7 @@ class L10nJa extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中';
+      '接続状態インジケーターはナビゲーションバーの作成済みデュアル接続アイコンに表示されます - 緑の家（LAN）、青いトンネル（SOCKS5）、黄色の検索（未接続）。';
 
   @override
   String get dual_host_vpn_indicator => 'システム VPN 有効時に VPN バッジを表示';
@@ -9176,4 +9176,28 @@ class L10nJa extends L10n {
 
   @override
   String get ui_time_date_off => 'オフ（日付と時刻を非表示）';
+
+  @override
+  String get cancelling_operation => '操作をキャンセルしています…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 をインポートしました: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'SagerNet / SOCKS5 リンクをインポート';
+
+  @override
+  String get sagernet_link_invalid =>
+      'リンク形式が無効です。socks5://user:pass@host:port 形式で指定してください';
+
+  @override
+  String get paste_sagernet_link => 'SagerNet リンクを貼り付け (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：ユーザー名またはパスワードが正しくありません';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：プロキシのアドレスまたはポートが無効です';
 }

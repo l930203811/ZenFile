@@ -7398,7 +7398,7 @@ class L10nRu extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'Зелёный домик (LAN), синий туннель (SOCKS5), жёлтый поиск (нет связи)';
+      'Индикация состояния соединения отображается в панели навигации на иконке созданного двойного соединения - зеленый домик (LAN), синий туннель (SOCKS5), желтый поиск (нет связи).';
 
   @override
   String get dual_host_vpn_indicator =>
@@ -9576,4 +9576,28 @@ class L10nRu extends L10n {
 
   @override
   String get ui_time_date_off => 'Выключено (скрыть дату и время)';
+
+  @override
+  String get cancelling_operation => 'Операция отменяется…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 импортирован: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'Импорт ссылки SagerNet / SOCKS5';
+
+  @override
+  String get sagernet_link_invalid =>
+      'Неверный формат ссылки. Ожидается socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'Вставить ссылку SagerNet (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5: неверный логин или пароль';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: неверный адрес или порт прокси';
 }

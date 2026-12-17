@@ -1,3 +1,5 @@
+import '../services/remote/smart_fallback_client.dart';
+import '../services/webdav_debug_log.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -1005,17 +1007,26 @@ class ThumbnailCache {
       // 避免下载完整大文件消耗流量与内存
       final tempDir = await getTemporaryDirectory();
       final tempFile = File(p.join(tempDir.path, 'zenfile_thumb_$key'));
+      if (remoteClient is SmartFallbackRemoteClient &&
+              remoteClient.conn.blockVideoThumbOnTunnel &&
+              DualHostRouteTracker.notifierFor(remoteClient.conn.id).value ==
+                  DualHostRouteState.tunnelFallback) {
+        await remoteClient.disconnect();
+        completer.complete(null);
+        return null;
+      }
       try {
         await remoteClient.downloadRange(
           remoteFilePath,
           tempFile.path,
           0,
-          2 * 1024 * 1024,
+          1024 * 1024,
         );
       } catch (e) {
-        // 部分服务器或客户端可能不支持 range 下载，回退到完整下载
-        debugPrint('[ThumbnailCache] downloadRange 失败，回退完整下载: $e');
-        await remoteClient.downloadFile(remoteFilePath, tempFile.path, (_) {});
+        WebdavDebugLog.log('[OP] MediaProvider thumb skipped: $remoteFilePath (err=$e)');
+        await remoteClient.disconnect();
+        completer.complete(null);
+        return null;
       }
       await remoteClient.disconnect();
 

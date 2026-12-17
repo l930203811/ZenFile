@@ -7590,7 +7590,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中",
+  "dual_host_route_indicator_desc": "\u8fde\u63a5\u72b6\u6001\u6307\u793a\u5668\u663e\u793a\u5728\u5bfc\u822a\u680f\u5df2\u521b\u5efa\u7684\u53cc\u7ebf\u8def\u8fde\u63a5\u56fe\u6807\u4e0a - \u7eff\u8272\u623f\u5b50\uff08LAN\uff09\u3001\u84dd\u8272\u96a7\u9053\uff08SOCKS5\uff09\u3001\u9ec4\u8272\u641c\u7d22\uff08\u65e0\u8fde\u63a5\uff09\u3002",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9600,5 +9600,37 @@
   "ui_category_page_enable_desc": "关闭后启动应用直接进入浏览页，且底部导航不显示分类页入口",
   "@ui_category_page_enable_desc": {"description": "「启用分类页」开关的说明副标题"},
   "ui_time_date_off": "关闭（不显示时间和日期）",
-  "@ui_time_date_off": {"description": "「时间与日期显示」选择列表中的关闭选项"}
-}
+  "@ui_time_date_off": {"description": "「时间与日期显示」选择列表中的关闭选项"},
+  "cancelling_operation": "正在取消操作…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 已导入：{tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "导入 SagerNet / SOCKS5 链接",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "链接格式无效，应为 socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "粘贴 SagerNet 链接 (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5：用户名或密码错误",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5：代理地址或端口无效",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

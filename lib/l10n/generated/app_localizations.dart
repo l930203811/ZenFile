@@ -13075,7 +13075,7 @@ abstract class L10n {
   /// issue 83 dual route: dual_host_route_indicator_desc
   ///
   /// In zh, this message translates to:
-  /// **'绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中'**
+  /// **'连接状态指示器显示在导航栏已创建的双线路连接图标上 - 绿色房子（LAN）、蓝色隧道（SOCKS5）、黄色搜索（无连接）。'**
   String get dual_host_route_indicator_desc;
 
   /// issue 83 dual route: dual_host_vpn_indicator
@@ -16791,6 +16791,48 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'关闭（不显示时间和日期）'**
   String get ui_time_date_off;
+
+  /// issue 83 patch: cancelling-operation spinner text
+  ///
+  /// In zh, this message translates to:
+  /// **'正在取消操作…'**
+  String get cancelling_operation;
+
+  /// issue 83 patch: SOCKS5 proxy imported from SagerNet link
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5 已导入：{tag}'**
+  String socks5_imported(String tag);
+
+  /// issue 83 patch: import SagerNet link dialog title
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 SagerNet / SOCKS5 链接'**
+  String get import_sagernet_link_title;
+
+  /// issue 83 patch: invalid SagerNet link format
+  ///
+  /// In zh, this message translates to:
+  /// **'链接格式无效，应为 socks5://user:pass@host:port'**
+  String get sagernet_link_invalid;
+
+  /// issue 83 patch: paste SagerNet link button
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 SagerNet 链接 (socks5://...)'**
+  String get paste_sagernet_link;
+
+  /// issue 83 patch: SOCKS5 auth failed short error
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5：用户名或密码错误'**
+  String get socks5_auth_failed;
+
+  /// issue 83 patch: SOCKS5 proxy host/port invalid short error
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5：代理地址或端口无效'**
+  String get socks5_proxy_invalid;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -7231,7 +7231,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "Casa verde = LAN directa, túnel azul = SOCKS5, sincronización amarilla = sondeando",
+  "dual_host_route_indicator_desc": "El indicador de estado de conexi\u00f3n se muestra en la barra de navegaci\u00f3n sobre el icono de la conexi\u00f3n dual creada: casa verde (LAN), t\u00fanel azul (SOCKS5), b\u00fasqueda amarilla (sin conexi\u00f3n).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9114,5 +9114,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "Activar página de categorías",
   "ui_category_page_enable_desc": "Al desactivarlo, la aplicación inicia en la página de archivos y la página de categorías no se muestra en la barra de navegación inferior",
-  "ui_time_date_off": "Desactivado (ocultar fecha y hora)"
-}
+  "ui_time_date_off": "Desactivado (ocultar fecha y hora)",
+  "cancelling_operation": "Cancelando operación…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 importado: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "Importar enlace de SagerNet / SOCKS5",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "Formato de enlace no válido. Se esperaba socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "Pegar enlace de SagerNet (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: nombre de usuario o contraseña no válidos",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: host o puerto del proxy no válidos",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

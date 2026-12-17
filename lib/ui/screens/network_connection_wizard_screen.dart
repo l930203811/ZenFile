@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -77,13 +78,163 @@ class _NetworkConnectionWizardScreenState
   final _proxyPasswordController = TextEditingController();
   bool _obscureProxyPassword = true;
 
+  Future<void> _verifySocks5ProxyOnly({
+    required String proxyHost,
+    required int proxyPort,
+    String? username,
+    String? password,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final socket = await Socket.connect(proxyHost, proxyPort, timeout: timeout);
+    try {
+      final hasAuth = (username != null && username.isNotEmpty) ||
+          (password != null && password.isNotEmpty);
+      if (hasAuth) {
+        socket.add([0x05, 0x02, 0x00, 0x02]);
+      } else {
+        socket.add([0x05, 0x01, 0x00]);
+      }
+      await socket.flush();
+
+      final iterator = StreamIterator<List<int>>(socket);
+      final buffer = <int>[];
+      Future<List<int>> readExact(int count) async {
+        while (buffer.length < count) {
+          final hasNext = await iterator.moveNext().timeout(timeout);
+          if (!hasNext) throw Exception('SOCKS5 proxy closed connection');
+          buffer.addAll(iterator.current);
+        }
+        final out = buffer.sublist(0, count);
+        buffer.removeRange(0, count);
+        return out;
+      }
+
+      final greet = await readExact(2);
+      if (greet[0] != 0x05) {
+        throw Exception('Not a SOCKS5 server');
+      }
+      if (greet[1] == 0xFF) {
+        throw Exception('SOCKS5 auth method rejected');
+      }
+      if (greet[1] == 0x02) {
+        final uBytes = (username ?? '').codeUnits;
+        final pBytes = (password ?? '').codeUnits;
+        socket.add([
+          0x01,
+          uBytes.length,
+          ...uBytes,
+          pBytes.length,
+          ...pBytes,
+        ]);
+        await socket.flush();
+        final authResp = await readExact(2);
+        if (authResp[1] != 0x00) {
+          throw Exception('SOCKS5 authentication failed');
+        }
+      }
+      await iterator.cancel();
+    } finally {
+      try {
+        socket.destroy();
+      } catch (_) {}
+    }
+  }
+
   bool get _proxyEnabled => _proxyType == 'socks5';
+
+  bool _applySagerNetUri(String rawInput) {
+    final match = RegExp(r'(socks5h?|socks)://[^\s]+', caseSensitive: false).firstMatch(rawInput.trim());
+    if (match == null) return false;
+    final uri = Uri.tryParse(match.group(0)!);
+    if (uri == null || uri.host.isEmpty) return false;
+
+    String user = '';
+    String pass = '';
+    if (uri.userInfo.isNotEmpty) {
+      final idx = uri.userInfo.indexOf(':');
+      if (idx >= 0) {
+        user = Uri.decodeComponent(uri.userInfo.substring(0, idx));
+        pass = Uri.decodeComponent(uri.userInfo.substring(idx + 1));
+      } else {
+        user = Uri.decodeComponent(uri.userInfo);
+      }
+    }
+    final port = uri.hasPort && uri.port > 0 ? uri.port : 1080;
+    final tag = uri.fragment.isNotEmpty
+        ? Uri.decodeComponent(uri.fragment.replaceAll('+', ' '))
+        : '${uri.host}:$port';
+
+    setState(() {
+      _proxyType = 'socks5';
+      _fallbackUseProxy = true;
+      _proxyHostController.text = uri.host;
+      _proxyPortController.text = port.toString();
+      _proxyUsernameController.text = user;
+      _proxyPasswordController.text = pass;
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(L10n.of(context).socks5_imported(tag)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+    return true;
+  }
+
+  Future<void> _importSagerNetLink() async {
+    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    final clipText = clip?.text ?? '';
+    if (clipText.isNotEmpty && _applySagerNetUri(clipText)) {
+      return;
+    }
+    if (!mounted) return;
+    final controller = TextEditingController(text: clipText.trim());
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(L10n.of(context).import_sagernet_link_title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'socks5://user:pass@127.0.0.1:1080#Name',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (submitted != null && submitted.trim().isNotEmpty) {
+      final ok = _applySagerNetUri(submitted);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).sagernet_link_invalid),
+          ),
+        );
+      }
+    }
+  }
   bool _dualHostEnabled = false;
   final _fallbackHostController = TextEditingController();
   final _fallbackPortController = TextEditingController();
   bool _fallbackUseProxy = true;
   bool _showRouteIndicator = true;
   bool _showVpnIndicator = true;
+  bool _blockVideoThumbOnTunnel = true;
   int _routePingIntervalSec = 5;
   static const List<int> _pingIntervals = [
     1,
@@ -167,6 +318,7 @@ class _NetworkConnectionWizardScreenState
       _fallbackUseProxy = existing.fallbackUseProxy;
       _showRouteIndicator = existing.showRouteIndicator;
       _showVpnIndicator = existing.showVpnIndicator;
+      _blockVideoThumbOnTunnel = existing.blockVideoThumbOnTunnel;
       _routePingIntervalSec =
           _pingIntervals.contains(existing.routePingIntervalSec)
           ? existing.routePingIntervalSec
@@ -715,6 +867,24 @@ class _NetworkConnectionWizardScreenState
       String? secondaryRawErr;
       final swSecondary = Stopwatch()..start();
       try {
+        if (useFallbackProxy) {
+          final pHost = _proxyHostController.text.trim();
+          final pPort = int.tryParse(_proxyPortController.text.trim()) ?? 0;
+          if (pHost.isEmpty || pPort <= 0) {
+            throw Exception('SOCKS5_PROXY_INVALID');
+          }
+          await _verifySocks5ProxyOnly(
+            proxyHost: pHost,
+            proxyPort: pPort,
+            username: _proxyUsernameController.text.trim().isEmpty
+                ? null
+                : _proxyUsernameController.text.trim(),
+            password: _proxyPasswordController.text.isEmpty
+                ? null
+                : _proxyPasswordController.text,
+            timeout: const Duration(seconds: 4),
+          );
+        }
         final secondaryClient = NetworkConnectionsService.buildRemoteClient(
           secondaryConn,
         );
@@ -728,9 +898,16 @@ class _NetworkConnectionWizardScreenState
       } catch (e) {
         swSecondary.stop();
         secondaryRawErr = e.toString();
-        final shortErr = secondaryRawErr.contains('TimeoutException')
-            ? 'Timeout (12s)'
-            : localizeRemoteError(secondaryRawErr, l10n);
+        final String shortErr;
+        if (secondaryRawErr.contains('SOCKS5_AUTH_FAILED')) {
+          shortErr = l10n.socks5_auth_failed;
+        } else if (secondaryRawErr.contains('SOCKS5_PROXY_INVALID')) {
+          shortErr = l10n.socks5_proxy_invalid;
+        } else if (secondaryRawErr.contains('TimeoutException')) {
+          shortErr = 'Timeout (12s)';
+        } else {
+          shortErr = localizeRemoteError(secondaryRawErr, l10n);
+        }
         dualSecondaryStatusText = 'FAIL: $shortErr';
       }
       final proxyTag = useFallbackProxy ? ' [SOCKS5]' : '';
@@ -1026,6 +1203,7 @@ class _NetworkConnectionWizardScreenState
       fallbackUseProxy: _fallbackUseProxy,
       showRouteIndicator: _showRouteIndicator,
       showVpnIndicator: _showVpnIndicator,
+      blockVideoThumbOnTunnel: _blockVideoThumbOnTunnel,
       routePingIntervalSec: _routePingIntervalSec,
       proxyType: _proxyEnabled ? 'socks5' : null,
       proxyHost: _proxyEnabled && _proxyHostController.text.trim().isNotEmpty
@@ -2852,6 +3030,24 @@ class _NetworkConnectionWizardScreenState
                 ),
               ),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: OutlinedButton.icon(
+                  onPressed: _importSagerNetLink,
+                  icon: const Icon(Icons.content_paste_go, size: 16),
+                  label: Text(
+                    L10n.of(context).paste_sagernet_link,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                ),
+              ),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -2886,6 +3082,26 @@ class _NetworkConnectionWizardScreenState
               ),
               subtitle: Text(
                 L10n.of(context).dual_host_vpn_indicator_desc,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _blockVideoThumbOnTunnel,
+              onChanged: (v) => setState(() => _blockVideoThumbOnTunnel = v),
+              title: const Text(
+                '\u0417\u0430\u043f\u0440\u0435\u0442\u0438\u0442\u044c \u0432\u0438\u0434\u0435\u043e-\u043f\u0440\u0435\u0432\u044c\u044e \u0432 \u0442\u0443\u043d\u043d\u0435\u043b\u0435 (SOCKS5)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '\u041d\u0435 \u0441\u043a\u0430\u0447\u0438\u0432\u0430\u0442\u044c \u043e\u0431\u043b\u043e\u0436\u043a\u0438 \u0432\u0438\u0434\u0435\u043e \u0447\u0435\u0440\u0435\u0437 \u0440\u0435\u0437\u0435\u0440\u0432\u043d\u044b\u0439 \u0442\u0443\u043d\u043d\u0435\u043b\u044c',
                 style: TextStyle(
                   fontSize: 11,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),

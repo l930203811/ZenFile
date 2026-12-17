@@ -7375,7 +7375,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "綠色房子 = 區網直連，藍色隧道 = SOCKS5，黃色轉動 = 探測中",
+  "dual_host_route_indicator_desc": "\u9023\u7dda\u72c0\u614b\u6307\u793a\u5668\u986f\u793a\u5728\u5c0e\u89bd\u5217\u5df2\u5efa\u7acb\u7684\u96d9\u7dda\u8def\u9023\u7dda\u5716\u793a\u4e0a - \u7da0\u8272\u623f\u5b50\uff08LAN\uff09\u3001\u85cd\u8272\u96a7\u9053\uff08SOCKS5\uff09\u3001\u9ec3\u8272\u641c\u5c0b\uff08\u7121\u9023\u7dda\uff09\u3002",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -9258,5 +9258,37 @@
   "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
   "ui_category_page_enable": "啟用分類頁",
   "ui_category_page_enable_desc": "關閉後啟動應用直接進入瀏覽頁，且底部導航不顯示分類頁入口",
-  "ui_time_date_off": "關閉（不顯示時間和日期）"
-}
+  "ui_time_date_off": "關閉（不顯示時間和日期）",
+  "cancelling_operation": "正在取消操作…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 已匯入：{tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "匯入 SagerNet / SOCKS5 連結",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "連結格式無效，應為 socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "貼上 SagerNet 連結 (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5：使用者名稱或密碼錯誤",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5：Proxy 位址或連接埠無效",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  }}

@@ -1,3 +1,4 @@
+import 'remote/smart_fallback_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -240,19 +241,34 @@ class MediaThumbnailService {
     bool useRange = false,
     int rangeBytes = 2 * 1024 * 1024,
   }) async {
+    if (client is SmartFallbackRemoteClient &&
+        client.conn.blockVideoThumbOnTunnel &&
+        DualHostRouteTracker.notifierFor(client.conn.id).value == DualHostRouteState.tunnelFallback) {
+      return;
+    }
+    final effectiveRange = rangeBytes > 512 * 1024 ? 1024 * 1024 : rangeBytes;
     await withRemoteThrottle(() async {
       if (useRange) {
         try {
-          await client.downloadRange(remotePath, localPath, 0, rangeBytes);
+          await client.downloadRange(remotePath, localPath, 0, effectiveRange);
         } catch (e) {
           // 部分服务器/客户端不支持 range 下载，回退到完整下载
           debugPrint('downloadRange 失败，回退完整下载: $e');
           await client.downloadFile(remotePath, localPath, (_) {});
         }
       } else {
+        // 非 Range 模式（整文件下载路径）：大文件与隧道流量直接跳过，
+        // 杜绝为一张缩略图下载数十 MB / 数 GB 的完整文件（issue #83 反馈）。
+        if (fileSize > 15 * 1024 * 1024) return;
+        if (client is SmartFallbackRemoteClient &&
+            client.conn.blockVideoThumbOnTunnel &&
+            DualHostRouteTracker.notifierFor(client.conn.id).value ==
+                DualHostRouteState.tunnelFallback) {
+          return;
+        }
         await client.downloadFile(remotePath, localPath, (_) {});
       }
-    }, bytes: useRange ? math.min(fileSize, rangeBytes) : fileSize);
+    }, bytes: useRange ? math.min(fileSize, effectiveRange) : fileSize);
   }
 
   /// 生成远程视频缩略图（统一入口，供列表 / 网格 / 紧凑三种视图复用，避免
@@ -261,10 +277,11 @@ class MediaThumbnailService {
   /// 策略：
   /// 1. 先下载文件头部 [kVideoHeaderBytes]（约 8MB，覆盖 faststart 视频的
   ///    moov 与首帧关键帧），用原生 MediaMetadataRetriever 提取首帧；
-  /// 2. 头部拿不到首帧（通常是 moov 在文件尾部的非 faststart 视频）且文件
-  ///    不超过 [kVideoFullDownloadMaxBytes] 时，完整下载重试一次；
-  /// 3. 播放器正在播放（[beginPlayback] 已调用）或文件过大时放弃完整下载，
-  ///    避免与播放流抢带宽、也避免为一张缩略图下载整部电影。
+  /// 2. 头部拿不到首帧（通常是 moov 在文件尾部的非 faststart 视频）时直接
+  ///    放弃返回 null——不再完整下载兜底（issue #83：.avi/.mkv 会反复触发
+  ///    全量下载整部电影）；调用方回退到占位图标；
+  /// 3. 双线路连接开启「隧道禁用视频缩略图」（[blockVideoThumbOnTunnel]，
+  ///    默认开启）且当前处于 SOCKS5 隧道线路时直接跳过，保护移动流量。
   ///
   /// 返回 JPEG 缩略图字节；失败返回 null（由调用方回退到占位图标）。
   static Future<Uint8List?> generateRemoteVideoThumbnail({
@@ -275,6 +292,12 @@ class MediaThumbnailService {
   }) async {
     final tempDir = await getTempDir();
     final headerPath = p.join(tempDir.path, uniqueTempName(ext));
+    if (client is SmartFallbackRemoteClient &&
+        client.conn.blockVideoThumbOnTunnel &&
+        DualHostRouteTracker.notifierFor(client.conn.id).value ==
+            DualHostRouteState.tunnelFallback) {
+      return null;
+    }
     try {
       // 头部探测（受全局队列 + 带宽令牌桶约束）
       await downloadThumbnailFile(
@@ -291,19 +314,8 @@ class MediaThumbnailService {
       }
 
       // 头部拿不到首帧：通常是 moov 在尾部的非 faststart 视频。
-      if (_playbackActive || fileSize > kVideoFullDownloadMaxBytes) {
-        return null;
-      }
-      try {
-        // 完整下载兜底（只受并发上限约束；带宽由调用方通过队列间接控制）。
-        await withRemoteThrottle(() async {
-          await client.downloadFile(remotePath, headerPath, (_) {});
-        });
-        bytes = await generateVideoThumbnail(headerPath);
-        if (bytes != null && bytes.length > 20) {
-          return bytes;
-        }
-      } catch (_) {}
+      // 不再做完整下载兜底——为一张缩略图下载整部电影不可接受
+      //（issue #83 反馈：.avi/.mkv 反复触发全量下载）。
       return null;
     } finally {
       try {
