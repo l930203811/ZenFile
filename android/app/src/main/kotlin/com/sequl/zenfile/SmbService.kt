@@ -1672,21 +1672,37 @@ class SmbService {
         )
         val localFile = java.io.File(localPath)
         localFile.parentFile?.mkdirs()
+        // 远端文件大小（权威终点）：只查一次，续传校验与「读请求队列上限」都用它。
+        //
+        // 2026-12-17 用户复测根因（几 KB 文件也要等几分钟、速率一路掉到 B/s）：
+        // 旧实现固定把 window 个读请求排满（4~16 个），小文件的越界读整段落在
+        // EOF 之后；路由器类服务端（OpenWrt ksmbd / 轻 NAS）对「超出 EOF 的
+        // READ」常常直接不应答。于是数据早在第一块就写完了（进度停在
+        // 8.5KB/8.5KB），却要逐个等 20s 在途超时把整窗越界读耗尽才收尾，
+        // 期间速度自然一路衰减到 0。知道真实大小后，读请求永远不会越过终点，
+        // 小文件只发 1 笔读请求，写完立即返回。
+        // 查询失败（个别服务端不支持 FileStandardInformation）退回 -1，
+        // 仍按「短读判 EOF」的老逻辑走。
+        val remoteSize: Long = try {
+            file.getFileInformation(FileStandardInformation::class.java).endOfFile
+        } catch (_: Exception) {
+            -1L
+        }
         // 续传校验：远端实际大小 ≥ resumeFrom 才续；否则从 0 截断重下。
         // 本地已有前缀（pipelined 按 offset 连续落盘），append 模式接着写。
         var startOffset = 0L
         var append = false
         if (resumeFrom > 0L) {
-            val remoteSize = try {
-                file.getFileInformation(FileStandardInformation::class.java).endOfFile
-            } catch (_: Exception) {
-                0L
-            }
-            if (resumeFrom <= remoteSize) {
+            if (remoteSize >= resumeFrom) {
                 startOffset = resumeFrom
                 append = true
             }
         }
+        // 未知大小记 -1：>0 时按「已落盘 ≥ 终点」判定完成，而不是靠短读猜 EOF。
+        // 注意必须要求 remoteSize > 0：个别服务端对 FileStandardInformation
+        // 返回空信息（0 而非抛错），若把 0 当终点会直接把文件当「已传完」，
+        // 落盘成 0 字节的假成功文件。0 一律退回「短读判 EOF」的老逻辑。
+        val endOffset = if (remoteSize > 0 && remoteSize >= startOffset) remoteSize else -1L
         val maxRead = entry.connection.getNegotiatedProtocol().getMaxReadSize()
         // 与上传对称：单请求 1MB + window=4，在途数据量仍是 4MB，但请求数从 16 降到 4。
         //
@@ -1708,7 +1724,10 @@ class SmbService {
         val window = if (legacyChunks) 16 else 4
         // append=true 续传（保留本地前缀），false 从头（FileOutputStream 截断）
         val out = java.io.FileOutputStream(localFile, append)
-        val pending = java.util.ArrayDeque<Pair<Future<SMB2ReadResponse>, Long>>()
+        // 每笔在途读同时记住「offset + 请求长度」：终点已知时长度的上限会被
+        // 收敛到剩余字节，判 EOF 不能再拿固定 chunkSize 做比较。
+        val pending =
+            java.util.ArrayDeque<Triple<Future<SMB2ReadResponse>, Long, Int>>()
         val completed = java.util.ArrayDeque<Pair<Long, ByteArray>>()
         var readOffset: Long = startOffset
         var nextOffset: Long = startOffset
@@ -1717,13 +1736,27 @@ class SmbService {
         var eof = false
         transferProgress[sessionId] = startOffset
         try {
-            while (!eof) {
-                while (pending.size < window && !eof) {
-                    pending.add(smbFileReadAsync(file, readOffset, chunkSize) to readOffset)
-                    readOffset += chunkSize
+            while (true) {
+                // 只对「终点之前」的区间发读请求：终点已知时绝不排越界读，
+                // 否则对不应答越界读的服务端会白等满窗 20s 在途超时。
+                while (!eof && pending.size < window) {
+                    val len = if (endOffset >= 0) {
+                        val remaining = endOffset - readOffset
+                        if (remaining <= 0) {
+                            eof = true
+                            break
+                        }
+                        minOf(chunkSize.toLong(), remaining).toInt()
+                    } else {
+                        chunkSize
+                    }
+                    pending.add(
+                        Triple(smbFileReadAsync(file, readOffset, len), readOffset, len)
+                    )
+                    readOffset += len
                 }
                 if (pending.isEmpty()) break
-                val (fut, off) = pending.removeFirst()
+                val (fut, off, reqLen) = pending.removeFirst()
                 val resp: SMB2ReadResponse? = try {
                     awaitPending(sessionId, fut)
                 } catch (e: SMBApiException) {
@@ -1746,15 +1779,34 @@ class SmbService {
                     downloaded += d.size
                     transferProgress[sessionId] = downloaded
                 }
-                // 短读说明已到文件尾（SMB2 READ 仅在 EOF 才返回不足请求长度的数据）
-                if (dataLen < chunkSize) eof = true
+                if (endOffset >= 0) {
+                    // 终点已知：以「已落盘 ≥ 终点」为准，不靠短读猜 EOF
+                    if (nextOffset >= endOffset) eof = true
+                    else if (dataLen < reqLen) {
+                        // 个别固件对大块请求会中途短读（不是 EOF）：丢弃已越界的
+                        // 在途读，从实际落盘偏移重发，避免漏数据/错位。
+                        pending.clear()
+                        readOffset = nextOffset
+                    }
+                } else if (dataLen < reqLen) {
+                    // 短读说明已到文件尾（SMB2 READ 仅在 EOF 才返回不足请求长度的数据）
+                    eof = true
+                }
                 if (isCancelled(sessionId)) { ok = false; break }
             }
-            // 排空剩余在途读，再按 offset 排序写出尾部
+            // 排空剩余在途读，再按 offset 排序写出尾部。
+            //
+            // 已知终点时正常走向是「读完终点内所有块」后自然退出（pending 已空）；
+            // 未知终点（靠短读判 EOF）时，队列里剩的都是 EOF 之后的越界读，
+            // 服务端可能永不应答 —— 因此只给一个很短的收尾预算，绝不按 20s
+            // 在途超时逐个白等（这是「小文件几 KB 也卡几分钟」的直接原因）。
+            val drainDeadline = System.currentTimeMillis() + 2_000L
             while (pending.isNotEmpty()) {
-                val (fut, off) = pending.removeFirst()
+                val (fut, off, _) = pending.removeFirst()
+                val remaining = drainDeadline - System.currentTimeMillis()
+                if (remaining <= 0) continue // 不再等待，交给后台 close 清理
                 try {
-                    val resp = fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    val resp = fut.get(remaining, TimeUnit.MILLISECONDS)
                     val dataLen = resp.getDataLength()
                     if (dataLen > 0) completed.add(off to resp.getData().copyOf(dataLen))
                 } catch (_: Exception) {}
@@ -1763,6 +1815,10 @@ class SmbService {
                 out.write(d)
                 downloaded += d.size
                 transferProgress[sessionId] = downloaded
+            }
+            if (endOffset >= 0 && nextOffset < endOffset) {
+                // 终点已知却没写满：视为传输未完成，交给上层重连+断点续传
+                throw Exception("SMB download incomplete: $nextOffset/$endOffset")
             }
             out.flush()
             return ok && !isCancelled(sessionId)
