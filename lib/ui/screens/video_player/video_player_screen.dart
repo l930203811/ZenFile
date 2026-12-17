@@ -287,6 +287,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void initState() {
     super.initState();
+    // 视频播放器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 始终收起底部 4-tab，避免导航栏与播放器控制条重叠、挤压画面。dispose 复位。
+    ShellNavigator.setChildImmersive(true);
     // 「播放信息」的 Flutter UI 帧统计（见 _onFrameTimings）；dispose 里成对摘除。
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _currentIndex = widget.initialIndex ?? 0;
@@ -2770,13 +2773,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _syncShellImmersive();
   }
 
-  /// 把「本页是否沉浸」上报给壳层：沉浸时整条导航栏一并收起（视频真正铺满屏幕），
-  /// 控制条被唤出后重新显示。
+  /// 把「本页是否沉浸」上报给壳层：视频播放器整页沉浸，导航栏全程收起
+  /// （#110 / 用户 2026-12-17 要求：视频播放器界面不显示导航栏）。
   ///
-  /// 锁定（`_isLocked`）不需要单独上报 —— 两个锁定入口都是「先改 `_isLocked`
-  /// 再调 `_hideControls()`/`_showControls()`」，这里能直接读到新值。
+  /// 因此这里恒为 true，不再随控制条显隐切换 —— 避免控制条唤出时底部 4-tab
+  /// 又冒出来与控制条重叠。锁定时同理。
   void _syncShellImmersive() {
-    ShellNavigator.setChildImmersive(!_controlsVisible || _isLocked);
+    ShellNavigator.setChildImmersive(true);
   }
 
   void _toggleControls() {

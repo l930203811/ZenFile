@@ -219,6 +219,12 @@ class AudioArtworkWidget extends StatefulWidget {
   /// null = 沿用原来的按宽高较小者自适应（横屏/其它布局）。
   final double? maxSize;
 
+  /// 是否让封面横向铺满可用宽度（竖屏单行歌词模式）。
+  /// true 时封面宽度 = 父级可用宽度，高度 = min(可用宽度, maxSize)，
+  /// 配合 BoxFit.cover 居中裁剪，消除左右留白且不压住下方信息区。
+  /// false（默认）= 正方形封面，横屏/沉浸态沿用原逻辑。
+  final bool fillWidth;
+
   const AudioArtworkWidget({
     super.key,
     required this.audioId,
@@ -228,6 +234,7 @@ class AudioArtworkWidget extends StatefulWidget {
     this.onDoubleTap,
     this.onLongPress,
     this.maxSize,
+    this.fillWidth = false,
   });
 
   @override
@@ -370,18 +377,30 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
       builder: (context, constraints) {
         final availW = constraints.maxWidth;
         final availH = constraints.maxHeight;
-        // 取宽高较小者作为基准，确保正方形封面在两个方向都不溢出
-        final base = availW < availH ? availW : availH;
-        final size = base * 0.85;
-        // 竖屏：宽 ~400 → 340；横屏：高 ~400 → 340；高很小时缩小到 200 下限
-        var maxSize = size.clamp(180.0, 360.0);
-        // 单行歌词模式：父级把「视口高 − 歌词槽 − 信息区」作为上限传入，
-        // 防止封面在无界高度约束下恒取 360dp 而溢出、压住标题/歌手行。
-        // 下限 120：极端矮屏也要留出可见封面，同时保证不高于宽度基准。
+        // 高度上限：单行歌词模式下父级把「视口高 − 歌词槽 − 信息区」传入，
+        // 防止封面溢出压住标题/歌手行。下限 120：极端矮屏也留可见封面。
         final cap = widget.maxSize;
+        double heightCap;
         if (cap != null && cap > 0) {
-          maxSize = maxSize < cap ? maxSize : cap;
-          if (maxSize < 120.0) maxSize = 120.0;
+          heightCap = cap < 120.0 ? 120.0 : cap;
+        } else {
+          // 取宽高较小者作为基准（横屏/沉浸态的正方形封面）：高 ~400 → 340。
+          final base = availW < availH ? availW : availH;
+          heightCap = (base * 0.85).clamp(180.0, 360.0);
+        }
+
+        // 铺满模式（竖屏单行歌词）：宽度铺满可用宽度、消除左右留白；高度取
+        // min(可用宽度, 高度上限) 保证不压下方信息区，BoxFit.cover 居中裁剪不变形。
+        // 正方形模式（横屏/沉浸态）：宽高都取高度上限，行为与原来一致。
+        final double artW;
+        final double artH;
+        if (widget.fillWidth && availW.isFinite && availW > 0) {
+          artW = availW;
+          final h = artW < heightCap ? artW : heightCap;
+          artH = h < 120.0 ? 120.0 : h;
+        } else {
+          artW = heightCap;
+          artH = heightCap;
         }
 
         return GestureDetector(
@@ -400,8 +419,8 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
                 ..rotateY(_tiltY),
               alignment: Alignment.center,
               child: Container(
-                width: maxSize,
-                height: maxSize,
+                width: artW,
+                height: artH,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
                   boxShadow: [
@@ -434,12 +453,12 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
                             ? Image.memory(
                                 _artworkBytes!,
                                 fit: BoxFit.cover,
-                                width: maxSize,
-                                height: maxSize,
+                                width: artW,
+                                height: artH,
                                 gaplessPlayback: true,
-                                errorBuilder: (context, error, stackTrace) => _defaultArtworkIcon(maxSize),
+                                errorBuilder: (context, error, stackTrace) => _defaultArtworkIcon(artH),
                               )
-                            : _defaultArtworkIcon(maxSize),
+                            : _defaultArtworkIcon(artH),
                   ),
                 ),
               ),

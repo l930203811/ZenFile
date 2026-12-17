@@ -31,6 +31,7 @@ import '../../../services/audio_visualizer_service.dart';
 import '../../../services/webdav_debug_log.dart';
 import '../../../providers/file_manager_provider.dart';
 import '../../../providers/media_provider.dart';
+import '../../navigation/shell_navigator.dart';
 import '../internal_file_picker_screen.dart';
 import 'audio_artwork_widget.dart';
 import 'audio_waveform_widget.dart';
@@ -297,6 +298,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   @override
   void initState() {
     super.initState();
+    // 音频播放器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 让 HomeScreen 收起底部 4-tab，避免导航栏挤压封面卡片。离开时复位。
+    // 与视频播放器 / 图片查看器的 childImmersive 语义一致。
+    ShellNavigator.setChildImmersive(true);
     WidgetsBinding.instance.addObserver(this);
     final q = _sameSourceQueue(
       widget.allSongs ?? const <SongModel>[],
@@ -1003,6 +1008,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   @override
   void dispose() {
+    // 离开播放页复位壳层沉浸态，否则回到首页后底栏会一直藏着。
+    ShellNavigator.setChildImmersive(false);
     WidgetsBinding.instance.removeObserver(this);
     // 本页即将销毁、不再持有 player ⇒ 撤销登记（**带 player 身份**）。之后通知栏
     // 的「关闭」或换绑其它播放器才可以安全退役它；若还留着登记，player 会被当成
@@ -2700,6 +2707,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     ThemeData theme,
     bool isDark, {
     double? artworkMaxSize,
+    bool fillArtworkWidth = false,
   }) {
     if (_lyricsDisplayMode == 2 || _lyricsDisplayMode == 3) {
       // 沉浸态（模式 3）：歌词铺满整块区域，不带卡片底色与高度上限——
@@ -2761,6 +2769,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           onDoubleTap: _showLyricsPanel,
           onLongPress: _showEqualizerSheet,
           maxSize: artworkMaxSize,
+          fillWidth: fillArtworkWidth,
         ),
         if ((isBuffering || _isWaitingForCache) && widget.isRemote)
           Container(
@@ -4320,6 +4329,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                     isDark,
                                     artworkMaxSize: (viewport.maxHeight - 66)
                                         .clamp(120.0, 360.0),
+                                    // 单行/关闭歌词模式：封面横向铺满可用宽度，
+                                    // 消除左右留白（高度仍受 maxSize 约束防重叠）。
+                                    fillArtworkWidth: true,
                                   ),
                                   _buildSingleLineLyrics(
                                     accent,
