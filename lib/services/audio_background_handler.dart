@@ -401,6 +401,23 @@ class ZenFileAudioHandler extends BaseAudioHandler
       }
     }
 
+    // issue #110：视频进后台瞬间 duration 可能未解析完（MediaItem.duration=null），
+    // 之后文件头解析出真实时长却没有任何地方回写 ⇒ 系统 MediaStyle 进度轴
+    // 一直拿 null/0 总时长，渲染出错乱的进度条 + 白/黑错误方块，点击方块后
+    // 播放状态错乱。这里在 handler 内监听 duration，就绪后回写当前 MediaItem，
+    // 让通知栏进度轴拿到正确终点（音频会话 duration 通常已就绪，此分支自然跳过）。
+    _subs.add(
+      player.stream.duration.listen((d) {
+        if (d <= Duration.zero) return;
+        final item = mediaItem.value;
+        if (item == null) return;
+        // 仅当当前 MediaItem 缺时长时才回写，避免每次 duration 事件都重建通知。
+        if (item.duration != null && item.duration! > Duration.zero) return;
+        mediaItem.add(item.copyWith(duration: d));
+        if (persistAsAudio) _persistCurrentMediaItem();
+      }),
+    );
+
     // Mirror playing state
     _subs.add(
       player.stream.playing.listen((playing) {

@@ -445,6 +445,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             );
             await platform.setProperty('network-timeout', '60');
             await platform.setProperty('cache-secs', '10');
+            // issue #110：音量键调节时「系统音量条 + 应用内音量动画」重复显示。
+            // 应用内的音量反馈由底部 AudioVolumeButton 图标 + 系统音量条提供，
+            // mpv 自带 OSD（osd-level 默认 1）在音量变化时会再画一条 OSD 音量条，
+            // 三者叠加。彻底关掉 mpv OSD，只保留系统与图标两条反馈。
+            // 幂等无副作用：OSD 只影响播放器画面上的 HUD 提示，不影响音量本身。
+            await platform.setProperty('osd-level', '0');
           }
         } catch (e) {
           debugPrint('设置 audio network-timeout 失败: $e');
@@ -1027,6 +1033,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // Let audio keep playing in background — don't dispose player
       // 桌面歌词也应保持显示，不随页面关闭而消失
       // DesktopLyricController 继续运行，独立于 widget 生命周期更新歌词
+      // issue #110：页面关闭后已无播放页内联歌词，解除挂起恢复悬浮窗
+      if (_desktopLyricEnabled) {
+        DesktopLyricController.instance.resumeDisplay();
+      }
       getAudioHandler().setSkipCallback(null);
       // 后台模式：保留均衡器（player 仍在后台播放），不 detach，
       // 否则切后台后 af 被清空、预设失效变回 Flat
@@ -2445,6 +2455,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
+    // issue #110：进入播放页即挂起悬浮窗（开关仍开着，退出/退后台自动恢复）
+    DesktopLyricController.instance.suspendDisplay();
   }
 
   /// 切换桌面歌词悬浮窗开关
@@ -2483,13 +2495,29 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
+    // 用户在播放页内开启：保持挂起，退出播放页 / 退后台后才显示悬浮窗
+    DesktopLyricController.instance.suspendDisplay();
     setState(() => _desktopLyricEnabled = true);
     await PreferencesService.saveDesktopLyricEnabled(true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // issue #110：播放页退到后台（切 App / 锁屏）时恢复桌面歌词悬浮窗——
+    // 播放页已不可见，悬浮窗与内联歌词不再重复。仅在用户开关开着且处于
+    // 挂起态时生效（Controller 内部判断），不影响主动关闭的用户。
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      DesktopLyricController.instance.resumeDisplay();
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
+
+    // 回到前台：播放页重新可见，桌面歌词再次挂起（开关仍保持）
+    if (_desktopLyricEnabled) {
+      DesktopLyricController.instance.suspendDisplay();
+    }
 
     // 从通知栏点击返回前台：同步 UI 与后台播放器的状态
     // （通知栏切歌/暂停后，handler 的 player 状态可能与 UI 显示不一致）
@@ -2546,6 +2574,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 自动重新创建悬浮窗并推送当前歌词，避免「开启后无故消失」。
   Future<void> _syncDesktopLyricState() async {
     if (!mounted) return;
+    // issue #110：播放页可见且开关开着时悬浮窗是「主动挂起」的（isShowing=false
+    // 属预期），不能当成「被系统回收」而重新拉起，否则桌面歌词又和内联歌词重叠。
+    // 挂起态由 Controller 统一维护，这里直接跳过同步。
+    if (_desktopLyricEnabled &&
+        DesktopLyricController.instance.isRunning &&
+        DesktopLyricController.instance.isSuspended) {
+      return;
+    }
     final actuallyShowing = await DesktopLyricService.instance.isShowing();
     if (!mounted) return;
     if (_desktopLyricEnabled && !actuallyShowing) {
@@ -3460,6 +3496,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 全程吞异常：档位应用**绝不能**影响正常播放；诊断日志由服务内部负责。
   void _applyAudioOutputToReusedPlayer(String tag) {
     try {
+      // issue #110：复用后台 player 时也关掉 mpv OSD 音量条（新建分支在
+      // configureBeforeOpen 里已关），两条路径都要覆盖，否则从后台恢复播放后
+      // 「系统音量条 + mpv OSD」又重复出现。
+      final platform = player.platform;
+      if (platform is NativePlayer) {
+        unawaited(platform.setProperty('osd-level', '0').catchError((_) {}));
+      }
       unawaited(
         MpvAudioOutputService.applyToRunningPlayer(
           player,
