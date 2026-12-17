@@ -1450,19 +1450,22 @@ class SmbService {
         // 单调收敛）；取消状态优先，非传输层错误（SMBApiException 协议级）
         // 重试无意义，直接走 streamed 兜底。
         var lastErr: Exception? = null
+        var legacy = false
         for (attempt in 1..3) {
             try {
                 val resumeFrom = if (attempt == 1) 0L
                 else java.io.File(localPath).takeIf { it.exists() }?.length() ?: 0L
                 if (attempt > 1) {
-                    Log.w("SmbService", "SMB download retry #$attempt resumeFrom=$resumeFrom")
+                    Log.w("SmbService", "SMB download retry #$attempt resumeFrom=$resumeFrom legacy=$legacy")
                 }
-                return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom)
+                return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom, legacyChunks = legacy)
             } catch (e: Exception) {
                 lastErr = e
                 if (isCancelled(sessionId)) throw e
                 if (!isTransportFailure(e)) break
                 Log.w("SmbService", "SMB download transport failure (attempt $attempt): ${e.message}")
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试；真断线保持原配置
+                if (rootCauseIsTimeout(e)) legacy = true
                 // 强制重建连接：停滞时 TCP 仍存活，复用旧连接只会继续白等
                 reconnectSession(sessionId, force = true)
             }
@@ -1493,19 +1496,31 @@ class SmbService {
         //
         // 断线自动重连 + 断点续传（与 downloadFile 对称）：TCP 断开（Broken pipe /
         // Connection reset）时重建会话，以 FILE_OPEN_IF 打开远端残留文件查询已写入
-        // 大小，从该偏移继续写。仅重试一次，取消状态优先。
-        return try {
-            uploadFilePipelined(sessionId, localPath, remotePath, 0L)
-        } catch (e: Exception) {
-            if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
-            Log.w("SmbService", "SMB upload transport failure, reconnecting: ${e.message}")
-            reconnectSession(sessionId, force = true)
-            // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
-            uploadFilePipelined(sessionId, localPath, remotePath, -1L)
+        // 大小，从该偏移继续写；在途响应超时（服务器停滞）时降级 64KB 合规块重试。
+        // 最多 3 次尝试，取消状态优先。
+        var lastErr: Exception? = null
+        var legacy = false
+        for (attempt in 1..3) {
+            try {
+                // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
+                val resume = if (attempt == 1) 0L else -1L
+                if (attempt > 1) {
+                    Log.w("SmbService", "SMB upload retry #$attempt legacy=$legacy")
+                }
+                return uploadFilePipelined(sessionId, localPath, remotePath, resume, legacyChunks = legacy)
+            } catch (e: Exception) {
+                lastErr = e
+                if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
+                Log.w("SmbService", "SMB upload transport failure (attempt $attempt): ${e.message}")
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试
+                if (rootCauseIsTimeout(e)) legacy = true
+                reconnectSession(sessionId, force = true)
+            }
         }
+        throw lastErr ?: Exception("SMB upload failed")
     }
 
-    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String, resumeFrom: Long = 0L): Boolean {
+    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String, resumeFrom: Long = 0L, legacyChunks: Boolean = false): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
@@ -1551,14 +1566,19 @@ class SmbService {
         // chunkSize 用 1MB。注意 smbj 0.14.0 的 SMB2MultiCreditPacket
         // 把每条 SMB2 消息钉死 64KB：每个 1MB writeAsync 内部拆成 16 条
         // 64KB 消息（与协商 Large MTU 无关）。
-        val chunkSize = if (maxWrite < 1024 * 1024) maxWrite else 1024 * 1024
+        val chunkSize = if (legacyChunks) 64 * 1024
+                        else if (maxWrite < 1024 * 1024) maxWrite
+                        else 1024 * 1024
         // window=4（4MB 在途 = 64 条 64KB 消息）。
+        // legacyChunks=true（停滞降级模式）：64KB 标准块 × window=16，
+        // 规避 smbj 无 LargeMTU 协商下 >64KB 消息被 ksmbd 类固件拒收的问题
+        // （与 downloadFilePipelined 同因同策，见其注释）。
         // ⚠️ 2026-12-10 终端用户版本级 A/B 实测：本配置（window=4 + copyOf +
         // 2MB 预取）是上传最快版本；当日曾试过 window=6 + 缓冲池 + 4MB 预取，
         // 用户反馈为「负优化」（该 NAS 对在途消息数敏感：历史上 window=16 时
         // 上行被协议开销吞 90%；96 条并发比 64 条再退一档）。禁止盲目加深
         // window；如需再优化，必须提供与已知最优配置的 A/B 对比包。
-        val window = 4
+        val window = if (legacyChunks) 16 else 4
         // RandomAccessFile 而非 InputStream：续传需要 seek 到已写入偏移。
         // 1MB 一块循环读，本地读取开销可忽略。
         val raf = java.io.RandomAccessFile(localFile, "r")
@@ -1605,7 +1625,7 @@ class SmbService {
         }
     }
 
-    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String, resumeFrom: Long = 0L): Boolean {
+    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String, resumeFrom: Long = 0L, legacyChunks: Boolean = false): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
@@ -1643,8 +1663,17 @@ class SmbService {
         // 洪峰，协议开销/重传吞掉带宽，下载速率上不去。放大单请求到 1MB 并把
         // 窗口降到 4，既减少服务端压力，又保持 4MB 在途数据跑满千兆。
         // 若服务器协商的 maxRead 小于 1MB，则按上限收敛（短读 EOF 判断仍成立）。
-        val chunkSize = if (maxRead < 1024 * 1024) maxRead else 1024 * 1024
-        val window = 4
+        //
+        // legacyChunks=true（停滞降级模式）：smbj 不协商 SMB2 LargeMTU
+        // （MULTI_CREDIT 上下文，0.14.0 未实现），>64KB 的单消息对严格校验
+        // 的固件（如 OpenWrt ksmbd：`PDU length(N) exceeded maximum allowed
+        // pdu size(16384)`）是不合规的——请求被静默丢弃后服务器"晾着"所有
+        // 后续请求，表现为传输尾段停滞。降级为 64KB 标准块（单 credit 上限，
+        // 全固件合规）× window=16 并行，保持约 1MB 在途。
+        val chunkSize = if (legacyChunks) 64 * 1024
+                        else if (maxRead < 1024 * 1024) maxRead
+                        else 1024 * 1024
+        val window = if (legacyChunks) 16 else 4
         // append=true 续传（保留本地前缀），false 从头（FileOutputStream 截断）
         val out = java.io.FileOutputStream(localFile, append)
         val pending = java.util.ArrayDeque<Pair<Future<SMB2ReadResponse>, Long>>()
@@ -2137,6 +2166,18 @@ class SmbService {
             ) {
                 return true
             }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    /** 异常链中是否存在在途响应超时（服务器停滞症状，区别于真断线）。 */
+    private fun rootCauseIsTimeout(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            if (cur is java.util.concurrent.TimeoutException) return true
             cur = cur.cause
             depth++
         }
