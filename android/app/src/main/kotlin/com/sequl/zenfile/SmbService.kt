@@ -121,6 +121,18 @@ class SmbService {
         // FILE_ATTRIBUTE_DIRECTORY bit (0x10) used to inspect FileIdBothDirectoryInformation.
         private const val FILE_ATTRIBUTE_DIRECTORY_BIT = 0x10L
 
+        // 流水线传输中每个在途请求等待响应的超时。部分轻 NAS 固件（如路由器
+        // 自带 SMB）在流水线传输后会停止回响应（含 SMB2 CLOSE / 越界读 /
+        // 写确认），smbj 的同步等待默认永不超时 —— 数据其实已全部落盘，
+        // 进度框却卡在 99% 挂死（外部用户实测复现）。60s 与 SoTimeout 对齐。
+        private const val SMB_PENDING_TIMEOUT_MS = 60_000L
+
+        // CLOSE 看门狗线程池：超时后强断连接以解锁挂死的 close()，线程为
+        // 守护线程，不阻止进程退出。
+        private val closeWatchdogExecutor = Executors.newCachedThreadPool { r ->
+            Thread(r).apply { isDaemon = true; name = "smb-close-watchdog" }
+        }
+
         // SMB NTSTATUS codes for "share exists but current credentials can't access it".
         // These are handled in listSharesViaProbing as "accessible but access denied"
         // so the user knows the share is there even if they can't open it.
@@ -1558,7 +1570,7 @@ class SmbService {
                 }
                 if (pending.isEmpty()) break
                 try {
-                    uploaded += pending.removeFirst().get()
+                    uploaded += pending.removeFirst().get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 } catch (e: Exception) {
                     if (isCancelled(sessionId)) { cancelled = true; break }
                     throw e
@@ -1569,7 +1581,7 @@ class SmbService {
             return !cancelled
         } finally {
             try { raf.close() } catch (_: Exception) {}
-            try { file.close() } catch (_: Exception) {}
+            closeWithWatchdog(entry, file)
         }
     }
 
@@ -1632,7 +1644,7 @@ class SmbService {
                 if (pending.isEmpty()) break
                 val (fut, off) = pending.removeFirst()
                 val resp: SMB2ReadResponse? = try {
-                    fut.get()
+                    fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 } catch (e: SMBApiException) {
                     // 读到文件尾（STATUS_END_OF_FILE）时 readAsync 可能抛此异常
                     eof = true
@@ -1661,7 +1673,7 @@ class SmbService {
             while (pending.isNotEmpty()) {
                 val (fut, off) = pending.removeFirst()
                 try {
-                    val resp = fut.get()
+                    val resp = fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                     val dataLen = resp.getDataLength()
                     if (dataLen > 0) completed.add(off to resp.getData().copyOf(dataLen))
                 } catch (_: Exception) {}
@@ -1675,7 +1687,7 @@ class SmbService {
             return ok && !isCancelled(sessionId)
         } finally {
             try { out.close() } catch (_: Exception) {}
-            try { file.close() } catch (_: Exception) {}
+            closeWithWatchdog(entry, file)
             if (!ok) try { localFile.delete() } catch (_: Exception) {}
         }
     }
@@ -1737,7 +1749,7 @@ class SmbService {
                     }
                 }
             } finally {
-                try { file.close() } catch (_: Exception) {}
+                closeWithWatchdog(entry, file)
             }
             success
         } catch (e: Exception) {
@@ -1799,7 +1811,7 @@ class SmbService {
                     }
                 }
             } finally {
-                file.close()
+                closeWithWatchdog(entry, file)
             }
             true
         } catch (e: Exception) {
@@ -1876,7 +1888,7 @@ class SmbService {
                     }
                 }
             } finally {
-                try { file.close() } catch (_: Exception) {}
+                closeWithWatchdog(entry, file)
             }
             // 取消时删除远端残留的半截文件（best-effort，避免留下无法使用的碎片）
             if (cancelled) {
@@ -2030,6 +2042,26 @@ class SmbService {
     }
 
     /**
+     * 带看门狗的远端句柄关闭：部分轻 NAS 固件对流水线传输后的 SMB2 CLOSE
+     * 不回响应（数据已全部落盘，仅收尾确认丢失），smbj 的 close() 同步等待
+     * 响应会永远挂死 —— 表现为「本地文件已完整保存，进度框却卡在 99% 不动」
+     * （外部用户实测：下载 310MB 卡在 99%，取消后刷新文件完整）。
+     * 超时后强制断开连接解锁挂死的 close()；后续操作由 reconnectSession
+     * 自动重建会话（sessionId 不变），Dart 侧无感知。
+     */
+    private fun closeWithWatchdog(entry: SmbSessionEntry, file: File) {
+        val fut = closeWatchdogExecutor.submit(java.lang.Runnable {
+            try { file.close() } catch (_: Throwable) {}
+        })
+        try {
+            fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            Log.w("SmbService", "SMB close() timed out; forcing connection down to unblock")
+            try { entry.connection.close() } catch (_: Throwable) {}
+        } catch (_: Exception) {}
+    }
+
+    /**
      * 判断异常链里是否为传输层断开（TCP 断开 / 读超时 / 连接关闭），而非协议或
      * 路径错误。只有这类错误才值得断线重连 + 断点续传；SMBApiException
      * （STATUS_* 协议级错误，如路径不存在、权限不足）重试也不会成功。
@@ -2043,6 +2075,9 @@ class SmbService {
                 is java.net.SocketException -> return true
                 is java.net.SocketTimeoutException -> return true
                 is java.io.EOFException -> return true
+                // 在途请求等待响应超时（SMB_PENDING_TIMEOUT_MS）：服务器对某条
+                // 请求停止回响应，属于传输层异常，走重连+续传。
+                is java.util.concurrent.TimeoutException -> return true
             }
             val m = cur.message ?: ""
             if (m.contains("Broken pipe", ignoreCase = true) ||
