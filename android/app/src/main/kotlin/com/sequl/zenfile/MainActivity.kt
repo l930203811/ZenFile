@@ -329,6 +329,10 @@ class MainActivity : AudioServiceFragmentActivity() {
     // ⚠️ **绝不能在 dispatchTouchEvent 里直接写文件** —— 那是主线程，
     //    同步写 FUSE 外部存储会**自己制造卡顿**（这正是第七轮修掉的坑）。
     //    所以这里只往内存队列里塞字符串，由独立的写盘线程批量落盘。
+    // 2026-12-17 触摸/按键取证停用（SMB 与输入问题均已闭环，[touch]/[back-key]
+    // 持续落盘 webdav_debug.log 属纯噪音）。需要取证时改回 true 并重装即可。
+    private val touchDiagEnabled = false
+
     private val touchLogQueue = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     private fun startTouchLogger() {
@@ -368,8 +372,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val action = ev.actionMasked
         try {
-            // 只记 down / up / cancel：MOVE 太密集，会把日志冲爆。
-            if (action != MotionEvent.ACTION_MOVE) {
+            if (touchDiagEnabled && action != MotionEvent.ACTION_MOVE) {
                 val name = when (action) {
                     MotionEvent.ACTION_DOWN -> "DOWN"
                     MotionEvent.ACTION_UP -> "UP"
@@ -391,9 +394,9 @@ class MainActivity : AudioServiceFragmentActivity() {
             // 诊断绝不能影响主流程
         }
         val handled = super.dispatchTouchEvent(ev)
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP ||
+        if (touchDiagEnabled && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP ||
             action == MotionEvent.ACTION_CANCEL
-        ) {
+        )) {
             touchLogQueue.add(
                 "[touch] dispatch结果 action=$action handled=$handled " +
                     "wall=${System.currentTimeMillis()}\n"
@@ -403,9 +406,9 @@ class MainActivity : AudioServiceFragmentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK ||
+        if (touchDiagEnabled && (event.keyCode == KeyEvent.KEYCODE_BACK ||
             event.keyCode == KeyEvent.KEYCODE_ESCAPE
-        ) {
+        )) {
             val action = when (event.action) {
                 KeyEvent.ACTION_DOWN -> "DOWN"
                 KeyEvent.ACTION_UP -> "UP"
@@ -422,11 +425,13 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        touchLogQueue.add(
-            "[back] onBackPressed wall=${System.currentTimeMillis()} " +
-                "uptime=${SystemClock.uptimeMillis()}\n" +
-                Thread.currentThread().stackTrace.take(12).joinToString("\n") + "\n"
-        )
+        if (touchDiagEnabled) {
+            touchLogQueue.add(
+                "[back] onBackPressed wall=${System.currentTimeMillis()} " +
+                    "uptime=${SystemClock.uptimeMillis()}\n" +
+                    Thread.currentThread().stackTrace.take(12).joinToString("\n") + "\n"
+            )
+        }
         super.onBackPressed()
     }
 
@@ -513,11 +518,14 @@ class MainActivity : AudioServiceFragmentActivity() {
         // 这里能直接看到「堵在哪个栈帧」）。详见 [startMainThreadWatchdog]。
         startMainThreadWatchdog()
         // 触摸事件取证：只入队，落盘由独立线程做（绝不在主线程写文件）。
-        startTouchLogger()
-        touchLogQueue.add(
-            "[input] 原生输入取证启动 device=${Build.MANUFACTURER}/${Build.MODEL} " +
-                "sdk=${Build.VERSION.SDK_INT} wall=${System.currentTimeMillis()}\n"
-        )
+        // 2026-12-17 停用（touchDiagEnabled=false）：[touch] 日志持续落盘已无必要。
+        if (touchDiagEnabled) {
+            startTouchLogger()
+            touchLogQueue.add(
+                "[input] 原生输入取证启动 device=${Build.MANUFACTURER}/${Build.MODEL} " +
+                    "sdk=${Build.VERSION.SDK_INT} wall=${System.currentTimeMillis()}\n"
+            )
+        }
         try {
             Shizuku.addBinderReceivedListenerSticky {
                 // Binder ready

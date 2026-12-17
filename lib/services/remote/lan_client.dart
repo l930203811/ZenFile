@@ -966,14 +966,16 @@ class LanClient extends RemoteClient {
         '[smb] download OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
       );
     } on TimeoutException {
-      WebdavDebugLog.logAlways(
+      // 2026-12-17 logAlways → log：停滞根因已闭环（降级记忆 + 越界读收敛），
+      // 不再无条件落盘；需要时在应用内开诊断开关即可恢复。
+      WebdavDebugLog.log(
         '[smb] download TIMEOUT(30min) $remotePath ${sw.elapsed.inMilliseconds}ms',
       );
       throw Exception('SMB download timed out');
     } catch (e) {
-      // 传输失败/超时属低频必现现场，logAlways 落盘（不含敏感串），
-      // 便于用户在应用内导出日志定位「卡 99%」类问题
-      WebdavDebugLog.logAlways(
+      // 传输失败/超时诊断：受诊断开关控制（2026-12-17 由 logAlways 降级），
+      // 「卡 99%」类问题需取证时在应用内开启 WebdavDebugLog 开关即可。
+      WebdavDebugLog.log(
         '[smb] download FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
       );
       rethrow;
@@ -1061,12 +1063,12 @@ class LanClient extends RemoteClient {
         '[smb] upload OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
       );
     } on TimeoutException {
-      WebdavDebugLog.logAlways(
+      WebdavDebugLog.log(
         '[smb] upload TIMEOUT $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
       );
       throw Exception('SMB upload timed out');
     } catch (e) {
-      WebdavDebugLog.logAlways(
+      WebdavDebugLog.log(
         '[smb] upload FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
       );
       rethrow;

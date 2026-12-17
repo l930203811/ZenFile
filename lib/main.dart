@@ -28,7 +28,7 @@ import 'services/startup_gate.dart';
 import 'services/webdav_debug_log.dart';
 import 'services/thumb_byte_cache.dart';
 import 'services/ui_stall_watchdog.dart';
-import 'services/tap_latency_probe.dart';
+// import 'services/tap_latency_probe.dart'; // 2026-12-17 探针停用（[tap] 日志关闭），保留代码待取证时恢复
 import 'services/input_trace_messenger.dart';
 import 'services/mpv_audio_output_service.dart';
 import 'services/cache_clean_service.dart';
@@ -118,7 +118,9 @@ void main() {
 
       // 点击延迟取证探针（2026-11-27）：区分「点击被吞」与「点击迟到」。
       // 只监听指针事件与帧耗时，开销可忽略；日志走 logAlways，正式版也能取到。
-      TapLatencyProbe.start();
+      // 2026-12-17 关闭：SMB 卡顿问题已闭环，[tap]/[mem] 持续落盘 webdav_debug.log
+      // 属纯噪音；需要取证时手动恢复本调用即可（探针代码保留）。
+      // TapLatencyProbe.start();
 
       // 捕获 Flutter 框架错误，防止 release 模式闪退
       FlutterError.onError = (FlutterErrorDetails details) {
@@ -956,7 +958,9 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     }
     _lastMemoryReliefAt = now;
     final summary = _relieveMemoryPressure('system-low-memory');
-    WebdavDebugLog.logAlways('[mem] $summary');
+    // 2026-12-17 logAlways → log：内存释放动作保留，落盘改为受诊断开关控制
+    //（此前无条件写 [mem] 行，SMB 问题闭环后不再需要常开取证）。
+    WebdavDebugLog.log('[mem] $summary');
   }
 
   @override
