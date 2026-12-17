@@ -25,7 +25,9 @@ class SpecialThanksScreen extends StatelessWidget {
   /// 建议者；'LorianL98' 起三位为 issue #83 反馈与双路由补丁贡献者；
   /// '哈哈哈哈' 报告压缩包解压/压缩中取消导致黑屏（v3.9.4 修复）；
   /// 'ONonameO' 为 issue #109「图片查看器无缝纵向连续浏览」建议者（v3.9.5 实现）；
-  /// 末位为 issue #110 反馈者（文件选择器搜索 / 排序 / 分类筛选、音频内嵌封面背景等）。
+  /// '8997582v-coder' 为 issue #110 反馈者（文件选择器搜索 / 排序 / 分类筛选、
+  /// 音频内嵌封面背景等）；'AhmedHassan8080' 为 issue #114–#117 反馈者
+  /// （rmvb 直开、网格缩略图等，v3.9.6）；'z—z' 为网格视图与中文排序反馈者。
   static const List<String> _feedback = [
     '𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮',
     '越界',
@@ -58,6 +60,10 @@ class SpecialThanksScreen extends StatelessWidget {
     'ONonameO',
     // issue #110：反馈文件选择器支持搜索、音频播放页用内嵌封面做背景等。
     '8997582v-coder',
+    // issue #114–#117：反馈 rmvb 直接打开、网格缩略图偏小等（v3.9.6）。
+    'AhmedHassan8080',
+    // 反馈网格视图图标与中文排序（v3.9.6）。
+    'z—z',
   ];
 
   /// 为本应用设计图标的用户（昵称原文照录，**不翻译**）。

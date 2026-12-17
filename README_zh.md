@@ -125,7 +125,7 @@ ZenFile 站在以下优秀开源项目的肩膀上（排名不分先后）：
 
 ### 建议与反馈
 
-感谢所有为 ZenFile 提出宝贵建议与问题反馈的用户 —— 应用内：𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮、越界、YC影尘、猕猴桃、大手拉小手、小熊猫[自重率0%]、SAS、Dr. Homi J. Bhabha、sky、Aps、Oxlne、Jankst、斯卡里茨的守护者；GitHub：[KamrulShahed](https://github.com/KamrulShahed)、[0xlne](https://github.com/0xlne)、[SASlobby93](https://github.com/SASlobby93)、[aand1015](https://github.com/aand1015)、[LorianL98](https://github.com/LorianL98)、[qwertti123](https://github.com/qwertti123)、[zhnfe](https://github.com/zhnfe)。
+感谢所有为 ZenFile 提出宝贵建议与问题反馈的用户 —— 应用内：𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮、越界、YC影尘、猕猴桃、大手拉小手、小熊猫[自重率0%]、SAS、Dr. Homi J. Bhabha、sky、Aps、Oxlne、Jankst、斯卡里茨的守护者、吧唧你一口、哈哈哈哈、z—z；GitHub：[KamrulShahed](https://github.com/KamrulShahed)、[0xlne](https://github.com/0xlne)、[SASlobby93](https://github.com/SASlobby93)、[aand1015](https://github.com/aand1015)、[LorianL98](https://github.com/LorianL98)、[qwertti123](https://github.com/qwertti123)、[zhnfe](https://github.com/zhnfe)、[ninosandzak](https://github.com/ninosandzak)、[Rorschach1010](https://github.com/Rorschach1010)、[Luke040189](https://github.com/Luke040189)、[iouriglebmobile-sys](https://github.com/iouriglebmobile-sys)、[ONonameO](https://github.com/ONonameO)、[8997582v-coder](https://github.com/8997582v-coder)、[AhmedHassan8080](https://github.com/AhmedHassan8080)。
 
 每一条反馈都让 ZenFile 变得更好 —— 欢迎继续通过 [Issues](https://github.com/l930203811/ZenFile/issues) 提出建议！
 
