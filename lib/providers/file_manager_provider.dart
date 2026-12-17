@@ -16151,7 +16151,11 @@ class FileManagerProvider extends ChangeNotifier {
       return true;
     }
 
-    if (mimeType.startsWith('video/')) {
+    // GitHub issue #114：.rmvb/.rm 等 RealMedia 格式 MIME 嗅探常返回空或
+    // application/*，单看 mimeType 会漏判并弹「选择文件类型」。用扩展名兜底，
+    // 与下方播放列表收集的 `|| FileUtils.isVideo` 判定保持一致（isVideo 已含
+    // .rmvb/.rm）。解码是否可行由播放器自身决定，这里只保证「按视频直接打开」。
+    if (mimeType.startsWith('video/') || FileUtils.isVideo(realName ?? path)) {
       if (!context.mounted) return true;
       final folderVideoItems = includeSiblingPlaylist
           ? activeTab.currentFiles

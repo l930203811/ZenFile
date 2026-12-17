@@ -61,6 +61,11 @@ class FileGridItem extends StatelessWidget {
     final theme = Theme.of(context);
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
+    // GitHub issue #116：网格缩略图框原为 48dp 见方，媒体缩略图/类型图标偏小。
+    // 放大到 64dp（4/3 倍），并把传给缩略图组件的 iconScale 同比放大，
+    // 让无缩略图时的类型图标也跟着填满新框，避免「框变大、图标反而显小」。
+    final thumbBoxSize = 64 * iconScale;
+    final thumbIconScale = iconScale * (64 / 48);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
     final hideActionMenu =
@@ -139,8 +144,8 @@ class FileGridItem extends StatelessWidget {
                                     ),
                                   ),
                                 Container(
-                                  width: 48 * iconScale,
-                                  height: 48 * iconScale,
+                                  width: thumbBoxSize,
+                                  height: thumbBoxSize,
                                   decoration: BoxDecoration(
                                     color: isSelected
                                         ? theme.colorScheme.primary
@@ -151,7 +156,7 @@ class FileGridItem extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(16),
                                     child: _MediaThumbnail(
                                       file: file,
-                                      iconScale: iconScale,
+                                      iconScale: thumbIconScale,
                                       isSelected: isSelected,
                                       iconColor: iconColor,
                                       connection: connection,
@@ -178,7 +183,7 @@ class FileGridItem extends StatelessWidget {
                               size: file.size,
                               modifiedMs: file.modified.millisecondsSinceEpoch,
                               scale: iconScale,
-                              maxWidth: 48 * iconScale,
+                              maxWidth: thumbBoxSize,
                             ),
                           ],
                         ],
