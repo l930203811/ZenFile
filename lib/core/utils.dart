@@ -344,14 +344,14 @@ class FileUtils {
 
   // ---- 网格视图图标/缩略图框统一口径（GitHub issue #116）----
   // 文件夹（FolderGridItem）与文件缩略图（FileGridItem）必须共用同一尺寸，
-  // 否则同一网格里一个 48dp、一个 64dp 会明显参差。原先两者各写各的常量，
-  // 这里集中为单一真源：基准 76dp（原缩略图 64 / 文件夹 48 都偏小），随
-  // 「查看和排序 → 图标大小」滑块 iconScale 等比缩放。
-  /// 网格项图标框边长（dp）。
-  static double gridIconBoxSize(double iconScale) => 76.0 * iconScale;
+  // 否则同一网格里参差不齐。宽度铺满卡片（double.infinity，随格宽自适应），
+  // 高度统一由这里给出并收窄（原 76dp → 64dp），把纵向空间让给下方的
+  // 文件名与日期；仍随「查看和排序 → 图标大小」滑块 iconScale 等比缩放。
+  /// 网格项图标/缩略图框高度（dp）。宽度铺满卡片内宽。
+  static double gridIconBoxHeight(double iconScale) => 64.0 * iconScale;
 
-  /// 框内图标相对 28dp 基准的放大系数：保持图标在放大后的框里占比不变
-  /// （原 28dp 图标放在 48dp 框里约占 58%，框放大到 76dp 后需同比放大）。
+  /// 框内图标相对 28dp 基准的放大系数（≈1.58×）：宽扁框里图标保持
+  /// 上轮放大量级，视觉饱满不显小。
   static double gridIconScale(double iconScale) => iconScale * (76.0 / 48.0);
 
   static bool isVideo(String path) {

@@ -55,9 +55,9 @@ class FolderGridItem extends StatelessWidget {
           (p.enableFolderHighlight && p.highlightedPaths.contains(folder.path)),
     );
 
-    // GitHub issue #116：与 FileGridItem 共用统一图标框口径，缩略图与文件夹图标一样大；
-    // 框内图标同步放大填满新框。
-    final thumbBoxSize = FileUtils.gridIconBoxSize(iconScale);
+    // GitHub issue #116：与 FileGridItem 共用统一图标框口径；宽度铺满卡片、
+    // 高度收窄，缩略图与文件夹图标一致，并给下方文件名留出更多空间。
+    final thumbBoxHeight = FileUtils.gridIconBoxHeight(iconScale);
     final thumbIconScale = FileUtils.gridIconScale(iconScale);
 
     final child = Card(
@@ -116,8 +116,8 @@ class FolderGridItem extends StatelessWidget {
                                 ),
                               ),
                             Container(
-                              width: thumbBoxSize,
-                              height: thumbBoxSize,
+                              width: double.infinity,
+                              height: thumbBoxHeight,
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? theme.colorScheme.primary

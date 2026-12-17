@@ -61,9 +61,9 @@ class FileGridItem extends StatelessWidget {
     final theme = Theme.of(context);
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
-    // GitHub issue #116：网格图标/缩略图框与文件夹共用 FileUtils 统一口径，
-    // 两者一样大且比原来更大；框内图标同比放大填满新框。
-    final thumbBoxSize = FileUtils.gridIconBoxSize(iconScale);
+    // GitHub issue #116：网格图标/缩略图框与文件夹共用 FileUtils 统一口径；
+    // 宽度铺满卡片、高度收窄，给下方文件名/日期留出更多空间。
+    final thumbBoxHeight = FileUtils.gridIconBoxHeight(iconScale);
     final thumbIconScale = FileUtils.gridIconScale(iconScale);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
@@ -143,8 +143,8 @@ class FileGridItem extends StatelessWidget {
                                     ),
                                   ),
                                 Container(
-                                  width: thumbBoxSize,
-                                  height: thumbBoxSize,
+                                  width: double.infinity,
+                                  height: thumbBoxHeight,
                                   decoration: BoxDecoration(
                                     color: isSelected
                                         ? theme.colorScheme.primary
@@ -182,7 +182,7 @@ class FileGridItem extends StatelessWidget {
                               size: file.size,
                               modifiedMs: file.modified.millisecondsSinceEpoch,
                               scale: iconScale,
-                              maxWidth: thumbBoxSize,
+                              maxWidth: double.infinity,
                             ),
                           ],
                         ],
