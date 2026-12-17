@@ -101,7 +101,9 @@ class FileGridItem extends StatelessWidget {
         child: Stack(
           children: [
             Align(
-              alignment: Alignment.center,
+              // GitHub issue #116：图标框固定靠卡片顶部，与内容长短无关，
+              // 避免标题短的项居中、标题长的项靠顶而参差不齐。
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
                 child: Padding(
