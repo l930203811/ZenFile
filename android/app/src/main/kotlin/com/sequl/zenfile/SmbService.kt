@@ -122,10 +122,15 @@ class SmbService {
         private const val FILE_ATTRIBUTE_DIRECTORY_BIT = 0x10L
 
         // 流水线传输中每个在途请求等待响应的超时。部分轻 NAS 固件（如路由器
-        // 自带 SMB）在流水线传输后会停止回响应（含 SMB2 CLOSE / 越界读 /
-        // 写确认），smbj 的同步等待默认永不超时 —— 数据其实已全部落盘，
-        // 进度框却卡在 99% 挂死（外部用户实测复现）。60s 与 SoTimeout 对齐。
-        private const val SMB_PENDING_TIMEOUT_MS = 60_000L
+        // 自带 SMB）在传输尾段停止回响应（含 SMB2 CLOSE / 读响应 / 写确认），
+        // smbj 的同步等待默认永不超时 —— 数据其实已全部落盘，进度框却卡在
+        // 99% 挂死（外部用户实测复现）。
+        // 2026-12-17 用户复测：60s 检测仍让每次停滞白等 1 分钟，降到 20s 加快
+        // 进入重连+续传恢复链路（LAN 单笔 1MB 读取正常 <1s，20s 余量充足）。
+        private const val SMB_PENDING_TIMEOUT_MS = 20_000L
+
+        // CLOSE 看门狗专用超时（比在途请求宽裕：close 已后台化，不阻塞返回）。
+        private const val SMB_CLOSE_WATCHDOG_MS = 60_000L
 
         // CLOSE 看门狗线程池：超时后强断连接以解锁挂死的 close()，线程为
         // 守护线程，不阻止进程退出。
@@ -1438,26 +1443,41 @@ class SmbService {
 
     fun downloadFile(sessionId: String, remotePath: String, localPath: String): Boolean {
         // 断线自动重连 + 断点续传（用户反馈：大文件传输中连接断开报 Broken pipe，
-        // 数 GB 从头重来）。TCP 断开（SocketException/TransportException）时重建
-        // 会话并从本地已下载字节数续传；仅重试一次，取消状态优先。其余错误走
-        // 原有的 streamed 兜底。
-        try {
+        // 数 GB 从头重来）。传输层失败（SocketException / TransportException /
+        // 在途响应超时）时重建会话并从本地已下载字节数续传。
+        // 2026-12-17：路由器轻 NAS 在传输尾段可能反复停滞（暂停响应刷盘），
+        // 重试 1 次不够 —— 改为最多 3 次尝试（每次从更高的已落盘偏移续传，
+        // 单调收敛）；取消状态优先，非传输层错误（SMBApiException 协议级）
+        // 重试无意义，直接走 streamed 兜底。
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
             try {
-                return downloadFilePipelined(sessionId, remotePath, localPath, 0L)
+                val resumeFrom = if (attempt == 1) 0L
+                else java.io.File(localPath).takeIf { it.exists() }?.length() ?: 0L
+                if (attempt > 1) {
+                    Log.w("SmbService", "SMB download retry #$attempt resumeFrom=$resumeFrom")
+                }
+                return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom)
             } catch (e: Exception) {
+                lastErr = e
                 if (isCancelled(sessionId)) throw e
-                if (!isTransportFailure(e)) throw e
-                Log.w("SmbService", "SMB download transport failure, reconnecting: ${e.message}")
-                reconnectSession(sessionId)
+                if (!isTransportFailure(e)) break
+                Log.w("SmbService", "SMB download transport failure (attempt $attempt): ${e.message}")
+                // 强制重建连接：停滞时 TCP 仍存活，复用旧连接只会继续白等
+                reconnectSession(sessionId, force = true)
             }
-            val partial = java.io.File(localPath)
-            val resumeFrom = if (partial.exists()) partial.length() else 0L
-            return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom)
-        } catch (e: Exception) {
-            Log.w("SmbService", "pipelined SMB download failed, fallback to streamed: ${e.message}")
-            // 流式兜底前尽力重连一次（会话已死时 streamed 同样会失败，这里只是给它机会）
-            try { reconnectSession(sessionId) } catch (_: Throwable) {}
+        }
+        // 流式兜底前尽力重连一次（会话已死时 streamed 同样会失败，这里只是给它机会）
+        try { reconnectSession(sessionId, force = true) } catch (_: Throwable) {}
+        try {
             return downloadFileStreamed(sessionId, remotePath, localPath)
+        } catch (e: Exception) {
+            Log.w("SmbService", "streamed SMB download also failed: ${e.message}")
+            // 保留首因 + 各次尝试信息，方便应用内诊断日志定位停滞环节
+            throw Exception(
+                "SMB download failed after retries: last=${e.message}, first=${lastErr?.message}",
+                e
+            )
         }
     }
 
@@ -1479,7 +1499,7 @@ class SmbService {
         } catch (e: Exception) {
             if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
             Log.w("SmbService", "SMB upload transport failure, reconnecting: ${e.message}")
-            reconnectSession(sessionId)
+            reconnectSession(sessionId, force = true)
             // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
             uploadFilePipelined(sessionId, localPath, remotePath, -1L)
         }
@@ -2025,13 +2045,17 @@ class SmbService {
      * 原地替换 entry（sessionId 不变，Dart 侧无感知），并清空 share 缓存
      * （旧 tree connect 已随连接失效）。synchronized(entry) 串行化并发重连。
      */
-    private fun reconnectSession(sessionId: String) {
+    private fun reconnectSession(sessionId: String, force: Boolean = false) {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         synchronized(entry) {
             val conn = entry.connection
             val alive = try { conn.isConnected } catch (_: Throwable) { false }
-            if (alive) return
-            Log.w("SmbService", "Reconnecting SMB session to ${entry.host}:${entry.port}")
+            // force=true：调用方检测到服务器停滞（在途响应超时）——此时 TCP 往往
+            // 仍然存活（isConnected=true），但旧连接已被服务器"晾住"，必须强制
+            // 重建；否则重试会继续复用卡住的连接，一次又一次白等到超时
+            // （2026-12-17 用户实测：轻 NAS 尾段停滞，同连接重试始终无效）。
+            if (alive && !force) return
+            Log.w("SmbService", "Reconnecting SMB session (force=$force) to ${entry.host}:${entry.port}")
             try { conn.close() } catch (_: Throwable) {}
             val fresh = entry.client.connect(entry.host, entry.port)
             val session = fresh.authenticate(entry.auth)
@@ -2054,7 +2078,7 @@ class SmbService {
             try { file.close() } catch (_: Throwable) {}
         })
         try {
-            fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            fut.get(SMB_CLOSE_WATCHDOG_MS, TimeUnit.MILLISECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
             Log.w("SmbService", "SMB close() timed out; forcing connection down to unblock")
             try { entry.connection.close() } catch (_: Throwable) {}
@@ -2104,7 +2128,12 @@ class SmbService {
                 m.contains("connection is closed", ignoreCase = true) ||
                 m.contains("transport is closed", ignoreCase = true) ||
                 m.contains("session is no longer valid", ignoreCase = true) ||
-                m.contains("Failed to send", ignoreCase = true)
+                m.contains("Failed to send", ignoreCase = true) ||
+                // smbj 在服务器停止发放 SMB2 credits 时抛 SMBRuntimeException
+                // （"waiting for N credits to be available"）——服务器停滞症状，
+                // 与在途超时同类，值得走重连+续传。
+                (cur is com.hierynomus.smbj.common.SMBRuntimeException &&
+                    m.contains("credit", ignoreCase = true))
             ) {
                 return true
             }

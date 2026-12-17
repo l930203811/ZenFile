@@ -935,6 +935,10 @@ class LanClient extends RemoteClient {
       }
     }
 
+    // 传输耗时与停滞诊断：配合原生层「重连+续传」日志定位「卡 99%」类问题
+    final sw = Stopwatch()..start();
+    WebdavDebugLog.log('[smb] download start $remotePath (size=$totalSize)');
+
     // Poll progress until the download completes.
     Timer? progressTimer;
     if (totalSize > 0) {
@@ -958,8 +962,21 @@ class LanClient extends RemoteClient {
         throw Exception('SMB download returned false');
       }
       onProgress(1.0);
+      WebdavDebugLog.log(
+        '[smb] download OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
     } on TimeoutException {
+      WebdavDebugLog.logAlways(
+        '[smb] download TIMEOUT(30min) $remotePath ${sw.elapsed.inMilliseconds}ms',
+      );
       throw Exception('SMB download timed out');
+    } catch (e) {
+      // 传输失败/超时属低频必现现场，logAlways 落盘（不含敏感串），
+      // 便于用户在应用内导出日志定位「卡 99%」类问题
+      WebdavDebugLog.logAlways(
+        '[smb] download FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
+      );
+      rethrow;
     } finally {
       progressTimer?.cancel();
     }
@@ -1009,6 +1026,9 @@ class LanClient extends RemoteClient {
       'remotePath': _normalizePath(remotePath),
     });
 
+    final sw = Stopwatch()..start();
+    WebdavDebugLog.log('[smb] upload start $remotePath (size=$totalSize)');
+
     // 轮询「原生侧维护的上传字节计数」来显示进度。
     // 注意：不要在此轮询 getFileSize(remotePath) —— 它会与正在进行的上传
     // 争用同一个 smbj 会话，可能阻塞/死锁会话导致上传 future 永不返回（卡在 100%）。
@@ -1037,8 +1057,19 @@ class LanClient extends RemoteClient {
         throw Exception('SMB upload returned false');
       }
       onProgress(1.0);
+      WebdavDebugLog.log(
+        '[smb] upload OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
     } on TimeoutException {
+      WebdavDebugLog.logAlways(
+        '[smb] upload TIMEOUT $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
       throw Exception('SMB upload timed out');
+    } catch (e) {
+      WebdavDebugLog.logAlways(
+        '[smb] upload FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
+      );
+      rethrow;
     } finally {
       progressTimer?.cancel();
     }
