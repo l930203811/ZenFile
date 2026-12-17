@@ -1687,7 +1687,7 @@ class SmbService {
             return ok && !isCancelled(sessionId)
         } finally {
             try { out.close() } catch (_: Exception) {}
-            closeWithWatchdog(entry, file)
+            closeInBackground(entry, file)
             if (!ok) try { localFile.delete() } catch (_: Exception) {}
         }
     }
@@ -1749,7 +1749,7 @@ class SmbService {
                     }
                 }
             } finally {
-                closeWithWatchdog(entry, file)
+                closeInBackground(entry, file)
             }
             success
         } catch (e: Exception) {
@@ -1811,7 +1811,7 @@ class SmbService {
                     }
                 }
             } finally {
-                closeWithWatchdog(entry, file)
+                closeInBackground(entry, file)
             }
             true
         } catch (e: Exception) {
@@ -2059,6 +2059,24 @@ class SmbService {
             Log.w("SmbService", "SMB close() timed out; forcing connection down to unblock")
             try { entry.connection.close() } catch (_: Throwable) {}
         } catch (_: Exception) {}
+    }
+
+    /**
+     * 下载收尾专用：后台线程执行 close + 看门狗，不阻塞「传输完成」的返回。
+     *
+     * 下载场景下数据已全部写入本地文件（TCP 已确认收齐全部字节），远端
+     * SMB2 CLOSE 响应只是协议清理，与本地文件完整性无关。部分轻 NAS 固件
+     * （路由器一体机等）在流水线传输结束后长时间不回 CLOSE，同步等待会让
+     * 进度框卡在 99% 直到看门狗超时才关闭（终端用户实测 48MB 卡约 1 分钟）。
+     *
+     * 超时后 closeWithWatchdog 会自行强断连接解锁；若后续操作恰好赶上
+     * 连接被断，走既有的重连+续传链路，无一致性风险。
+     * 上传不使用此函数：上传必须等 CLOSE 确认服务器已把数据落盘。
+     */
+    private fun closeInBackground(entry: SmbSessionEntry, file: File) {
+        Thread {
+            try { closeWithWatchdog(entry, file) } catch (_: Throwable) {}
+        }.apply { isDaemon = true; name = "smb-close-bg" }.start()
     }
 
     /**

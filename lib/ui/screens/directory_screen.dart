@@ -1533,11 +1533,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       case 'favorite':
         final currentPath = provider.currentPath;
         final isRemote = provider.currIsRemote;
-        // 根目录 basename 为空：远程根优先预填已保存的远程客户端名称，
-        // 避免编辑器名称栏为空/显示内部路径；本地根回退完整路径当名称。
+        // 根目录 basename 为空或 "/"（path 包对 basename('/') 返回 '/' 本身）：
+        // 远程根优先预填已保存的远程客户端名称，避免编辑器名称栏显示内部路径 "/"；
+        // 本地根回退完整路径当名称。
         final connName = provider.activeTab.remoteConnection?.name;
-        final name = p.posix.basename(currentPath).isNotEmpty
-            ? p.posix.basename(currentPath)
+        final baseName = p.posix.basename(currentPath);
+        final name = baseName.isNotEmpty && baseName != '/'
+            ? baseName
             : (isRemote && connName != null && connName.isNotEmpty
                   ? connName
                   : currentPath);
