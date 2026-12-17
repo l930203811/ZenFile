@@ -105,11 +105,21 @@ class SmbService {
         // 「连上了但看不到内容」，我们拿不到任何现场。这里把整轮枚举过程串成
         // 一段可读文本，由 Dart 侧落盘 / 随反馈附件上传。
         @Volatile var lastShareEnumDiag: String? = null,
-        @Volatile var shareEnumFailed: Boolean = false
+        @Volatile var shareEnumFailed: Boolean = false,
+        // 传输降级记忆（2026-12-17）：一旦检测到服务器拒收 >64KB 大块（在途
+        // 响应超时根因，如 OpenWrt ksmbd 无 LargeMTU），本会话后续所有传输
+        // 直接用 64KB 合规块起步。否则每个新文件（哪怕几 KB）都先撞一次
+        // 「大块被拒 → 白等 20s 在途超时 → force 重连」的完整循环，体感是
+        // 速率掉到 B 级、小文件也要等几分钟。reconnectSession 原地替换
+        // connection/session 时 entry 对象保留，标记自然跨重连存活。
+        @Volatile var legacyChunks: Boolean = false
     )
 
     private val sessions = ConcurrentHashMap<String, SmbSessionEntry>()
     private val cancelFlags = ConcurrentHashMap<String, Boolean>()
+    // 按主机记录降级状态（应用内重连/重连候选链会新建 sessionId，会话级
+    // 记忆会丢失）：同一主机只需学一次「拒收大 PDU」，后续会话直接合规起步。
+    private val legacyHosts = ConcurrentHashMap<String, Boolean>()
     // 记录每个会话当前「上传」已写入的字节数，供 Dart 侧安全轮询进度。
     // 关键：避免像之前那样并发调用原生 getFileSize（与上传共用同一 smbj 会话），
     // 否则会阻塞/死锁会话导致上传 future 永不返回（进度卡在 100%）。
@@ -1450,8 +1460,15 @@ class SmbService {
         // 单调收敛）；取消状态优先，非传输层错误（SMBApiException 协议级）
         // 重试无意义，直接走 streamed 兜底。
         var lastErr: Exception? = null
-        var legacy = false
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        val hostKey = "${entry.host}:${entry.port}"
+        // 降级记忆起步：本会话或本主机此前已确认「拒收大 PDU」时，直接用
+        // 64KB 合规块传输，不再每个文件都先撞一次 20s 停滞超时（2026-12-17
+        // 用户复测：几 KB 的文件也要等几分钟，速率掉到 B 级）。
+        var legacy = entry.legacyChunks || (legacyHosts[hostKey] ?: false)
         for (attempt in 1..3) {
+            // 取消检查前移：重连/重试都别在已取消的传输上继续空耗
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
             try {
                 val resumeFrom = if (attempt == 1) 0L
                 else java.io.File(localPath).takeIf { it.exists() }?.length() ?: 0L
@@ -1464,8 +1481,13 @@ class SmbService {
                 if (isCancelled(sessionId)) throw e
                 if (!isTransportFailure(e)) break
                 Log.w("SmbService", "SMB download transport failure (attempt $attempt): ${e.message}")
-                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试；真断线保持原配置
-                if (rootCauseIsTimeout(e)) legacy = true
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试；真断线保持原配置。
+                // 同时写入会话/主机记忆，后续传输不再交这笔「学费」
+                if (rootCauseIsTimeout(e) && !legacy) {
+                    legacy = true
+                    entry.legacyChunks = true
+                    legacyHosts[hostKey] = true
+                }
                 // 强制重建连接：停滞时 TCP 仍存活，复用旧连接只会继续白等
                 reconnectSession(sessionId, force = true)
             }
@@ -1499,8 +1521,13 @@ class SmbService {
         // 大小，从该偏移继续写；在途响应超时（服务器停滞）时降级 64KB 合规块重试。
         // 最多 3 次尝试，取消状态优先。
         var lastErr: Exception? = null
-        var legacy = false
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        val hostKey = "${entry.host}:${entry.port}"
+        // 降级记忆起步（与 downloadFile 对称）：已知拒收大 PDU 的主机直接
+        // 64KB 合规块上传，避免每个文件首试大块白等 20s
+        var legacy = entry.legacyChunks || (legacyHosts[hostKey] ?: false)
         for (attempt in 1..3) {
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
             try {
                 // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
                 val resume = if (attempt == 1) 0L else -1L
@@ -1512,8 +1539,13 @@ class SmbService {
                 lastErr = e
                 if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
                 Log.w("SmbService", "SMB upload transport failure (attempt $attempt): ${e.message}")
-                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试
-                if (rootCauseIsTimeout(e)) legacy = true
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试，
+                // 并写入会话/主机记忆，后续传输不再重交学费
+                if (rootCauseIsTimeout(e) && !legacy) {
+                    legacy = true
+                    entry.legacyChunks = true
+                    legacyHosts[hostKey] = true
+                }
                 reconnectSession(sessionId, force = true)
             }
         }
@@ -1610,7 +1642,7 @@ class SmbService {
                 }
                 if (pending.isEmpty()) break
                 try {
-                    uploaded += pending.removeFirst().get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    uploaded += awaitPending(sessionId, pending.removeFirst())
                 } catch (e: Exception) {
                     if (isCancelled(sessionId)) { cancelled = true; break }
                     throw e
@@ -1693,7 +1725,7 @@ class SmbService {
                 if (pending.isEmpty()) break
                 val (fut, off) = pending.removeFirst()
                 val resp: SMB2ReadResponse? = try {
-                    fut.get(SMB_PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    awaitPending(sessionId, fut)
                 } catch (e: SMBApiException) {
                     // 读到文件尾（STATUS_END_OF_FILE）时 readAsync 可能抛此异常
                     eof = true
@@ -2130,6 +2162,28 @@ class SmbService {
         Thread {
             try { closeWithWatchdog(entry, file) } catch (_: Throwable) {}
         }.apply { isDaemon = true; name = "smb-close-bg" }.start()
+    }
+
+    /**
+     * 可取消的在途等待：把总超时切成 500ms 小片轮询，取消请求能在亚秒级
+     * 生效。此前 fut.get(20s) 整段阻塞——用户点取消后要等当前在途等待
+     * 甚至整轮重试循环走完才返回（用户实测取消后进度条还挂约一分钟）。
+     * 超时语义不变：总等待仍为 [timeoutMs]，超时抛 TimeoutException（与
+     * fut.get 超时同型，停滞检测 rootCauseIsTimeout / 重试链路不受影响）。
+     */
+    private fun <T> awaitPending(sessionId: String, fut: java.util.concurrent.Future<T>, timeoutMs: Long = SMB_PENDING_TIMEOUT_MS): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) throw java.util.concurrent.TimeoutException("SMB pending response timeout (${timeoutMs}ms)")
+            try {
+                return fut.get(minOf(500L, remaining), TimeUnit.MILLISECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                if (System.currentTimeMillis() >= deadline) throw e
+                // 未到总超时：继续下一片（期间可能已被用户取消）
+            }
+        }
     }
 
     /**
