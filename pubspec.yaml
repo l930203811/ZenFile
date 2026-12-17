@@ -147,6 +147,7 @@ dependencies:
   # 版本固定在 1.3.x：新版 1.10 引入 cronet-api/cronet-shared 双库，manifest namespace 冲突无法构建。
   http: ^1.2.0
   cronet_http: 1.3.0
+  lpinyin: ^2.0.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

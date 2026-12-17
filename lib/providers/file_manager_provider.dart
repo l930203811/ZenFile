@@ -1196,26 +1196,23 @@ class FileManagerProvider extends ChangeNotifier {
     switch (activeSort) {
       case FileSortType.nameAsc:
       case FileSortType.nameDesc:
-        // 小写键每项只算一次（decorate-sort）：旧实现每次比较都 toLowerCase
-        // 两个字符串，数千文件目录 ≈ 数万次字符串分配，全在主 isolate。
+        // 排序键每项只算一次（decorate-sort）：键 = 拼音首字母键再转小写。
+        // 旧实现每次比较都 toLowerCase 两个字符串（数千文件目录 ≈ 数万次
+        // 字符串分配，全在主 isolate）；且中文按 UTF-16 码点排、全部堆在
+        // 英文后面且互为乱序——现在中文名按拼音首字母与英文/数字统一混排。
         final desc = activeSort == FileSortType.nameDesc;
         final keyed = items
-            .map((e) => (item: e, lower: e.name.toLowerCase()))
+            .map(
+              (e) => (
+                item: e,
+                lower: FileUtils.pinyinSortKey(e.name).toLowerCase(),
+              ),
+            )
             .toList();
         keyed.sort(
           (a, b) => desc
-              ? FileUtils.compareNaturalLower(
-                  b.item.name,
-                  a.item.name,
-                  b.lower,
-                  a.lower,
-                )
-              : FileUtils.compareNaturalLower(
-                  a.item.name,
-                  b.item.name,
-                  a.lower,
-                  b.lower,
-                ),
+              ? FileUtils.compareNaturalKeys(b.lower, a.lower)
+              : FileUtils.compareNaturalKeys(a.lower, b.lower),
         );
         for (var k = 0; k < items.length; k++) {
           items[k] = keyed[k].item;

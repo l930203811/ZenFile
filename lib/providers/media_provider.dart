@@ -34,6 +34,10 @@ enum MediaSortOrder {
   oldestGrouped,
   sizeLargest,
   sizeSmallest,
+  // 名称排序（中文按拼音首字母 A-Z / Z-A）。持久化按枚举 name 存取，
+  // 追加在末尾不影响旧数据的按名读取。
+  nameAsc,
+  nameDesc,
 }
 
 /// 本应用自身的缓存/临时目录：本地递归扫描时应跳过这些目录，避免把远程媒体
@@ -1780,6 +1784,7 @@ class MediaProvider extends ChangeNotifier {
       }
       return true;
     }).toList();
+    _sortAudiosByName(list);
     return list;
   }
 
@@ -1833,6 +1838,7 @@ class MediaProvider extends ChangeNotifier {
         return false;
       return true;
     }).toList();
+    _sortNonMediaByName(list, '文档');
     return list;
   }
 
@@ -1852,6 +1858,7 @@ class MediaProvider extends ChangeNotifier {
         return false;
       return true;
     }).toList();
+    _sortNonMediaByName(list, '压缩包');
     return list;
   }
 
@@ -1867,6 +1874,7 @@ class MediaProvider extends ChangeNotifier {
         return false;
       return true;
     }).toList();
+    _sortNonMediaByName(list, '下载');
     return list;
   }
 
@@ -1886,6 +1894,7 @@ class MediaProvider extends ChangeNotifier {
         return false;
       return true;
     }).toList();
+    _sortNonMediaByName(list, '安装包');
     return list;
   }
 
@@ -1947,10 +1956,83 @@ class MediaProvider extends ChangeNotifier {
         final bSize = _getSize(b);
         return isSmallest ? aSize.compareTo(bSize) : bSize.compareTo(aSize);
       };
+    } else if (effectiveOrder == MediaSortOrder.nameAsc ||
+        effectiveOrder == MediaSortOrder.nameDesc) {
+      // 名称排序（中文按拼音首字母 A-Z / Z-A）：键每项只算一次（decorate-sort）。
+      final desc = effectiveOrder == MediaSortOrder.nameDesc;
+      final keyed = <({dynamic item, String key})>[
+        for (final e in list)
+          (
+            item: e,
+            key: FileUtils.pinyinSortKey(
+              p.basename(_getItemPath(e) ?? ''),
+            ).toLowerCase(),
+          ),
+      ];
+      keyed.sort(
+        (a, b) => desc
+            ? FileUtils.compareNaturalKeys(b.key, a.key)
+            : FileUtils.compareNaturalKeys(a.key, b.key),
+      );
+      for (var i = 0; i < list.length; i++) {
+        list[i] = keyed[i].item;
+      }
+      return;
     } else {
       return;
     }
     list.sort(compare);
+  }
+
+  /// 非媒体类别（文档/压缩包/下载/安装包）名称排序：仅当该类别排序为
+  /// nameAsc/nameDesc 时生效；其余排序方式保持扫描顺序（行为不变）。
+  void _sortNonMediaByName(List<FileSystemEntity> list, String category) {
+    final order = getSortOrderForCategory(category);
+    if (order != MediaSortOrder.nameAsc && order != MediaSortOrder.nameDesc) {
+      return;
+    }
+    final desc = order == MediaSortOrder.nameDesc;
+    final keyed = <({FileSystemEntity e, String key})>[
+      for (final e in list)
+        (
+          e: e,
+          key: FileUtils.pinyinSortKey(p.basename(e.path)).toLowerCase(),
+        ),
+    ];
+    keyed.sort(
+      (a, b) => desc
+          ? FileUtils.compareNaturalKeys(b.key, a.key)
+          : FileUtils.compareNaturalKeys(a.key, b.key),
+    );
+    for (var i = 0; i < list.length; i++) {
+      list[i] = keyed[i].e;
+    }
+  }
+
+  /// 音频名称排序：按显示标题（无标题回退文件名），中文按拼音首字母。
+  void _sortAudiosByName(List<SongModel> list) {
+    final order = getSortOrderForCategory('音频');
+    if (order != MediaSortOrder.nameAsc && order != MediaSortOrder.nameDesc) {
+      return;
+    }
+    final desc = order == MediaSortOrder.nameDesc;
+    final keyed = <({SongModel s, String key})>[
+      for (final s in list)
+        (
+          s: s,
+          key: FileUtils.pinyinSortKey(
+            s.title.isNotEmpty ? s.title : p.basename(s.data),
+          ).toLowerCase(),
+        ),
+    ];
+    keyed.sort(
+      (a, b) => desc
+          ? FileUtils.compareNaturalKeys(b.key, a.key)
+          : FileUtils.compareNaturalKeys(a.key, b.key),
+    );
+    for (var i = 0; i < list.length; i++) {
+      list[i] = keyed[i].s;
+    }
   }
 
   DateTime _getDateTime(dynamic item) {

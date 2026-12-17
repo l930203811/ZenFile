@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:lpinyin/lpinyin.dart';
 import 'package:mime/mime.dart';
 import 'icon_fonts/broken_icons.dart';
 import 'im_suffix.dart' as im_suffix;
@@ -694,6 +695,37 @@ class FileUtils {
 
   static int compareNatural(String a, String b) =>
       compareNaturalLower(a, b, a.toLowerCase(), b.toLowerCase());
+
+  /// 名称排序键（中文按拼音首字母混排 A-Z）：
+  /// 含汉字的名字把每个汉字替换为其拼音首字母（无声调、原样保留非汉字字符），
+  /// 不含汉字直接返回原名（零开销快路径）。键经 [compareNaturalKeys] 比较，
+  /// 中文名即可与英文/数字统一按 A-Z（或 Z-A）排序，而不是旧实现的
+  /// 「按 UTF-16 码点排、全部中文堆在英文后面且互为乱序」。
+  ///
+  /// 实现走 lpinyin 的 getShortPinyin（纯 Dart 内置字典，无声调输出）；
+  /// 字典外生僻字它会抛 PinyinException——捕获后回退原名（该名退回码点序，
+  /// 不影响其余项）。CJK 扩展区字符在字典中基本缺失，同样走该兜底。
+  static String pinyinSortKey(String name) {
+    var hasCjk = false;
+    for (var i = 0; i < name.length; i++) {
+      final c = name.codeUnitAt(i);
+      if ((c >= 0x3400 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)) {
+        hasCjk = true;
+        break;
+      }
+    }
+    if (!hasCjk) return name;
+    try {
+      return PinyinHelper.getShortPinyin(name);
+    } catch (_) {
+      return name;
+    }
+  }
+
+  /// 对 [pinyinSortKey] 产出的排序键做自然序比较（数字段按数值、其余按码点）。
+  /// 键已是小写无声调形态，直接复用 [compareNaturalLower] 的零分配实现。
+  static int compareNaturalKeys(String keyA, String keyB) =>
+      compareNaturalLower(keyA, keyB, keyA, keyB);
 
   /// 与 [compareNatural] 完全同语义，但小写串由调用方预计算传入：
   /// 大目录排序时省掉 O(n log n) 次 toLowerCase 字符串分配。

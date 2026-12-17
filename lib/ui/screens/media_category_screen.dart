@@ -86,6 +86,9 @@ enum _ViewMenuAction {
   sortOldestGrouped,
   sortSizeLargest,
   sortSizeSmallest,
+  // 名称排序（中文按拼音首字母 A-Z / Z-A）
+  sortNameAsc,
+  sortNameDesc,
   viewList,
   viewGrid,
   toggleShowRemoteFiles,
@@ -2192,6 +2195,18 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             category: _categoryLabel,
                           );
                           break;
+                        case _ViewMenuAction.sortNameAsc:
+                          provider.setSortOrder(
+                            MediaSortOrder.nameAsc,
+                            category: _categoryLabel,
+                          );
+                          break;
+                        case _ViewMenuAction.sortNameDesc:
+                          provider.setSortOrder(
+                            MediaSortOrder.nameDesc,
+                            category: _categoryLabel,
+                          );
+                          break;
                         case _ViewMenuAction.viewList:
                           setState(() => _isGridView = false);
                           await PreferencesService.saveMediaCategoryGridView(
@@ -2269,6 +2284,20 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             provider.getSortOrderForCategory(_categoryLabel) ==
                             MediaSortOrder.sizeSmallest,
                         child: Text(L10n.of(context).ui_size_small),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: _ViewMenuAction.sortNameAsc,
+                        checked:
+                            provider.getSortOrderForCategory(_categoryLabel) ==
+                            MediaSortOrder.nameAsc,
+                        child: Text(L10n.of(context).ui_name_asc),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: _ViewMenuAction.sortNameDesc,
+                        checked:
+                            provider.getSortOrderForCategory(_categoryLabel) ==
+                            MediaSortOrder.nameDesc,
+                        child: Text(L10n.of(context).za),
                       ),
                       const PopupMenuDivider(),
                       CheckedPopupMenuItem(
@@ -2452,9 +2481,14 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       entries.sort((a, b) {
                         final cmp = b.value.length.compareTo(a.value.length);
                         if (cmp != 0) return cmp;
-                        return path_helper
-                            .basename(a.key)
-                            .compareTo(path_helper.basename(b.key));
+                        // 同数量按名称拼音首字母序（中文不再按码点乱序）
+                        final ka = FileUtils.pinyinSortKey(
+                          path_helper.basename(a.key),
+                        ).toLowerCase();
+                        final kb = FileUtils.pinyinSortKey(
+                          path_helper.basename(b.key),
+                        ).toLowerCase();
+                        return FileUtils.compareNaturalKeys(ka, kb);
                       });
                       // 文件夹视图同样叠加快滚滑块（与文件视图行为一致）
                       return Stack(
