@@ -4358,19 +4358,26 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                               // 标题 / 歌手；音质徽标并入本行右缘、与文件名垂直
                               // 对齐（2026-10-30：移除无效收藏爱心；徽标自底部
                               // 工具行 → 爱心行 → 此处，不再把标题往下挤）。
+                              // 2026-12-17：歌名 + 歌手同一行（歌手在右），两者
+                              // 超长都用 MarqueeText 循环滚动、不省略号截断；
+                              // 文件格式徽标移到第二行 = 原歌手名所在位置，不再
+                              // 卡在「标题+歌手」两行整体的右侧垂直中间。
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 28,
                                 ),
-                                child: Row(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                          MarqueeText(
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        // 歌名占 3/4，超长循环滚动
+                                        Expanded(
+                                          flex: 3,
+                                          child: MarqueeText(
                                             text: _currentTitle,
                                             textAlign: TextAlign.left,
                                             active: isPlaying,
@@ -4381,11 +4388,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               letterSpacing: 0.2,
                                             ),
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            _getDisplayArtist(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        // 歌手占 1/4，超长同样滚动；右对齐贴本行
+                                        // 右缘，flex 固定比例 ⇒ 与歌名不重叠/不挤压
+                                        Expanded(
+                                          flex: 1,
+                                          child: MarqueeText(
+                                            text: _getDisplayArtist(),
+                                            textAlign: TextAlign.right,
+                                            active: isPlaying,
+                                            scrollWhenPaused: true,
                                             style: TextStyle(
                                               fontSize: 15,
                                               color: theme.colorScheme.onSurface
@@ -4393,10 +4406,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(height: 6),
                                     AudioQualityBadge(
                                       audioPath: _currentPath,
                                       accentColor: accent,
@@ -4499,8 +4512,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               Expanded(
                 child: FadeTransition(
                   opacity: _fadeAnim,
-                  child: Center(
-                    child: _buildArtworkOrLyrics(accent, theme, isDark),
+                  // 横屏左列除顶部按钮外全是封面区（下方没有标题/播控），
+                  // 把列高作为封面上限 + 铺满列宽，让封面尽量放大（#110）。
+                  child: LayoutBuilder(
+                    builder: (context, artBox) => Center(
+                      child: _buildArtworkOrLyrics(
+                        accent,
+                        theme,
+                        isDark,
+                        artworkMaxSize: artBox.maxHeight,
+                        fillArtworkWidth: true,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4570,19 +4593,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                         // 与文件名垂直对齐（2026-10-30：移除无效收藏
                                         // 爱心；徽标自底部工具行 → 爱心行 → 此处，
                                         // 为底部工具行腾出一整行高度）。
+                                        // 2026-12-17：与竖屏一致 —— 歌名+歌手同行
+                                        // （居中、均跑马灯），文件格式徽标移到第二行。
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 24,
                                           ),
-                                          child: Row(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.center,
-                                                  children: [
-                                                    // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                                    MarqueeText(
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.center,
+                                                children: [
+                                                  Expanded(
+                                                    flex: 3,
+                                                    child: MarqueeText(
                                                       text: _currentTitle,
                                                       textAlign:
                                                           TextAlign.center,
@@ -4595,14 +4623,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                         letterSpacing: 0.2,
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 4),
-                                                    Text(
-                                                      _getDisplayArtist(),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    flex: 1,
+                                                    child: MarqueeText(
+                                                      text: _getDisplayArtist(),
                                                       textAlign:
-                                                          TextAlign.center,
+                                                          TextAlign.left,
+                                                      active: isPlaying,
+                                                      scrollWhenPaused: true,
                                                       style: TextStyle(
                                                         fontSize: 13,
                                                         color: theme
@@ -4615,10 +4645,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                             FontWeight.w600,
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(width: 10),
+                                              const SizedBox(height: 4),
                                               AudioQualityBadge(
                                                 audioPath: _currentPath,
                                                 accentColor: accent,
