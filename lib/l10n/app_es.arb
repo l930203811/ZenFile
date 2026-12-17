@@ -9147,4 +9147,8 @@
   "socks5_proxy_invalid": "SOCKS5: host o puerto del proxy no válidos",
   "@socks5_proxy_invalid": {
     "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "Acceso denegado: el servidor rechazó el acceso a este directorio (permisos de recurso compartido insuficientes).",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
   }}

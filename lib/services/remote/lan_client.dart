@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../preferences_service.dart';
 import '../webdav_debug_log.dart';
 import 'remote_client.dart';
 import 'remote_session_recovery.dart';
@@ -744,6 +745,11 @@ class LanClient extends RemoteClient {
 
     if (result == null) return <RemoteFileItem>[];
 
+    // Windows 系统隐藏目录过滤（用户反馈：System Volume Information /
+    // $RECYCLE.BIN 直接出现在列表里，进入即 STATUS_ACCESS_DENIED 报错弹窗）。
+    // 原生侧为每个条目附带 FILE_ATTRIBUTE_HIDDEN，这里与 dot 文件同一裁判：
+    // 「显示隐藏文件」关闭时一律滤掉。
+    final showHidden = PreferencesService.getShowHiddenFiles();
     final items = <RemoteFileItem>[];
     for (final entry in result) {
       if (entry is! Map) continue;
@@ -751,6 +757,10 @@ class LanClient extends RemoteClient {
         final map = Map<String, dynamic>.from(entry);
         final name = map['name'] as String? ?? '';
         if (name.isEmpty || name == '.' || name == '..') continue;
+        if (!showHidden &&
+            (name.startsWith('.') || map['hidden'] == true)) {
+          continue;
+        }
         final itemPath = map['path'] as String? ?? '/$name';
         final isDir = map['isDirectory'] as bool? ?? false;
         final size = (map['size'] as num?)?.toInt() ?? 0;

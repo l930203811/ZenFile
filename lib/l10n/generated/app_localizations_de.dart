@@ -9611,4 +9611,8 @@ class L10nDe extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5: ungültiger Proxy-Host oder -Port';
+
+  @override
+  String get remote_err_access_denied =>
+      'Zugriff verweigert: Der Server hat den Zugriff auf dieses Verzeichnis abgelehnt (unzureichende Freigabeberechtigungen).';
 }

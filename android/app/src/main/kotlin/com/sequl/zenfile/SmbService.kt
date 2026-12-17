@@ -87,10 +87,16 @@ class SmbService {
 
     private class SmbSessionEntry(
         val client: SMBClient,
-        val connection: Connection,
-        val session: Session,
+        // connection/session 用 var：传输中断线（Broken pipe / Connection reset）
+        // 后 reconnectSession() 会重建并原地替换，Dart 侧 sessionId 保持不变。
+        @Volatile var connection: Connection,
+        @Volatile var session: Session,
         val username: String,
         val host: String,
+        val port: Int,
+        // 认证上下文原样保留，重连时直接复用（密码已在本进程内存中，
+        // 与 Session 持有的凭据生命周期一致，不新增攻击面）。
+        val auth: AuthenticationContext,
         val shares: ConcurrentHashMap<String, DiskShare> = ConcurrentHashMap(),
         @Volatile var cachedShares: List<Map<String, Any>>? = null,
         @Volatile var sharesCacheTimeMs: Long = 0L,
@@ -270,7 +276,7 @@ class SmbService {
                 val session = connection.authenticate(authContext)
                 Log.d("SmbService", "SMB negotiated maxWrite=${connection.getNegotiatedProtocol().getMaxWriteSize()} maxRead=${connection.getNegotiatedProtocol().getMaxReadSize()}")
                 val sessionId = UUID.randomUUID().toString()
-                sessions[sessionId] = SmbSessionEntry(client, connection, session, username, host)
+                sessions[sessionId] = SmbSessionEntry(client, connection, session, username, host, port, authContext)
                 established = true
                 return sessionId
             } finally {
@@ -331,7 +337,11 @@ class SmbService {
                         "path" to "$basePath/$name",
                         "isDirectory" to isDirectory,
                         "size" to size,
-                        "modified" to modified
+                        "modified" to modified,
+                        // FILE_ATTRIBUTE_HIDDEN (0x2)：Windows 的 System Volume
+                        // Information / $RECYCLE.BIN / 桌面.ini 等都带此属性。
+                        // 是否隐藏由 Dart 侧按「显示隐藏文件」偏好统一裁决。
+                        "hidden" to (info.fileAttributes and 0x2L != 0L)
                     )
                 )
             }
@@ -1415,11 +1425,27 @@ class SmbService {
     // ──────────────────────────────────────────────────────────────────────
 
     fun downloadFile(sessionId: String, remotePath: String, localPath: String): Boolean {
-        return try {
-            downloadFilePipelined(sessionId, remotePath, localPath)
+        // 断线自动重连 + 断点续传（用户反馈：大文件传输中连接断开报 Broken pipe，
+        // 数 GB 从头重来）。TCP 断开（SocketException/TransportException）时重建
+        // 会话并从本地已下载字节数续传；仅重试一次，取消状态优先。其余错误走
+        // 原有的 streamed 兜底。
+        try {
+            try {
+                return downloadFilePipelined(sessionId, remotePath, localPath, 0L)
+            } catch (e: Exception) {
+                if (isCancelled(sessionId)) throw e
+                if (!isTransportFailure(e)) throw e
+                Log.w("SmbService", "SMB download transport failure, reconnecting: ${e.message}")
+                reconnectSession(sessionId)
+            }
+            val partial = java.io.File(localPath)
+            val resumeFrom = if (partial.exists()) partial.length() else 0L
+            return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom)
         } catch (e: Exception) {
             Log.w("SmbService", "pipelined SMB download failed, fallback to streamed: ${e.message}")
-            downloadFileStreamed(sessionId, remotePath, localPath)
+            // 流式兜底前尽力重连一次（会话已死时 streamed 同样会失败，这里只是给它机会）
+            try { reconnectSession(sessionId) } catch (_: Throwable) {}
+            return downloadFileStreamed(sessionId, remotePath, localPath)
         }
     }
 
@@ -1432,17 +1458,56 @@ class SmbService {
         // 流水线 window=4 允许 4 个 WRITE 请求同时在途（4MB 数据），理论吞吐提升 4 倍，
         // 同时避免 window=16 时服务器响应洪峰导致的带宽浪费（飞牛 NAS 实测 window=16
         // 时服务器上行被协议开销吞掉 90%）。
-        return uploadFilePipelined(sessionId, localPath, remotePath)
+        //
+        // 断线自动重连 + 断点续传（与 downloadFile 对称）：TCP 断开（Broken pipe /
+        // Connection reset）时重建会话，以 FILE_OPEN_IF 打开远端残留文件查询已写入
+        // 大小，从该偏移继续写。仅重试一次，取消状态优先。
+        return try {
+            uploadFilePipelined(sessionId, localPath, remotePath, 0L)
+        } catch (e: Exception) {
+            if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
+            Log.w("SmbService", "SMB upload transport failure, reconnecting: ${e.message}")
+            reconnectSession(sessionId)
+            // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
+            uploadFilePipelined(sessionId, localPath, remotePath, -1L)
+        }
     }
 
-    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String): Boolean {
+    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String, resumeFrom: Long = 0L): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
         val localFile = java.io.File(localPath)
         if (!localFile.exists()) throw Exception("Local file does not exist: $localPath")
         val share = getShare(entry, shareName)
-        val file = share.openFile(
+        // 续传模式（resumeFrom != 0）：先以 FILE_OPEN_IF 打开远端残留文件，
+        // 查询服务端实际已落盘的大小。只有「远端 0 < 已写入 ≤ 本地大小」才值得
+        // 从该偏移续写；远端为空、比本地还大（异常状态）等一律关闭句柄，
+        // 走下面的 FILE_OVERWRITE_IF 截断重传，绝不可能产生错位内容。
+        var resumed: File? = null
+        var startOffset = 0L
+        if (resumeFrom != 0L) {
+            val probe = share.openFile(
+                pathInShare,
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                null,
+                allShareAccess(),
+                SMB2CreateDisposition.FILE_OPEN_IF,
+                null
+            )
+            val remoteSize = try {
+                probe.getFileInformation(FileStandardInformation::class.java).endOfFile
+            } catch (_: Exception) {
+                0L
+            }
+            if (remoteSize in 1..localFile.length()) {
+                startOffset = remoteSize
+                resumed = probe
+            } else {
+                try { probe.close() } catch (_: Exception) {}
+            }
+        }
+        val file: File = resumed ?: share.openFile(
             pathInShare,
             EnumSet.of(AccessMask.GENERIC_WRITE),
             null,
@@ -1462,13 +1527,16 @@ class SmbService {
         // 上行被协议开销吞 90%；96 条并发比 64 条再退一档）。禁止盲目加深
         // window；如需再优化，必须提供与已知最优配置的 A/B 对比包。
         val window = 4
-        val raf = localFile.inputStream().buffered(chunkSize * 2)
+        // RandomAccessFile 而非 InputStream：续传需要 seek 到已写入偏移。
+        // 1MB 一块循环读，本地读取开销可忽略。
+        val raf = java.io.RandomAccessFile(localFile, "r")
+        if (startOffset > 0L) raf.seek(startOffset)
         val pending = java.util.ArrayDeque<Future<Long>>()
         val buf = ByteArray(chunkSize)
-        var offset = 0L
-        var uploaded: Long = 0
+        var offset = startOffset
+        var uploaded: Long = startOffset
         var cancelled = false
-        transferProgress[sessionId] = 0L
+        transferProgress[sessionId] = startOffset
         try {
             while (true) {
                 while (pending.size < window) {
@@ -1505,7 +1573,7 @@ class SmbService {
         }
     }
 
-    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String): Boolean {
+    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String, resumeFrom: Long = 0L): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
@@ -1520,6 +1588,21 @@ class SmbService {
         )
         val localFile = java.io.File(localPath)
         localFile.parentFile?.mkdirs()
+        // 续传校验：远端实际大小 ≥ resumeFrom 才续；否则从 0 截断重下。
+        // 本地已有前缀（pipelined 按 offset 连续落盘），append 模式接着写。
+        var startOffset = 0L
+        var append = false
+        if (resumeFrom > 0L) {
+            val remoteSize = try {
+                file.getFileInformation(FileStandardInformation::class.java).endOfFile
+            } catch (_: Exception) {
+                0L
+            }
+            if (resumeFrom <= remoteSize) {
+                startOffset = resumeFrom
+                append = true
+            }
+        }
         val maxRead = entry.connection.getNegotiatedProtocol().getMaxReadSize()
         // 与上传对称：单请求 1MB + window=4，在途数据量仍是 4MB，但请求数从 16 降到 4。
         //
@@ -1530,14 +1613,16 @@ class SmbService {
         // 若服务器协商的 maxRead 小于 1MB，则按上限收敛（短读 EOF 判断仍成立）。
         val chunkSize = if (maxRead < 1024 * 1024) maxRead else 1024 * 1024
         val window = 4
-        val out = localFile.outputStream()
+        // append=true 续传（保留本地前缀），false 从头（FileOutputStream 截断）
+        val out = java.io.FileOutputStream(localFile, append)
         val pending = java.util.ArrayDeque<Pair<Future<SMB2ReadResponse>, Long>>()
         val completed = java.util.ArrayDeque<Pair<Long, ByteArray>>()
-        var readOffset: Long = 0
-        var nextOffset: Long = 0
-        var downloaded: Long = 0
+        var readOffset: Long = startOffset
+        var nextOffset: Long = startOffset
+        var downloaded: Long = startOffset
         var ok = true
         var eof = false
+        transferProgress[sessionId] = startOffset
         try {
             while (!eof) {
                 while (pending.size < window && !eof) {
@@ -1923,6 +2008,59 @@ class SmbService {
      * disconnected flag that triggers the "already been closed" error) and
      * transparently rebuild the tree connect when it is stale.
      */
+    /**
+     * 传输中断线自动重连：用建立会话时保留的认证上下文重建 Connection/Session，
+     * 原地替换 entry（sessionId 不变，Dart 侧无感知），并清空 share 缓存
+     * （旧 tree connect 已随连接失效）。synchronized(entry) 串行化并发重连。
+     */
+    private fun reconnectSession(sessionId: String) {
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        synchronized(entry) {
+            val conn = entry.connection
+            val alive = try { conn.isConnected } catch (_: Throwable) { false }
+            if (alive) return
+            Log.w("SmbService", "Reconnecting SMB session to ${entry.host}:${entry.port}")
+            try { conn.close() } catch (_: Throwable) {}
+            val fresh = entry.client.connect(entry.host, entry.port)
+            val session = fresh.authenticate(entry.auth)
+            entry.connection = fresh
+            entry.session = session
+            entry.shares.clear()
+        }
+    }
+
+    /**
+     * 判断异常链里是否为传输层断开（TCP 断开 / 读超时 / 连接关闭），而非协议或
+     * 路径错误。只有这类错误才值得断线重连 + 断点续传；SMBApiException
+     * （STATUS_* 协议级错误，如路径不存在、权限不足）重试也不会成功。
+     */
+    private fun isTransportFailure(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            when (cur) {
+                is com.hierynomus.protocol.transport.TransportException -> return true
+                is java.net.SocketException -> return true
+                is java.net.SocketTimeoutException -> return true
+                is java.io.EOFException -> return true
+            }
+            val m = cur.message ?: ""
+            if (m.contains("Broken pipe", ignoreCase = true) ||
+                m.contains("Connection reset", ignoreCase = true) ||
+                m.contains("Connection closed", ignoreCase = true) ||
+                m.contains("connection is closed", ignoreCase = true) ||
+                m.contains("transport is closed", ignoreCase = true) ||
+                m.contains("session is no longer valid", ignoreCase = true) ||
+                m.contains("Failed to send", ignoreCase = true)
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
     private fun getShare(entry: SmbSessionEntry, shareName: String): DiskShare {
         val existing = entry.shares[shareName]
         if (existing != null) {

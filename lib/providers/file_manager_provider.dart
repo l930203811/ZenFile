@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:meta/meta.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:zenfile/services/webdav_debug_log.dart';
+import 'package:zenfile/services/remote/remote_error_localizer.dart';
 import 'package:zenfile/services/build_trigger_counter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -9428,7 +9429,11 @@ class FileManagerProvider extends ChangeNotifier {
         if (ctx != null && ctx.mounted) {
           ScaffoldMessenger.of(ctx).showSnackBar(
             SnackBar(
-              content: Text(L10n.of(ctx).ui_remote_load_failed('$e')),
+              // 经 localizeRemoteError 映射为友好文案（用户反馈：SMB
+              // STATUS_ACCESS_DENIED 直接弹英文原始异常）。原始英文仍在
+              // 上方 WebdavDebugLog.log 与 debugPrint 里保留供排查。
+              content: Text(L10n.of(ctx).ui_remote_load_failed(
+                  localizeRemoteError(e, L10n.of(ctx)))),
               behavior: SnackBarBehavior.floating,
             ),
           );

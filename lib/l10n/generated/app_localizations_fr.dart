@@ -9657,4 +9657,8 @@ class L10nFr extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5 : hôte ou port du proxy invalide';
+
+  @override
+  String get remote_err_access_denied =>
+      'Accès refusé : le serveur a refusé l\'accès à ce répertoire (droits de partage insuffisants).';
 }

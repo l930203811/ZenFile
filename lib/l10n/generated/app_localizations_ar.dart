@@ -9476,4 +9476,8 @@ class L10nAr extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5: مضيف أو منفذ البروكسي غير صالح';
+
+  @override
+  String get remote_err_access_denied =>
+      'تم رفض الوصول: رفض الخادم الوصول إلى هذا الدليل (صلاحيات المشاركة غير كافية).';
 }

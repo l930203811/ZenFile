@@ -9200,4 +9200,8 @@ class L10nJa extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5：プロキシのアドレスまたはポートが無効です';
+
+  @override
+  String get remote_err_access_denied =>
+      'アクセスが拒否されました：サーバーがこのディレクトリへのアクセスを拒否しました（共有権限が不足しています）。';
 }

@@ -9600,4 +9600,8 @@ class L10nRu extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5: неверный адрес или порт прокси';
+
+  @override
+  String get remote_err_access_denied =>
+      'Доступ запрещён: сервер отклонил запрос на доступ к этому каталогу (недостаточно прав доступа к общему ресурсу).';
 }

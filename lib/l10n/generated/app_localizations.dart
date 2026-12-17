@@ -16833,6 +16833,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'SOCKS5：代理地址或端口无效'**
   String get socks5_proxy_invalid;
+
+  /// Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)
+  ///
+  /// In zh, this message translates to:
+  /// **'没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。'**
+  String get remote_err_access_denied;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -9001,6 +9001,9 @@ class L10nZh extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5：代理地址或端口无效';
+
+  @override
+  String get remote_err_access_denied => '没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17970,4 +17973,7 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5：Proxy 位址或連接埠無效';
+
+  @override
+  String get remote_err_access_denied => '沒有存取權限：伺服器拒絕了該目錄的存取請求（共用權限不足）。';
 }

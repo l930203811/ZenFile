@@ -9503,4 +9503,8 @@ class L10nEn extends L10n {
 
   @override
   String get socks5_proxy_invalid => 'SOCKS5: invalid proxy host or port';
+
+  @override
+  String get remote_err_access_denied =>
+      'Access denied: the server rejected access to this directory (insufficient share permissions).';
 }

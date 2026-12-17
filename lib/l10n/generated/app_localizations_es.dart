@@ -9638,4 +9638,8 @@ class L10nEs extends L10n {
   @override
   String get socks5_proxy_invalid =>
       'SOCKS5: host o puerto del proxy no válidos';
+
+  @override
+  String get remote_err_access_denied =>
+      'Acceso denegado: el servidor rechazó el acceso a este directorio (permisos de recurso compartido insuficientes).';
 }

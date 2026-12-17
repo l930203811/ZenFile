@@ -9291,4 +9291,8 @@
   "socks5_proxy_invalid": "SOCKS5：Proxy 位址或連接埠無效",
   "@socks5_proxy_invalid": {
     "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "沒有存取權限：伺服器拒絕了該目錄的存取請求（共用權限不足）。",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
   }}
