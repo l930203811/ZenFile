@@ -224,7 +224,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   bool _backgroundPlayPendingPermission = false;
 
   // 歌词显示模式：0=关闭, 1=单行, 2=多行内联, 3=全屏（沉浸式，本页内生效）
-  int _lyricsDisplayMode = 2;
+  // 2026-12-17：默认单行（显示封面卡片），initState 会以持久化值覆盖；
+  // 无历史偏好时 PreferencesService.getLyricsDisplayMode() 也返回 1，保持一致。
+  int _lyricsDisplayMode = 1;
 
   /// 沉浸式全屏态（显示模式 3）：**不再推独立全屏路由**，就在本页把
   /// 播放控制 / 波形 / 顶栏 / 底部按钮全部收起来，只留歌词与背景。
@@ -2689,7 +2691,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   /// 构建 artwork 或完整内联歌词视图
-  Widget _buildArtworkOrLyrics(Color accent, ThemeData theme, bool isDark) {
+  ///
+  /// [artworkMaxSize] 仅在「显示封面」（模式 0/1）时生效：把父级视口扣除
+  /// 歌词槽、标题行后的可用高度传给封面，避免滚动视图的无界高度约束让封面
+  /// 恒按宽度取 360dp 而向下溢出、压住歌手名/音质徽标（#110 2026-12-17）。
+  Widget _buildArtworkOrLyrics(
+    Color accent,
+    ThemeData theme,
+    bool isDark, {
+    double? artworkMaxSize,
+  }) {
     if (_lyricsDisplayMode == 2 || _lyricsDisplayMode == 3) {
       // 沉浸态（模式 3）：歌词铺满整块区域，不带卡片底色与高度上限——
       // 半屏那一套是「嵌在播放页里的一格」，沉浸态要的是只有歌词和背景。
@@ -2749,6 +2760,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           isPlaying: isPlaying,
           onDoubleTap: _showLyricsPanel,
           onLongPress: _showEqualizerSheet,
+          maxSize: artworkMaxSize,
         ),
         if ((isBuffering || _isWaitingForCache) && widget.isRemote)
           Container(
@@ -4299,8 +4311,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  _buildArtworkOrLyrics(accent, theme, isDark),
-                                  _buildSingleLineLyrics(accent, theme, isDark),
+                                  // 封面尺寸上限 = 上半区视口高 − 单行歌词槽(44)
+                                  // − 封面自身投影余量，杜绝滚动视图无界高度下
+                                  // 封面恒 360dp、连同歌词槽一起压住下方标题行。
+                                  _buildArtworkOrLyrics(
+                                    accent,
+                                    theme,
+                                    isDark,
+                                    artworkMaxSize: (viewport.maxHeight - 66)
+                                        .clamp(120.0, 360.0),
+                                  ),
+                                  _buildSingleLineLyrics(
+                                    accent,
+                                    theme,
+                                    isDark,
+                                  ),
                                 ],
                               ),
                             ),

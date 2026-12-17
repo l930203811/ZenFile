@@ -1877,12 +1877,14 @@ class PreferencesService {
 
   // --- Lyrics Display Mode ---
   /// 歌词显示模式：0=关闭, 1=单行, 2=多行内联（半屏）。
-  /// 全屏（3）为瞬时态，不落盘。读取时钳制在 0..2，异常值回落 2（默认半屏）。
+  /// 全屏（3）为瞬时态，不落盘。读取时钳制在 0..2，异常值回落 1（默认单行）。
+  /// 2026-12-17：默认由半屏改为单行——单行会显示封面卡片，符合 #110 反馈；
+  /// 仅影响首次安装/无历史偏好的用户，老用户已保存的模式不受影响。
   static const String _keyLyricsDisplayMode = 'lyrics_display_mode';
 
   static int getLyricsDisplayMode() {
-    final v = _prefs?.getInt(_keyLyricsDisplayMode) ?? 2;
-    return (v >= 0 && v <= 2) ? v : 2;
+    final v = _prefs?.getInt(_keyLyricsDisplayMode) ?? 1;
+    return (v >= 0 && v <= 2) ? v : 1;
   }
 
   static Future<void> saveLyricsDisplayMode(int mode) async =>

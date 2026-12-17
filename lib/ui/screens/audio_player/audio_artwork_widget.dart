@@ -214,6 +214,11 @@ class AudioArtworkWidget extends StatefulWidget {
   final VoidCallback? onDoubleTap;
   final VoidCallback? onLongPress;
 
+  /// 封面尺寸上限（逻辑像素）。播放页在「单行歌词」模式下，按视口高度减去
+  /// 歌词槽与下方信息区后传入，避免封面恒按宽度取 360dp 而与标题/歌手重叠。
+  /// null = 沿用原来的按宽高较小者自适应（横屏/其它布局）。
+  final double? maxSize;
+
   const AudioArtworkWidget({
     super.key,
     required this.audioId,
@@ -222,6 +227,7 @@ class AudioArtworkWidget extends StatefulWidget {
     required this.isPlaying,
     this.onDoubleTap,
     this.onLongPress,
+    this.maxSize,
   });
 
   @override
@@ -368,7 +374,15 @@ class _AudioArtworkWidgetState extends State<AudioArtworkWidget>
         final base = availW < availH ? availW : availH;
         final size = base * 0.85;
         // 竖屏：宽 ~400 → 340；横屏：高 ~400 → 340；高很小时缩小到 200 下限
-        final maxSize = size.clamp(180.0, 360.0);
+        var maxSize = size.clamp(180.0, 360.0);
+        // 单行歌词模式：父级把「视口高 − 歌词槽 − 信息区」作为上限传入，
+        // 防止封面在无界高度约束下恒取 360dp 而溢出、压住标题/歌手行。
+        // 下限 120：极端矮屏也要留出可见封面，同时保证不高于宽度基准。
+        final cap = widget.maxSize;
+        if (cap != null && cap > 0) {
+          maxSize = maxSize < cap ? maxSize : cap;
+          if (maxSize < 120.0) maxSize = 120.0;
+        }
 
         return GestureDetector(
           onPanUpdate: _onPanUpdate,
