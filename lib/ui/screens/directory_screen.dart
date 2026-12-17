@@ -1096,9 +1096,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         await FolderShareService.sharePaths(context, paths);
         break;
       case 'favorite':
-        final name = p.posix.basename(path);
         final isRemote = provider.currIsRemote;
         final connectionId = provider.activeTab.remoteConnection?.id;
+        // 远程根目录 basename 为 "/" 或空：预填已保存的远程客户端名称
+        //（用户反馈：根目录收藏名称显示为内部路径 "/"，多服务器无法区分）。
+        final conn = provider.activeTab.remoteConnection;
+        final baseName = p.posix.basename(path);
+        final name = isRemote && (baseName.isEmpty || baseName == '/')
+            ? ((conn?.name.isNotEmpty ?? false) ? conn!.name : baseName)
+            : baseName;
         final isDir = isRemote ? true : await Directory(path).exists();
         // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
         final result = await FileActionDialogs.showFavoriteEditor(
@@ -1119,7 +1125,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           );
           break;
         }
-        provider.addFavorite(
+        // addFavorite 返回 false = 同服务器同路径已有收藏（远程根目录
+        // 多服务器场景，isFavorite 的 path-only 预检查不出来），必须提示，
+        // 不能静默丢弃。
+        final added = provider.addFavorite(
           result.path,
           result.name,
           isDir,
@@ -1127,15 +1136,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           connectionId: connectionId,
           group: (result.group ?? '').isEmpty ? null : result.group,
         );
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(L10n.of(context).msg_favorited(result.name)),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
+        if (!context.mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(added
+                ? L10n.of(context).msg_favorited(result.name)
+                : L10n.of(context).msg_favorite_exists),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
         break;
       case 'open_with':
         provider.showOpenWithSheet(context, path);
@@ -1551,7 +1561,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           );
           break;
         }
-        provider.addFavorite(
+        // addFavorite 返回 false = 已有重复收藏，提示而非静默丢弃
+        final added = provider.addFavorite(
           result.path,
           result.name,
           true,
@@ -1562,7 +1573,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(L10n.of(context).msg_favorited(result.name)),
+              content: Text(added
+                  ? L10n.of(context).msg_favorited(result.name)
+                  : L10n.of(context).msg_favorite_exists),
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 2),
             ),

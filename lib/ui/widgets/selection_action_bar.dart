@@ -356,12 +356,21 @@ class SelectionActionBar extends StatelessWidget {
                         // 保持「选择分组」批量加收藏。
                         if (selectedPaths.length == 1) {
                           final path = selectedPaths.first;
+                          // 远程根目录 basename 为 "/" 或空：预填远程客户端名称
+                          final conn = provider.activeTab.remoteConnection;
+                          final baseName = p.basename(path);
+                          final initialName =
+                              isRemote && (baseName.isEmpty || baseName == '/')
+                                  ? ((conn?.name.isNotEmpty ?? false)
+                                        ? conn!.name
+                                        : baseName)
+                                  : baseName;
                           final result =
                               await FileActionDialogs.showFavoriteEditor(
                             context,
                             existingGroups: provider.getFavoriteGroups(),
                             initialPath: path,
-                            initialName: p.basename(path),
+                            initialName: initialName,
                             title: L10n.of(context).ui_add_favorite,
                           );
                           if (result == null) return;
@@ -379,7 +388,8 @@ class SelectionActionBar extends StatelessWidget {
                             }
                             return;
                           }
-                          provider.addFavorite(
+                          // addFavorite 返回 false = 同服务器同路径已有收藏
+                          final added = provider.addFavorite(
                             result.path,
                             result.name,
                             isRemote ? true : Directory(path).existsSync(),
@@ -394,7 +404,11 @@ class SelectionActionBar extends StatelessWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  L10n.of(context).msg_favorited(result.name),
+                                  added
+                                      ? L10n.of(context).msg_favorited(
+                                          result.name,
+                                        )
+                                      : L10n.of(context).msg_favorite_exists,
                                 ),
                                 behavior: SnackBarBehavior.floating,
                                 duration: const Duration(seconds: 2),
@@ -409,12 +423,15 @@ class SelectionActionBar extends StatelessWidget {
                               existingGroups: provider.getFavoriteGroups(),
                             );
                         if (group == null) return;
+                        // 统计真正写入的数量：远程收藏同路径不同服务器
+                        // （根目录都是 "/"）不算重复，同服务器重复项跳过。
+                        var addedCount = 0;
                         for (final path in selectedPaths) {
                           final name = p.basename(path);
                           final isDir = isRemote
                               ? true
                               : Directory(path).existsSync();
-                          provider.addFavorite(
+                          final added = provider.addFavorite(
                             path,
                             name,
                             isDir,
@@ -422,15 +439,20 @@ class SelectionActionBar extends StatelessWidget {
                             connectionId: connectionId,
                             group: group.isEmpty ? null : group,
                           );
+                          if (added) addedCount++;
                         }
                         provider.clearSelection();
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                L10n.of(context).msg_favorited(
-                                  p.basename(selectedPaths.first),
-                                ),
+                                addedCount == selectedPaths.length
+                                    ? L10n.of(context).msg_favorited(
+                                        p.basename(selectedPaths.first),
+                                      )
+                                    : L10n.of(context).msg_favorited(
+                                        '$addedCount/${selectedPaths.length}',
+                                      ),
                               ),
                               behavior: SnackBarBehavior.floating,
                               duration: const Duration(seconds: 2),

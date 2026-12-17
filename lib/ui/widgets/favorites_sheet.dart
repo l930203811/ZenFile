@@ -798,7 +798,12 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
               title: Text(l10n.ui_delete),
               onTap: () {
                 Navigator.pop(ctx);
-                widget.provider.removeFavorite(fav['path'] as String);
+                // 带 connectionId：避免同路径（如两台服务器的根目录 "/"）
+                // 的其它远程收藏被一起误删
+                widget.provider.removeFavorite(
+                  fav['path'] as String,
+                  connectionId: fav['connectionId'] as String?,
+                );
               },
             ),
           ],

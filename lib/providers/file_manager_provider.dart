@@ -635,7 +635,12 @@ class FileManagerProvider extends ChangeNotifier {
   List<Map<String, dynamic>> _favorites = [];
   List<Map<String, dynamic>> get favorites => _favorites;
 
-  void addFavorite(
+  /// 添加收藏。返回是否真正写入（false = 已存在重复项）。
+  ///
+  /// 远程收藏的路径是纯服务器路径（根目录恒为 "/"），不同服务器的根目录
+  /// 路径相同 —— 去重必须把 connectionId 算进去（用户反馈：收藏了 A 服务
+  /// 器根目录后，再收藏 B 服务器根目录静默失败、收藏夹里不出现）。
+  bool addFavorite(
     String path,
     String name,
     bool isDirectory, {
@@ -644,9 +649,16 @@ class FileManagerProvider extends ChangeNotifier {
     String? group,
   }) {
     if (_favorites.any(
-      (e) => e['path'] == path && (e['isRemote'] ?? false) == isRemote,
-    ))
-      return;
+      (e) =>
+          e['path'] == path &&
+          (e['isRemote'] ?? false) == isRemote &&
+          // 仅远程需要比 connectionId；本地路径全局唯一。旧数据可能没有
+          // connectionId 字段，用空串兜底比较（旧条目与带 id 的新收藏并存，
+          // 不强行合并，避免误伤用户已有收藏）。
+          (!isRemote || (e['connectionId'] ?? '') == (connectionId ?? '')),
+    )) {
+      return false;
+    }
     _favorites.add({
       'id': DateTime.now().millisecondsSinceEpoch.toString(),
       'path': path,
@@ -658,10 +670,18 @@ class FileManagerProvider extends ChangeNotifier {
     });
     PreferencesService.saveFavorites(_favorites);
     notifyListeners();
+    return true;
   }
 
-  void removeFavorite(String path) {
-    _favorites.removeWhere((e) => e['path'] == path);
+  /// 删除收藏。远程收藏需带 connectionId：不同服务器根目录路径同为 "/"，
+  /// 仅按 path 删会把其它服务器的同名收藏一起误删。
+  void removeFavorite(String path, {String? connectionId}) {
+    _favorites.removeWhere(
+      (e) =>
+          e['path'] == path &&
+          (connectionId == null ||
+              (e['connectionId'] ?? '') == connectionId),
+    );
     PreferencesService.saveFavorites(_favorites);
     notifyListeners();
   }
