@@ -195,6 +195,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   @override
   void initState() {
     super.initState();
+    // 图片查看器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 始终收起首页的底部 4-tab，避免导航栏与查看器自己的顶栏/操作栏叠在一起。
+    // 与视频 / 音频播放器一致；dispose 复位。
+    ShellNavigator.setChildImmersive(true);
     _findSiblings();
     _pageController = PageController(initialPage: _currentIndex);
     _preloadAdjacent(_currentIndex);
@@ -632,7 +636,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     setState(() {
       _showUI = !_showUI;
     });
-    ShellNavigator.setChildImmersive(!_showUI);
+    // 首页导航栏保持收起：查看器有自己的顶栏/底部操作栏，唤出 UI 时也不应
+    // 把常驻导航栏带出来（原先这里会随 _showUI 切回 false，导致导航栏常驻）。
   }
 
   @override
