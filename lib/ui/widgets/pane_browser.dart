@@ -19,7 +19,6 @@ import 'drag_drop_action_dialog.dart';
 import 'cut_destination_sheet.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import '../../services/app_manager_service.dart';
-import '../../services/pin_service.dart';
 import '../../core/utils.dart';
 import '../../services/remote/remote_error_localizer.dart';
 import 'file_grid_item.dart';
@@ -33,6 +32,7 @@ import 'unknown_file_icon.dart';
 import 'restricted_folder_banner.dart';
 import 'file_operation_progress_dialog.dart';
 import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'remote_cloud_badge.dart';
 import 'install_status_badge.dart';
 import 'create_archive_dialog.dart';
@@ -1429,13 +1429,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                           .selectedPaths
                                                           .contains(item.path);
                                                       if (item.isDirectory) {
-                                                        final itemLongPress = () {
-                                                          // 取证：浏览项的长按动作真的执行了吗？
-                                                          // 用户反馈「所有支持长按的按钮长按都无响应」，
-                                                          // 浏览项是必查项之一。
+                                                        // 勾选图标点按：切换单项选中（多选入口已改为左右滑）
+                                                        final itemCheckboxTap =
+                                                            () {
                                                           WebdavDebugLog.logAlways(
-                                                            '[tap] 浏览项长按执行 grid-item '
-                                                            'dragDrop=${provider.enableDragDrop}',
+                                                            '[tap] 浏览项勾选图标点按 grid-item',
                                                           );
                                                           _activatePane(
                                                             provider,
@@ -1444,6 +1442,53 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                               .toggleSelection(
                                                                 item.path,
                                                               );
+                                                        };
+                                                        // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                        // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                        final itemSwipeSelect =
+                                                            () {
+                                                          WebdavDebugLog.logAlways(
+                                                            '[tap] 浏览项滑动选择 grid-item '
+                                                            'dragDrop=${provider.enableDragDrop}',
+                                                          );
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          provider
+                                                              .longPressSelect(
+                                                                item.path,
+                                                              );
+                                                        };
+                                                        // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                        final itemMenu = () {
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          if (item.isDirectory) {
+                                                            BrowseItemMenu
+                                                                .showFolderMenu(
+                                                              context,
+                                                              folder: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          } else {
+                                                            BrowseItemMenu
+                                                                .showFileMenu(
+                                                              context,
+                                                              file: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          }
                                                         };
                                                         return _wrapDesktopMouse(
                                                           context,
@@ -1471,8 +1516,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 ),
                                                             path: item.path,
                                                             isDirectory: true,
-                                                            onLongPress:
-                                                                itemLongPress,
+                                                            onSwipeSelect:
+                                                                itemSwipeSelect,
+                                                            onItemMenu:
+                                                                itemMenu,
                                                             isRemote:
                                                                 item.isRemote,
                                                             remoteItems:
@@ -1517,9 +1564,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                   provider
                                                                       .enableDragDrop
                                                                   ? null
-                                                                  : itemLongPress,
+                                                                  : itemMenu,
                                                               onIconTap:
-                                                                  itemLongPress,
+                                                                  itemCheckboxTap,
                                                               onAction: (action) =>
                                                                   _handleAction(
                                                                     context,
@@ -1530,13 +1577,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                           ),
                                                         );
                                                       } else {
-                                                        final itemLongPress = () {
-                                                          // 取证：浏览项的长按动作真的执行了吗？
-                                                          // 用户反馈「所有支持长按的按钮长按都无响应」，
-                                                          // 浏览项是必查项之一。
+                                                        // 勾选图标点按：切换单项选中（多选入口已改为左右滑）
+                                                        final itemCheckboxTap =
+                                                            () {
                                                           WebdavDebugLog.logAlways(
-                                                            '[tap] 浏览项长按执行 grid-item '
-                                                            'dragDrop=${provider.enableDragDrop}',
+                                                            '[tap] 浏览项勾选图标点按 grid-item',
                                                           );
                                                           _activatePane(
                                                             provider,
@@ -1545,6 +1590,53 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                               .toggleSelection(
                                                                 item.path,
                                                               );
+                                                        };
+                                                        // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                        // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                        final itemSwipeSelect =
+                                                            () {
+                                                          WebdavDebugLog.logAlways(
+                                                            '[tap] 浏览项滑动选择 grid-item '
+                                                            'dragDrop=${provider.enableDragDrop}',
+                                                          );
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          provider
+                                                              .longPressSelect(
+                                                                item.path,
+                                                              );
+                                                        };
+                                                        // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                        final itemMenu = () {
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          if (item.isDirectory) {
+                                                            BrowseItemMenu
+                                                                .showFolderMenu(
+                                                              context,
+                                                              folder: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          } else {
+                                                            BrowseItemMenu
+                                                                .showFileMenu(
+                                                              context,
+                                                              file: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          }
                                                         };
                                                         return _wrapDesktopMouse(
                                                           context,
@@ -1561,8 +1653,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 ),
                                                             path: item.path,
                                                             isDirectory: false,
-                                                            onLongPress:
-                                                                itemLongPress,
+                                                            onSwipeSelect:
+                                                                itemSwipeSelect,
+                                                            onItemMenu:
+                                                                itemMenu,
                                                             isRemote:
                                                                 item.isRemote,
                                                             remoteItems:
@@ -1607,9 +1701,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                   provider
                                                                       .enableDragDrop
                                                                   ? null
-                                                                  : itemLongPress,
+                                                                  : itemMenu,
                                                               onIconTap:
-                                                                  itemLongPress,
+                                                                  itemCheckboxTap,
                                                               onAction: (action) =>
                                                                   _handleAction(
                                                                     context,
@@ -1711,15 +1805,34 @@ class _PaneBrowserState extends State<PaneBrowser> {
             (provider.enableFolderHighlight &&
                 provider.highlightedPaths.contains(folder.path)));
 
-    final itemLongPress = isParentItem
+    // 勾选图标点按：切换单项选中（多选入口已改为左右滑）。
+    final itemCheckboxTap = isParentItem
+        ? null
+        : () {
+            _activatePane(provider);
+            provider.toggleSelection(folder.path);
+          };
+    // 左右滑触发多选（MT 管理器式）：非多选态选中本项；多选态范围填充。
+    final itemSwipeSelect = isParentItem
         ? null
         : () {
             WebdavDebugLog.logAlways(
-              '[tap] 浏览项长按执行 compact-folder '
-              'dragDrop=${provider.enableDragDrop}',
+              '[tap] 浏览项滑动选择 compact-folder',
             );
             _activatePane(provider);
-            provider.toggleSelection(folder.path);
+            provider.longPressSelect(folder.path);
+          };
+    // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+    final itemMenu = isParentItem
+        ? null
+        : () {
+            _activatePane(provider);
+            BrowseItemMenu.showFolderMenu(
+              context,
+              folder: folder,
+              onAction: (action) =>
+                  _handleAction(context, action, folder.path),
+            );
           };
 
     return _wrapDesktopMouse(
@@ -1730,7 +1843,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
         key: ValueKey<String>(_browseItemKey(folder)),
         path: folder.path,
         isDirectory: true,
-        onLongPress: itemLongPress,
+        onSwipeSelect: itemSwipeSelect,
+        onItemMenu: itemMenu,
         isRemote: folder.isRemote,
         remoteItems: folder.remoteSource != null
             ? [folder.remoteSource!]
@@ -1745,7 +1859,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                 folder.path,
                 () => _openFolder(provider, folder.path),
               ),
-          onLongPress: provider.enableDragDrop ? null : itemLongPress,
+          onLongPress: provider.enableDragDrop ? null : itemMenu,
           child: Stack(
             children: [
               Container(
@@ -1771,7 +1885,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     GestureDetector(
-                      onTap: itemLongPress,
+                      onTap: itemCheckboxTap,
                       child: Stack(
                         children: [
                           Container(
@@ -1970,19 +2084,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
                     onPressed: () {
                       _activatePane(provider);
-                      FileActionSheet.show(
+                      BrowseItemMenu.showFolderMenu(
                         context,
-                        (action) => _handleAction(context, action, folder.path),
-                        isArchive: false,
-                        showSetAsHome: true,
-                        // 文件夹也提供「打开方式」（用第三方应用打开目录）
-                        openWith: true,
-                        isCurrentHome: provider.homeDirectory == folder.path,
-                        showShare: !folder.isRemote,
-                        // 需传 filePath 才会显示加/解密项；远程加密目录据此显示「解密下载」
-                        filePath: folder.path,
-                        isEncrypted: folder.isEncrypted,
-                        isPinned: PinService.isPinned(folder.path),
+                        folder: folder,
+                        onAction: (action) =>
+                            _handleAction(context, action, folder.path),
                       );
                     },
                   ),
@@ -2011,13 +2117,27 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
 
-    final itemLongPress = () {
-      WebdavDebugLog.logAlways(
-        '[tap] 浏览项长按执行 compact-file '
-        'dragDrop=${provider.enableDragDrop}',
-      );
+    // 勾选图标点按：切换单项选中（多选入口已改为左右滑）。
+    final itemCheckboxTap = () {
       _activatePane(provider);
       provider.toggleSelection(file.path);
+    };
+    // 左右滑触发多选（MT 管理器式）：非多选态选中本项；多选态范围填充。
+    final itemSwipeSelect = () {
+      WebdavDebugLog.logAlways(
+        '[tap] 浏览项滑动选择 compact-file',
+      );
+      _activatePane(provider);
+      provider.longPressSelect(file.path);
+    };
+    // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+    final itemMenu = () {
+      _activatePane(provider);
+      BrowseItemMenu.showFileMenu(
+        context,
+        file: file,
+        onAction: (action) => _handleAction(context, action, file.path),
+      );
     };
 
     return _wrapDesktopMouse(
@@ -2028,7 +2148,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
         key: ValueKey<String>(_browseItemKey(file)),
         path: file.path,
         isDirectory: false,
-        onLongPress: itemLongPress,
+        onSwipeSelect: itemSwipeSelect,
+        onItemMenu: itemMenu,
         isRemote: file.isRemote,
         remoteItems: file.remoteSource != null ? [file.remoteSource!] : null,
         connection: file.isRemote ? remoteConnection : null,
@@ -2039,7 +2160,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
             file.path,
             () => provider.openFile(context, file.path),
           ),
-          onLongPress: provider.enableDragDrop ? null : itemLongPress,
+          onLongPress: provider.enableDragDrop ? null : itemMenu,
           child: Stack(
             children: [
               Container(
@@ -2065,7 +2186,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     GestureDetector(
-                      onTap: itemLongPress,
+                      onTap: itemCheckboxTap,
                       child: Container(
                         width: 24,
                         height: 24,
@@ -2193,16 +2314,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
                     onPressed: () {
                       _activatePane(provider);
-                      FileActionSheet.show(
+                      BrowseItemMenu.showFileMenu(
                         context,
-                        (action) => _handleAction(context, action, file.path),
-                        isArchive: FileUtils.isArchive(displayPath),
-                        openWith: !file.isDirectory,
-                        showShare: !file.isRemote,
-                        // 需传 filePath 才会显示加/解密项；远程加密文件据此显示「解密下载」
-                        filePath: file.path,
-                        isEncrypted: file.isEncrypted,
-                        isPinned: PinService.isPinned(file.path),
+                        file: file,
+                        onAction: (action) =>
+                            _handleAction(context, action, file.path),
                       );
                     },
                   ),

@@ -18,6 +18,7 @@ class SpecialThanksScreen extends StatelessWidget {
     '羁客',
     '无处安放',
     '你没急吧',
+    'ي霖漉✿҉',
   ];
 
   /// 提供建议与反馈的用户（应用内与 GitHub Issues 合并，不再区分渠道；
@@ -27,7 +28,8 @@ class SpecialThanksScreen extends StatelessWidget {
   /// 'ONonameO' 为 issue #109「图片查看器无缝纵向连续浏览」建议者（v3.9.5 实现）；
   /// '8997582v-coder' 为 issue #110 反馈者（文件选择器搜索 / 排序 / 分类筛选、
   /// 音频内嵌封面背景等）；'AhmedHassan8080' 为 issue #114–#117 反馈者
-  /// （rmvb 直开、网格缩略图等，v3.9.6）；'z—z' 为网格视图与中文排序反馈者。
+  /// （rmvb 直开、网格缩略图等，v3.9.6）；'z—z' 为网格视图与中文排序反馈者；
+  /// 'tempisd1234-svg' 为 issue #122 反馈者（SMB 共享列表为空，v3.9.7 修复）。
   static const List<String> _feedback = [
     '𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮',
     '越界',
@@ -64,6 +66,8 @@ class SpecialThanksScreen extends StatelessWidget {
     'AhmedHassan8080',
     // 反馈网格视图图标与中文排序（v3.9.6）。
     'z—z',
+    // issue #122：反馈 SMB 连接后共享列表为空（v3.9.7 修复）。
+    'tempisd1234-svg',
   ];
 
   /// 为本应用设计图标的用户（昵称原文照录，**不翻译**）。

@@ -3006,6 +3006,9 @@ class L10nJa extends L10n {
   String get ui_select_all => '全て選択';
 
   @override
+  String get ui_invert_selection => '選択を反転';
+
+  @override
   String get ui_cancel => 'キャンセル';
 
   @override

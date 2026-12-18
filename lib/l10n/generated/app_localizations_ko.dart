@@ -3006,6 +3006,9 @@ class L10nKo extends L10n {
   String get ui_select_all => '전체 선택';
 
   @override
+  String get ui_invert_selection => '선택 반전';
+
+  @override
   String get ui_cancel => '취소';
 
   @override

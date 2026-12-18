@@ -3460,6 +3460,7 @@
   },
   "ui_delete": "Löschen",
   "ui_select_all": "Alles auswählen",
+  "ui_invert_selection": "Auswahl umkehren",
   "ui_cancel": "Abbrechen",
   "ui_confirm": "Bestätigen",
   "ui_move_here": "Hierher verschieben",

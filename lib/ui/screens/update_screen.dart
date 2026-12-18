@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.6';
+  static const String _latestChangelogVersion = 'v3.9.7';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v397,
     _v396,
     _v395,
     _v394,
@@ -1089,7 +1090,41 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.6 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.7 ────────────────────────────────────────────────
+  static const _Changelog _v397 = _Changelog(
+    version: 'v3.9.7',
+    date: '2026-12-19',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        'MT 管理器式滑动多选：在文件/文件夹上左右滑动即可触发多选，多选状态下再滑动其他条目会自动选中两者之间的全部文件，并伴随滑中高亮动画；浏览页与分类页行为一致',
+        '长按直达菜单：长按未选中的文件/文件夹直接弹出居中三点菜单，长按已选中项弹出多选操作弹窗；多选状态下仍可长按拖动进行批量拖放（按住不动弹菜单、拖动即拖放）',
+        '居中操作菜单统一：浏览页与分类页的文件三点菜单与多选操作弹窗统一为居中样式，各语言长标签完整显示',
+        '分类页操作与浏览页对齐：多选底栏（全选 / 反选 / 退出多选 / 更多）与动作弹窗和浏览页完全一致',
+        '拖放体验优化：默认开启拖放且免确认——同盘拖放直接移动、跨盘拖放直接复制，可在设置中恢复确认弹窗',
+        '双指滑动切换页面：默认双指滑动手势切页并可在设置中开关；单指滑动切页已移除',
+        '特别鸣谢：感谢 tempisd1234-svg 以细致的对比测试帮助定位 SMB 共享列表为空的问题，感谢 ي霖漉✿҉ 对项目的支持',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复部分服务器 / NAS 上 SMB 连接成功后共享目录列表为空的问题：DCE/RPC 枚举事务缓冲区超过服务端上限导致枚举退化为逐名硬编码探测，现限制缓冲大小后完整列出全部共享（#122）',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'MT-Manager-style swipe multi-select: swipe left/right on a file or folder to start multi-selection; while selecting, swiping other items automatically selects everything in between, with a flash highlight animation. Works the same on the browse page and category pages',
+        'Long-press goes straight to the menu: long-pressing an unselected file/folder opens the centered context menu directly, while long-pressing a selected item opens the multi-select action dialog; batch drag & drop still works in multi-select (hold still for the menu, drag to drop)',
+        'Unified centered menus: single-item context menus and multi-select action dialogs on the browse page and category pages now share the same centered style, with long labels fully visible in all languages',
+        'Category pages aligned with the browse page: the selection bottom bar (Select all / Invert / Exit / More) and the action dialog are identical everywhere',
+        'Drag & drop improvements: enabled by default and confirmation-free — same-volume drops move, cross-volume drops copy; the confirmation dialog can be re-enabled in Settings',
+        'Two-finger swipe to switch pages: enabled by default with a Settings toggle; single-finger swipe paging has been removed',
+        'Special thanks: tempisd1234-svg for the detailed comparison testing that pinpointed the empty SMB share list, and ي霖漉✿҉ for supporting the project',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the SMB share list appearing empty after a successful connection on some servers / NAS devices: the DCE/RPC enumeration transaction buffer exceeded the server limit, falling back to hard-coded per-name probing; the buffer size is now capped so all shares are listed (#122)',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.6 ────────────────────────────────────────────────
   static const _Changelog _v396 = _Changelog(
     version: 'v3.9.6',
     date: '2026-12-16',

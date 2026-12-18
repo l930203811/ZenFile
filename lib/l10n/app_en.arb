@@ -3466,6 +3466,7 @@
   },
   "ui_delete": "Delete",
   "ui_select_all": "Select All",
+  "ui_invert_selection": "Invert Selection",
   "ui_cancel": "Cancel",
   "ui_confirm": "Confirm",
   "ui_move_here": "Move Here",

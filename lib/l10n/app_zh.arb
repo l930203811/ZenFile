@@ -3574,6 +3574,7 @@
   },
   "ui_delete": "删除",
   "ui_select_all": "全选",
+  "ui_invert_selection": "反选",
   "ui_cancel": "取消",
   "ui_confirm": "确定",
   "ui_move_here": "移动到此处",

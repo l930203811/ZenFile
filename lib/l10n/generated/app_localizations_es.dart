@@ -3168,6 +3168,9 @@ class L10nEs extends L10n {
   String get ui_select_all => 'Seleccionar todo';
 
   @override
+  String get ui_invert_selection => 'Invertir selección';
+
+  @override
   String get ui_cancel => 'Cancelar';
 
   @override

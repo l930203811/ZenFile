@@ -21,7 +21,7 @@ import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:photo_manager/photo_manager.dart';
 import '../screens/audio_player/audio_artwork_widget.dart';
-import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'archive_type_icon.dart';
 import 'file_type_icon.dart';
 import 'unknown_file_icon.dart';
@@ -74,7 +74,6 @@ class FileGridItem extends StatelessWidget {
           (p) => p.hideActionMenuButtons,
         );
 
-    final isArchive = FileUtils.isArchive(displayPath);
     final isHighlighted = context.select<FileManagerProvider, bool>(
       (p) =>
           p.forceHighlightedPaths.contains(file.path) ||
@@ -282,16 +281,10 @@ class FileGridItem extends StatelessWidget {
                     minHeight: 28,
                   ),
                   onPressed: () {
-                    FileActionSheet.show(
+                    BrowseItemMenu.showFileMenu(
                       context,
-                      onAction,
-                      isArchive: isArchive,
-                      openWith: !file.isDirectory,
-                      showShare: !file.isRemote,
-                      // 需传 filePath 才会显示加/解密项；远程加密文件据此显示「解密下载」
-                      filePath: file.path,
-                      isEncrypted: file.isEncrypted,
-                      isPinned: PinService.isPinned(file.path),
+                      file: file,
+                      onAction: onAction,
                     );
                   },
                 ),

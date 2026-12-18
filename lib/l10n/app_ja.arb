@@ -3467,6 +3467,7 @@
   },
   "ui_delete": "削除",
   "ui_select_all": "全て選択",
+  "ui_invert_selection": "選択を反転",
   "ui_cancel": "キャンセル",
   "ui_confirm": "確認",
   "ui_move_here": "ここに移動",

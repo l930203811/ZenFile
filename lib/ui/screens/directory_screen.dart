@@ -15,6 +15,7 @@ import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
 import '../widgets/folder_grid_item.dart';
 import '../widgets/drag_drop_handler.dart';
+import '../widgets/browse_item_menu.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/split_window_toggle.dart';
 import 'app_clone_manager_screen.dart';
@@ -25,6 +26,7 @@ import '../widgets/drag_drop_action_dialog.dart';
 import '../widgets/create_archive_dialog.dart';
 import '../widgets/batch_rename_dialog.dart';
 import '../widgets/selection_action_bar.dart';
+import '../widgets/multi_select_action_bar.dart';
 import '../widgets/bulk_crypt_actions.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/file_name_validation.dart';
@@ -2755,18 +2757,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     );
                                                                 if (item
                                                                     .isDirectory) {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         true,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2807,7 +2838,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2820,18 +2851,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     ),
                                                                   );
                                                                 } else {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         false,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2876,7 +2936,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2925,18 +2985,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     );
                                                                 if (item
                                                                     .isDirectory) {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         true,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2977,7 +3066,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2990,18 +3079,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     ),
                                                                   );
                                                                 } else {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         false,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -3048,7 +3166,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -3110,18 +3228,25 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isSelectionMode)
-                  SelectionActionBar(provider: provider)
+                  MultiSelectActionBar(
+                    provider: provider,
+                    // 多选态 4-tab 保持可见（HomeScreen 不再整条隐藏）：只要
+                    // 导航栏开启且常驻，多选栏就与它拼成整块（只圆上角、不画
+                    // 底边描边），与普通操作栏完全一致。
+                    attached: widget.navBarAttached ||
+                        (provider.bottomNavBarEnabled &&
+                            provider.persistentTabBar),
+                  )
                 else if (provider.showFloatingAddButton)
                   _buildCollapsibleBrowseActionBar(context, provider),
                 SizedBox(
-                  // 选择模式下外层底栏已整条让位（只剩手势条高度），且
-                  // SelectionActionBar 自带 SafeArea —— 这里不能再垫，否则会
-                  // 被顶高一截。
-                  height: isSelectionMode
-                      ? 0.0
-                      : (MediaQuery.paddingOf(context).bottom -
-                                kLiquidNavTopGap)
-                            .clamp(0.0, double.infinity),
+                  // 普通态与多选态共用**同一条**空白公式（2026-12-19）：
+                  // `padding.bottom − kLiquidNavTopGap` 恰好把栏底沿顶到 4-tab
+                  // 胶囊顶部，两条栏零间距紧贴。多选栏不再自带 SafeArea，
+                  // 位置由这里统一校准，与普通操作栏像素级一致。
+                  height: (MediaQuery.paddingOf(context).bottom -
+                            kLiquidNavTopGap)
+                        .clamp(0.0, double.infinity),
                 ),
               ],
             ),

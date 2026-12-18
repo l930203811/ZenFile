@@ -3463,6 +3463,7 @@
   },
   "ui_delete": "Удалить",
   "ui_select_all": "Выделить все",
+  "ui_invert_selection": "Инвертировать выбор",
   "ui_cancel": "Отмена",
   "ui_confirm": "Подтвердить",
   "ui_move_here": "Переместить Сюда",

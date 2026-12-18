@@ -3153,6 +3153,9 @@ class L10nRu extends L10n {
   String get ui_select_all => 'Выделить все';
 
   @override
+  String get ui_invert_selection => 'Инвертировать выбор';
+
+  @override
   String get ui_cancel => 'Отмена';
 
   @override

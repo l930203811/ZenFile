@@ -106,7 +106,7 @@ Thanks to the user who designed the app icon — ZenFile's first impression come
 
 ### Donors
 
-Heartfelt thanks to our supporters: **𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮**, **被窝一级避难所**, **季风**, **从前有座山**, **羁客**, **无处安放**, **你没急吧** — your generosity keeps ZenFile going.
+Heartfelt thanks to our supporters: **𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮**, **被窝一级避难所**, **季风**, **从前有座山**, **羁客**, **无处安放**, **你没急吧**, **ي霖漉✿҉** — your generosity keeps ZenFile going.
 
 ### Open Source
 
@@ -124,7 +124,7 @@ ZenFile stands on the shoulders of these excellent open-source projects (in no p
 
 ### Suggestions & Feedback
 
-Thanks to everyone who contributed ideas and bug reports — in-app: 𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮, 越界, YC影尘, 猕猴桃, 大手拉小手, 小熊猫[自重率0%], SAS, Dr. Homi J. Bhabha, sky, Aps, Oxlne, Jankst, 斯卡里茨的守护者, 吧唧你一口, 哈哈哈哈, z—z; and on GitHub: [KamrulShahed](https://github.com/KamrulShahed), [0xlne](https://github.com/0xlne), [SASlobby93](https://github.com/SASlobby93), [aand1015](https://github.com/aand1015), [LorianL98](https://github.com/LorianL98), [qwertti123](https://github.com/qwertti123), [zhnfe](https://github.com/zhnfe), [ninosandzak](https://github.com/ninosandzak), [Rorschach1010](https://github.com/Rorschach1010), [Luke040189](https://github.com/Luke040189), [iouriglebmobile-sys](https://github.com/iouriglebmobile-sys), [ONonameO](https://github.com/ONonameO), [8997582v-coder](https://github.com/8997582v-coder), [AhmedHassan8080](https://github.com/AhmedHassan8080).
+Thanks to everyone who contributed ideas and bug reports — in-app: 𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮, 越界, YC影尘, 猕猴桃, 大手拉小手, 小熊猫[自重率0%], SAS, Dr. Homi J. Bhabha, sky, Aps, Oxlne, Jankst, 斯卡里茨的守护者, 吧唧你一口, 哈哈哈哈, z—z; and on GitHub: [KamrulShahed](https://github.com/KamrulShahed), [0xlne](https://github.com/0xlne), [SASlobby93](https://github.com/SASlobby93), [aand1015](https://github.com/aand1015), [LorianL98](https://github.com/LorianL98), [qwertti123](https://github.com/qwertti123), [zhnfe](https://github.com/zhnfe), [ninosandzak](https://github.com/ninosandzak), [Rorschach1010](https://github.com/Rorschach1010), [Luke040189](https://github.com/Luke040189), [iouriglebmobile-sys](https://github.com/iouriglebmobile-sys), [ONonameO](https://github.com/ONonameO), [8997582v-coder](https://github.com/8997582v-coder), [AhmedHassan8080](https://github.com/AhmedHassan8080), [tempisd1234-svg](https://github.com/tempisd1234-svg).
 
 Every report makes ZenFile better — keep them coming via [Issues](https://github.com/l930203811/ZenFile/issues)!
 

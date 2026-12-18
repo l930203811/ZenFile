@@ -3100,6 +3100,9 @@ class L10nAr extends L10n {
   String get ui_select_all => 'تحديد الكل';
 
   @override
+  String get ui_invert_selection => 'عكس التحديد';
+
+  @override
   String get ui_cancel => 'إلغاء';
 
   @override

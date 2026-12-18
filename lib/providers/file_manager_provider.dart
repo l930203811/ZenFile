@@ -10054,6 +10054,18 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 反选：以当前目录列表为准，选中未选项、取消已选项。
+  /// 不在当前列表中的历史选中项一并丢弃，结果与当前目录展示一致。
+  void invertSelection() {
+    final all = currentFiles.map((f) => f.path).toSet();
+    final next = all.difference(selectedPaths.toSet());
+    selectedPaths
+      ..clear()
+      ..addAll(next);
+    _rangeAnchorPath = null;
+    notifyListeners();
+  }
+
   Future<void> togglePinPath(String path) async {
     await PinService.togglePin(path);
     // ⚠️ 必须用 activeTab.currentFiles（原始列表），不能用 currentFiles getter

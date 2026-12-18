@@ -36,6 +36,20 @@ class DraggableItem extends StatefulWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onDragStarted;
 
+  /// 拖拽结束（松手）且**全程未移动**时触发（位移分流出口）。
+  ///
+  /// 背景（2026-12-19）：多选态「已选中项长按弹窗」与「批量拖拽」争用同一
+  /// 长按手势入口。方案为位移分流——已选中项也走拖拽链路，死线到达即起拖，
+  /// 松手时看累计位移：
+  /// * 移动过   → 正常交给 DragTarget 完成批量拖放；
+  /// * 没移动   → 判定为「长按意图」，触发本回调（弹居中多选动作弹窗）。
+  ///
+  /// 回调在 **onDragStarted 时刻捕获**（而非 onDragEnd 时刻读取 widget）：
+  /// 未选中项拖拽开始瞬间会先触发选中（onLongPress），引发重建后
+  /// `widget.onHoldReleased` 可能变为非空——若松手时才读取，会把「仅想选中」
+  /// 的第一次长按也当成弹窗意图。捕获语义保证：起拖时未选中＝松手不弹窗。
+  final VoidCallback? onHoldReleased;
+
   const DraggableItem({
     super.key,
     required this.child,
@@ -44,6 +58,7 @@ class DraggableItem extends StatefulWidget {
     this.delay = const Duration(milliseconds: 500),
     this.onLongPress,
     this.onDragStarted,
+    this.onHoldReleased,
   });
 
   @override
@@ -52,6 +67,31 @@ class DraggableItem extends StatefulWidget {
 
 class _DraggableItemState extends State<DraggableItem> {
   bool _hasMoved = false;
+  VoidCallback? _holdReleasedAtStart;
+  Offset? _dragOrigin;
+
+  /// 拖拽反馈（feedback）的离屏副本 key：拖拽开始时锚点策略**只被调用一次**，
+  /// 那一刻 overlay 里的 feedback 还没挂载，无法直接量尺寸；这里用一份
+  /// `Offstage` 副本（仍参与 layout、不绘制）持续量取尺寸。
+  final GlobalKey _feedbackMeasureKey = GlobalKey();
+
+  /// 自定义锚点：feedback **水平居中于手指、底部悬在指尖上方 16px**。
+  ///
+  /// 原 `pointerDragAnchorStrategy` 把 feedback 左上角对齐手指，
+  /// 预览整体落在手指右下侧、恰好被手指挡住（2026-12-19 真机反馈）。
+  Offset _centeredAboveAnchor(
+    Draggable<Object> draggable,
+    BuildContext context,
+    Offset position,
+  ) {
+    final RenderBox? box = _feedbackMeasureKey.currentContext?.findRenderObject()
+        as RenderBox?;
+    if (box != null && box.hasSize) {
+      return Offset(box.size.width / 2, box.size.height + 16.0);
+    }
+    // 兜底：量不到尺寸时按典型 feedback（图标+一行字）估算。
+    return const Offset(60, 58);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +114,10 @@ class _DraggableItemState extends State<DraggableItem> {
     // * 没有   ⇒ 手指压根没落在浏览项上。
     // 再配合 `onDragStarted` 里的「长按拖拽抢到手势」，就能把
     // 「没收到 down」和「收到了但没到死线」彻底分开。
-    return Listener(
+    return Stack(
+      textDirection: TextDirection.ltr,
+      children: [
+        Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
         WebdavDebugLog.logAlways(
@@ -85,7 +128,7 @@ class _DraggableItemState extends State<DraggableItem> {
       child: LongPressDraggable<DragPayload>(
         data: widget.data,
         feedback: widget.feedback,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
+        dragAnchorStrategy: _centeredAboveAnchor,
         delay: widget.delay,
         // ⚠️ 显式 opaque（2026-11-28 第十四轮）。
         //
@@ -102,6 +145,9 @@ class _DraggableItemState extends State<DraggableItem> {
         hitTestBehavior: HitTestBehavior.opaque,
         onDragStarted: () {
           _hasMoved = false;
+          _dragOrigin = null;
+          // 位移分流：起拖瞬间捕获「未移动松手」回调（见 [DraggableItem.onHoldReleased]）。
+          _holdReleasedAtStart = widget.onHoldReleased;
           // 取证：长按识别器抢到了手势 ⇒ 子级 InkWell 的 tap 会被 **reject**
           // ⇒ onTap 永不触发 ⇒ 用户看到「点了没反应」。
           // 这条日志能把「被长按抢走」与「被重建取消」两种成因区分开。
@@ -128,7 +174,11 @@ class _DraggableItemState extends State<DraggableItem> {
           widget.onDragStarted?.call();
         },
         onDragUpdate: (details) {
-          if (details.delta.dx.abs() > 20.0 || details.delta.dy.abs() > 20.0) {
+          // 累计位移判定（而非单次 delta）：慢速拖动每帧 delta 都很小，
+          // 旧的单帧 20px 阈值会漏判。从起拖点累计超过 12px 即视为「移动过」，
+          // 轻微手抖（<12px）仍按「按住不动」处理，弹多选动作弹窗。
+          _dragOrigin ??= details.globalPosition;
+          if ((details.globalPosition - _dragOrigin!).distance > 12.0) {
             _hasMoved = true;
           }
         },
@@ -138,12 +188,15 @@ class _DraggableItemState extends State<DraggableItem> {
           provider.setFileDragInteracting(false);
           // ⚠️ 这里**不再**触发 `widget.onLongPress`：长按动作已经在
           //    `onDragStarted` 里触发过一次，重复触发会把它自我抵消掉。
-          //    `_hasMoved` 仅保留给日志判断，不再参与动作决策。
+          // 位移分流出口：松手且全程未移动 → 触发起拖时捕获的回调
+          // （已选中项弹居中多选动作弹窗；未选中项为 null，仅保持选中）。
           if (!_hasMoved) {
             WebdavDebugLog.logAlways(
               '[tap] 长按拖拽结束(未移动) items=${widget.data.paths.length}',
             );
+            _holdReleasedAtStart?.call();
           }
+          _holdReleasedAtStart = null;
         },
         onDraggableCanceled: (velocity, offset) {
           final provider = context.read<FileManagerProvider>();
@@ -153,6 +206,16 @@ class _DraggableItemState extends State<DraggableItem> {
         childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
         child: widget.child,
       ),
+        ),
+        // feedback 的离屏量尺副本：Offstage 仍会 layout（尺寸可测）但不绘制，
+        // 供 _centeredAboveAnchor 在起拖瞬间读取 feedback 尺寸做水平居中。
+        Offstage(
+          child: KeyedSubtree(
+            key: _feedbackMeasureKey,
+            child: widget.feedback,
+          ),
+        ),
+      ],
     );
   }
 }

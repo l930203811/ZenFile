@@ -2992,6 +2992,9 @@ class L10nZh extends L10n {
   String get ui_select_all => '全选';
 
   @override
+  String get ui_invert_selection => '反选';
+
+  @override
   String get ui_cancel => '取消';
 
   @override
@@ -11995,6 +11998,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_select_all => '全選';
+
+  @override
+  String get ui_invert_selection => '反選';
 
   @override
   String get ui_cancel => '取消';

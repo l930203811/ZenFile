@@ -1235,12 +1235,12 @@ class _HomeScreenState extends State<HomeScreen>
     // 此刻 HomeScreen 元素不在 build ⇒ 禁用 context.select（provider 断言会炸，
     // Windows debug 红屏）。响应性由 build() 顶部的 context.watch 整体订阅兜住。
     final navEnabled = context.read<FileManagerProvider>().bottomNavBarEnabled;
-    // 多选操作栏覆盖 4-tab：任一页面进入选择模式（长按多选）时隐藏整条底栏
-    // （4-tab 或工具按钮行），让页面自身 bottomNavigationBar 的多选操作栏落到
-    // 屏幕最底部，而不是悬在导航栏上方。
-    final selecting = context.read<FileManagerProvider>().isSelectionMode;
-    if (selecting ||
-        ShellNavigator.childSelectionMode.value ||
+    // 深层壳内页面的选择/沉浸模式：隐藏整条底栏，让页内操作栏落到屏幕最底部。
+    // ⚠️ 浏览页/分类页的多选态**不再**走这里（2026-12-19）：多选操作栏改为
+    // 与普通浏览操作栏完全一致地「拼在 4-tab 上方零间距」——此前隐藏整条底栏，
+    // 多选栏靠 SafeArea 悬浮在手势区上方，与普通态「导航栏+操作栏紧贴」的
+    // 观感不一致（用户截图反馈：空出缝隙、不协调）。
+    if (ShellNavigator.childSelectionMode.value ||
         ShellNavigator.childImmersive.value) {
       return SizedBox(height: MediaQuery.paddingOf(context).bottom);
     }

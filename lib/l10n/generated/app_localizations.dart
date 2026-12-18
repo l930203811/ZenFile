@@ -5680,6 +5680,12 @@ abstract class L10n {
   /// **'全选'**
   String get ui_select_all;
 
+  /// No description provided for @ui_invert_selection.
+  ///
+  /// In zh, this message translates to:
+  /// **'反选'**
+  String get ui_invert_selection;
+
   /// No description provided for @ui_cancel.
   ///
   /// In zh, this message translates to:

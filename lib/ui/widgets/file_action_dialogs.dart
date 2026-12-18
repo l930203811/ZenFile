@@ -840,13 +840,93 @@ class ActionItem {
 }
 
 class ActionGridSheet {
+  /// [centered] 为 true 时用屏幕居中的圆角 Dialog（与多选动作弹窗同一视觉），
+  /// 默认 false 保持旧的底部面板样式（分类页单项菜单仍走此路径）。
   static Future<void> show(
     BuildContext context, {
     String? title,
     required List<ActionItem> items,
+    bool centered = false,
   }) {
     final theme = Theme.of(context);
-    final int cols = items.length > 8 ? 4 : 3;
+    // 居中弹窗固定 3 列（2026-12-19）：4 列时卡片太窄，俄语/德语等长词
+    // 会被挤压截断或按钮不对齐；3 列宽度充裕。底部面板保持旧逻辑。
+    final int cols = centered ? 3 : (items.length > 8 ? 4 : 3);
+
+    // 共用的标题 + 网格内容：底部面板与居中弹窗复用同一套动作格子，
+    // 仅容器外壳（bottom sheet / Dialog）不同。
+    List<Widget> buildBody({required bool withHandle}) => [
+      if (withHandle)
+        Center(
+          child: Container(
+            width: 38,
+            height: 4,
+            margin: const EdgeInsets.only(top: 12, bottom: 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      if (title != null)
+        Padding(
+          padding: withHandle
+              ? const EdgeInsets.fromLTRB(20, 4, 20, 8)
+              : const EdgeInsets.fromLTRB(12, 2, 12, 10),
+          child: Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: withHandle ? null : FontWeight.bold,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      if (title != null)
+        Divider(height: 1, thickness: 1, color: theme.colorScheme.onSurface.withValues(alpha: 0.1)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        child: GridView.count(
+          crossAxisCount: cols,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 0.92,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          children: items
+              .map((a) => _ActionGridTile(item: a, theme: theme))
+              .toList(),
+        ),
+      ),
+    ];
+
+    if (centered) {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          backgroundColor: theme.colorScheme.surface,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            // 3 列后行数变多（12 项 = 4 行），小屏竖屏可能超出可视高度，
+            // 包一层滚动兜底。
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: buildBody(withHandle: false),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -867,46 +947,7 @@ class ActionGridSheet {
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  if (title != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleMedium,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  if (title != null)
-                    Divider(height: 1, thickness: 1, color: theme.colorScheme.onSurface.withValues(alpha: 0.1)),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                    child: GridView.count(
-                      crossAxisCount: cols,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      childAspectRatio: 0.92,
-                      mainAxisSpacing: 4,
-                      crossAxisSpacing: 4,
-                      children: items
-                          .map((a) => _ActionGridTile(item: a, theme: theme))
-                          .toList(),
-                    ),
-                  ),
-                ],
+                children: buildBody(withHandle: true),
               ),
             ),
           ),
@@ -1107,6 +1148,8 @@ class FileActionSheet {
       context,
       items: items,
       title: filePath != null ? p.basename(filePath) : null,
+      // 浏览页文件/文件夹右侧三点菜单：与多选动作弹窗统一为居中显示。
+      centered: true,
     );
   }
 }

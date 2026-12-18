@@ -238,287 +238,8 @@ class SelectionActionBar extends StatelessWidget {
                     ),
                     position: PopupMenuPosition.under,
                     elevation: 8,
-                    onSelected: (action) async {
-                      if (action == 'encrypt') {
-                        if (provider.activeTab.isCryptRemote) {
-                          // 远程加密目录：加密＝选择本地文件加密后上传
-                          await BulkCryptActions.encryptUploadRemoteCrypt(
-                            context,
-                            provider,
-                          );
-                        } else if (provider.activeTab.isRemote) {
-                          // 普通远程目录：加密＝原地加密（下载→加密→回写→删原明文）
-                          await BulkCryptActions.encryptRemoteInPlace(
-                            context,
-                            provider,
-                            provider.selectedPaths.toList(),
-                          );
-                        } else {
-                          await BulkCryptActions.encryptSelected(
-                            context,
-                            provider,
-                          );
-                        }
-                      } else if (action == 'encrypt_upload') {
-                        await BulkCryptActions.encryptUploadRemoteCrypt(
-                          context,
-                          provider,
-                        );
-                      } else if (action == 'decrypt') {
-                        if (provider.activeTab.isCryptRemote ||
-                            provider.activeTab.isRemote) {
-                          // 远程：解密＝解密到本地 + 明文回写替换远程原密文
-                          await BulkCryptActions.decryptRemoteInPlace(
-                            context,
-                            provider,
-                            provider.selectedPaths.toList(),
-                          );
-                          provider.clearSelection();
-                        } else {
-                          await BulkCryptActions.decryptSelected(
-                            context,
-                            provider,
-                          );
-                        }
-                      } else if (action == 'extract') {
-                        final selectedPaths = provider.selectedPaths.toList();
-                        // zip:// 条目（压缩包内浏览）多选：必须分流到
-                        // extractZipEntriesToParent（解压到 zip 所在真实父目录）。
-                        // 直接 extractArchiveDirectly 会被其 zip:// 早退静默吞掉
-                        // ——表现为「点了解压什么都没发生」，v1 缺失此分流。
-                        if (selectedPaths.any((p) => p.startsWith('zip://'))) {
-                          final ok = await provider.extractZipEntriesToParent(
-                            selectedPaths,
-                          );
-                          if (ok && context.mounted) provider.clearSelection();
-                        } else {
-                          final archivePath = selectedPaths.firstWhere(
-                            (p) => FileUtils.isArchive(p),
-                            orElse: () => '',
-                          );
-                          if (archivePath.isNotEmpty) {
-                            await provider.extractArchiveDirectly(
-                              context,
-                              archivePath,
-                            );
-                          }
-                        }
-                      } else if (action == 'archive') {
-                        // 缓存选中路径，避免弹窗异步过程中 selectedPaths 被其他操作修改
-                        final selectedPaths = provider.selectedPaths.toList();
-                        final initialName = selectedPaths.length == 1
-                            ? p.basename(selectedPaths.first)
-                            : (p.basename(provider.currentPath).isEmpty
-                                  ? 'archive'
-                                  : p.basename(provider.currentPath));
-                        final res = await CreateArchiveDialog.show(
-                          context,
-                          initialName: initialName,
-                          isMultiSelection: selectedCount > 1,
-                        );
-                        if (res != null) {
-                          // 用根 navigator 的 context 而非 widget context：
-                          // createArchive 内部会 selectedPaths.clear() 退出选择模式，
-                          // 导致 SelectionActionBar unmount、widget context 失效。
-                          // 用 navigatorKey.currentContext 确保 startCompression 显示的
-                          // 进度弹窗和后续刷新不依赖已 unmount 的 widget。
-                          final rootContext =
-                              navigatorKey.currentContext ?? context;
-                          await provider.createArchive(
-                            archiveName: res.archiveName,
-                            format: res.format,
-                            compressionLevel: res.compressionLevel,
-                            password: res.password,
-                            splitSizeMB: res.splitSizeMB,
-                            deleteSource: res.deleteSource,
-                            separateArchives: res.separateArchives,
-                            targetPaths: selectedPaths,
-                            context: rootContext,
-                          );
-                        }
-                      } else if (action == 'paste') {
-                        await provider.pasteFile(context);
-                        provider.clearSelection();
-                      } else if (action == 'share') {
-                        final selectedPaths = provider.selectedPaths.toList();
-                        await FolderShareService.sharePaths(
-                          context,
-                          selectedPaths,
-                        );
-                      } else if (action == 'favorite') {
-                        final selectedPaths = provider.selectedPaths.toList();
-                        if (selectedPaths.isEmpty) return;
-                        final isRemote = provider.currIsRemote;
-                        final connectionId =
-                            provider.activeTab.remoteConnection?.id;
-                        // 单选与「编辑收藏」同一编辑器（路径/名称/分组），
-                        // 标题「添加收藏」；多选没有单一名称/路径可编辑，
-                        // 保持「选择分组」批量加收藏。
-                        if (selectedPaths.length == 1) {
-                          final path = selectedPaths.first;
-                          // 远程根目录 basename 为 "/" 或空：预填远程客户端名称
-                          final conn = provider.activeTab.remoteConnection;
-                          final baseName = p.basename(path);
-                          final initialName =
-                              isRemote && (baseName.isEmpty || baseName == '/')
-                                  ? ((conn?.name.isNotEmpty ?? false)
-                                        ? conn!.name
-                                        : baseName)
-                                  : baseName;
-                          final result =
-                              await FileActionDialogs.showFavoriteEditor(
-                            context,
-                            existingGroups: provider.getFavoriteGroups(),
-                            initialPath: path,
-                            initialName: initialName,
-                            title: L10n.of(context).ui_add_favorite,
-                          );
-                          if (result == null) return;
-                          if (provider.isFavorite(result.path) &&
-                              result.path != path) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    L10n.of(context).msg_favorite_exists,
-                                  ),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                            return;
-                          }
-                          // addFavorite 返回 false = 同服务器同路径已有收藏
-                          final added = provider.addFavorite(
-                            result.path,
-                            result.name,
-                            isRemote ? true : Directory(path).existsSync(),
-                            isRemote: isRemote,
-                            connectionId: connectionId,
-                            group: (result.group ?? '').isEmpty
-                                ? null
-                                : result.group,
-                          );
-                          provider.clearSelection();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  added
-                                      ? L10n.of(context).msg_favorited(
-                                          result.name,
-                                        )
-                                      : L10n.of(context).msg_favorite_exists,
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                          return;
-                        }
-                        final group =
-                            await FileActionDialogs.showFavoriteGroupPicker(
-                              context,
-                              existingGroups: provider.getFavoriteGroups(),
-                            );
-                        if (group == null) return;
-                        // 统计真正写入的数量：远程收藏同路径不同服务器
-                        // （根目录都是 "/"）不算重复，同服务器重复项跳过。
-                        var addedCount = 0;
-                        for (final path in selectedPaths) {
-                          final name = p.basename(path);
-                          final isDir = isRemote
-                              ? true
-                              : Directory(path).existsSync();
-                          final added = provider.addFavorite(
-                            path,
-                            name,
-                            isDir,
-                            isRemote: isRemote,
-                            connectionId: connectionId,
-                            group: group.isEmpty ? null : group,
-                          );
-                          if (added) addedCount++;
-                        }
-                        provider.clearSelection();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                addedCount == selectedPaths.length
-                                    ? L10n.of(context).msg_favorited(
-                                        p.basename(selectedPaths.first),
-                                      )
-                                    : L10n.of(context).msg_favorited(
-                                        '$addedCount/${selectedPaths.length}',
-                                      ),
-                              ),
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      } else if (action == 'open_with') {
-                        final selectedPaths = provider.selectedPaths.toList();
-                        if (selectedPaths.length == 1) {
-                          await provider.showOpenWithSheet(
-                            context,
-                            selectedPaths.first,
-                          );
-                        } else {
-                          for (final path in selectedPaths) {
-                            await provider.openWithSystemChooser(path);
-                          }
-                        }
-                        provider.clearSelection();
-                      } else if (action == 'pin_to_top') {
-                        final selected = provider.selectedPaths.toList();
-                        final allPinned = selected.every(
-                          (p) => PinService.isPinned(p),
-                        );
-                        for (final path in selected) {
-                          if (allPinned) {
-                            await PinService.unpin(path);
-                          } else {
-                            await PinService.pin(path);
-                          }
-                        }
-                        provider.refreshDirectoryView();
-                        provider.clearSelection();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                allPinned
-                                    ? L10n.of(context).msga9b87614
-                                    : L10n.of(context).ui_pinned_selected,
-                              ),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      } else if (action == 'set_as_home') {
-                        final selectedPaths = provider.selectedPaths.toList();
-                        if (selectedPaths.isNotEmpty) {
-                          await provider.setAsHomeDirectory(
-                            selectedPaths.first,
-                          );
-                        }
-                        provider.clearSelection();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(L10n.of(context).ui_set_as_home),
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      } else if (action == 'properties') {
-                        _showPropertiesModal(context, provider);
-                      }
-                    },
+                    onSelected: (action) =>
+                        handleMultiSelectAction(context, provider, action),
                     itemBuilder: (context) {
                       final selected = provider.selectedPaths.toList();
                       final allPinned =
@@ -757,21 +478,7 @@ class SelectionActionBar extends StatelessWidget {
     );
   }
 
-  void _showPropertiesModal(
-    BuildContext context,
-    FileManagerProvider provider,
-  ) {
-    final selectedPaths = provider.selectedPaths.toList();
-    if (selectedPaths.isEmpty) return;
 
-    showDialog(
-      context: context,
-      builder: (context) => PropertiesModalDialog(
-        selectedPaths: selectedPaths,
-        provider: provider,
-      ),
-    );
-  }
 }
 
 class PropertiesModalDialog extends StatefulWidget {
@@ -1557,3 +1264,309 @@ class _CopyablePropertyRow extends StatelessWidget {
     );
   }
 }
+
+/// 多选动作统一执行入口：供 [SelectionActionBar] 的「更多」菜单与
+/// [MultiSelectActionDialog] 共用。
+Future<void> handleMultiSelectAction(
+  BuildContext context,
+  FileManagerProvider provider,
+  String action,
+) async {
+  final selectedCount = provider.selectedPaths.length;
+  final hasClipboard = provider.hasClipboard;
+                      if (action == 'encrypt') {
+                        if (provider.activeTab.isCryptRemote) {
+                          // 远程加密目录：加密＝选择本地文件加密后上传
+                          await BulkCryptActions.encryptUploadRemoteCrypt(
+                            context,
+                            provider,
+                          );
+                        } else if (provider.activeTab.isRemote) {
+                          // 普通远程目录：加密＝原地加密（下载→加密→回写→删原明文）
+                          await BulkCryptActions.encryptRemoteInPlace(
+                            context,
+                            provider,
+                            provider.selectedPaths.toList(),
+                          );
+                        } else {
+                          await BulkCryptActions.encryptSelected(
+                            context,
+                            provider,
+                          );
+                        }
+                      } else if (action == 'encrypt_upload') {
+                        await BulkCryptActions.encryptUploadRemoteCrypt(
+                          context,
+                          provider,
+                        );
+                      } else if (action == 'decrypt') {
+                        if (provider.activeTab.isCryptRemote ||
+                            provider.activeTab.isRemote) {
+                          // 远程：解密＝解密到本地 + 明文回写替换远程原密文
+                          await BulkCryptActions.decryptRemoteInPlace(
+                            context,
+                            provider,
+                            provider.selectedPaths.toList(),
+                          );
+                          provider.clearSelection();
+                        } else {
+                          await BulkCryptActions.decryptSelected(
+                            context,
+                            provider,
+                          );
+                        }
+                      } else if (action == 'extract') {
+                        final selectedPaths = provider.selectedPaths.toList();
+                        // zip:// 条目（压缩包内浏览）多选：必须分流到
+                        // extractZipEntriesToParent（解压到 zip 所在真实父目录）。
+                        // 直接 extractArchiveDirectly 会被其 zip:// 早退静默吞掉
+                        // ——表现为「点了解压什么都没发生」，v1 缺失此分流。
+                        if (selectedPaths.any((p) => p.startsWith('zip://'))) {
+                          final ok = await provider.extractZipEntriesToParent(
+                            selectedPaths,
+                          );
+                          if (ok && context.mounted) provider.clearSelection();
+                        } else {
+                          final archivePath = selectedPaths.firstWhere(
+                            (p) => FileUtils.isArchive(p),
+                            orElse: () => '',
+                          );
+                          if (archivePath.isNotEmpty) {
+                            await provider.extractArchiveDirectly(
+                              context,
+                              archivePath,
+                            );
+                          }
+                        }
+                      } else if (action == 'archive') {
+                        // 缓存选中路径，避免弹窗异步过程中 selectedPaths 被其他操作修改
+                        final selectedPaths = provider.selectedPaths.toList();
+                        final initialName = selectedPaths.length == 1
+                            ? p.basename(selectedPaths.first)
+                            : (p.basename(provider.currentPath).isEmpty
+                                  ? 'archive'
+                                  : p.basename(provider.currentPath));
+                        final res = await CreateArchiveDialog.show(
+                          context,
+                          initialName: initialName,
+                          isMultiSelection: selectedCount > 1,
+                        );
+                        if (res != null) {
+                          // 用根 navigator 的 context 而非 widget context：
+                          // createArchive 内部会 selectedPaths.clear() 退出选择模式，
+                          // 导致 SelectionActionBar unmount、widget context 失效。
+                          // 用 navigatorKey.currentContext 确保 startCompression 显示的
+                          // 进度弹窗和后续刷新不依赖已 unmount 的 widget。
+                          final rootContext =
+                              navigatorKey.currentContext ?? context;
+                          await provider.createArchive(
+                            archiveName: res.archiveName,
+                            format: res.format,
+                            compressionLevel: res.compressionLevel,
+                            password: res.password,
+                            splitSizeMB: res.splitSizeMB,
+                            deleteSource: res.deleteSource,
+                            separateArchives: res.separateArchives,
+                            targetPaths: selectedPaths,
+                            context: rootContext,
+                          );
+                        }
+                      } else if (action == 'paste') {
+                        await provider.pasteFile(context);
+                        provider.clearSelection();
+                      } else if (action == 'share') {
+                        final selectedPaths = provider.selectedPaths.toList();
+                        await FolderShareService.sharePaths(
+                          context,
+                          selectedPaths,
+                        );
+                      } else if (action == 'favorite') {
+                        final selectedPaths = provider.selectedPaths.toList();
+                        if (selectedPaths.isEmpty) return;
+                        final isRemote = provider.currIsRemote;
+                        final connectionId =
+                            provider.activeTab.remoteConnection?.id;
+                        // 单选与「编辑收藏」同一编辑器（路径/名称/分组），
+                        // 标题「添加收藏」；多选没有单一名称/路径可编辑，
+                        // 保持「选择分组」批量加收藏。
+                        if (selectedPaths.length == 1) {
+                          final path = selectedPaths.first;
+                          // 远程根目录 basename 为 "/" 或空：预填远程客户端名称
+                          final conn = provider.activeTab.remoteConnection;
+                          final baseName = p.basename(path);
+                          final initialName =
+                              isRemote && (baseName.isEmpty || baseName == '/')
+                                  ? ((conn?.name.isNotEmpty ?? false)
+                                        ? conn!.name
+                                        : baseName)
+                                  : baseName;
+                          final result =
+                              await FileActionDialogs.showFavoriteEditor(
+                            context,
+                            existingGroups: provider.getFavoriteGroups(),
+                            initialPath: path,
+                            initialName: initialName,
+                            title: L10n.of(context).ui_add_favorite,
+                          );
+                          if (result == null) return;
+                          if (provider.isFavorite(result.path) &&
+                              result.path != path) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    L10n.of(context).msg_favorite_exists,
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                          // addFavorite 返回 false = 同服务器同路径已有收藏
+                          final added = provider.addFavorite(
+                            result.path,
+                            result.name,
+                            isRemote ? true : Directory(path).existsSync(),
+                            isRemote: isRemote,
+                            connectionId: connectionId,
+                            group: (result.group ?? '').isEmpty
+                                ? null
+                                : result.group,
+                          );
+                          provider.clearSelection();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  added
+                                      ? L10n.of(context).msg_favorited(
+                                          result.name,
+                                        )
+                                      : L10n.of(context).msg_favorite_exists,
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                        final group =
+                            await FileActionDialogs.showFavoriteGroupPicker(
+                              context,
+                              existingGroups: provider.getFavoriteGroups(),
+                            );
+                        if (group == null) return;
+                        // 统计真正写入的数量：远程收藏同路径不同服务器
+                        // （根目录都是 "/"）不算重复，同服务器重复项跳过。
+                        var addedCount = 0;
+                        for (final path in selectedPaths) {
+                          final name = p.basename(path);
+                          final isDir = isRemote
+                              ? true
+                              : Directory(path).existsSync();
+                          final added = provider.addFavorite(
+                            path,
+                            name,
+                            isDir,
+                            isRemote: isRemote,
+                            connectionId: connectionId,
+                            group: group.isEmpty ? null : group,
+                          );
+                          if (added) addedCount++;
+                        }
+                        provider.clearSelection();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                addedCount == selectedPaths.length
+                                    ? L10n.of(context).msg_favorited(
+                                        p.basename(selectedPaths.first),
+                                      )
+                                    : L10n.of(context).msg_favorited(
+                                        '$addedCount/${selectedPaths.length}',
+                                      ),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      } else if (action == 'open_with') {
+                        final selectedPaths = provider.selectedPaths.toList();
+                        if (selectedPaths.length == 1) {
+                          await provider.showOpenWithSheet(
+                            context,
+                            selectedPaths.first,
+                          );
+                        } else {
+                          for (final path in selectedPaths) {
+                            await provider.openWithSystemChooser(path);
+                          }
+                        }
+                        provider.clearSelection();
+                      } else if (action == 'pin_to_top') {
+                        final selected = provider.selectedPaths.toList();
+                        final allPinned = selected.every(
+                          (p) => PinService.isPinned(p),
+                        );
+                        for (final path in selected) {
+                          if (allPinned) {
+                            await PinService.unpin(path);
+                          } else {
+                            await PinService.pin(path);
+                          }
+                        }
+                        provider.refreshDirectoryView();
+                        provider.clearSelection();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                allPinned
+                                    ? L10n.of(context).msga9b87614
+                                    : L10n.of(context).ui_pinned_selected,
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } else if (action == 'set_as_home') {
+                        final selectedPaths = provider.selectedPaths.toList();
+                        if (selectedPaths.isNotEmpty) {
+                          await provider.setAsHomeDirectory(
+                            selectedPaths.first,
+                          );
+                        }
+                        provider.clearSelection();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(L10n.of(context).ui_set_as_home),
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      } else if (action == 'properties') {
+                        handleShowPropertiesModal(context, provider);
+                      }
+}
+
+void handleShowPropertiesModal(
+    BuildContext context,
+    FileManagerProvider provider,
+  ) {
+    final selectedPaths = provider.selectedPaths.toList();
+    if (selectedPaths.isEmpty) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => PropertiesModalDialog(
+        selectedPaths: selectedPaths,
+        provider: provider,
+      ),
+    );
+  }

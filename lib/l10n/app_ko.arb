@@ -3463,6 +3463,7 @@
   },
   "ui_delete": "삭제",
   "ui_select_all": "전체 선택",
+  "ui_invert_selection": "선택 반전",
   "ui_cancel": "취소",
   "ui_confirm": "확인",
   "ui_move_here": "여기로 이동",

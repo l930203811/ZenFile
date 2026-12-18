@@ -22,7 +22,7 @@ import '../screens/audio_player/audio_artwork_widget.dart';
 import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'archive_type_icon.dart';
 import 'file_type_icon.dart';
 import 'unknown_file_icon.dart';
@@ -76,7 +76,6 @@ class FileItem extends StatelessWidget {
           (p) => p.hideActionMenuButtons,
         );
 
-    final isArchive = FileUtils.isArchive(displayPath);
     final isHighlighted = context.select<FileManagerProvider, bool>(
       (p) =>
           p.forceHighlightedPaths.contains(file.path) ||
@@ -305,16 +304,12 @@ class FileItem extends StatelessWidget {
                     minHeight: 32,
                   ),
                   onPressed: () {
-                    FileActionSheet.show(
+                    BrowseItemMenu.showFileMenu(
                       context,
-                      onAction,
-                      isArchive: isArchive,
+                      file: file,
+                      onAction: onAction,
                       showInLocation: showShowInLocationOption,
-                      openWith: showOpenWithOption && !file.isDirectory,
-                      showShare: !file.isRemote,
-                      filePath: file.path,
-                      isEncrypted: file.isEncrypted,
-                      isPinned: PinService.isPinned(file.path),
+                      openWith: showOpenWithOption,
                     );
                   },
                 ),

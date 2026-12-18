@@ -3463,6 +3463,7 @@
   },
   "ui_delete": "حذف",
   "ui_select_all": "تحديد الكل",
+  "ui_invert_selection": "عكس التحديد",
   "ui_cancel": "إلغاء",
   "ui_confirm": "تأكيد",
   "ui_move_here": "النقل هنا",
