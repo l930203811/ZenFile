@@ -1224,7 +1224,7 @@ class L10nEs extends L10n {
 
   @override
   String get msgae1854a2 =>
-      "Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón";
+      'Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón';
 
   @override
   String get msg11b1ec65 =>
@@ -1300,11 +1300,11 @@ class L10nEs extends L10n {
 
   @override
   String get msgad54815d =>
-      "Mantener presionado y arrastrar archivos: mover dentro del mismo almacenamiento, copiar entre almacenamientos";
+      'Mantener presionado y arrastrar archivos: mover dentro del mismo almacenamiento, copiar entre almacenamientos';
 
   @override
   String get msg5dff8f2d =>
-      "Mostrar ventana de opciones de copiar o mover al soltar archivos";
+      'Mostrar ventana de opciones de copiar o mover al soltar archivos';
 
   @override
   String get msg4b0a7063 =>
@@ -1401,7 +1401,7 @@ class L10nEs extends L10n {
   String get msg226fc6ae => 'Página de Categoría';
 
   @override
-  String get msgd48a082d => "Deslizar con dos dedos para cambiar de página";
+  String get msgd48a082d => 'Deslizar con dos dedos para cambiar de página';
 
   @override
   String get msgaac01f32 => 'Deslizamiento de Un Dedo';
@@ -1596,7 +1596,7 @@ class L10nEs extends L10n {
 
   @override
   String get msg4439669d =>
-      "Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón";
+      'Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón';
 
   @override
   String get msg46978666 =>

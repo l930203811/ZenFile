@@ -1153,7 +1153,7 @@ class L10nJa extends L10n {
   String get msge1157984 => '起動時にカテゴリページまたはブラウズページに入るかを選択';
 
   @override
-  String get msgae1854a2 => "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く";
+  String get msgae1854a2 => '二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く';
 
   @override
   String get msg11b1ec65 => 'ブラウズページに操作バー（戻る、進む、新規、タブ複製、上へ）を表示';
@@ -1214,10 +1214,10 @@ class L10nJa extends L10n {
   String get msgc7196afd => 'フォルダとファイルの横の三点メニューボタンを隠す';
 
   @override
-  String get msgad54815d => "ファイルを長押ししてドラッグ：同じストレージ内では移動、異なるストレージ間ではコピー";
+  String get msgad54815d => 'ファイルを長押ししてドラッグ：同じストレージ内では移動、異なるストレージ間ではコピー';
 
   @override
-  String get msg5dff8f2d => "ファイルをドロップ時にコピー／移動のオプションダイアログを表示";
+  String get msg5dff8f2d => 'ファイルをドロップ時にコピー／移動のオプションダイアログを表示';
 
   @override
   String get msg4b0a7063 => '複数のフォルダを別のタブで開いて素早くナビゲーション';
@@ -1301,7 +1301,7 @@ class L10nJa extends L10n {
   String get msg226fc6ae => 'カテゴリページ';
 
   @override
-  String get msgd48a082d => "二本指スワイプでページ切替";
+  String get msgd48a082d => '二本指スワイプでページ切替';
 
   @override
   String get msgaac01f32 => '一本指スワイプ';
@@ -1488,7 +1488,7 @@ class L10nJa extends L10n {
   String get msg245c3258 => '起動時にファイルブラウズページを表示';
 
   @override
-  String get msg4439669d => "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く";
+  String get msg4439669d => '二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く';
 
   @override
   String get msg46978666 => '一本指の左右スワイプでカテゴリページ、ブラウズページを切り替え、またはドロワーを開く';

@@ -2269,7 +2269,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'选择单指或双指左右滑动切换页面'**
+  /// **'双指左右滑动切换分类页、浏览页或打开抽屉'**
   String get msgae1854a2;
 
   /// ui\screens\more_settings_screen.dart
@@ -2389,13 +2389,13 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'长按并拖动文件夹或文件将其移动到其他文件夹'**
+  /// **'长按并拖动文件：同盘移动，跨盘复制'**
   String get msgad54815d;
 
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'拖放文件时显示选项弹窗（复制、移动、压缩）'**
+  /// **'拖放文件时显示复制或移动选项弹窗'**
   String get msg5dff8f2d;
 
   /// ui\screens\more_settings_screen.dart
@@ -2563,7 +2563,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'滑动切换页面'**
+  /// **'双指滑动切换页面'**
   String get msgd48a082d;
 
   /// ui\screens\more_settings_screen.dart
@@ -2929,7 +2929,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'选择用单指或双指左右滑动切换页面'**
+  /// **'双指左右滑动切换分类页、浏览页或打开抽屉'**
   String get msg4439669d;
 
   /// ui\screens\more_settings_screen.dart

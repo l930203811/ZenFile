@@ -265,6 +265,16 @@ class SmbService {
                 // 实际生效值取「本端上限」与「服务端上限」的较小者，对不支持
                 // 大 MTU 的服务器会自动降级，不会请求超出其能力的数据。
                 .withNegotiatedBufferSize()
+                // issue #122：withNegotiatedBufferSize() 内部是 withBufferSize(Int.MAX_VALUE)，
+                // 会连带把 transactBufferSize（命名管道 IOCTL 用）也设成 2GB-1。rapid7 的
+                // SRVSVC 枚举要经 IPC$\srvsvc 命名管道打开 srvsvc 接口，smbj 按这个超大值
+                // 构造 SMB2 IOCTL，服务端直接回 STATUS_INVALID_PARAMETER(0xC000000D)，
+                // 第一级 DCE/RPC 枚举恒失败 → 退回名称探测 → 只列 C$/D/D$/Temp 等探测表项。
+                // 本机 Java 用同款 smbj 0.14.0 + rapid7 0.12.13 实测：
+                //   开 negotiatedBuffer  → shares1 抛 SMB2_IOCTL 3221225485
+                //   再单独把 transact 设 64K → shares1 正常返回全部 15 个共享
+                // 保留大读/写缓冲（传输性能不回退），仅把命名管道事务缓冲收敛到 64K。
+                .withTransactBufferSize(64 * 1024)
             if (smb2Only) {
                 builder.withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2)
             }

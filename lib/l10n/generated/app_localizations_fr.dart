@@ -1223,7 +1223,7 @@ class L10nFr extends L10n {
 
   @override
   String get msgae1854a2 =>
-      "Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir";
+      'Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir';
 
   @override
   String get msg11b1ec65 =>
@@ -1297,11 +1297,11 @@ class L10nFr extends L10n {
 
   @override
   String get msgad54815d =>
-      "Appui long et glisser des fichiers : déplacer sur le même stockage, copier entre stockages";
+      'Appui long et glisser des fichiers : déplacer sur le même stockage, copier entre stockages';
 
   @override
   String get msg5dff8f2d =>
-      "Afficher une fenêtre d'options Copier/Déplacer lors du dépôt de fichiers";
+      'Afficher une fenêtre d\'options Copier/Déplacer lors du dépôt de fichiers';
 
   @override
   String get msg4b0a7063 =>
@@ -1397,7 +1397,7 @@ class L10nFr extends L10n {
   String get msg226fc6ae => 'Page de catégorie';
 
   @override
-  String get msgd48a082d => "Balayage à deux doigts pour changer de page";
+  String get msgd48a082d => 'Balayage à deux doigts pour changer de page';
 
   @override
   String get msgaac01f32 => 'Balayage à un doigt';
@@ -1592,7 +1592,7 @@ class L10nFr extends L10n {
 
   @override
   String get msg4439669d =>
-      "Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir";
+      'Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir';
 
   @override
   String get msg46978666 =>

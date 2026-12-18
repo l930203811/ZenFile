@@ -1153,7 +1153,7 @@ class L10nKo extends L10n {
   String get msge1157984 => '시작 시 카테고리 또는 탐색 페이지를 선택합니다';
 
   @override
-  String get msgae1854a2 => "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다";
+  String get msgae1854a2 => '두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다';
 
   @override
   String get msg11b1ec65 => '탐색 페이지에 작업 모음(뒤로, 앞으로, 새로 만들기, 탭 복제, 위로) 표시';
@@ -1213,10 +1213,10 @@ class L10nKo extends L10n {
   String get msgc7196afd => '폴더 및 파일 옆의 세 개 점 메뉴 버튼 숨기기';
 
   @override
-  String get msgad54815d => "파일을 길게 눌러 드래그: 같은 저장소에서는 이동, 다른 저장소에서는 복사";
+  String get msgad54815d => '파일을 길게 눌러 드래그: 같은 저장소에서는 이동, 다른 저장소에서는 복사';
 
   @override
-  String get msg5dff8f2d => "파일을 놓을 때 복사/이동 옵션 팝업 표시";
+  String get msg5dff8f2d => '파일을 놓을 때 복사/이동 옵션 팝업 표시';
 
   @override
   String get msg4b0a7063 => '여러 폴더를 별도의 탭에서 열어 빠르게 탐색할 수 있도록 허용';
@@ -1300,7 +1300,7 @@ class L10nKo extends L10n {
   String get msg226fc6ae => '카테고리 페이지';
 
   @override
-  String get msgd48a082d => "두 손가락 스와이프로 페이지 전환";
+  String get msgd48a082d => '두 손가락 스와이프로 페이지 전환';
 
   @override
   String get msgaac01f32 => '한 손가락 스와이프';
@@ -1487,7 +1487,7 @@ class L10nKo extends L10n {
   String get msg245c3258 => '시작 시 파일 탐색 페이지 표시';
 
   @override
-  String get msg4439669d => "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다";
+  String get msg4439669d => '두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다';
 
   @override
   String get msg46978666 => '한 손가락 스와이프로 카테고리/탐색 페이지 전환 또는 드로어 열기';
