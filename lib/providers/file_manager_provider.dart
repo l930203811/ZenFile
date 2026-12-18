@@ -10427,6 +10427,47 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// 分类页多选删除的本地分支（2026-12-19）：与 [deleteSelected] / [deleteFile]
+  /// 共用同一套本地删除机制——受限路径（Android/{data,obb} 等）走
+  /// [_deleteRestrictedItem] 多通道兜底、回收站移动带 [useRootMode]、
+  /// 目录递归删除；与旧 MediaProvider.deleteMediaItems 的裸 File.delete
+  /// （异常静默吞掉、无受限路径处理）不同，这里逐条收集失败路径返回给
+  /// 调用方做「删除失败」反馈。
+  ///
+  /// 返回删除失败的路径列表；全部成功时为空列表。成功删除的路径已通过
+  /// [MediaProvider.pruneDeletedMediaPaths] 通知媒体列表裁剪。
+  Future<List<String>> deleteLocalPaths(
+    List<String> paths, {
+    bool? toTrash,
+  }) async {
+    final failed = <String>[];
+    final deleted = <String>[];
+    for (final path in paths) {
+      try {
+        if (toTrash ?? RecycleBinService.isEnabled()) {
+          await RecycleBinService.moveToTrash(path, useRoot: useRootMode);
+        } else if (isRestrictedPath(path)) {
+          await _deleteRestrictedItem(path);
+        } else {
+          final type = FileSystemEntity.typeSync(path);
+          if (type == FileSystemEntityType.directory) {
+            await Directory(path).delete(recursive: true);
+          } else {
+            await File(path).delete();
+          }
+        }
+        deleted.add(path);
+      } catch (e) {
+        debugPrint('[ZenFile] deleteLocalPaths failed: $path, $e');
+        failed.add(path);
+      }
+    }
+    if (deleted.isNotEmpty) {
+      MediaProvider.instance?.pruneDeletedMediaPaths(deleted);
+    }
+    return failed;
+  }
+
   /// 粘贴「活动剪贴板」（最新任务）。粘贴完成后按语义移除该任务：
   /// 剪切任务始终移除；复制任务仅 clearAfterPaste=true 时移除。
   Future<void> pasteFile(

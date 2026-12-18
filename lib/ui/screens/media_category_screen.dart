@@ -1316,6 +1316,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
 
     if (confirm == true && mounted) {
       final mediaProvider = context.read<MediaProvider>();
+      final fm = context.read<FileManagerProvider>();
       final filePaths = _selectedFilePaths
           .where((p) => !p.startsWith('remote://'))
           .toList();
@@ -1343,24 +1344,29 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       if (remotePaths.isNotEmpty) {
         await FileManagerProvider.deleteRemotePaths(remotePaths);
       }
-      if (filePaths.isNotEmpty || assetIds.isNotEmpty) {
-        await mediaProvider.deleteMediaItems(
-          filePaths: filePaths,
-          assetIds: assetIds,
-          toTrash: toTrash,
-        );
-      }
-      // 本地删除后即时裁剪列表（无需全量重扫），远程删除后强制重扫自定义远程路径
+      // 本地文件走与浏览页同一套删除机制（受限路径多通道兜底、回收站带
+      // root、目录递归），并收集失败路径做「删除失败」反馈——不再走
+      // deleteMediaItems 的裸 File.delete（异常静默吞掉，删不掉也不提示）。
+      var failedLocal = <String>[];
       if (filePaths.isNotEmpty) {
-        mediaProvider.pruneDeletedMediaPaths(filePaths);
+        failedLocal = await fm.deleteLocalPaths(filePaths, toTrash: toTrash);
       }
       if (remotePaths.isNotEmpty) {
         await mediaProvider.loadMedia(forceRefresh: true);
       }
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(L10n.of(context).count2(count))));
+        final deletedCount = count - failedLocal.length;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              failedLocal.isEmpty
+                  ? L10n.of(context).count2(count)
+                  : failedLocal.length == count
+                  ? L10n.of(context).delete_failed
+                  : L10n.of(context).count2(deletedCount),
+            ),
+          ),
+        );
         _clearSelection();
       }
     }
