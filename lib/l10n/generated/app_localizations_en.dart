@@ -1201,7 +1201,7 @@ class L10nEn extends L10n {
   String get msge1157984 => 'Choose to start in category or browse page';
 
   @override
-  String get msgae1854a2 => 'Choose single or two-finger swipe to switch pages';
+  String get msgae1854a2 => "Two-finger left/right swipe to switch category/browse page or open drawer";
 
   @override
   String get msg11b1ec65 =>
@@ -1275,11 +1275,11 @@ class L10nEn extends L10n {
 
   @override
   String get msgad54815d =>
-      'Long press and drag folders or files to move them to other folders';
+      "Long press and drag files: move within the same storage, copy across storages";
 
   @override
   String get msg5dff8f2d =>
-      'Show options popup when dragging and dropping files (copy, move, compress)';
+      "Show a copy/move options popup when dropping files";
 
   @override
   String get msg4b0a7063 =>
@@ -1368,7 +1368,7 @@ class L10nEn extends L10n {
   String get msg226fc6ae => 'Category Page';
 
   @override
-  String get msgd48a082d => 'Swipe to Switch Pages';
+  String get msgd48a082d => "Two-Finger Swipe to Switch Pages";
 
   @override
   String get msgaac01f32 => 'Single Finger Swipe';
@@ -1558,7 +1558,7 @@ class L10nEn extends L10n {
   String get msg245c3258 => 'Show file browse page on startup';
 
   @override
-  String get msg4439669d => 'Choose single or two-finger swipe to switch pages';
+  String get msg4439669d => "Two-finger left/right swipe to switch category/browse page or open drawer";
 
   @override
   String get msg46978666 =>

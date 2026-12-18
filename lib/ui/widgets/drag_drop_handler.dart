@@ -248,16 +248,26 @@ class _DragDropHandlerState extends State<DragDropHandler> {
                 }
               }
               provider.setActiveTab(targetTab);
+              // 2026-12-19：无需确认时，同盘直接移动、跨盘直接复制。
+              // 远程参与时一律按跨盘复制处理，避免误删远端/本地源。
+              final sameVolume = !data.isRemote &&
+                  !widget.isRemote &&
+                  data.paths.every(
+                    (src) => FileUtils.isSameStorageVolume(
+                      src,
+                      widget.path,
+                      volumeRoots:
+                          provider.storageVolumes.map((v) => v.path),
+                    ),
+                  );
               if (data.isRemote && data.remoteItems != null && data.connection != null) {
-                // 远程文件拖放：远程剪贴板（下载到本地 / 远程内移动）
                 provider.setRemoteClipboard(
                   data.remoteItems!,
-                  isCut: true,
+                  isCut: sameVolume,
                   connection: data.connection!,
                 );
               } else {
-                // 本地文件拖放：本地剪贴板（本地移动 / 上传到远程）
-                provider.setClipboard(data.paths, isCut: true);
+                provider.setClipboard(data.paths, isCut: sameVolume);
               }
               await provider.pasteFileToTab(context, targetTab, clearAfterPaste: true);
               provider.clearSelection();

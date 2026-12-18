@@ -1384,7 +1384,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "一本指または二本指の左右スワイプでページを切り替えるかを選択",
+  "msgae1854a2": "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1464,11 +1464,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "フォルダまたはファイルを長押ししてドラッグし、別のフォルダに移動",
+  "msgad54815d": "ファイルを長押ししてドラッグ：同じストレージ内では移動、異なるストレージ間ではコピー",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "ファイルのドラッグ＆ドロップ時にオプションダイアログを表示（コピー、移動、圧縮）",
+  "msg5dff8f2d": "ファイルをドロップ時にコピー／移動のオプションダイアログを表示",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1580,7 +1580,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "スワイプでページ切替",
+  "msgd48a082d": "二本指スワイプでページ切替",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1824,7 +1824,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "一本指または二本指の左右スワイプでページを切り替えるかを選択",
+  "msg4439669d": "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

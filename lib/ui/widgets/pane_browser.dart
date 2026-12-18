@@ -1253,31 +1253,33 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             remoteItems: data.remoteItems,
                             connection: data.connection,
                           );
-                        } else if (data.isRemote &&
-                            data.remoteItems != null &&
-                            data.connection != null) {
-                          // 远程文件拖放到本地目标pane
-                          provider.setRemoteClipboard(
-                            data.remoteItems!,
-                            isCut: true,
-                            connection: data.connection!,
-                          );
-                          await provider.pasteFileToTab(
-                            context,
-                            targetTabIndex,
-                            clearAfterPaste: true,
-                          );
-                        } else if (tab.isRemote && tab.remoteClient != null) {
-                          // 本地文件拖放到远程目标pane
-                          provider.setClipboard(data.paths, isCut: true);
-                          await provider.pasteFileToTab(
-                            context,
-                            targetTabIndex,
-                            clearAfterPaste: true,
-                          );
                         } else {
-                          // 本地拖放移动文件 — 通过剪贴板+paste路径获得字节级进度
-                          provider.setClipboard(data.paths, isCut: true);
+                          // 2026-12-19：无需确认时，同盘直接移动、跨盘直接复制。
+                          // 远程参与时一律按跨盘复制处理，避免误删源端文件。
+                          final sameVolume = !data.isRemote &&
+                              !tab.isRemote &&
+                              data.paths.every(
+                                (src) => FileUtils.isSameStorageVolume(
+                                  src,
+                                  targetPath,
+                                  volumeRoots: provider.storageVolumes
+                                      .map((v) => v.path),
+                                ),
+                              );
+                          if (data.isRemote &&
+                              data.remoteItems != null &&
+                              data.connection != null) {
+                            provider.setRemoteClipboard(
+                              data.remoteItems!,
+                              isCut: sameVolume,
+                              connection: data.connection!,
+                            );
+                          } else {
+                            provider.setClipboard(
+                              data.paths,
+                              isCut: sameVolume,
+                            );
+                          }
                           await provider.pasteFileToTab(
                             context,
                             targetTabIndex,

@@ -1151,7 +1151,7 @@ class L10nZh extends L10n {
   String get msge1157984 => '选择启动时进入分类页或浏览页';
 
   @override
-  String get msgae1854a2 => '选择单指或双指左右滑动切换页面';
+  String get msgae1854a2 => "双指左右滑动切换分类页、浏览页或打开抽屉";
 
   @override
   String get msg11b1ec65 => '在浏览页显示操作按钮栏，含后退、前进、新建、复制标签页、向上';
@@ -1211,10 +1211,10 @@ class L10nZh extends L10n {
   String get msgc7196afd => '隐藏文件夹和文件旁边的三点菜单按钮';
 
   @override
-  String get msgad54815d => '长按并拖动文件夹或文件将其移动到其他文件夹';
+  String get msgad54815d => "长按并拖动文件：同盘移动，跨盘复制";
 
   @override
-  String get msg5dff8f2d => '拖放文件时显示选项弹窗（复制、移动、压缩）';
+  String get msg5dff8f2d => "拖放文件时显示复制或移动选项弹窗";
 
   @override
   String get msg4b0a7063 => '允许在单独的标签页中打开多个文件夹以便快速导航';
@@ -1298,7 +1298,7 @@ class L10nZh extends L10n {
   String get msg226fc6ae => '分类页';
 
   @override
-  String get msgd48a082d => '滑动切换页面';
+  String get msgd48a082d => "双指滑动切换页面";
 
   @override
   String get msgaac01f32 => '单指滑动';
@@ -1485,7 +1485,7 @@ class L10nZh extends L10n {
   String get msg245c3258 => '启动时显示文件浏览页面';
 
   @override
-  String get msg4439669d => '选择用单指或双指左右滑动切换页面';
+  String get msg4439669d => "双指左右滑动切换分类页、浏览页或打开抽屉";
 
   @override
   String get msg46978666 => '单指左右滑动切换分类页、浏览页或打开抽屉';
@@ -10153,7 +10153,7 @@ class L10nZhTw extends L10nZh {
   String get msge1157984 => '選擇啟動時進入分類頁或瀏覽頁';
 
   @override
-  String get msgae1854a2 => '選擇單指或雙指左右滑動切換頁面';
+  String get msgae1854a2 => "雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜";
 
   @override
   String get msg11b1ec65 => '在瀏覽頁顯示操作按鈕欄，含後退、前進、新建、複製標籤頁、向上';
@@ -10213,10 +10213,10 @@ class L10nZhTw extends L10nZh {
   String get msgc7196afd => '隱藏資料夾和檔案旁邊的三點選單按鈕';
 
   @override
-  String get msgad54815d => '長按並拖動資料夾或檔案將其移動到其他資料夾';
+  String get msgad54815d => "長按並拖動檔案或資料夾：同磁碟移動，跨磁碟複製";
 
   @override
-  String get msg5dff8f2d => '拖放檔案時顯示選項彈窗（複製、移動、壓縮）';
+  String get msg5dff8f2d => "拖放檔案時顯示複製或移動選項彈窗";
 
   @override
   String get msg4b0a7063 => '允許在單獨的標籤頁中開啟多個資料夾以便快速導航';
@@ -10300,7 +10300,7 @@ class L10nZhTw extends L10nZh {
   String get msg226fc6ae => '分類頁';
 
   @override
-  String get msgd48a082d => '滑動切換頁面';
+  String get msgd48a082d => "雙指滑動切換頁面";
 
   @override
   String get msgaac01f32 => '單指滑動';
@@ -10487,7 +10487,7 @@ class L10nZhTw extends L10nZh {
   String get msg245c3258 => '啟動時顯示檔案瀏覽頁面';
 
   @override
-  String get msg4439669d => '選擇用單指或雙指左右滑動切換頁面';
+  String get msg4439669d => "雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜";
 
   @override
   String get msg46978666 => '單指左右滑動切換分類頁、瀏覽頁或開啟抽屜';

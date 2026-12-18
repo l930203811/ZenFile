@@ -1380,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات",
+  "msgae1854a2": "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1460,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "اضغط مطولاً واسحب المجلدات أو الملفات لنقلها إلى مجلدات أخرى",
+  "msgad54815d": "اضغط مطولاً واسحب الملفات: نقل داخل وحدة التخزين نفسها، نسخ بين وحدات التخزين",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "إظهار نافذة خيارات عند السحب والإفلات للملفات (نسخ، نقل، ضغط)",
+  "msg5dff8f2d": "إظهار نافذة خيارات النسخ أو النقل عند إفلات الملفات",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1576,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "السحب لتبديل الصفحات",
+  "msgd48a082d": "السحب بإصبعين لتبديل الصفحات",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1820,7 +1820,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات",
+  "msg4439669d": "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

@@ -1380,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Выберите свайп одним или двумя пальцами для переключения страниц",
+  "msgae1854a2": "Свайп двумя пальцами влево/вправо для переключения страниц категорий/обзора или открытия панели",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1460,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Долгое нажатие и перетаскивание папок или файлов для перемещения в другие папки",
+  "msgad54815d": "Долгое нажатие и перетаскивание файлов: перемещение внутри одного хранилища, копирование между хранилищами",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Показывать всплывающее окно параметров при перетаскивании файлов (копировать, перемещать, сжимать)",
+  "msg5dff8f2d": "Показывать всплывающее окно с опциями «Копировать» или «Переместить» при отпускании файлов",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1576,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Свайп для Переключения Страниц",
+  "msgd48a082d": "Свайп двумя пальцами для переключения страниц",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1820,7 +1820,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Выберите свайп одним или двумя пальцами для переключения страниц",
+  "msg4439669d": "Свайп двумя пальцами влево/вправо для переключения страниц категорий/обзора или открытия панели",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

@@ -1433,12 +1433,12 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // 2026-12-19：滑动切页只剩双指一种手势，开关默认开启。
   bool get enableDualFingerSwipe => _swipeMode == 'dual';
 
-  // 滑动切换页面模式：'single' 或 'dual'
-  String _swipeMode = 'single';
+  // 滑动切换页面模式：'dual'（双指切页）或 'none'（关闭）
+  String _swipeMode = 'dual';
   String get swipeMode => _swipeMode;
-  bool get enableSingleFingerSwipe => _swipeMode == 'single';
 
   // 地址栏（面包屑）交互抑制页面滑动切换手势：
   // 面包屑区域按下/拖拽期间置为 true，home 的滑动 Listener 据此跳过本次手势追踪，
@@ -1493,13 +1493,19 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   void setSwipeMode(String mode) {
-    _swipeMode = mode;
-    PreferencesService.saveSwipeMode(mode);
+    final normalized = mode == 'none' ? 'none' : 'dual';
+    if (_swipeMode == normalized) return;
+    _swipeMode = normalized;
+    PreferencesService.saveSwipeMode(normalized);
     notifyListeners();
   }
 
-  void toggleSingleFingerSwipe() {
-    setSwipeMode(_swipeMode == 'single' ? 'dual' : 'single');
+  void setDualFingerSwipeEnabled(bool enabled) {
+    setSwipeMode(enabled ? 'dual' : 'none');
+  }
+
+  void toggleDualFingerSwipe() {
+    setDualFingerSwipeEnabled(!enableDualFingerSwipe);
   }
 
   // 临时导航状态：从设置页面跳转到浏览标签
@@ -2169,7 +2175,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _enableDragDrop = false;
+  bool _enableDragDrop = true;
   bool get enableDragDrop => _enableDragDrop;
 
   void toggleEnableDragDrop() {
@@ -2178,7 +2184,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _showDragDropDialog = true;
+  bool _showDragDropDialog = false;
   bool get showDragDropDialog => _showDragDropDialog;
 
   void toggleShowDragDropDialog() {

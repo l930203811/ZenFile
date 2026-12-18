@@ -1377,7 +1377,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Ein- oder Zweifinger-Wischen zum Seitenwechsel wählen",
+  "msgae1854a2": "Mit zwei Fingern nach links/rechts wischen, um Kategorie-/Browser-Seite zu wechseln oder die Schublade zu öffnen",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1457,11 +1457,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Ordner oder Dateien lange drücken und ziehen, um sie in andere Ordner zu verschieben",
+  "msgad54815d": "Dateien lange drücken und ziehen: innerhalb desselben Speichers verschieben, über Speicher hinweg kopieren",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Options-Popup beim Drag-and-Drop von Dateien anzeigen (Kopieren, Verschieben, Komprimieren)",
+  "msg5dff8f2d": "Popup mit Kopieren-/Verschieben-Optionen beim Ablegen von Dateien anzeigen",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1573,7 +1573,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Wischen zum Seitenwechsel",
+  "msgd48a082d": "Zwei-Finger-Wischen zum Seitenwechsel",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1817,7 +1817,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Ein- oder Zweifinger-Wischen zum Seitenwechsel wählen",
+  "msg4439669d": "Mit zwei Fingern nach links/rechts wischen, um Kategorie-/Browser-Seite zu wechseln oder die Schublade zu öffnen",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

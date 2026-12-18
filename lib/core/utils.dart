@@ -4,6 +4,7 @@ import 'package:lpinyin/lpinyin.dart';
 import 'package:mime/mime.dart';
 import 'icon_fonts/broken_icons.dart';
 import 'im_suffix.dart' as im_suffix;
+import 'path_alias.dart';
 
 class FileUtils {
   static String formatBytes(int bytes, int decimals) {
@@ -354,6 +355,56 @@ class FileUtils {
   /// 框内图标相对 28dp 基准的放大系数（≈1.58×）：宽扁框里图标保持
   /// 上轮放大量级，视觉饱满不显小。
   static double gridIconScale(double iconScale) => iconScale * (76.0 / 48.0);
+
+  // ---- 拖放同盘/跨盘判定（2026-12-19）----
+  // 不依赖挂载点 IO（云电脑/真机均无稳定接口），按已知存储卷根路径 + 路径别名
+  // 归一化判断：同一根路径（内部存储 /storage/emulated/0、各 SD 卡 /storage/XXXX-XXXX）
+  // 视为同盘；其他情况（含本地 ↔ 远程）一律按跨盘处理，避免误删源。
+  static String _normalizedLocalPath(String path) =>
+      mapAliasToStandard(path) ?? path;
+
+  static String _trimTrailingSeparator(String path) =>
+      path.length > 1 && path.endsWith('/')
+          ? path.substring(0, path.length - 1)
+          : path;
+
+  static String _volumeRootOf(String path, List<String> roots) {
+    final normalized = _normalizedLocalPath(
+      _trimTrailingSeparator(path),
+    );
+    final sortedRoots = roots
+        .map(_trimTrailingSeparator)
+        .where((r) => r.isNotEmpty)
+        .toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+    for (final root in sortedRoots) {
+      final mappedRoot = _normalizedLocalPath(root);
+      if (normalized == mappedRoot ||
+          normalized.startsWith('$mappedRoot/')) {
+        return mappedRoot;
+      }
+    }
+    // 未知卷：内部存储固定按 /storage/emulated/0 收敛（emulated 是中间层，
+    // 不能当卷根），其余按 /storage/<卷> 区分不同的 SD 卡。
+    if (normalized == '/storage/emulated' ||
+        normalized.startsWith('/storage/emulated/')) {
+      return '/storage/emulated/0';
+    }
+    final storageMatch = RegExp(r'^/storage/[^/]+').firstMatch(normalized);
+    if (storageMatch != null) return storageMatch.group(0)!;
+    return normalized.split('/').take(2).join('/');
+  }
+
+  /// 拖放源与目标是否位于同一存储卷。调用方只应对「本地 ↔ 本地」调用此方法。
+  static bool isSameStorageVolume(
+    String sourcePath,
+    String targetPath, {
+    Iterable<String>? volumeRoots,
+  }) {
+    final roots = volumeRoots?.toList() ?? const <String>[];
+    return _volumeRootOf(sourcePath, roots) ==
+        _volumeRootOf(targetPath, roots);
+  }
 
   static bool isVideo(String path) {
     final normalized = stripImAppendedSuffix(path);

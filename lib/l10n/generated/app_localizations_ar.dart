@@ -1196,7 +1196,7 @@ class L10nAr extends L10n {
   String get msge1157984 => 'اختر البدء في صفحة الفئات أو التصفح';
 
   @override
-  String get msgae1854a2 => 'اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات';
+  String get msgae1854a2 => "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج";
 
   @override
   String get msg11b1ec65 =>
@@ -1267,11 +1267,11 @@ class L10nAr extends L10n {
 
   @override
   String get msgad54815d =>
-      'اضغط مطولاً واسحب المجلدات أو الملفات لنقلها إلى مجلدات أخرى';
+      "اضغط مطولاً واسحب الملفات: نقل داخل وحدة التخزين نفسها، نسخ بين وحدات التخزين";
 
   @override
   String get msg5dff8f2d =>
-      'إظهار نافذة خيارات عند السحب والإفلات للملفات (نسخ، نقل، ضغط)';
+      "إظهار نافذة خيارات النسخ أو النقل عند إفلات الملفات";
 
   @override
   String get msg4b0a7063 =>
@@ -1360,7 +1360,7 @@ class L10nAr extends L10n {
   String get msg226fc6ae => 'صفحة الفئات';
 
   @override
-  String get msgd48a082d => 'السحب لتبديل الصفحات';
+  String get msgd48a082d => "السحب بإصبعين لتبديل الصفحات";
 
   @override
   String get msgaac01f32 => 'السحب بإصبع واحد';
@@ -1551,7 +1551,7 @@ class L10nAr extends L10n {
   String get msg245c3258 => 'إظهار صفحة تصفح الملفات عند البدء';
 
   @override
-  String get msg4439669d => 'اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات';
+  String get msg4439669d => "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج";
 
   @override
   String get msg46978666 =>

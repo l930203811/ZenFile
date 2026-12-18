@@ -1380,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "한 손가락 또는 두 손가락 스와이프로 페이지 전환을 선택합니다",
+  "msgae1854a2": "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1460,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "폴더나 파일을 길게 누르고 드래그하여 다른 폴더로 이동",
+  "msgad54815d": "파일을 길게 눌러 드래그: 같은 저장소에서는 이동, 다른 저장소에서는 복사",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "파일을 드래그 앤 드롭할 때 옵션 팝업 표시 (복사, 이동, 압축)",
+  "msg5dff8f2d": "파일을 놓을 때 복사/이동 옵션 팝업 표시",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1576,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "스와이프하여 페이지 전환",
+  "msgd48a082d": "두 손가락 스와이프로 페이지 전환",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1820,7 +1820,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "한 손가락 또는 두 손가락 스와이프로 페이지 전환을 선택합니다",
+  "msg4439669d": "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

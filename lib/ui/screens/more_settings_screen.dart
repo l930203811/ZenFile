@@ -684,20 +684,20 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             ),
                           if (swipeModeVis)
                             SettingsTile(
-                              icon: Broken.arrow_swap,
+                              icon: Broken.arrow_swap_horizontal,
                               title: L10n.of(context).msgd48a082d,
-                              subtitle: fileManager.swipeMode == 'single'
-                                  ? L10n.of(context).msgaac01f32
-                                  : L10n.of(context).msgbc9bf336,
-                              trailing: Icon(
-                                Broken.arrow_right_3,
-                                size: 18,
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.3,
+                              subtitle: L10n.of(context).msg4439669d,
+                              trailing: Transform.scale(
+                                scale: 0.85,
+                                child: Switch(
+                                  value: fileManager.enableDualFingerSwipe,
+                                  activeColor: theme.colorScheme.primary,
+                                  onChanged: (_) =>
+                                      fileManager.toggleDualFingerSwipe(),
                                 ),
                               ),
                               onTap: () =>
-                                  _showSwipeModeDialog(context, fileManager),
+                                  fileManager.toggleDualFingerSwipe(),
                             ),
                           if (rememberLastFolderVis)
                             SettingsTile(
@@ -2134,17 +2134,18 @@ class _BehaviorGroupScreen extends StatelessWidget {
                 onTap: () => _showDefaultHomeDialog(context, fileManager),
               ),
               SettingsTile(
-                icon: Broken.arrow_swap,
+                icon: Broken.arrow_swap_horizontal,
                 title: L10n.of(context).msgd48a082d,
-                subtitle: fileManager.swipeMode == 'single'
-                    ? L10n.of(context).msgaac01f32
-                    : L10n.of(context).msgbc9bf336,
-                trailing: Icon(
-                  Broken.arrow_right_3,
-                  size: 18,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                subtitle: L10n.of(context).msg4439669d,
+                trailing: Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: fileManager.enableDualFingerSwipe,
+                    activeColor: theme.colorScheme.primary,
+                    onChanged: (_) => fileManager.toggleDualFingerSwipe(),
+                  ),
                 ),
-                onTap: () => _showSwipeModeDialog(context, fileManager),
+                onTap: () => fileManager.toggleDualFingerSwipe(),
               ),
               // —— 时间与日期显示（原「列表与布局样式」迁入）——
               // 2026-12-15：右侧开关移除，点按弹下拉选择列表（含「关闭」选项）；
@@ -3379,80 +3380,6 @@ Widget _buildLanguageOption(
 
 // （「多标签页」开关的范围选择弹窗已随「浏览页设置」迁至
 // browse_settings_screen.dart 的 toggleMultiTabsWithScope。）
-
-void _showSwipeModeDialog(
-  BuildContext context,
-  FileManagerProvider fileManager,
-) {
-  final theme = Theme.of(context);
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: theme.scaffoldBackgroundColor,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              L10n.of(context).msgd48a082d,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              L10n.of(context).msg4439669d,
-              style: TextStyle(
-                fontSize: 13,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildSelectionTile(
-              ctx,
-              theme,
-              Broken.arrow_swap,
-              L10n.of(context).msgaac01f32,
-              L10n.of(context).msg46978666,
-              selected: fileManager.swipeMode == 'single',
-              onTap: () {
-                Navigator.pop(ctx);
-                fileManager.setSwipeMode('single');
-              },
-            ),
-            const SizedBox(height: 8),
-            _buildSelectionTile(
-              ctx,
-              theme,
-              Broken.arrow_swap_horizontal,
-              L10n.of(context).msgbc9bf336,
-              L10n.of(context).msg563871d3,
-              selected: fileManager.swipeMode == 'dual',
-              onTap: () {
-                Navigator.pop(ctx);
-                fileManager.setSwipeMode('dual');
-              },
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
 
 // （原「导航栏」入口函数 _showNavBarDialog 已取消：主列表的顶层
 // 「导航栏与底栏」入口与搜索态条目都直接调用 NavBarSettingsSheet.show。）

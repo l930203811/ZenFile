@@ -784,26 +784,18 @@ class PreferencesService {
     await _prefs?.setBool(_keyShowAddressBar, val);
   }
 
-  // --- Dual Finger Swipe Settings ---
-  static const String _keyEnableDualFingerSwipe = 'enable_dual_finger_swipe';
-
-  static bool getEnableDualFingerSwipe() {
-    return _prefs?.getBool(_keyEnableDualFingerSwipe) ?? false;
-  }
-
-  static Future<void> saveEnableDualFingerSwipe(bool val) async {
-    await _prefs?.setBool(_keyEnableDualFingerSwipe, val);
-  }
-
   // --- Swipe Mode Settings ---
-  static const String _keySwipeMode = 'swipe_mode'; // 'single' or 'dual'
+  // 2026-12-19：单指滑动切页已移除，仅保留 'dual'（双指切页）/'none'（关闭）。
+  // 历史值 'single' 一律按 'dual' 处理，老用户升级后自动切到新的默认行为。
+  static const String _keySwipeMode = 'swipe_mode';
 
   static String getSwipeMode() {
-    return _prefs?.getString(_keySwipeMode) ?? 'single';
+    final value = _prefs?.getString(_keySwipeMode);
+    return value == 'none' ? 'none' : 'dual';
   }
 
   static Future<void> saveSwipeMode(String val) async {
-    await _prefs?.setString(_keySwipeMode, val);
+    await _prefs?.setString(_keySwipeMode, val == 'none' ? 'none' : 'dual');
   }
 
   static const String _keyShowRecentFiles = 'show_recent_files';
@@ -829,7 +821,7 @@ class PreferencesService {
   static const String _keyShowDragDropDialog = 'show_drag_drop_dialog';
 
   static bool getEnableDragDrop() {
-    return _prefs?.getBool(_keyEnableDragDrop) ?? false;
+    return _prefs?.getBool(_keyEnableDragDrop) ?? true;
   }
 
   static Future<void> saveEnableDragDrop(bool val) async {
@@ -837,7 +829,7 @@ class PreferencesService {
   }
 
   static bool getShowDragDropDialog() {
-    return _prefs?.getBool(_keyShowDragDropDialog) ?? true;
+    return _prefs?.getBool(_keyShowDragDropDialog) ?? false;
   }
 
   static Future<void> saveShowDragDropDialog(bool val) async {

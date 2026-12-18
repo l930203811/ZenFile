@@ -1408,7 +1408,7 @@
   "@msge1157984": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "選擇單指或雙指左右滑動切換頁面",
+  "msgae1854a2": "雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜",
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1488,11 +1488,11 @@
   "@msgc7196afd": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "長按並拖動資料夾或檔案將其移動到其他資料夾",
+  "msgad54815d": "長按並拖動檔案或資料夾：同磁碟移動，跨磁碟複製",
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "拖放檔案時顯示選項彈窗（複製、移動、壓縮）",
+  "msg5dff8f2d": "拖放檔案時顯示複製或移動選項彈窗",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1604,7 +1604,7 @@
   "@msg226fc6ae": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "滑動切換頁面",
+  "msgd48a082d": "雙指滑動切換頁面",
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1850,7 +1850,7 @@
   "@msg245c3258": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "選擇用單指或雙指左右滑動切換頁面",
+  "msg4439669d": "雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜",
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

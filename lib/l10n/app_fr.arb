@@ -1380,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Choisir le balayage à un ou deux doigts pour changer de page",
+  "msgae1854a2": "Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1460,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Appui long et glisser les dossiers ou fichiers pour les déplacer vers d'autres dossiers",
+  "msgad54815d": "Appui long et glisser des fichiers : déplacer sur le même stockage, copier entre stockages",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Afficher un popup d'options lors du glisser-déposer de fichiers (copier, déplacer, compresser)",
+  "msg5dff8f2d": "Afficher une fenêtre d'options Copier/Déplacer lors du dépôt de fichiers",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1576,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Balayer pour changer de page",
+  "msgd48a082d": "Balayage à deux doigts pour changer de page",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1820,7 +1820,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Choisir le balayage à un ou deux doigts pour changer de page",
+  "msg4439669d": "Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

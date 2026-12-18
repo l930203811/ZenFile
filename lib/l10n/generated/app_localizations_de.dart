@@ -1221,7 +1221,7 @@ class L10nDe extends L10n {
 
   @override
   String get msgae1854a2 =>
-      'Ein- oder Zweifinger-Wischen zum Seitenwechsel wählen';
+      "Mit zwei Fingern nach links/rechts wischen, um Kategorie-/Browser-Seite zu wechseln oder die Schublade zu öffnen";
 
   @override
   String get msg11b1ec65 =>
@@ -1294,11 +1294,11 @@ class L10nDe extends L10n {
 
   @override
   String get msgad54815d =>
-      'Ordner oder Dateien lange drücken und ziehen, um sie in andere Ordner zu verschieben';
+      "Dateien lange drücken und ziehen: innerhalb desselben Speichers verschieben, über Speicher hinweg kopieren";
 
   @override
   String get msg5dff8f2d =>
-      'Options-Popup beim Drag-and-Drop von Dateien anzeigen (Kopieren, Verschieben, Komprimieren)';
+      "Popup mit Kopieren-/Verschieben-Optionen beim Ablegen von Dateien anzeigen";
 
   @override
   String get msg4b0a7063 =>
@@ -1392,7 +1392,7 @@ class L10nDe extends L10n {
   String get msg226fc6ae => 'Kategorieseite';
 
   @override
-  String get msgd48a082d => 'Wischen zum Seitenwechsel';
+  String get msgd48a082d => "Zwei-Finger-Wischen zum Seitenwechsel";
 
   @override
   String get msgaac01f32 => 'Einfinger-Wischen';
@@ -1584,7 +1584,7 @@ class L10nDe extends L10n {
 
   @override
   String get msg4439669d =>
-      'Ein- oder Zweifinger-Wischen zum Seitenwechsel wählen';
+      "Mit zwei Fingern nach links/rechts wischen, um Kategorie-/Browser-Seite zu wechseln oder die Schublade zu öffnen";
 
   @override
   String get msg46978666 =>

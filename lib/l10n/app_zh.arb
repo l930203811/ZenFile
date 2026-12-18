@@ -1422,7 +1422,7 @@
   "@msge1157984": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "选择单指或双指左右滑动切换页面",
+  "msgae1854a2": "双指左右滑动切换分类页、浏览页或打开抽屉",
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1502,11 +1502,11 @@
   "@msgc7196afd": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "长按并拖动文件夹或文件将其移动到其他文件夹",
+  "msgad54815d": "长按并拖动文件：同盘移动，跨盘复制",
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "拖放文件时显示选项弹窗（复制、移动、压缩）",
+  "msg5dff8f2d": "拖放文件时显示复制或移动选项弹窗",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1618,7 +1618,7 @@
   "@msg226fc6ae": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "滑动切换页面",
+  "msgd48a082d": "双指滑动切换页面",
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1864,7 +1864,7 @@
   "@msg245c3258": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "选择用单指或双指左右滑动切换页面",
+  "msg4439669d": "双指左右滑动切换分类页、浏览页或打开抽屉",
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

@@ -88,19 +88,9 @@ class _HomeScreenState extends State<HomeScreen>
   // 缓存屏幕宽度，仅在尺寸真正变化时更新；build 不再读取 MediaQuery，
   // 避免键盘弹起时 viewInsets 逐帧变化触发整个 home_screen 重建。
   double _screenW = 0;
-  // 双指滑动检测
+  // 双指滑动检测（2026-12-19 起页面切页只支持双指手势）
   final Map<int, Offset> _activePointers = {};
   Offset? _dualFingerStartCenter;
-  // 单指滑动追踪（用 Listener 而非 GestureDetector，避免手势竞技场冲突）
-  Offset? _singleFingerStart;
-  Offset? _singleFingerLast;
-  DateTime? _singleFingerStartTime;
-  DateTime? _singleFingerLastTime;
-  // 本次手势期间是否真的发生过「文件长按拖拽」。v1.1.41 用 fileDragInteracting
-  // 在 down 阶段就掐断追踪，而该标志在任一文件项按下时即置位，导致落在文件上的
-  // 正常滑动永远不触发切页（浏览页绝大部分面积都被文件项覆盖）。改为只在拖拽
-  // 真正开始后才抑制，既保留防误触又恢复灵敏度。
-  bool _dragStartedDuringGesture = false;
   // 内嵌设置页（第 4 页）是否处于搜索态。嵌套 PopScope 的 onPopInvoked 会被**全部**
   // 调用，设置页在搜索中处理返回（退出搜索）的同时，本页也会被调用一次 —— 这里据此
   // 让行，否则会在退出搜索时又弹出「再按一次退出」的提示。
@@ -124,11 +114,6 @@ class _HomeScreenState extends State<HomeScreen>
   // provider 引用：dispose 时要用它移除监听（那时不宜再用 context.read）。
   FileManagerProvider? _fmRef;
   static const double _dualFingerSwipeThreshold = 30.0;
-  // 单指切页阈值：最小水平位移 / 免速度门槛的长位移 / 最小速度 / 边缘保护
-  static const double _swipeMinDistance = 64.0;
-  static const double _swipeLongDistance = 110.0;
-  static const double _swipeMinVelocity = 260.0;
-  static const double _swipeEdgeGuard = 36.0;
   // 底部导航第 1/2 个（分类/浏览）固定为滑动轴心；第 2/3 槽位可被自定义快捷方式页中的
   // 任意入口替换（长按槽位或该页配置区选择）。滑动切页仅保留 左抽屉→分类→浏览→右抽屉：
   // 左滑 分类→浏览、浏览→右抽屉；右滑 浏览→分类、分类→左抽屉；自定义槽位点击进入
@@ -893,32 +878,19 @@ class _HomeScreenState extends State<HomeScreen>
               builder: (context) {
                 return Listener(
                   onPointerDown: (event) {
-                    final fileProvider = context.read<FileManagerProvider>();
-                    // 地址栏（面包屑）或分类网格的交互不触发页面左右滑动切换：
-                    // 起点落在面包屑/类别图标上时，内层 Listener 已先置位对应标志，
-                    // 此处跳过本次手势追踪（仅登记指针以便 up 时正常清理）。
-                    // 注意：此处刻意不拦截 fileDragInteracting。该标志在任一文件项
-                    // 按下时即置位，若在此 return，落在文件上的滑动（浏览页绝大部分
-                    // 面积）将永远拿不到起始点，表现为「左右滑动切页失效/极不灵敏」。
-                    // 真正的拖拽抑制下移到 move/up 阶段按「拖拽是否真的开始」判定。
-                    if (fileProvider.breadcrumbInteracting ||
-                        fileProvider.categoryReorderInteracting ||
-                        fileProvider.tabBarInteracting) {
+                    // 面包屑/分类排序/标签栏交互期间不建立双指切页起点，
+                    // 仅登记指针以便抬手时正常清理。
+                    final fp = context.read<FileManagerProvider>();
+                    if (fp.breadcrumbInteracting ||
+                        fp.categoryReorderInteracting ||
+                        fp.tabBarInteracting) {
                       _activePointers[event.pointer] = event.position;
                       return;
                     }
                     _activePointers[event.pointer] = event.position;
                     if (_activePointers.length == 1) {
-                      // 单指开始追踪
-                      _dragStartedDuringGesture = false;
-                      _singleFingerStart = event.position;
-                      _singleFingerLast = event.position;
-                      _singleFingerStartTime = DateTime.now();
-                      _singleFingerLastTime = DateTime.now();
+                      _dualFingerStartCenter = null;
                     } else if (_activePointers.length == 2) {
-                      // 双指开始追踪
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
                       final positions = _activePointers.values.toList();
                       _dualFingerStartCenter = Offset(
                         (positions[0].dx + positions[1].dx) / 2,
@@ -929,35 +901,6 @@ class _HomeScreenState extends State<HomeScreen>
                   onPointerMove: (event) {
                     if (_activePointers.containsKey(event.pointer)) {
                       _activePointers[event.pointer] = event.position;
-                    }
-                    final fp = context.read<FileManagerProvider>();
-                    // 分类页拖拽排序期间：放弃本次单指滑动追踪，避免误触切页
-                    if (fp.categoryReorderInteracting) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      return;
-                    }
-                    // 双窗口顶栏拖拽（换窗/换布局）期间：同一指针的 move 仍会
-                    // 进到本 Listener（Listener 不受手势竞技场裁决影响），
-                    // 放弃单指滑动追踪，避免长按顶栏拖拽被误判为切页。
-                    if (fp.splitTopBarInteracting) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      return;
-                    }
-                    // 文件长按拖拽「真正开始」后：放弃本次滑动追踪。仅凭
-                    // fileDragInteracting 不够——它在任一文件项按下时就置位，
-                    // 会把正常滑动一并误杀（v1.1.41 切页迟钝的根因）。
-                    if (fp.isDragging) {
-                      _dragStartedDuringGesture = true;
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      return;
-                    }
-                    if (_activePointers.length == 1 &&
-                        _singleFingerLast != null) {
-                      _singleFingerLast = event.position;
-                      _singleFingerLastTime = DateTime.now();
                     }
                   },
                   onPointerUp: (event) {
@@ -1000,91 +943,12 @@ class _HomeScreenState extends State<HomeScreen>
                         }
                       }
                     }
-                    // 单指滑动处理（Listener 级别，不进入手势竞技场）
-                    if (_activePointers.length == 1 &&
-                        _singleFingerStart != null) {
-                      final fileProvider = context.read<FileManagerProvider>();
-                      // 本次手势真的拖拽过文件 / 正在拖拽 / 分类排序拖拽 /
-                      // 双窗口顶栏拖拽：不切页
-                      if (_dragStartedDuringGesture ||
-                          fileProvider.isDragging ||
-                          fileProvider.categoryReorderInteracting ||
-                          fileProvider.splitTopBarInteracting) {
-                        _singleFingerStart = null;
-                        _singleFingerLast = null;
-                      } else if (fileProvider.enableSingleFingerSwipe) {
-                        // 用缓存的 _screenW：在事件回调里调 MediaQuery.of 同样会注册
-                        // 整份依赖（didChangeDependencies 所在的 element），后果同上。
-                        final screenWidth = _screenW;
-                        final startX = _singleFingerStart!.dx;
-                        // 屏幕边缘留给系统返回手势，不处理
-                        if (startX >= _swipeEdgeGuard &&
-                            startX <= screenWidth - _swipeEdgeGuard) {
-                          final endPos = _singleFingerLast ?? event.position;
-                          final dx = endPos.dx - _singleFingerStart!.dx;
-                          final dy = endPos.dy - _singleFingerStart!.dy;
-                          // 明显竖向滚动不切页；给 1.2 倍斜向容差，避免斜划被吞掉
-                          final horizontalDominant = dy.abs() <= dx.abs() * 1.2;
-                          // 最小水平位移 64px（v1.1.41 为 80px，偏迟钝）
-                          if (horizontalDominant &&
-                              dx.abs() >= _swipeMinDistance) {
-                            // 速度按「整段手势时长」计算。v1.1.41 用的是「最后一次
-                            // move 到抬手」的间隔，抬手前稍作停顿速度就趋近 0，
-                            // 导致明明滑了很远也不切页——这是迟钝的第二大来源。
-                            final startT =
-                                _singleFingerStartTime ?? DateTime.now();
-                            final lastT =
-                                _singleFingerLastTime ?? DateTime.now();
-                            final totalMs = lastT
-                                .difference(startT)
-                                .inMilliseconds;
-                            final velocity = totalMs > 0
-                                ? (dx / totalMs) * 1000
-                                : 0.0; // px/s
-                            // 快速轻扫 或 慢速长划（位移够大即忽略速度门槛）
-                            if (velocity.abs() >= _swipeMinVelocity ||
-                                dx.abs() >= _swipeLongDistance) {
-                              if (dx < 0) {
-                                // 向左滑动：分类→浏览（滑动仅三态：左抽屉→分类→浏览，传输/
-                                // 设置等自定义槽位不参与滑动）。浏览页再左滑不动作。
-                                if (_currentIndex < 1) {
-                                  _switchTab(_currentIndex + 1);
-                                }
-                              } else {
-                                // 向右滑动：分类页开左抽屉，浏览页切回分类。
-                                // 分类页被总开关关闭时，原「浏览→分类→抽屉」
-                                // 两步并作一步，直接弹左抽屉。
-                                if (_currentIndex == 0) {
-                                  _scaffoldKey.currentState?.openDrawer();
-                                } else {
-                                  if (!fileProvider.isSelectionMode) {
-                                    if (!fileProvider.enableCategoryPage) {
-                                      _scaffoldKey.currentState
-                                          ?.openDrawer();
-                                    } else {
-                                      _switchTab(0);
-                                      context
-                                          .read<MediaProvider>()
-                                          .refreshMediaBackground();
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
                     _activePointers.remove(event.pointer);
                     if (_activePointers.length < 2) {
                       _dualFingerStartCenter = null;
                     }
                     if (_activePointers.isEmpty) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      _singleFingerStartTime = null;
-                      _dragStartedDuringGesture = false;
-                      // 分类拖拽排序结束：恢复左右滑动切页能力。
+                      // 分类拖拽排序结束：恢复双指滑动切页能力。
                       // 必须在 home 手势处理完（含切页判定）后才清，否则会与 onReorderEnd
                       // 竞争，导致抬起瞬间标志已 false 而被误判为「非拖拽」触发切页。
                       context
@@ -1098,11 +962,7 @@ class _HomeScreenState extends State<HomeScreen>
                       _dualFingerStartCenter = null;
                     }
                     if (_activePointers.isEmpty) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      _singleFingerStartTime = null;
-                      _dragStartedDuringGesture = false;
-                      // 分类拖拽排序结束：恢复左右滑动切页能力。
+                      // 分类拖拽排序结束：恢复双指滑动切页能力。
                       // 必须在 home 手势处理完（含切页判定）后才清，否则会与 onReorderEnd
                       // 竞争，导致抬起瞬间标志已 false 而被误判为「非拖拽」触发切页。
                       context

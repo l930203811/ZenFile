@@ -4,11 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
-import '../../services/archive_service.dart';
 import '../../services/remote/remote_client.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
-import 'create_archive_dialog.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class DragDropActionDialog extends StatefulWidget {
@@ -59,7 +57,7 @@ class DragDropActionDialog extends StatefulWidget {
 }
 
 class _DragDropActionDialogState extends State<DragDropActionDialog> {
-  String _selectedAction = 'move'; // 'move', 'copy', 'archive'
+  String _selectedAction = 'move'; // 'move' 或 'copy'（压缩选项已移除）
 
   IconData _getFileIcon() {
     if (widget.sourcePaths.length > 1) {
@@ -165,13 +163,6 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                   title: L10n.of(context).ui_copy,
                   icon: Broken.document_copy,
                   color: Colors.blue,
-                ),
-                _buildActionCard(
-                  theme: theme,
-                  action: 'archive',
-                  title: L10n.of(context).ui_compress,
-                  icon: Broken.box_add,
-                  color: Colors.teal,
                 ),
 
                 const SizedBox(height: 20),
@@ -387,53 +378,6 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
       provider.setClipboard(widget.sourcePaths, isCut: false);
       await provider.pasteFileToTab(stableContext, targetTabIndex, clearAfterPaste: true);
       provider.clearSelection();
-    } else if (_selectedAction == 'archive') {
-      final isSingle = widget.sourcePaths.length == 1;
-      final initialName = isSingle ? p.basename(widget.sourcePaths.first) : L10n.of(widget.parentContext).ui_compress;
-      if (!stableContext.mounted) return;
-      final res = await CreateArchiveDialog.show(stableContext, initialName: initialName, isMultiSelection: !isSingle);
-
-      if (res != null) {
-        provider.activeTab.isLoading = true;
-        provider.notifyListeners();
-
-        try {
-          await ArchiveService.createArchive(
-            sourcePaths: widget.sourcePaths,
-            destinationDir: widget.initialTargetPath,
-            archiveName: res.archiveName,
-            format: res.format,
-            compressionLevel: res.compressionLevel,
-            password: res.password,
-            splitSizeMB: res.splitSizeMB,
-            deleteSource: res.deleteSource,
-            separateArchives: res.separateArchives,
-          );
-          
-          if (stableContext.mounted) {
-            ScaffoldMessenger.of(stableContext).showSnackBar(
-              SnackBar(
-                content: Text(L10n.of(stableContext).ui_drag_archive_created('${res.archiveName}.${res.format}')),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-        } catch (e) {
-          debugPrint('Error creating drag-drop archive: $e');
-          if (stableContext.mounted) {
-            ScaffoldMessenger.of(stableContext).showSnackBar(
-              SnackBar(
-                content: Text(L10n.of(stableContext).ui_drag_archive_failed(e.toString())),
-                backgroundColor: Colors.redAccent,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-        }
-
-        provider.clearSelection();
-        await provider.loadDirectory(provider.currentPath, showLoading: false);
-      }
     }
   }
 }

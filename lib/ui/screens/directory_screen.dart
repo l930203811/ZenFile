@@ -2164,19 +2164,33 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           remoteItems: data.remoteItems,
                           connection: data.connection,
                         );
-                      } else if (data.isRemote &&
-                          data.remoteItems != null &&
-                          data.connection != null) {
-                        // 远程文件拖到目录背景：远程剪贴板 + 粘贴（远程内移动）
-                        provider.setRemoteClipboard(
-                          data.remoteItems!,
-                          isCut: true,
-                          connection: data.connection!,
-                        );
-                        provider.pasteFile(context, clearAfterPaste: true);
                       } else {
-                        // 本地拖放到本地目录 — 通过剪贴板+paste路径获得字节级进度
-                        provider.setClipboard(data.paths, isCut: true);
+                        // 2026-12-19：无需确认时，同盘直接移动、跨盘直接复制。
+                        // 远程参与时一律按跨盘复制处理，避免误删源端文件。
+                        final sameVolume = !data.isRemote &&
+                            !provider.activeTab.isRemote &&
+                            data.paths.every(
+                              (src) => FileUtils.isSameStorageVolume(
+                                src,
+                                provider.currentPath,
+                                volumeRoots: provider.storageVolumes
+                                    .map((v) => v.path),
+                              ),
+                            );
+                        if (data.isRemote &&
+                            data.remoteItems != null &&
+                            data.connection != null) {
+                          provider.setRemoteClipboard(
+                            data.remoteItems!,
+                            isCut: sameVolume,
+                            connection: data.connection!,
+                          );
+                        } else {
+                          provider.setClipboard(
+                            data.paths,
+                            isCut: sameVolume,
+                          );
+                        }
                         provider.pasteFile(context, clearAfterPaste: true);
                       }
                     },

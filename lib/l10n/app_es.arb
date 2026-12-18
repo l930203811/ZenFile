@@ -1380,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Elegir deslizamiento de uno o dos dedos para cambiar de página",
+  "msgae1854a2": "Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1460,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Mantener presionado y arrastrar carpetas o archivos para moverlos a otras carpetas",
+  "msgad54815d": "Mantener presionado y arrastrar archivos: mover dentro del mismo almacenamiento, copiar entre almacenamientos",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Mostrar ventana emergente de opciones al arrastrar y soltar archivos (copiar, mover, comprimir)",
+  "msg5dff8f2d": "Mostrar ventana de opciones de copiar o mover al soltar archivos",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1576,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Deslizar para Cambiar de Página",
+  "msgd48a082d": "Deslizar con dos dedos para cambiar de página",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1820,7 +1820,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Elegir deslizamiento de uno o dos dedos para cambiar de página",
+  "msg4439669d": "Deslizar con dos dedos a la izquierda o derecha para cambiar entre categorías/explorador o abrir el cajón",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
