@@ -20,6 +20,7 @@ import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:photo_manager/photo_manager.dart';
+import '../screens/audio_player/audio_artwork_widget.dart';
 import 'file_action_dialogs.dart';
 import 'archive_type_icon.dart';
 import 'file_type_icon.dart';
@@ -486,11 +487,11 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
 
   Future<void> _loadAudioThumb() async {
     if (!mounted) return;
+    final path = widget.file.path;
     try {
       final mediaProvider = context.read<MediaProvider>();
-      final match = mediaProvider.audios
-          .where((s) => s.data == widget.file.path)
-          .firstOrNull;
+      // O(1) 路径查表，与列表视图 file_item.dart 保持一致。
+      final match = mediaProvider.audioByPath(path);
       if (match != null) {
         final artwork = await OnAudioQuery().queryArtwork(
           match.id,
@@ -502,7 +503,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           setState(() {
             _audioThumb = artwork;
           });
+          return;
         }
+      }
+    } catch (_) {}
+
+    // 兜底：媒体库未收录 / 路径匹配不到 / queryArtwork 取不到内嵌图（MP3 APIC、
+    // FLAC PICTURE 等）时，直接按文件路径解析内嵌封面，与列表视图同源。
+    // 这正是分类页/浏览页列表有封面、网格却没有的根因。
+    if (!mounted || path.isEmpty || path.startsWith('remote://')) return;
+    try {
+      final embedded = await AudioArtworkCache.getArtworkByPath(path);
+      if (mounted && embedded != null && embedded.isNotEmpty) {
+        setState(() => _audioThumb = embedded);
       }
     } catch (_) {}
   }

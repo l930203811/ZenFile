@@ -4789,6 +4789,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 ? _AudioListArtwork(
                     audioId: audio.id,
                     audioPath: audio.data,
+                    fill: false,
                     placeholder: Icon(
                       Broken.music,
                       size: 22,
@@ -5047,6 +5048,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final artist = _isUnknownArtist(audio.artist)
         ? L10n.of(context).msg5e32276d
         : audio.artist!;
+    // 与分类页列表 / 浏览页一致：本地媒体缩略图开关控制内嵌封面显示。
+    final showMediaPreviews = context.select<FileManagerProvider, bool>(
+      (p) => p.showMediaPreviews,
+    );
 
     return GestureDetector(
       key: ValueKey(path),
@@ -5098,34 +5103,74 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // 底层：无封面时的占位背景 + 音乐图标（与改动前一致）
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Broken.music, size: 32, color: theme.colorScheme.primary),
-                const SizedBox(height: 4),
-                Text(
-                  FileUtils.getAudioTypeLabel(path),
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.primary,
-                    letterSpacing: 0.3,
-                    height: 1.0,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
+            child: Center(
+              child: Icon(
+                Broken.music,
+                size: 32,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          // 封面铺满整张卡片（与图片/视频网格同款布局，细长瓦片下不会溢出），
+          // 与分类页列表同源：id 优先，取不到按文件路径解析内嵌封面。
+          if (showMediaPreviews)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: _AudioListArtwork(
+                  audioId: audio.id,
+                  audioPath: path,
+                  fill: true,
+                  placeholder: const SizedBox.shrink(),
                 ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
+              ),
+            ),
+          // 文字信息浮在卡片底部，渐变遮罩保证可读性；标题固定单行避免挤出边界。
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(10),
+                  bottomRight: Radius.circular(10),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    theme.colorScheme.surface.withValues(alpha: 0.92),
+                  ],
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    FileUtils.getAudioTypeLabel(path),
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.primary,
+                      letterSpacing: 0.3,
+                      height: 1.0,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
                     title,
-                    maxLines: categoryNameLines(context, fallback: 2),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -5133,11 +5178,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
+                  const SizedBox(height: 2),
+                  Text(
                     artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -5147,13 +5189,13 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (showDate)
             Positioned(
-              bottom: 4,
+              top: 4,
               left: 4,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -8454,11 +8496,14 @@ class _AudioListArtwork extends StatefulWidget {
   final int audioId;
   final String audioPath;
   final Widget placeholder;
+  // true=网格视图铺满卡片；false=列表视图 48×36 缩略图。
+  final bool fill;
 
   const _AudioListArtwork({
     required this.audioId,
     required this.audioPath,
     required this.placeholder,
+    required this.fill,
   });
 
   @override
@@ -8500,8 +8545,8 @@ class _AudioListArtworkState extends State<_AudioListArtwork> {
     return Image.memory(
       bytes,
       fit: BoxFit.cover,
-      width: kCategoryListThumbWidth,
-      height: kCategoryListThumbHeight,
+      width: widget.fill ? null : kCategoryListThumbWidth,
+      height: widget.fill ? null : kCategoryListThumbHeight,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => widget.placeholder,
     );
