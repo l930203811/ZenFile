@@ -9604,4 +9604,16 @@ class L10nRu extends L10n {
   @override
   String get remote_err_access_denied =>
       'Доступ запрещён: сервер отклонил запрос на доступ к этому каталогу (недостаточно прав доступа к общему ресурсу).';
+
+  @override
+  String get editor_toc => 'Оглавление';
+
+  @override
+  String get editor_toc_empty => 'Главы не найдены';
+
+  @override
+  String get editor_prev_match => 'Предыдущее совпадение';
+
+  @override
+  String get editor_next_match => 'Следующее совпадение';
 }

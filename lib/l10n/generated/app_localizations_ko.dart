@@ -9216,4 +9216,16 @@ class L10nKo extends L10n {
   @override
   String get remote_err_access_denied =>
       '접근이 거부되었습니다: 서버가 이 디렉터리에 대한 접근을 거부했습니다(공유 권한 부족).';
+
+  @override
+  String get editor_toc => '목차';
+
+  @override
+  String get editor_toc_empty => '챕터를 찾을 수 없습니다';
+
+  @override
+  String get editor_prev_match => '이전 일치';
+
+  @override
+  String get editor_next_match => '다음 일치';
 }

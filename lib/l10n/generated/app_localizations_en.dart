@@ -9509,4 +9509,16 @@ class L10nEn extends L10n {
   @override
   String get remote_err_access_denied =>
       'Access denied: the server rejected access to this directory (insufficient share permissions).';
+
+  @override
+  String get editor_toc => 'Chapters';
+
+  @override
+  String get editor_toc_empty => 'No chapters detected';
+
+  @override
+  String get editor_prev_match => 'Previous match';
+
+  @override
+  String get editor_next_match => 'Next match';
 }

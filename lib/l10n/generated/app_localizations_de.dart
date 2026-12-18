@@ -9615,4 +9615,16 @@ class L10nDe extends L10n {
   @override
   String get remote_err_access_denied =>
       'Zugriff verweigert: Der Server hat den Zugriff auf dieses Verzeichnis abgelehnt (unzureichende Freigabeberechtigungen).';
+
+  @override
+  String get editor_toc => 'Kapitelverzeichnis';
+
+  @override
+  String get editor_toc_empty => 'Keine Kapitel erkannt';
+
+  @override
+  String get editor_prev_match => 'Vorheriger Treffer';
+
+  @override
+  String get editor_next_match => 'Nächster Treffer';
 }

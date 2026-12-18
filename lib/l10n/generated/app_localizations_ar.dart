@@ -9482,4 +9482,16 @@ class L10nAr extends L10n {
   @override
   String get remote_err_access_denied =>
       'تم رفض الوصول: رفض الخادم الوصول إلى هذا الدليل (صلاحيات المشاركة غير كافية).';
+
+  @override
+  String get editor_toc => 'الفهرس';
+
+  @override
+  String get editor_toc_empty => 'لم يتم العثور على فصول';
+
+  @override
+  String get editor_prev_match => 'التطابق السابق';
+
+  @override
+  String get editor_next_match => 'التطابق التالي';
 }

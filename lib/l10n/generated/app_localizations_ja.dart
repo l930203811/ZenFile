@@ -9204,4 +9204,16 @@ class L10nJa extends L10n {
   @override
   String get remote_err_access_denied =>
       'アクセスが拒否されました：サーバーがこのディレクトリへのアクセスを拒否しました（共有権限が不足しています）。';
+
+  @override
+  String get editor_toc => '章一覧';
+
+  @override
+  String get editor_toc_empty => '章が見つかりません';
+
+  @override
+  String get editor_prev_match => '前の一致';
+
+  @override
+  String get editor_next_match => '次の一致';
 }

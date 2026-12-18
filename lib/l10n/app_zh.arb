@@ -9637,4 +9637,15 @@
   "remote_err_access_denied": "没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "章节目录",
+  "editor_toc_empty": "未识别到章节",
+  "editor_prev_match": "上一个匹配",
+  "editor_next_match": "下一个匹配",
+  "@editor_toc": {
+    "description": "ui\\screens\\text_editor_screen.dart - chapter list"
+  },
+  "@editor_toc_empty": {
+    "description": "ui\\screens\\text_editor_screen.dart - no chapters"
+  }
+}

@@ -9148,4 +9148,9 @@
   "remote_err_access_denied": "Zugriff verweigert: Der Server hat den Zugriff auf dieses Verzeichnis abgelehnt (unzureichende Freigabeberechtigungen).",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "Kapitelverzeichnis",
+  "editor_toc_empty": "Keine Kapitel erkannt",
+  "editor_prev_match": "Vorheriger Treffer",
+  "editor_next_match": "Nächster Treffer"
+}

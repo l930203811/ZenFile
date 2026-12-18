@@ -9004,6 +9004,18 @@ class L10nZh extends L10n {
 
   @override
   String get remote_err_access_denied => '没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。';
+
+  @override
+  String get editor_toc => '章节目录';
+
+  @override
+  String get editor_toc_empty => '未识别到章节';
+
+  @override
+  String get editor_prev_match => '上一个匹配';
+
+  @override
+  String get editor_next_match => '下一个匹配';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17976,4 +17988,16 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get remote_err_access_denied => '沒有存取權限：伺服器拒絕了該目錄的存取請求（共用權限不足）。';
+
+  @override
+  String get editor_toc => '章節目錄';
+
+  @override
+  String get editor_toc_empty => '未識別到章節';
+
+  @override
+  String get editor_prev_match => '上一個匹配';
+
+  @override
+  String get editor_next_match => '下一個匹配';
 }

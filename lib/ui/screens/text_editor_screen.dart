@@ -28,6 +28,36 @@ class CodeTextEditingController extends TextEditingController {
   double? _lastParsedFontSize;
   TextSpan? _lastParsedSpan;
 
+  /// 搜索关键词：非空时 [buildTextSpan] 直接按命中切分并铺底色。
+  ///
+  /// 旧实现只把命中写成 `selection`，而查找框一获得焦点编辑框就失焦——
+  /// 失焦状态下用户看不到任何反馈，体感就是「搜索不了文字」。
+  /// 把高亮做进文本样式后，高亮与焦点无关，也无需滚动就能看到有命中。
+  String searchQuery = '';
+
+  /// 当前命中（高亮最深的那一处）的起始偏移，-1 表示无。
+  int currentMatchStart = -1;
+
+  static const Color _matchColor = Color(0x4DFFBF00);
+  static const Color _currentMatchColor = Color(0x99FF9800);
+
+  // 搜索高亮独立缓存：与语法着色缓存分开，避免互相踩对方的结果。
+  String? _lastSearchText;
+  String? _lastSearchQuery;
+  int? _lastSearchCurrent;
+  TextSpan? _lastSearchSpan;
+
+  /// 命中高亮条数上限：超大文件里命中成千上万处时，避免生成过多 TextSpan。
+  static const int _maxHighlightMatches = 800;
+
+  /// 更新搜索词并触发重绘（关键词变化本身不会让 TextEditingValue 通知）。
+  void setSearchQuery(String query, {int currentMatch = -1}) {
+    if (searchQuery == query && currentMatchStart == currentMatch) return;
+    searchQuery = query;
+    currentMatchStart = currentMatch;
+    notifyListeners();
+  }
+
   CodeTextEditingController({
     this.language = 'plain',
     this.isDark = true,
@@ -38,7 +68,24 @@ class CodeTextEditingController extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final defaultStyle = style ?? TextStyle(fontFamily: 'monospace', fontSize: fontSize, height: 1.45);
-    
+
+    // 搜索高亮优先于语法着色：有命中时整段按命中切分（命中底色在任何语言下
+    // 都比语法色更该被优先看见）。
+    if (searchQuery.isNotEmpty && text.isNotEmpty) {
+      if (text == _lastSearchText &&
+          searchQuery == _lastSearchQuery &&
+          currentMatchStart == _lastSearchCurrent &&
+          _lastSearchSpan != null) {
+        return _lastSearchSpan!;
+      }
+      final span = _buildSearchSpan(defaultStyle);
+      _lastSearchText = text;
+      _lastSearchQuery = searchQuery;
+      _lastSearchCurrent = currentMatchStart;
+      _lastSearchSpan = span;
+      return span;
+    }
+
     // Bypasses highlighting for large files to guarantee buttery smooth 60fps/120fps scrolling and editing
     final isTooLargeForHighlight = text.length > 50000;
     final effectiveLanguage = isTooLargeForHighlight ? 'plain' : language;
@@ -133,6 +180,38 @@ class CodeTextEditingController extends TextEditingController {
 
     return resultSpan;
   }
+
+  /// 按搜索命中切分文本：命中段铺底色，其余保持默认样式。
+  /// 大小写不敏感（RegExp 匹配不会改变偏移，安全）。
+  TextSpan _buildSearchSpan(TextStyle defaultStyle) {
+    final spans = <TextSpan>[];
+    int lastEnd = 0;
+    int count = 0;
+    final matches = RegExp(
+      RegExp.escape(searchQuery),
+      caseSensitive: false,
+    ).allMatches(text);
+    for (final m in matches) {
+      if (count >= _maxHighlightMatches) break;
+      count++;
+      if (m.start > lastEnd) {
+        spans.add(TextSpan(text: text.substring(lastEnd, m.start), style: defaultStyle));
+      }
+      final bool isCurrent = m.start == currentMatchStart;
+      spans.add(TextSpan(
+        text: text.substring(m.start, m.end),
+        style: defaultStyle.copyWith(
+          backgroundColor: isCurrent ? _currentMatchColor : _matchColor,
+          fontWeight: isCurrent ? FontWeight.bold : null,
+        ),
+      ));
+      lastEnd = m.end;
+    }
+    if (lastEnd < text.length) {
+      spans.add(TextSpan(text: text.substring(lastEnd), style: defaultStyle));
+    }
+    return TextSpan(children: spans);
+  }
 }
 
 class TextEditorScreen extends StatefulWidget {
@@ -152,6 +231,13 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
 
   final TextEditingController _findController = TextEditingController();
   final TextEditingController _replaceController = TextEditingController();
+
+  /// 全部命中（起始偏移，升序）与当前命中下标：用于「x/y」计数与上下跳转。
+  List<int> _matchOffsets = const [];
+  int _matchIndex = -1;
+  Timer? _findDebounceTimer;
+  /// 编辑区视口 key：跳转时按它的宽度重排文本，算出命中处的纵向位置。
+  final GlobalKey _editorViewportKey = GlobalKey();
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -176,6 +262,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
   final List<String> _history = [];
   final List<String> _redoHistory = [];
   Timer? _debounceTimer;
+
+  /// 上一次「文本内容」快照：用于区分真正的编辑与单纯的光标/选区变化。
+  String _lastObservedText = '';
 
   final List<String> _quickSymbols = [
     '\t', '{', '}', '[', ']', '(', ')', '<', '>', '/', '\\', '=', '"', '\x27', ':', ';', ',', '.', '+', '-', '*', '&', '|', '!'
@@ -265,7 +354,13 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
 
   void _onTextChanged() {
     if (_isLoading) return;
-    final int newLines = _controller.text.split('\n').length;
+    // 只关心「文本真的变了」：TextEditingController 在**选区/光标**变化时也会
+    // 通知监听器，而查找跳转、章节跳转、点击定位都只改选区。若不比较文本，
+    // 单纯搜索一下就会被标成「已修改」（只读模式下也会误显示修改标记）。
+    final String currentText = _controller.text;
+    if (currentText == _lastObservedText) return;
+    _lastObservedText = currentText;
+    final int newLines = currentText.split('\n').length;
     if (newLines != _currentLineCount) {
       _currentLineCount = newLines;
       if (mounted) setState(() {});
@@ -283,6 +378,10 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           _isModified = true;
         });
       }
+      // 文本被编辑后命中位置会漂移：搜索面板开着就顺带重算一次（保持当前序号）
+      if (_showFindReplace && _findController.text.isNotEmpty) {
+        _recomputeMatches(keepIndex: true);
+      }
     });
   }
 
@@ -294,6 +393,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = previous;
+      _lastObservedText = previous;
       _currentLineCount = previous.split('\n').length;
       _controller.selection = TextSelection.collapsed(offset: previous.length);
       _controller.addListener(_onTextChanged);
@@ -308,6 +408,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = next;
+      _lastObservedText = next;
       _currentLineCount = next.split('\n').length;
       _controller.selection = TextSelection.collapsed(offset: next.length);
       _controller.addListener(_onTextChanged);
@@ -429,6 +530,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = content;
+      _lastObservedText = content;
       _currentLineCount = content.split('\n').length;
       _history.add(content);
       _controller.addListener(_onTextChanged);
@@ -565,6 +667,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         setState(() {
           _currentFilePath = newPath;
           _controller.text = '';
+          _lastObservedText = '';
           _currentLineCount = 1;
           _isModified = false;
           _history.clear();
@@ -697,16 +800,128 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     }
   }
 
-  void _findNext() {
+  /// 重算命中列表并同步高亮。
+  ///
+  /// [jump] 为 true 时顺带把视图滚到第一处命中（输入防抖后自动跳一次，
+  /// 让用户「输入就看见结果」）。[keepIndex] 用于替换后保持当前位置。
+  void _recomputeMatches({bool jump = false, bool keepIndex = false}) {
     final query = _findController.text;
-    if (query.isEmpty) return;
     final text = _controller.text;
-    final start = _controller.selection.end;
-    int idx = text.indexOf(query, start);
-    if (idx == -1) idx = text.indexOf(query, 0); // Wrap around
-    if (idx != -1) {
-      _controller.selection = TextSelection(baseOffset: idx, extentOffset: idx + query.length);
+    final matches = <int>[];
+    if (query.isNotEmpty && text.isNotEmpty) {
+      final matchesIter = RegExp(
+        RegExp.escape(query),
+        caseSensitive: false,
+      ).allMatches(text);
+      for (final m in matchesIter) {
+        matches.add(m.start);
+        if (matches.length >= 5000) break; // 上限：避免超大文件拖死 UI
+      }
     }
+    if (!mounted) return;
+    setState(() {
+      _matchOffsets = matches;
+      if (matches.isEmpty) {
+        _matchIndex = -1;
+      } else if (keepIndex && _matchIndex >= 0) {
+        _matchIndex = _matchIndex.clamp(0, matches.length - 1);
+      } else {
+        _matchIndex = 0;
+      }
+    });
+    _syncSearchHighlight();
+    if (jump && _matchIndex >= 0) _jumpToMatch(_matchIndex);
+  }
+
+  /// 把当前搜索词与当前命中位置推给控制器（高亮由控制器在 buildTextSpan 产出）。
+  void _syncSearchHighlight() {
+    _controller.setSearchQuery(
+      _findController.text,
+      currentMatch: _matchIndex >= 0 && _matchIndex < _matchOffsets.length
+          ? _matchOffsets[_matchIndex]
+          : -1,
+    );
+  }
+
+  void _findNext() => _stepMatch(1);
+
+  void _findPrev() => _stepMatch(-1);
+
+  /// 上下切换命中（循环）。命中列表为空时重新计算，不依赖光标位置，
+  /// 避免旧实现的 `indexOf(query, selection.end)`：编辑框未聚焦时
+  /// selection 为 -1，`String.indexOf` 直接抛 RangeError，搜索完全失效。
+  void _stepMatch(int delta) {
+    if (_findController.text.isEmpty) return;
+    if (_matchOffsets.isEmpty) {
+      _recomputeMatches();
+      if (_matchOffsets.isEmpty) return;
+    }
+    final int len = _matchOffsets.length;
+    setState(() {
+      _matchIndex = _matchIndex < 0 ? 0 : (_matchIndex + delta) % len;
+      if (_matchIndex < 0) _matchIndex = len - 1;
+    });
+    _jumpToMatch(_matchIndex);
+  }
+
+  /// 定位到第 [index] 处命中：选中命中文本 + 高亮当前处 + 滚动到可见位置。
+  void _jumpToMatch(int index) {
+    if (index < 0 || index >= _matchOffsets.length) return;
+    final offset = _matchOffsets[index];
+    final query = _findController.text;
+    _controller.selection = TextSelection(
+      baseOffset: offset,
+      extentOffset: (offset + query.length).clamp(0, _controller.text.length),
+    );
+    _syncSearchHighlight();
+    _revealOffset(offset);
+  }
+
+  /// 把 [offset] 所在行滚到视口上方约 1/3 处。
+  ///
+  /// 编辑框未聚焦时 Flutter 不会自动把光标滚进视口（只在聚焦时排
+  /// `_scheduleShowCaretOnScreen`），所以要自己算纵向位置：
+  /// 自动换行时用 TextPainter 重排前缀文本，否则按行高直接算。
+  void _revealOffset(int offset) {
+    final controller = _textScrollController;
+    if (!controller.hasClients) return;
+    final text = _controller.text;
+    final int end = offset.clamp(0, text.length);
+    double y;
+    if (_wordWrap) {
+      final double width =
+          _editorViewportKey.currentContext?.size?.width ??
+          MediaQuery.sizeOf(context).width;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text.substring(0, end),
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: _fontSize,
+            height: 1.45,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: (width - 24).clamp(48.0, double.infinity));
+      y = painter.height;
+      painter.dispose();
+    } else {
+      int line = 0;
+      for (int i = 0; i < end; i++) {
+        if (text.codeUnitAt(i) == 0x0A) line++;
+      }
+      y = line * _fontSize * 1.45;
+    }
+    final position = controller.position;
+    final target = (y - position.viewportDimension * 0.35).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    position.animateTo(
+      target,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _replace() {
@@ -715,14 +930,18 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     final replacement = _replaceController.text;
     if (query.isEmpty) return;
     final selection = _controller.selection;
-    if (selection.isValid && _controller.text.substring(selection.start, selection.end) == query) {
+    if (selection.isValid &&
+        selection.start >= 0 &&
+        selection.end <= _controller.text.length &&
+        _controller.text.substring(selection.start, selection.end) == query) {
       final text = _controller.text;
       final newText = text.replaceRange(selection.start, selection.end, replacement);
       _controller.text = newText;
       _controller.selection = TextSelection.collapsed(offset: selection.start + replacement.length);
-      _findNext();
+      _recomputeMatches(keepIndex: true);
+      _stepMatch(1);
     } else {
-      _findNext();
+      _stepMatch(1);
     }
   }
 
@@ -736,7 +955,128 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     if (count > 0) {
       _controller.text = text.replaceAll(query, replacement);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L10n.of(context).count3(count))));
+      _recomputeMatches(); // 文本已变：重算命中并刷新高亮
     }
+  }
+
+  // ===================== 章节目录（阅读长文本用） =====================
+
+  /// 章节标题识别：中文「第X章/节/回/卷…」、常见卷首词、英文 Chapter，
+  /// 以及 Markdown 标题。只匹配「行首」，且行长度另有限制（见 [_parseChapters]），
+  /// 避免正文里出现这些词就被当成章节。
+  static final RegExp _chapterRegExp = RegExp(
+    r'^\s*(?:'
+    r'第\s*[0-9０-９零〇一二三四五六七八九十百千万两]+\s*[章节節回卷集部篇话話]'
+    r'|(?:序章|序言|楔子|引子|前言|后记|後記|尾声|尾聲|番外|终章|終章|结局|結局|后序|後序)'
+    r'|(?:chapter|chap\.)\s*[\divxlcdm]+'
+    r'|#{1,6}\s+\S'
+    r')',
+    caseSensitive: false,
+  );
+
+  /// 扫描全文提取章节（行号 + 起始偏移 + 标题）。单次线性扫描，长文本也够快。
+  List<_ChapterEntry> _parseChapters() {
+    final text = _controller.text;
+    if (text.isEmpty) return const [];
+    final result = <_ChapterEntry>[];
+    int lineNo = 1;
+    int lineStart = 0;
+    while (lineStart <= text.length) {
+      final int nl = text.indexOf('\n', lineStart);
+      final int lineEnd = nl < 0 ? text.length : nl;
+      // 章节标题都是短行：限制 60 字以内，正文段落不会被误判
+      if (lineEnd - lineStart <= 60) {
+        final String line = text.substring(lineStart, lineEnd).trimRight();
+        if (line.trim().isNotEmpty && _chapterRegExp.hasMatch(line)) {
+          result.add(
+            _ChapterEntry(
+              offset: lineStart,
+              line: lineNo,
+              title: line.trim(),
+            ),
+          );
+        }
+      }
+      if (nl < 0) break;
+      lineStart = nl + 1;
+      lineNo++;
+      if (lineNo > 300000) break; // 防御：异常大文件不阻塞
+    }
+    return result;
+  }
+
+  /// 弹出章节目录，选中后跳到该章开头。
+  Future<void> _showChapterList() async {
+    // 输入法/查找框收起，避免面板与键盘叠加
+    FocusScope.of(context).unfocus();
+    final chapters = _parseChapters();
+    if (!mounted) return;
+    if (chapters.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).editor_toc_empty)),
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<_ChapterEntry>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.92,
+        builder: (ctx, scrollController) => Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  const Icon(Broken.book, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${L10n.of(ctx).editor_toc} · ${chapters.length}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: chapters.length,
+                itemBuilder: (ctx, i) {
+                  final c = chapters[i];
+                  return ListTile(
+                    dense: true,
+                    leading: Text(
+                      '${c.line}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(
+                          ctx,
+                        ).colorScheme.onSurface.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    title: Text(
+                      c.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.pop(ctx, c),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    // 章节跳转：光标落到章节首字符，并滚到可见位置
+    _controller.selection = TextSelection.collapsed(offset: picked.offset);
+    _revealOffset(picked.offset);
   }
 
   void _showSyntaxPicker() {
@@ -799,6 +1139,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     _controller.dispose();
     _textScrollController.dispose();
     _lineScrollController.dispose();
+    _findDebounceTimer?.cancel();
     _findController.dispose();
     _replaceController.dispose();
     super.dispose();
@@ -897,7 +1238,16 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           IconButton(
             icon: Icon(_showFindReplace ? Broken.search_zoom_out : Broken.search_normal),
             tooltip: L10n.of(context).msgc856a077,
-            onPressed: () => setState(() => _showFindReplace = !_showFindReplace),
+            onPressed: () => setState(() {
+              _showFindReplace = !_showFindReplace;
+              if (!_showFindReplace) {
+                // 关闭查找面板即清掉高亮与命中状态
+                _findDebounceTimer?.cancel();
+                _matchOffsets = const [];
+                _matchIndex = -1;
+                _controller.setSearchQuery('');
+              }
+            }),
           ),
           if (_isSaving)
             const Padding(
@@ -985,6 +1335,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                 PreferencesService.saveEditorShowLineNumbers(_showLineNumbers);
               } else if (value == 'syntax') {
                 _showSyntaxPicker();
+              } else if (value == 'chapters') {
+                _showChapterList();
               }
             },
             itemBuilder: (context) => [
@@ -1013,6 +1365,10 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
               PopupMenuItem(
                 value: 'toggle_line_numbers',
                 child: Row(children: [Icon(_showLineNumbers ? Broken.eye_slash : Broken.eye, size: 18), SizedBox(width: 12), Text(_showLineNumbers ? L10n.of(context).msg0cee3cd1 : L10n.of(context).msgc31f9440)]),
+              ),
+              PopupMenuItem(
+                value: 'chapters',
+                child: Row(children: [const Icon(Broken.book, size: 18), const SizedBox(width: 12), Text(L10n.of(context).editor_toc)]),
               ),
               PopupMenuItem(
                 value: 'syntax',
@@ -1047,11 +1403,45 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                                     border: OutlineInputBorder(),
                                     contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                                   ),
-                                  onSubmitted: (_) => _findNext(),
+                                  // 输入即搜：防抖后重算命中并自动跳到第一处，
+                                  // 让「输入就看见高亮/跳转」，而不是必须按回车。
+                                  onChanged: (_) {
+                                    _findDebounceTimer?.cancel();
+                                    _findDebounceTimer = Timer(
+                                      const Duration(milliseconds: 250),
+                                      () => _recomputeMatches(jump: true),
+                                    );
+                                  },
+                                  onSubmitted: (_) {
+                                    _findDebounceTimer?.cancel();
+                                    _recomputeMatches(jump: true);
+                                  },
                                 ),
                               ),
                             ),
-                            IconButton(icon: const Icon(Broken.arrow_right_3), onPressed: _findNext),
+                            if (_findController.text.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
+                                child: Text(
+                                  _matchOffsets.isEmpty
+                                      ? '0/0'
+                                      : '${_matchIndex + 1}/${_matchOffsets.length}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                                  ),
+                                ),
+                              ),
+                            IconButton(
+                              icon: const Icon(Broken.arrow_up_2, size: 20),
+                              tooltip: L10n.of(context).editor_prev_match,
+                              onPressed: _findPrev,
+                            ),
+                            IconButton(
+                              icon: const Icon(Broken.arrow_down_2, size: 20),
+                              tooltip: L10n.of(context).editor_next_match,
+                              onPressed: _findNext,
+                            ),
                           ],
                         ),
                         if (!_readOnly) ...[
@@ -1132,6 +1522,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
 
                         // Code Editor TextField
                         Expanded(
+                          // 记录视口宽度：搜索跳转时用它重排文本算命中行位置
+                          key: _editorViewportKey,
                           child: _wordWrap
                               ? _buildTextField(theme)
                               : SingleChildScrollView(
@@ -1213,4 +1605,17 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       ),
     );
   }
+}
+
+/// 章节目录条目：起始偏移（跳转）、行号（列表展示）、标题。
+class _ChapterEntry {
+  const _ChapterEntry({
+    required this.offset,
+    required this.line,
+    required this.title,
+  });
+
+  final int offset;
+  final int line;
+  final String title;
 }

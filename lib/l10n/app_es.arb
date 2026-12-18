@@ -9151,4 +9151,9 @@
   "remote_err_access_denied": "Acceso denegado: el servidor rechazó el acceso a este directorio (permisos de recurso compartido insuficientes).",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "Índice de capítulos",
+  "editor_toc_empty": "No se detectaron capítulos",
+  "editor_prev_match": "Coincidencia anterior",
+  "editor_next_match": "Coincidencia siguiente"
+}

@@ -16839,6 +16839,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。'**
   String get remote_err_access_denied;
+
+  /// ui\screens\text_editor_screen.dart - chapter list
+  ///
+  /// In zh, this message translates to:
+  /// **'章节目录'**
+  String get editor_toc;
+
+  /// ui\screens\text_editor_screen.dart - no chapters
+  ///
+  /// In zh, this message translates to:
+  /// **'未识别到章节'**
+  String get editor_toc_empty;
+
+  /// No description provided for @editor_prev_match.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一个匹配'**
+  String get editor_prev_match;
+
+  /// No description provided for @editor_next_match.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一个匹配'**
+  String get editor_next_match;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -9661,4 +9661,16 @@ class L10nFr extends L10n {
   @override
   String get remote_err_access_denied =>
       'Accès refusé : le serveur a refusé l\'accès à ce répertoire (droits de partage insuffisants).';
+
+  @override
+  String get editor_toc => 'Sommaire';
+
+  @override
+  String get editor_toc_empty => 'Aucun chapitre détecté';
+
+  @override
+  String get editor_prev_match => 'Correspondance précédente';
+
+  @override
+  String get editor_next_match => 'Correspondance suivante';
 }

@@ -9295,4 +9295,9 @@
   "remote_err_access_denied": "沒有存取權限：伺服器拒絕了該目錄的存取請求（共用權限不足）。",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "章節目錄",
+  "editor_toc_empty": "未識別到章節",
+  "editor_prev_match": "上一個匹配",
+  "editor_next_match": "下一個匹配"
+}

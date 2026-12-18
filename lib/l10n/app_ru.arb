@@ -9151,4 +9151,9 @@
   "remote_err_access_denied": "Доступ запрещён: сервер отклонил запрос на доступ к этому каталогу (недостаточно прав доступа к общему ресурсу).",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "Оглавление",
+  "editor_toc_empty": "Главы не найдены",
+  "editor_prev_match": "Предыдущее совпадение",
+  "editor_next_match": "Следующее совпадение"
+}

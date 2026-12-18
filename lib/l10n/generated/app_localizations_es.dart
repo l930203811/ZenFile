@@ -9642,4 +9642,16 @@ class L10nEs extends L10n {
   @override
   String get remote_err_access_denied =>
       'Acceso denegado: el servidor rechazó el acceso a este directorio (permisos de recurso compartido insuficientes).';
+
+  @override
+  String get editor_toc => 'Índice de capítulos';
+
+  @override
+  String get editor_toc_empty => 'No se detectaron capítulos';
+
+  @override
+  String get editor_prev_match => 'Coincidencia anterior';
+
+  @override
+  String get editor_next_match => 'Coincidencia siguiente';
 }

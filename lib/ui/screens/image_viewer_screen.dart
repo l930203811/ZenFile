@@ -162,6 +162,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   // 头部解析完成后 setState 校正 —— 漫画多为竖版，估算误差可接受。
   final Map<int, double> _seamlessAspect = {};
   final Set<int> _seamlessAspectResolving = {};
+  // 无缝模式捏合缩放状态：
+  // · _seamlessPointers / _seamlessMultiTouch —— ≥2 指按下时临时关掉列表竖向
+  //   滚动；否则第二指按慢一点，列表的竖向拖拽先接管竞技场，缩放再也起不来。
+  // · _seamlessZoomed —— 是否处于放大态（只在外层手势结束时更新，绝不在
+  //   onInteractionUpdate 里 setState，否则每帧重建 ListView 会打断缩放手势）。
+  int _seamlessPointers = 0;
+  bool _seamlessMultiTouch = false;
+  bool _seamlessZoomed = false;
+  double _seamlessLastScale = 1.0;
   // 当前图片原始尺寸（按高度适配模式计算缩放用），切换图片时重置
   Size? _imageSize;
   // 各页 scaleState 控制器：photo_view 在「非缩放态」下会随 scaleBoundaries
@@ -931,7 +940,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   /// 进入 / 退出无缝浏览（右上角菜单第四项，与三种缩放模式互斥）。
   void _toggleSeamlessMode() {
-    setState(() => _seamlessMode = !_seamlessMode);
+    setState(() {
+      _seamlessMode = !_seamlessMode;
+      // 切换浏览方式必复位缩放态：否则带着「放大中」的标记切回去，
+      // 列表滚动会一直被 NeverScrollableScrollPhysics 冻住。
+      _seamlessZoomed = false;
+      _seamlessMultiTouch = false;
+      _seamlessPointers = 0;
+      _seamlessLastScale = 1.0;
+    });
     // 持久化：与三种缩放模式一致，退出查看器再进入保持上次的浏览方式。
     PreferencesService.saveImageSeamlessMode(_seamlessMode);
     if (_seamlessMode) {
@@ -1008,10 +1025,31 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       }
     }
 
+    // 捏合缩放（复用 PDF 阅读器同一套手势方案）：
+    // 缩放恒用双指（scaleEnabled），放大后单指平移已放大的图（panEnabled）。
+    // 倍率只在手势结束时落到 state，避免重建打断进行中的缩放手势。
+    final itemHeight = _seamlessItemHeight(index, screenW);
     return SizedBox(
       width: screenW,
-      height: _seamlessItemHeight(index, screenW),
-      child: content,
+      height: itemHeight,
+      child: InteractiveViewer(
+        minScale: 1.0,
+        maxScale: 5.0,
+        scaleEnabled: true,
+        panEnabled: _seamlessZoomed,
+        onInteractionUpdate: (details) {
+          // 仅记录倍率，不触发重建
+          _seamlessLastScale = details.scale;
+        },
+        onInteractionEnd: (_) {
+          final zoomed = _seamlessLastScale > 1.02;
+          _seamlessLastScale = 1.0;
+          if (zoomed != _seamlessZoomed && mounted) {
+            setState(() => _seamlessZoomed = zoomed);
+          }
+        },
+        child: content,
+      ),
     );
   }
 
@@ -1032,12 +1070,34 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   /// 无缝浏览列表：纵向连续滚动，图片间无间隙、无翻页动画。
   Widget _buildSeamlessList() {
     final screenW = MediaQuery.sizeOf(context).width;
-    return ListView.builder(
-      controller: _seamlessController,
-      physics: const BouncingScrollPhysics(),
-      itemCount: _totalItemCount,
-      itemBuilder: (context, index) => _buildSeamlessItem(index, screenW),
+    return Listener(
+      // 双指捏合优先：≥2 指按下立刻关掉列表滚动，指针全部抬起后恢复。
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        _seamlessPointers++;
+        if (_seamlessPointers >= 2 && !_seamlessMultiTouch) {
+          setState(() => _seamlessMultiTouch = true);
+        }
+      },
+      onPointerUp: (_) => _releaseSeamlessPointer(),
+      onPointerCancel: (_) => _releaseSeamlessPointer(),
+      child: ListView.builder(
+        controller: _seamlessController,
+        physics: (_seamlessZoomed || _seamlessMultiTouch)
+            ? const NeverScrollableScrollPhysics()
+            : const BouncingScrollPhysics(),
+        itemCount: _totalItemCount,
+        itemBuilder: (context, index) => _buildSeamlessItem(index, screenW),
+      ),
     );
+  }
+
+  /// 指针抬起/取消：多指状态回落到单指后恢复列表滚动。
+  void _releaseSeamlessPointer() {
+    if (_seamlessPointers > 0) _seamlessPointers--;
+    if (_seamlessPointers < 2 && _seamlessMultiTouch) {
+      setState(() => _seamlessMultiTouch = false);
+    }
   }
 
   /// 全屏查看时的解码尺寸上限（长边像素）。

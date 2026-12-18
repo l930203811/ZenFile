@@ -9213,4 +9213,9 @@
   "remote_err_access_denied": "Access denied: the server rejected access to this directory (insufficient share permissions).",
   "@remote_err_access_denied": {
     "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
-  }}
+  },
+  "editor_toc": "Chapters",
+  "editor_toc_empty": "No chapters detected",
+  "editor_prev_match": "Previous match",
+  "editor_next_match": "Next match"
+}
