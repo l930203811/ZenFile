@@ -42,8 +42,18 @@ class MultiSelectActionDialog {
 
     // 单个动作：先关弹窗，再执行。复制/剪切/删除/重命名原属底栏按钮，
     // 不在共用 handler 分支内，这里内联；其余委托给 handler。
+    //
+    // ⚠️ 关弹窗必须用弹窗自身的 context（dialogCtx），不能用页面 context：
+    // showDialog 默认 useRootNavigator=true 把弹窗压在根 Navigator 上，而
+    // 分类页等页面挂在壳层嵌套 Navigator 里——用页面 context pop 会误弹
+    // 分类页本身（表现为「删除后退出到分类页首页且菜单不关闭」，2026-12-19
+    // 真机反馈）。浏览页与根 Navigator 同层所以此前未暴露。
+    BuildContext? dialogCtx;
     Future<void> run(String action) async {
-      Navigator.of(context).pop();
+      final dc = dialogCtx;
+      if (dc != null && dc.mounted) {
+        Navigator.of(dc).pop();
+      }
       if (!context.mounted) return;
       if (onAction != null) {
         await onAction(action);
@@ -165,6 +175,8 @@ class MultiSelectActionDialog {
     return showDialog<void>(
       context: context,
       builder: (ctx) {
+        // 记录弹窗自身 context，供 run() 用它关闭弹窗（见上方注释）。
+        dialogCtx = ctx;
         return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
