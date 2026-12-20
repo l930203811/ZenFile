@@ -148,9 +148,11 @@ class _DraggableItemState extends State<DraggableItem> {
           _dragOrigin = null;
           // 位移分流：起拖瞬间捕获「未移动松手」回调（见 [DraggableItem.onHoldReleased]）。
           _holdReleasedAtStart = widget.onHoldReleased;
-          // 同步复位 payload 的「真实移动」标志：DragTarget 据此拒绝手抖造成的
-          // 伪落点，避免「想弹窗却误粘贴」。
-          widget.data.hasMoved = false;
+          // 同步复位整次拖拽会话状态（真实移动 / 悬停导航目标 / 落点）：
+          // DragTarget 据此拒绝手抖造成的伪落点，避免「想弹窗却误粘贴」。
+          // 必须调 resetSession 而非仅置 hasMoved——这些状态在单例 DragSession 里，
+          // 且要清掉上一轮可能残留的 dropDestination，防止污染本次落点。
+          widget.data.resetSession();
           // 取证：长按识别器抢到了手势 ⇒ 子级 InkWell 的 tap 会被 **reject**
           // ⇒ onTap 永不触发 ⇒ 用户看到「点了没反应」。
           // 这条日志能把「被长按抢走」与「被重建取消」两种成因区分开。

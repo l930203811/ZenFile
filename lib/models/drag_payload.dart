@@ -1,6 +1,46 @@
 import '../services/remote/remote_client.dart';
 import '../models/network_connection_model.dart';
 
+/// 一次拖拽会话的共享可变状态。
+///
+/// ## 为什么必须独立于 DragPayload（2026-12-20 三轮回归后定位）
+///
+/// DragPayload 在 DragDropHandler 的 Selector builder 里**每次重建都会 new 一个
+/// 新对象**（dragPaths 每次 .toList()）。而 DragTarget.onWillAccept/onAccept 收到的
+/// 是起拖那一刻被 LongPressDraggable 捕获进 _DragAvatar 的 **data 旧对象**。
+///
+/// 于是 2026-12-20 出现致命的「对象分裂」：
+/// * DraggableItem.onDragUpdate 里 `widget.data.hasMoved = true` 写在**重建后的新 payload**；
+/// * DragTarget 侧读 `data.hasMoved` 读的是 **avatar 里的旧 payload**，永远 false。
+///
+/// 表现（与用户反馈逐条吻合）：
+/// * 目录高亮（传感器 onWillAccept 执行了 setState，只读 paths 不读 hasMoved）；
+/// * 悬停不导航（计时器闭包读旧 payload 的 hasMoved == false）；
+/// * 松手不移动（pane-level onAccept 读旧 payload 的 hasMoved == false 直接 return）。
+///
+/// 把会话级可变状态放进单例后，读写都走同一份状态，与 payload 何时重建彻底解耦。
+/// 一次只有一个指针在拖拽，单例按会话共享是安全的；起拖时 resetSession() 复位。
+class DragSession {
+  static final DragSession instance = DragSession._();
+  DragSession._();
+
+  /// 拖拽是否已「真实移动」（累计位移超过阈值）。
+  bool hasMoved = false;
+
+  /// 悬停导航到的目录（MT 式「拖着文件先走位、松手才落地」）。
+  String? hoverNavigatedTo;
+
+  /// 松手时真正要落地的目录（悬停传感器声明的最终落点）。
+  String? dropDestination;
+
+  /// 起拖瞬间复位全部会话状态。
+  void reset() {
+    hasMoved = false;
+    hoverNavigatedTo = null;
+    dropDestination = null;
+  }
+}
+
 class DragPayload {
   final String path;
   final bool isDirectory;
@@ -9,36 +49,21 @@ class DragPayload {
   final List<RemoteFileItem>? remoteItems;
   final NetworkConnectionModel? connection;
 
-  /// 拖拽是否已「真实移动」（累计位移超过阈值）。
-  ///
-  /// 已选中项长按弹窗与批量拖放共用同一次长按手势：起拖后手抖可能让
-  /// DragTarget 误判为有效落点并触发粘贴。此标志在 [DraggableItem] 的
-  /// onDragUpdate 里按累计位移置位，DragTarget.onWillAccept/onAccept 据此
-  /// 拒绝「未移动」的伪拖拽——位移分流由此同时管住弹窗与落点两条出口。
-  bool hasMoved = false;
+  /// 以下三个可变字段转发到 [DragSession] 单例：
+  /// 这样无论 payload 对象因重建分裂成多少个，读写都命中同一份会话状态。
+  bool get hasMoved => DragSession.instance.hasMoved;
+  set hasMoved(bool value) => DragSession.instance.hasMoved = value;
 
-  /// 拖拽悬停导航到的目录（MT 式「拖着文件先走位、松手才落地」）。
-  ///
-  /// 悬停在文件夹 / 父目录项超过死线时，只导航（进入该文件夹或返回父目录），
-  /// 并把目标记到这里；松手时粘贴落到 [hoverNavigatedTo] 而非落点条目本身，
-  /// 这样逐级悬停向上后，松手落在「当前所在目录」而不是某级父目录项的路径。
-  /// 未悬停导航过（快速拖放）时为 null，落点即拖到的条目，行为不变。
-  /// 该字段挂在 payload 上随一次拖拽会话共享，天然按会话隔离。
-  String? hoverNavigatedTo;
+  String? get hoverNavigatedTo => DragSession.instance.hoverNavigatedTo;
+  set hoverNavigatedTo(String? value) =>
+      DragSession.instance.hoverNavigatedTo = value;
 
-  /// 松手时真正要落地的目录（悬停导航走位方案的最终落点）。
-  ///
-  /// 背景：条目级 DragTarget 在悬停导航触发 loadDirectory 后会随列表重建被
-  /// dispose，Flutter 的 DragTargetState.didDrop() 见到 !mounted 会直接 return，
-  /// 于是条目级 onAccept 永不执行 —— 这正是「悬停打开目录后松手不移动」的根因。
-  ///
-  /// 修复思路：条目级 DragTarget 退化为「悬停传感器」，只负责通知「若此刻松手，
-  /// 应落到哪个目录」，并把结果写到这里；真正的粘贴由不会因目录切换而消失的
-  /// pane-level DragTarget（directory_screen / pane_browser 的列表外层）执行。
-  /// 该字段在每次 onWillAccept / onMove 进入条目时刷新，离开时清回 null，
-  /// 保证松手落点始终与手指当前悬停位置一致。未悬停到任何条目（落到列表空白 /
-  /// 其他 pane 空白）时为 null，pane-level 回退到该 pane 的当前目录。
-  String? dropDestination;
+  String? get dropDestination => DragSession.instance.dropDestination;
+  set dropDestination(String? value) =>
+      DragSession.instance.dropDestination = value;
+
+  /// 起拖瞬间复位全部会话状态（由 DraggableItem.onDragStarted 调用）。
+  void resetSession() => DragSession.instance.reset();
 
   DragPayload({
     required this.path,
