@@ -48,7 +48,7 @@ class DraggableItem extends StatefulWidget {
   /// 未选中项拖拽开始瞬间会先触发选中（onLongPress），引发重建后
   /// `widget.onHoldReleased` 可能变为非空——若松手时才读取，会把「仅想选中」
   /// 的第一次长按也当成弹窗意图。捕获语义保证：起拖时未选中＝松手不弹窗。
-  final VoidCallback? onHoldReleased;
+  final void Function(bool moved)? onHoldReleased;
 
   const DraggableItem({
     super.key,
@@ -67,7 +67,7 @@ class DraggableItem extends StatefulWidget {
 
 class _DraggableItemState extends State<DraggableItem> {
   bool _hasMoved = false;
-  VoidCallback? _holdReleasedAtStart;
+  void Function(bool moved)? _holdReleasedAtStart;
   Offset? _dragOrigin;
 
   /// 拖拽反馈（feedback）的离屏副本 key：拖拽开始时锚点策略**只被调用一次**，
@@ -148,6 +148,9 @@ class _DraggableItemState extends State<DraggableItem> {
           _dragOrigin = null;
           // 位移分流：起拖瞬间捕获「未移动松手」回调（见 [DraggableItem.onHoldReleased]）。
           _holdReleasedAtStart = widget.onHoldReleased;
+          // 同步复位 payload 的「真实移动」标志：DragTarget 据此拒绝手抖造成的
+          // 伪落点，避免「想弹窗却误粘贴」。
+          widget.data.hasMoved = false;
           // 取证：长按识别器抢到了手势 ⇒ 子级 InkWell 的 tap 会被 **reject**
           // ⇒ onTap 永不触发 ⇒ 用户看到「点了没反应」。
           // 这条日志能把「被长按抢走」与「被重建取消」两种成因区分开。
@@ -182,6 +185,9 @@ class _DraggableItemState extends State<DraggableItem> {
           _dragOrigin ??= details.globalPosition;
           if ((details.globalPosition - _dragOrigin!).distance > 24.0) {
             _hasMoved = true;
+            // 让 DragTarget 读到「真实移动」：未移动时 onWillAccept 直接拒绝，
+            // 从落点出口堵住长按弹窗误变成粘贴（历史误触根因）。
+            widget.data.hasMoved = true;
           }
         },
         onDragEnd: (details) {
@@ -196,7 +202,7 @@ class _DraggableItemState extends State<DraggableItem> {
             WebdavDebugLog.logAlways(
               '[tap] 长按拖拽结束(未移动) items=${widget.data.paths.length}',
             );
-            _holdReleasedAtStart?.call();
+            _holdReleasedAtStart?.call(_hasMoved);
           }
           _holdReleasedAtStart = null;
         },

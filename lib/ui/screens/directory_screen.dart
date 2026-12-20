@@ -931,8 +931,20 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       _goUp(provider);
     }
 
+    final Widget tile;
     if (isGrid) {
-      return FolderGridItem(
+      tile = FolderGridItem(
+        folder: folder,
+        isSelected: false,
+        iconScale: provider.iconScale,
+        itemPaddingMultiplier: provider.itemPaddingMultiplier,
+        onTap: onTap,
+        onLongPress: null,
+        onIconTap: null,
+        onAction: (_) {},
+      );
+    } else {
+      tile = FolderItem(
         folder: folder,
         isSelected: false,
         iconScale: provider.iconScale,
@@ -943,15 +955,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         onAction: (_) {},
       );
     }
-    return FolderItem(
-      folder: folder,
-      isSelected: false,
-      iconScale: provider.iconScale,
-      itemPaddingMultiplier: provider.itemPaddingMultiplier,
-      onTap: onTap,
-      onLongPress: null,
-      onIconTap: null,
-      onAction: (_) {},
+    // MT 式拖拽走位：拖到 `...` 悬停即返回父目录，松手才把文件落到当前目录；
+    // 仅作落点/导航区，父目录项本身不参与拖拽与多选。
+    return DragDropHandler(
+      key: ValueKey('parent_nav_${folder.path}'),
+      path: folder.path,
+      isDirectory: true,
+      parentNavPath: folder.path,
+      enabled: provider.enableDragDrop,
+      child: tile,
     );
   }
 
