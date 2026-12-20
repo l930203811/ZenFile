@@ -13222,7 +13222,10 @@ class FileManagerProvider extends ChangeNotifier {
                   Expanded(child: Text(L10n.of(context).cancelling_operation)),
                 ],
               ),
-              duration: Duration(minutes: 5),
+              // 有界时长（10 秒）：中止后台清理的回调（onAbortedUploadCleaned）
+              // 在远程→远程等链路不触发时，提示也能自行消失，不再悬挂
+              // 5 分钟被感知为「一直弹窗」（2026-12-20 用户反馈）。
+              duration: const Duration(seconds: 10),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -13888,7 +13891,10 @@ class FileManagerProvider extends ChangeNotifier {
                   Expanded(child: Text(L10n.of(context).cancelling_operation)),
                 ],
               ),
-              duration: Duration(minutes: 5),
+              // 有界时长（10 秒）：中止后台清理的回调（onAbortedUploadCleaned）
+              // 在远程→远程等链路不触发时，提示也能自行消失，不再悬挂
+              // 5 分钟被感知为「一直弹窗」（2026-12-20 用户反馈）。
+              duration: const Duration(seconds: 10),
               behavior: SnackBarBehavior.floating,
             ),
           );
