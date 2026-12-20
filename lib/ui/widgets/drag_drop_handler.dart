@@ -94,7 +94,6 @@ class _DragDropHandlerState extends State<DragDropHandler> {
       return DragTarget<DragPayload>(
         onWillAccept: (data) {
           if (data == null || data.paths.isEmpty) return false;
-          if (!data.hasMoved) return false;
           if (data.paths.contains(widget.parentNavPath)) return false;
           setState(() => _isDragOver = true);
           // 悬停传感器：只声明「此刻松手应落到父目录」，不成为 active target。
@@ -104,7 +103,10 @@ class _DragDropHandlerState extends State<DragDropHandler> {
           data.hoverNavigatedTo = null;
           _hoverTimer?.cancel();
           _hoverTimer = Timer(const Duration(milliseconds: 700), () {
-            if (mounted) {
+            // 防误触下沉到此处：长按想弹窗（全程未移动）即使按住超过死线也不导航。
+            // 绝不能把 hasMoved 判断放进 onWillAccept —— target 列表不变时
+            // onWillAccept 不会重调，起拖瞬间的 false 会让落点永久失效。
+            if (mounted && data.hasMoved) {
               data.hoverNavigatedTo = widget.parentNavPath;
               _hoverNavigate(provider, widget.parentNavPath!);
             }
@@ -298,8 +300,6 @@ class _DragDropHandlerState extends State<DragDropHandler> {
             child: DragTarget<DragPayload>(
             onWillAccept: (data) {
               if (data == null || data.paths.isEmpty) return false;
-              // 未真实移动（长按弹窗意图）：拒绝落点，杜绝手抖误粘贴。
-              if (!data.hasMoved) return false;
               if (data.paths.contains(widget.path)) return false;
               if (data.paths.any(
                 (x) => widget.path.startsWith(x + p.posix.separator),
@@ -326,7 +326,8 @@ class _DragDropHandlerState extends State<DragDropHandler> {
               // 进入：远程加载慢、列表重建多，悬停路过会把源 pane 导航走 ⇒ 误触。
               if (!widget.isRemote) {
                 _hoverTimer = Timer(const Duration(milliseconds: 900), () {
-                  if (mounted) {
+                  // 防误触下沉到此处（同父目录项，勿放回 onWillAccept）。
+                  if (mounted && data.hasMoved) {
                     _hoverNavigate(provider, widget.path);
                   }
                 });

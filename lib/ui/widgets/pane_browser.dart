@@ -1249,7 +1249,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     child: DragTarget<DragPayload>(
                       onWillAccept: (data) {
                         if (data == null || data.paths.isEmpty) return false;
-                        if (!data.hasMoved) return false;
                         final sourceParent = p.posix.dirname(data.paths.first);
                         // 落点优先取悬停传感器声明的目录，未悬停条目时回退到本 pane 当前目录。
                         final target = data.dropDestination ?? tab.currentPath;
