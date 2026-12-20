@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.7';
+  static const String _latestChangelogVersion = 'v3.9.8';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v398,
     _v397,
     _v396,
     _v395,
@@ -1090,7 +1091,45 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.7 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.8 ────────────────────────────────────────────────
+  static const _Changelog _v398 = _Changelog(
+    version: 'v3.9.8',
+    date: '2026-12-20',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '恢复多选批量拖放：多选后可整体拖放移动 / 复制；长按已选中项直接弹多选操作弹窗——按住不动弹菜单、拖动即拖放，互不冲突',
+        '多选滑动取消勾选：已勾选条目再次左右滑即可取消该项勾选（浏览页 + 分类页）',
+        '拖放悬停自动导航：拖动悬停在子文件夹或「…」父目录上会自动打开该目录，松手即完成移动 / 复制；支持拖入其他子目录、向上拖到父目录，双窗口模式下可直接拖到另一窗口',
+        '双窗口剪切 / 复制出口改为居中弹窗：复制时支持「复制到另一窗口」，一次完成跨窗口复制',
+        '大存储多文件浏览卡顿优化：分类页数据记忆化、点击路径零分配、分组缓存恢复、stat 限流，大量文件下浏览更流畅',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复远程播放视频退出后返回目录报「连接超时」甚至白屏的问题：Range 播放代理停止时未释放播放专用远程会话，会话泄漏累积拖垮浏览连接；现统一释放并自动回收僵尸会话（SMB / FTP / SFTP 均覆盖）',
+        '修复 FTP「测试连接成功但保存后打开失败」的问题：全面兼容老式 FTP 服务器——不支持 FEAT/MLSD 时自动降级 LIST、GBK 编码文件名兜底、PASV 无括号响应兼容、带空格路径、FTPES 明文失败自动升级 TLS',
+        '修复 WebDAV 文件名含 # ? 空格 & 等保留字符时目录打不开、无法重命名 / 删除 / 播放的问题',
+        '修复 SMB 重命名报 STATUS_ACCESS_DENIED 的问题：SMB2 改名要求句柄带 DELETE 访问权，与账号权限无关',
+        '修复远程连接「测试成功但保存后点击无响应」的问题：点击后显示加载指示并加总超时，失败给出明确错误提示（WebDAV / FTP）',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Restored multi-select batch drag & drop: drag a whole multi-selection to move / copy; long-pressing a selected item opens the multi-select dialog directly — hold still for the menu, drag to drop, no more conflicts',
+        'Swipe to deselect: swiping an already-selected item again unchecks it (browse page + category pages)',
+        'Hover auto-navigation for drag & drop: hovering over a subfolder or the ".." parent entry opens it automatically; release to move / copy there. Supports dropping into other subfolders, up to the parent directory, and across the two panes in dual-pane mode',
+        'Dual-pane cut / copy exit redesigned as a centered dialog: copying now offers "copy to the other pane" for one-step cross-pane copy',
+        'Smoother browsing of large storages with many files: category data memoization, allocation-free tap paths, group cache restore and throttled stat calls',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed "connection timeout" or even a blank screen when returning to a directory after playing a remote video: the range streaming proxy never released its dedicated remote session on stop; sessions leaked and eventually stalled directory browsing. Sessions are now fully released and stale ones recycled (covers SMB / FTP / SFTP)',
+        'Fixed FTP "connection test succeeds but opening the saved connection fails": full compatibility with legacy FTP servers — automatic LIST fallback when FEAT/MLSD is unsupported, GBK filename decoding, PASV responses without parentheses, paths with spaces, and automatic FTPES (TLS) upgrade on plaintext failure',
+        'Fixed WebDAV failing to open / rename / delete / play items whose names contain reserved characters like # ? space &',
+        'Fixed SMB rename failing with STATUS_ACCESS_DENIED: SMB2 rename requires the DELETE access right on the opened handle — unrelated to account permissions',
+        'Fixed remote connections "testing successfully but doing nothing when tapped": a loading indicator with an overall timeout and clear error messages were added (WebDAV / FTP)',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.7 ────────────────────────────────────────────────
   static const _Changelog _v397 = _Changelog(
     version: 'v3.9.7',
     date: '2026-12-19',
