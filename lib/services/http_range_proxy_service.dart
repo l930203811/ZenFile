@@ -53,6 +53,11 @@ class HttpRangeProxyService {
     String? fileName,
     int? fileSize,
   }) async {
+    // 回收上次播放器异常退出（应用被杀 / 页面 dispose 竞态）遗留的会话：
+    // 这些会话的原生远程 client 若一直不断开，会累积占用 SMB/FTP 会话槽位，
+    // 把后续浏览目录的 listDirectory 拖到超时。与 stop() 的释放路径共用。
+    _cleanupStale();
+
     // 绑定 all interfaces：内置播放器继续用返回的 127.0.0.1 URL；外部播放器
     // 由调用方换成本机 LAN IP 后走同一端口流式播放（详见 remote_streaming_service
     // 的同款说明）。0.0.0.0 含 loopback，内置链路零回归。
@@ -108,19 +113,55 @@ class HttpRangeProxyService {
     }
   }
 
+  /// 清理超过 2 小时无请求的僵尸会话（通常是播放器未走 dispose 就退出）。
+  void _cleanupStale() {
+    final stalePorts = <int>[];
+    _sessions.forEach((port, session) {
+      if (session.isStale) stalePorts.add(port);
+    });
+    for (final port in stalePorts) {
+      final session = _sessions.remove(port);
+      if (session != null) unawaited(_disposeSession(session));
+    }
+  }
+
+  /// 统一释放会话：关闭 HTTP server、断开远程 client、删临时块。
+  /// stop() 与 _cleanupStale() 共用，保证两条路径都释放原生会话。
+  Future<void> _disposeSession(_RangeSession session) async {
+    session.closing = true;
+    try {
+      session.client.cancel();
+    } catch (_) {}
+    try {
+      await session.drain().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    try {
+      await session.server.close(force: true);
+    } catch (_) {}
+    try {
+      await session.client.disconnect();
+    } catch (e) {
+      WebdavDebugLog.log('Range代理清理 client.disconnect 失败: $e');
+    }
+    session.clearTemp();
+  }
+
   Future<void> stop(String url) async {
     try {
       final port = Uri.parse(url).port;
       final session = _sessions.remove(port);
       if (session == null) return;
       WebdavDebugLog.log('Range代理停止 url=$url');
-      session.closing = true;
-      // 等正在进行的请求返回，避免播放器收到「Connection refused」误报。
-      try {
-        await session.drain().timeout(const Duration(seconds: 3));
-      } catch (_) {}
-      await session.server.close(force: true);
-      session.clearTemp();
+      // 【核心修复】必须断开 Range 代理持有的独立远程客户端会话。
+      // 此前只关 HTTP server + 删临时块，从未 disconnect client —— 每播放
+      // 一次远程视频就泄漏一个原生 session（SMB 的 native sessions map 里
+      // socket 永不释放，块预读/后台下载还挂在上面）。用户播放视频后退出
+      // 远程目录、再返回上级目录时，浏览 tab 的 listDirectory 撞上被泄漏
+      // 会话占满的服务器会话槽位/原生线程池，30s 后抛「连接超时」，只有
+      // 重启应用清空 native sessions map 才恢复 —— 与用户反馈完全一致。
+      // 此 client 是播放专用独立连接（见 video/audio_player 的
+      // _resolveRemotePath），断开它不影响浏览 tab 自身的会话。
+      await _disposeSession(session);
     } catch (_) {}
   }
 
@@ -133,6 +174,7 @@ class HttpRangeProxyService {
       return;
     }
 
+    session.lastRequestAt = DateTime.now();
     final range = request.headers.value(HttpHeaders.rangeHeader);
     WebdavDebugLog.log(
         'Range代理收到 ${request.method} ${request.uri.path} range=$range');
@@ -510,6 +552,11 @@ class _RangeSession {
   bool closing = false;
   int active = 0;
   Completer<void>? _idleWaiter;
+  DateTime lastRequestAt = DateTime.now();
+
+  /// 超过 2 小时没有任何请求视为僵尸会话（播放器异常退出未 stop）。
+  bool get isStale =>
+      DateTime.now().difference(lastRequestAt) > const Duration(hours: 2);
 
   _RangeSession({
     required this.client,
