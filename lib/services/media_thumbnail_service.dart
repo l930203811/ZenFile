@@ -484,7 +484,10 @@ class MediaThumbnailService {
       ),
     );
     try {
-      await player.open(Media(proxyUrl), play: false);
+      // 必须真正起播：screenshot-raw 捕获的是视频输出(VO)上当前显示的帧，
+      // play:false 时 mpv 不解码任何帧、video-params 永不下发，width/height
+      // 恒为 null、截帧必然失败。静音起播拿到首帧后立即暂停，带宽消耗极小。
+      await player.open(Media(proxyUrl), play: true);
       final opened = await _waitUntil(
         // state.duration 非空类型（未加载时为 Duration.zero）
         () => player.state.duration > Duration.zero,
@@ -502,13 +505,33 @@ class MediaThumbnailService {
         () => player.state.width != null && player.state.height != null,
         _mpvFrameTimeout,
       );
-      if (!frameReady) return null;
-      final shot = await player.screenshot(format: 'image/jpeg');
-      if (shot == null || shot.length < 100) return null;
+      if (!frameReady) {
+        WebdavDebugLog.log(
+            '[远程缩略图] mpv 截帧超时（等待首帧解码）path=$remotePath '
+            'w=${player.state.width} h=${player.state.height}');
+        return null;
+      }
+      // 暂停停止取流（保留 VO 上已显示的帧），随后截帧
+      try {
+        await player.pause();
+      } catch (_) {}
+      // seek 后 VO 重绘目标帧可能有几十~几百毫秒延迟，给一点沉降时间
+      await Future.delayed(const Duration(milliseconds: 300));
+      var shot = await player.screenshot(format: 'image/jpeg');
+      if (shot == null || shot.length < 100) {
+        // VO 出帧偶发滞后：再等一次重截
+        await Future.delayed(const Duration(milliseconds: 500));
+        shot = await player.screenshot(format: 'image/jpeg');
+      }
+      if (shot == null || shot.length < 100) {
+        WebdavDebugLog.log('[远程缩略图] mpv screenshot-raw 返回空 path=$remotePath');
+        return null;
+      }
+      final frame = shot;
       // 缩放到 ≤512px JPEG（复用既有 isolate 缩放函数），控制缓存体积与
       // 列表解码开销；解码失败退回 mpv 原图，功能不降级。
-      final scaled = await Isolate.run(() => _encodeThumbnail(shot, 512));
-      return scaled ?? shot;
+      final scaled = await Isolate.run(() => _encodeThumbnail(frame, 512));
+      return scaled ?? frame;
     } finally {
       // VideoController 无公开 dispose：player.dispose() 经 release 链
       // 一并释放其原生资源（texture / 渲染上下文）。
