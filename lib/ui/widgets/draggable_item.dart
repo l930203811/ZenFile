@@ -175,10 +175,12 @@ class _DraggableItemState extends State<DraggableItem> {
         },
         onDragUpdate: (details) {
           // 累计位移判定（而非单次 delta）：慢速拖动每帧 delta 都很小，
-          // 旧的单帧 20px 阈值会漏判。从起拖点累计超过 12px 即视为「移动过」，
-          // 轻微手抖（<12px）仍按「按住不动」处理，弹多选动作弹窗。
+          // 旧的单帧 20px 阈值会漏判。从起拖点累计超过 24px 才视为「移动过」。
+          // 阈值 12px→24px（2026-12-20）：「按住不动」期间的手部微抖累计极易
+          // 越过 12px，把长按意图误变成真实拖拽，松手落点恰好在文件夹行/另一
+          // pane 时就触发粘贴（用户反馈的「误触拖放操作」）。
           _dragOrigin ??= details.globalPosition;
-          if ((details.globalPosition - _dragOrigin!).distance > 12.0) {
+          if ((details.globalPosition - _dragOrigin!).distance > 24.0) {
             _hasMoved = true;
           }
         },

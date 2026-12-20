@@ -95,34 +95,22 @@ class _DragDropHandlerState extends State<DragDropHandler> {
       );
     }
 
-    // 位移分流出口（用户 2026-12-19 拍板的 MT 式交互）：
+    // 交互模型（2026-12-20 用户拍板，替代 2026-12-19 的「位移分流」）：
+    //   * **已选中项长按** → 直接弹居中多选动作弹窗（**不进入拖拽链路**）。
+    //     位移分流的「起拖后松手未移动才弹窗」真机被证伪：按住不动时手部微抖
+    //     累计位移越界即变成真实拖拽，松手落点在文件夹行/另一 pane 时直接触发
+    //     粘贴，点「取消粘贴」后「正在取消操作…」提示还会长时间悬挂。
+    //   * **未选中项长按** → 走 [DraggableItem] 位移分流（本地与远程统一，
+    //     远程不再禁用拖拽）：松手未移动 = 单文件三点菜单（⋮ 同款）；按住后
+    //     拖动 = 拖放。
     //   * **左右滑**（死线前横移）→ 外层 SwipeSelectItemWrapper 抢到手势，
-    //     触发多选/范围填充（onSwipeSelect），长按链路被取消；
-    //   * **按住不动**（死线后松手未移动）→ 未选中项弹单文件三点菜单
-    //     （onItemMenu），已选中项弹居中多选动作弹窗（计数标题）；
-    //   * **按住后拖动** → 正常拖拽/批量拖放。
-    //   ⇒ 长按不再触发多选（多选入口改为滑动），选中动作从长按链路移除。
+    //     触发多选/范围填充（onSwipeSelect），长按链路被取消。
+    //
+    // 注意：已选中项不再可拖 ⇒ 批量拖放入口随之收窄（拖拽 payload 恒为单条
+    // 目）；若后续要恢复批量拖放，需要与「已选中长按弹窗」引入新的手势区分。
 
     final theme = Theme.of(context);
     final fileName = p.posix.basename(widget.path);
-
-    // Use Selector to only rebuild when selection for this specific item changes
-    return Selector<FileManagerProvider, ({bool isSelected, List<String> dragPaths})>(
-      selector: (_, p) {
-        final isSelected = p.selectedPaths.contains(widget.path);
-        final dragPaths = (isSelected && p.selectedPaths.length > 1)
-            ? p.selectedPaths.toList()
-            : [widget.path];
-        return (isSelected: isSelected, dragPaths: dragPaths);
-      },
-      builder: (context, data, _) {
-        final isSelected = data.isSelected;
-        final dragPaths = data.dragPaths;
-        final isMultiDrag = dragPaths.length > 1;
-        // 多选拖拽预览标题用本地化文案「已选中 N 项」，与多选弹窗标题一致。
-        final displayName = isMultiDrag
-            ? L10n.of(context).selectedcount(dragPaths.length)
-            : fileName;
 
     // Elevated, semi-transparent feedback widget shown while dragging
     final feedback = Material(
@@ -132,7 +120,10 @@ class _DragDropHandlerState extends State<DragDropHandler> {
         decoration: BoxDecoration(
           color: theme.colorScheme.surface.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.35), width: 1.5),
+          border: Border.all(
+            color: theme.colorScheme.primary.withValues(alpha: 0.35),
+            width: 1.5,
+          ),
           boxShadow: [
             BoxShadow(
               color: theme.colorScheme.shadow.withValues(alpha: 0.18),
@@ -145,15 +136,15 @@ class _DragDropHandlerState extends State<DragDropHandler> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              isMultiDrag
-                  ? Broken.document_copy
-                  : (widget.isDirectory ? Broken.folder : FileUtils.getIconForFile(widget.path)),
+              widget.isDirectory
+                  ? Broken.folder
+                  : FileUtils.getIconForFile(widget.path),
               color: theme.colorScheme.primary,
               size: 22,
             ),
             const SizedBox(width: 10),
             Text(
-              displayName,
+              fileName,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
@@ -165,75 +156,47 @@ class _DragDropHandlerState extends State<DragDropHandler> {
       ),
     );
 
-    // 已选中项（多选态）：与未选中项同走 [DraggableItem]（**位移分流**，
-    // 用户 2026-12-19 拍板采纳，替代此前「弹窗优先、取消批量拖拽」的取舍）：
-    //   * 长按到达死线即起拖（DraggableItem 语义不变）；
-    //   * 松手时移动过 → 交给 DragTarget 完成批量拖放；
-    //   * 松手时没移动 → 判定为长按意图，onHoldReleased 弹居中多选动作
-    //     弹窗（标题为选中计数，动作作用于全部选中项）。
-    // onLongPress 传 null：DraggableItem 在 onDragStarted（死线瞬间）触发
-    // 选中动作，已选中项再触发会把选中翻转掉（历史踩坑）；onHoldReleased
-    // 由 DraggableItem 在起拖瞬间捕获，松手未移动时才弹窗。
-    // 多选拖拽（远程）：与 cutSelected 同口径，把全部选中条目的 remoteSource
-    // 打进 payload，否则松手只会传输被拖的那一个（local 多选直接带 paths）。
-    List<RemoteFileItem>? multiRemoteItems = widget.remoteItems;
-    if (widget.isRemote && dragPaths.length > 1) {
-      multiRemoteItems = provider.currentFiles
-          .where(
-            (f) => dragPaths.contains(f.path) && f.remoteSource != null,
-          )
-          .map((f) => f.remoteSource!)
-          .toList();
-    }
+    final Widget itemWidget = DraggableItem(
+      key: ValueKey('draggable_${widget.path}'),
+      data: DragPayload(
+        path: widget.path,
+        isDirectory: widget.isDirectory,
+        paths: [widget.path],
+        isRemote: widget.isRemote,
+        remoteItems: widget.remoteItems,
+        connection: widget.connection,
+      ),
+      feedback: feedback,
+      // 长按动作已上移到「松手未移动」出口（onHoldReleased），
+      // 起拖瞬间不再触发任何选中/菜单动作。
+      onLongPress: null,
+      onDragStarted: null,
+      onHoldReleased: () => widget.onItemMenu?.call(),
+      child: widget.child,
+    );
 
-    // 远程未选中：长按弹单文件三点菜单但不进入拖拽（两段式保护不变：
-    // 远程列表轮询/加载慢，误触拖放的代价高）；
-    // 其余（本地未选中 / 本地与远程已选中）统一走 DraggableItem。
-    final Widget itemWidget;
-    if (widget.isRemote && !isSelected) {
-      itemWidget = GestureDetector(
-        onLongPress: widget.onItemMenu,
-        child: widget.child,
-      );
-    } else {
-      itemWidget = DraggableItem(
-        key: ValueKey('draggable_${widget.path}'),
-        data: DragPayload(
-          path: widget.path,
-          isDirectory: widget.isDirectory,
-          paths: dragPaths,
-          isRemote: widget.isRemote,
-          remoteItems: multiRemoteItems,
-          connection: widget.connection,
-        ),
-        feedback: feedback,
-        // 长按不再触发选中（多选入口改为左右滑，见上方位移分流说明）。
-        onLongPress: null,
-        onHoldReleased: isSelected
-            ? () {
+    // Use Selector to only rebuild when selection for this specific item changes
+    return Selector<FileManagerProvider, bool>(
+      selector: (_, p) => p.selectedPaths.contains(widget.path),
+      builder: (context, isSelected, _) {
+        // 已选中项（多选态）：长按直接弹居中多选动作弹窗，不进入拖拽链路。
+        if (isSelected) {
+          return SwipeSelectItemWrapper(
+            onSwipeSelect: widget.onSwipeSelect,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () {
                 MultiSelectActionDialog.show(
                   context,
                   provider,
                   title: L10n.of(context)
                       .selectedcount(provider.selectedPaths.length),
                 );
-              }
-            : () => widget.onItemMenu?.call(),
-        // ⚠️ 这里**不再**在 onDragStarted 里调 `widget.onLongPress`（2026-11-28 修复）。
-        //
-        // 旧实现里长按动作被触发了**三次**：
-        //   ① `DraggableItem.onDragStarted` 里调一次（长按被识别的瞬间）；
-        //   ② 本文件的 `onDragStarted` 里又调一次；
-        //   ③ `DraggableItem.onDragEnd`（`!_hasMoved`）里第三次。
-        // ⇒ 长按一个文件时它被「选中 → 取消 → 再选中」来回抵消，
-        //    **净效果为零** ⇒ 用户看到的就是「长按完全无响应」（实测 100% 复现）。
-        //
-        // 现在长按动作**只在 `DraggableItem.onDragStarted` 里触发一次**，
-        // 语义清晰且「按住不动」也能生效。
-        onDragStarted: null,
-        child: widget.child,
-      );
-    }
+              },
+              child: widget.child,
+            ),
+          );
+        }
 
         // If it's a directory, wrap in a DragTarget to allow dropping items onto it
         if (widget.isDirectory) {
