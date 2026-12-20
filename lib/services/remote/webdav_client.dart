@@ -135,6 +135,19 @@ class WebDavRemoteClient extends RemoteClient {
     return '$protocol://$sanitizedHost:$port';
   }
 
+  /// 按 / 分段对路径做 percent 编码（每段 encodeComponent）。
+  /// 不能用 Uri.encodeFull：它不编码 # 和 ?（RFC 2396 保留字符原样放行），
+  /// 文件名含这些字符会被解析成 fragment/query，PROPFIND/GET/DELETE 等请求
+  /// 直接打到错误路径（与 FTP「CWD 空格路径」同类问题）。encodeComponent
+  /// 会编码 # ? & = 空格等全部保留字符，仅保留 / 分隔符，服务端可正确还原。
+  static String _encodeUrlPath(String path) {
+    if (path.isEmpty) return path;
+    return path
+        .split('/')
+        .map((seg) => seg.isEmpty ? '' : Uri.encodeComponent(seg))
+        .join('/');
+  }
+
   String _authHeader() {
     if (username.isEmpty && password.isEmpty) return '';
     final bytes = utf8.encode('$username:$password');
@@ -151,7 +164,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedRoot.endsWith('/')) {
       normalizedRoot = '$normalizedRoot/';
     }
-    final url = Uri.parse('$_baseUrl$normalizedRoot');
+    final url = Uri.parse('$_baseUrl${_encodeUrlPath(normalizedRoot)}');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '0');
     final auth = _authHeader();
@@ -247,7 +260,7 @@ class WebDavRemoteClient extends RemoteClient {
       normalizedPath = '$normalizedPath/';
     }
 
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     WebdavDebugLog.log('[webdav] PROPFIND $url');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '1');
@@ -374,7 +387,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('MKCOL', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -398,7 +411,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -422,7 +435,7 @@ class WebDavRemoteClient extends RemoteClient {
       HttpClientRequest? request;
       HttpClientResponse? response;
       try {
-        final url = Uri.parse(_baseUrl + Uri.encodeFull(path));
+        final url = Uri.parse(_baseUrl + _encodeUrlPath(path));
         request = await _httpClient.openUrl('DELETE', url);
         final auth = _authHeader();
         if (auth.isNotEmpty) {
@@ -466,7 +479,7 @@ class WebDavRemoteClient extends RemoteClient {
           for (int lockTry = 0; lockTry < 6; lockTry++) {
             await Future.delayed(const Duration(milliseconds: 1500));
             try {
-              final retryReq = await _httpClient.openUrl('DELETE', Uri.parse(_baseUrl + Uri.encodeFull(path)));
+              final retryReq = await _httpClient.openUrl('DELETE', Uri.parse(_baseUrl + _encodeUrlPath(path)));
               final retryAuth = _authHeader();
               if (retryAuth.isNotEmpty) {
                 retryReq.headers.set('Authorization', retryAuth);
@@ -494,13 +507,13 @@ class WebDavRemoteClient extends RemoteClient {
 
   @override
   Future<void> rename(String oldPath, String newPath) async {
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(oldPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(oldPath));
     final request = await _httpClient.openUrl('MOVE', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
       request.headers.set('Authorization', auth);
     }
-    request.headers.set('Destination', _baseUrl + Uri.encodeFull(newPath));
+    request.headers.set('Destination', _baseUrl + _encodeUrlPath(newPath));
     final response = await request.close();
     if (response.statusCode >= 400) {
       throw Exception('WebDAV rename error: ${response.statusCode}');
@@ -522,7 +535,7 @@ class WebDavRemoteClient extends RemoteClient {
 
   @override
   Future<void> copy(String oldPath, String newPath) async {
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(oldPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(oldPath));
     final request = await _httpClient.openUrl('COPY', url);
     _activeServerOpReq = request;
     try {
@@ -530,7 +543,7 @@ class WebDavRemoteClient extends RemoteClient {
       if (auth.isNotEmpty) {
         request.headers.set('Authorization', auth);
       }
-      request.headers.set('Destination', _baseUrl + Uri.encodeFull(newPath));
+      request.headers.set('Destination', _baseUrl + _encodeUrlPath(newPath));
       request.headers.set('Overwrite', 'T');
       final response = await request.close();
       if (response.statusCode >= 400) {
@@ -618,7 +631,7 @@ class WebDavRemoteClient extends RemoteClient {
     int? fileSize,
   }) async {
     final resp = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
       range: rangeHeader,
     );
     final headers = <String, String>{};
@@ -648,7 +661,7 @@ class WebDavRemoteClient extends RemoteClient {
     int? expectedSize,
   }) async {
     final response = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
     );
     if (response.statusCode >= 400) {
       throw Exception('WebDAV download error: ${response.statusCode}');
@@ -706,7 +719,7 @@ class WebDavRemoteClient extends RemoteClient {
   ) async {
     WebdavDebugLog.log('[Stream] downloadRange $remotePath offset=$startByte len=$length');
     final response = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
       range: 'bytes=$startByte-${startByte + length - 1}',
     );
     // 206 = Partial Content（range 请求成功）；200 = 服务器忽略 Range 返回完整内容
@@ -779,7 +792,7 @@ class WebDavRemoteClient extends RemoteClient {
   }
 
   Future<bool> _tryDeleteOnce(String normalizedPath) async {
-    final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final targetUrl = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final auth = _authHeader();
     HttpClient? cleanupClient;
     try {
@@ -849,7 +862,7 @@ class WebDavRemoteClient extends RemoteClient {
 
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
     _activeUploadRequest = request;
     final auth = _authHeader();
@@ -960,7 +973,7 @@ class WebDavRemoteClient extends RemoteClient {
     //   · 无重定向（普通 WebDAV / OpenList 本机代理）→ 走下面的直连 URL；
     //   · 有重定向（OpenList 302 模式）→ 返回 null 走本地代理（原因见下方分支注释）。
     try {
-      final startUrl = Uri.parse(_baseUrl + Uri.encodeFull(remotePath));
+      final startUrl = Uri.parse(_baseUrl + _encodeUrlPath(remotePath));
       final auth = _authHeader();
       final target = await _resolveStreamTarget(
         startUrl,
@@ -1006,7 +1019,7 @@ class WebDavRemoteClient extends RemoteClient {
     // WebDAV supports HTTP streaming: construct URL with Basic Auth embedded
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
-    final url = '$_baseUrl${Uri.encodeFull(normalizedPath)}';
+    final url = '$_baseUrl${_encodeUrlPath(normalizedPath)}';
     final auth2 = _authHeader();
     if (auth2.isEmpty) {
       WebdavDebugLog.log(
@@ -1029,7 +1042,7 @@ class WebDavRemoteClient extends RemoteClient {
     final encodedUsername = Uri.encodeComponent(username);
     final encodedPassword = Uri.encodeComponent(password);
     final streamUrl =
-        '$protocol://$encodedUsername:$encodedPassword@$cleanHost:$port${Uri.encodeFull(normalizedPath)}';
+        '$protocol://$encodedUsername:$encodedPassword@$cleanHost:$port${_encodeUrlPath(normalizedPath)}';
     WebdavDebugLog.log(
       'getStreamUrl -> WebDAV 直连(带认证) ${WebdavDebugLog.mask(streamUrl)}',
     );
@@ -1139,7 +1152,7 @@ class WebDavRemoteClient extends RemoteClient {
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
     try {
-      final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+      final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
       final request = await _httpClient.openUrl('PROPFIND', url);
       request.headers.set('Depth', '0');
       final auth = _authHeader();
