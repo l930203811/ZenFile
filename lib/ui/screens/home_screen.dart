@@ -14,6 +14,7 @@ import '../../services/remote/remote_error_localizer.dart';
 import '../../providers/media_provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/quick_categories_grid.dart';
+import '../widgets/swipe_select_item_wrapper.dart';
 import '../widgets/circled_back_button.dart';
 import '../widgets/liquid_bottom_bar.dart'
     show kLiquidBarHeight, kLiquidNavBottomGap, kLiquidNavTopGap;
@@ -115,6 +116,21 @@ class _HomeScreenState extends State<HomeScreen>
   // provider 引用：dispose 时要用它移除监听（那时不宜再用 context.read）。
   FileManagerProvider? _fmRef;
   static const double _dualFingerSwipeThreshold = 30.0;
+
+  /// 把按下指针数同步给 [SwipeSelectPointerTracker]（全局静态），供
+  /// 各条目的滑动多选包装器判断「双指手势进行中」。双指切页时两根手指
+  /// 通常落在不同条目上，条目自己的 Listener 各自只看到 1 根，无法自行
+  /// 判定多指 —— 必须由这层覆盖整页区域的顶层 Listener 统一计数。
+  void _syncPointerTracker() {
+    SwipeSelectPointerTracker.activePointers = _activePointers.length;
+    SwipeSelectPointerTracker.multiTouchSeen =
+        _activePointers.length >= 2 ||
+        (SwipeSelectPointerTracker.multiTouchSeen &&
+            _activePointers.isNotEmpty);
+    if (_activePointers.isEmpty) {
+      SwipeSelectPointerTracker.multiTouchSeen = false;
+    }
+  }
   // 底部导航第 1/2 个（分类/浏览）固定为滑动轴心；第 2/3 槽位可被自定义快捷方式页中的
   // 任意入口替换（长按槽位或该页配置区选择）。滑动切页仅保留 左抽屉→分类→浏览→右抽屉：
   // 左滑 分类→浏览、浏览→右抽屉；右滑 浏览→分类、分类→左抽屉；自定义槽位点击进入
@@ -886,9 +902,11 @@ class _HomeScreenState extends State<HomeScreen>
                         fp.categoryReorderInteracting ||
                         fp.tabBarInteracting) {
                       _activePointers[event.pointer] = event.position;
+                      _syncPointerTracker();
                       return;
                     }
                     _activePointers[event.pointer] = event.position;
+                    _syncPointerTracker();
                     if (_activePointers.length == 1) {
                       _dualFingerStartCenter = null;
                     } else if (_activePointers.length == 2) {
@@ -945,6 +963,7 @@ class _HomeScreenState extends State<HomeScreen>
                       }
                     }
                     _activePointers.remove(event.pointer);
+                    _syncPointerTracker();
                     if (_activePointers.length < 2) {
                       _dualFingerStartCenter = null;
                     }
@@ -959,6 +978,7 @@ class _HomeScreenState extends State<HomeScreen>
                   },
                   onPointerCancel: (event) {
                     _activePointers.remove(event.pointer);
+                    _syncPointerTracker();
                     if (_activePointers.length < 2) {
                       _dualFingerStartCenter = null;
                     }

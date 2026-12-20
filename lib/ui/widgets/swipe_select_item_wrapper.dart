@@ -12,6 +12,20 @@ import 'package:flutter/material.dart';
 ///   死线前横移 → 本包装器抢到手势（滑动选择），互不打断。
 ///
 /// 滑中动画：主色高亮淡出 + 轻微缩放回弹，360ms。
+
+/// 全局按指针计数器：由 home_screen 顶层 Listener（覆盖分类页 / 浏览页整页
+/// 区域）维护，供各条目的 [SwipeSelectItemWrapper] 判断多指手势。
+///
+/// 为什么不在包装器里自行统计：条目的 Listener 只能看到落在**自己身上**的
+/// 指针 —— 双指切页时两根手指通常落在不同条目上，逐条目统计各自永远只
+/// 看到 1 根，多指判定失效。必须在页面顶层统一计数后共享。
+class SwipeSelectPointerTracker {
+  /// 当前按下的指针数（tab 页区域内）。
+  static int activePointers = 0;
+
+  /// 本次接触期间是否出现过 ≥2 指；指针数归零（全部抬手）时复位。
+  static bool multiTouchSeen = false;
+}
 class SwipeSelectItemWrapper extends StatefulWidget {
   final Widget child;
 
@@ -43,13 +57,9 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
   /// 本次横滑累计位移（区分横滑与误触）。
   double _dx = 0;
 
-  /// 当前按下的指针数（Listener 原始统计，不经过手势竞技场）。
-  int _activePointers = 0;
-
-  /// 本次手势期间是否出现过 ≥2 指（双指滑动切页的起点特征）。
-  /// 一旦出现，本次横滑结束不触发选择 —— 防止双指切页误触单指滑动多选
-  /// （用户反馈：浏览页双指切页时条目被误选中）。横向拖动识别器只跟踪
-  /// 第一根手指，第二指落下不会打断它，必须在包装器里自行判定。
+  /// 本次横滑开始时是否已有 ≥2 按下指针（双指切页起点特征）。
+  /// 一旦出现，本次横滑结束不触发选择 —— 防止双指切页误触单指滑动多选。
+  /// 横向拖动识别器只跟踪第一根手指，第二指落下不会打断它。
   bool _sawMultiPointer = false;
 
   @override
@@ -63,43 +73,28 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
     final moved = _dx.abs();
     _dx = 0;
     if (widget.onSwipeSelect == null) return;
-    // 多指手势（双指切页）期间不触发滑动选择。
-    if (_sawMultiPointer) return;
+    // 多指手势（双指切页）期间不触发滑动选择：
+    // _sawMultiPointer 盖住「起拖时已多指」，multiTouchSeen 盖住「拖动中
+    // 第二指落下、且第一指先抬手（此时 moved 已被清零但 velocity 仍很大）」。
+    if (_sawMultiPointer || SwipeSelectPointerTracker.multiTouchSeen) return;
     if (moved > 24 || velocity > 250) {
       _flash.forward(from: 0);
       widget.onSwipeSelect!.call();
     }
   }
 
-  void _onPointerDown(PointerDownEvent event) {
-    _activePointers++;
-    if (_activePointers > 1) {
-      _sawMultiPointer = true;
-      _dx = 0;
-    }
-  }
-
-  void _onPointerReleased() {
-    if (_activePointers > 0) _activePointers--;
-    if (_activePointers == 0) _sawMultiPointer = false;
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Listener(
-      onPointerDown: _onPointerDown,
-      onPointerUp: (_) => _onPointerReleased(),
-      onPointerCancel: (_) => _onPointerReleased(),
-      child: GestureDetector(
+    return GestureDetector(
       // translucent：不拦截子级命中（tap/长按/拖拽照常），只在横向拖动
       // 识别成功时才接管——与列表纵向滚动按主导方向裁决。
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: (_) {
         _dx = 0;
-        _sawMultiPointer = _activePointers > 1;
+        _sawMultiPointer = SwipeSelectPointerTracker.activePointers > 1;
       },
       onHorizontalDragUpdate: (details) {
-        if (_activePointers > 1) {
+        if (SwipeSelectPointerTracker.activePointers > 1) {
           _dx = 0;
           return;
         }
@@ -131,7 +126,6 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
           );
         },
         child: widget.child,
-      ),
       ),
     );
   }
