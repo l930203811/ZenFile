@@ -53,12 +53,14 @@ Future<void> showClipboardMenuSheet(
               onTap: () => Navigator.pop(sheetContext),
               child: Container(color: Colors.transparent),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            // 面板居中显示（屏幕中间），不再固定在顶部。
+            // width: double.maxFinite 保持原来的「占满屏宽减左右边距」行为，
+            // 否则 Center 的松约束会让面板按内容收缩变窄。
+            Positioned.fill(
+              child: Center(
+                child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                width: double.maxFinite,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(16),
@@ -208,6 +210,7 @@ Future<void> showClipboardMenuSheet(
                   ],
                 ),
               ),
+            ),
             ),
           ],
         );
