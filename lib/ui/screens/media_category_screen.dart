@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -151,6 +152,16 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 当前可见列表的有序键（各列表构建器 build 时写入，供长按范围填充定位索引）。
   List<String> _visibleOrderKeys = const [];
 
+  /// _visibleOrderKeys 对应的源列表引用。分组 / 排序 / 滚动重建时源列表常常
+  /// 是同一个引用，缓存命中时无需再把数万条逐项 map 成 key 列表。
+  Object? _visibleOrderSource;
+
+  void _rememberVisibleOrder(List<dynamic> items) {
+    if (identical(_visibleOrderSource, items)) return;
+    _visibleOrderSource = items;
+    _visibleOrderKeys = items.map(_keyOfItem).toList();
+  }
+
   bool get _isSelectionMode =>
       _selectedFilePaths.isNotEmpty || _selectedAssetIds.isNotEmpty;
 
@@ -241,37 +252,51 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 与浏览页 file_manager_provider 的置顶行为保持一致。
   List<T> _applyPinnedOrder<T>(List<T> source, String Function(T) pathOf) {
     if (source.isEmpty) return source;
-    final pinned = <T>[];
-    final rest = <T>[];
-    for (final item in source) {
+    // 懒分配：绝大多数用户没有置顶项，避免每次 build 都白建两个临时 List。
+    List<T>? pinned;
+    List<T>? rest;
+    var firstPinnedIndex = -1;
+    for (var i = 0; i < source.length; i++) {
+      final item = source[i];
       if (PinService.isPinned(pathOf(item))) {
+        if (pinned == null) {
+          pinned = <T>[];
+          firstPinnedIndex = i;
+        }
         pinned.add(item);
-      } else {
-        rest.add(item);
+      } else if (pinned != null) {
+        (rest ??= <T>[]).add(item);
       }
     }
-    if (pinned.isEmpty) return source;
-    return <T>[...pinned, ...rest];
+    if (pinned == null) return source;
+    // 第一个置顶项之前的非置顶项保持原顺序，接在置顶项之后。
+    return <T>[
+      ...pinned,
+      if (firstPinnedIndex > 0) ...source.sublist(0, firstPinnedIndex),
+      ...?rest,
+    ];
   }
 
   /// 根据当前 [_scopeFilter] 过滤媒体列表。
   /// 当 [_showRemoteFiles] 关闭时，强制仅返回本地文件。
   /// 过滤结果统一经 [_applyPinnedOrder] 使置顶项排在前面。
   List<T> _filterByScope<T>(List<T> source, String Function(T) pathOf) {
-    final List<T> result;
-    if (!_showRemoteFiles) {
-      result = source
-          .where((item) => !MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
-    } else if (_scopeFilter == _ScopeFilter.remote) {
-      result = source
-          .where((item) => MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
-    } else {
-      result = source
-          .where((item) => !MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
+    if (source.isEmpty) return source;
+    final wantRemote = _showRemoteFiles && _scopeFilter == _ScopeFilter.remote;
+    // 单次遍历：全部匹配时保持原 List 引用（不生成新 List），
+    // 让 _groupByMonth 的 identity 缓存可以命中；此前每次 build 都
+    // `.where().toList()`，导致分组视图每次重建都 O(n) 重算。
+    List<T>? filtered;
+    for (var i = 0; i < source.length; i++) {
+      final item = source[i];
+      final matched = MediaProvider.isRemotePath(pathOf(item)) == wantRemote;
+      if (matched) {
+        filtered?.add(item);
+      } else {
+        filtered ??= source.sublist(0, i);
+      }
     }
+    final result = filtered ?? source;
     return _applyPinnedOrder(result, pathOf);
   }
 
@@ -1201,6 +1226,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   void dispose() {
     // 离开本页时复位壳层选择态，避免返回首页后 4-tab 被一直隐藏。
     ShellNavigator.setChildSelectionMode(false);
+    _fallbackRefreshTimer?.cancel();
+    _fallbackRefreshTimer = null;
     _categoryScrollController.dispose();
     super.dispose();
   }
@@ -3269,10 +3296,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       return MediaProvider.getCachedRemoteFileSize(p);
     }
     // 命中系统索引缓存（含 0 字节文件）→ 零 I/O。
-    final cached = Provider.of<MediaProvider>(
-      context,
-      listen: false,
-    ).nonMediaSizes[p];
+    // 直接用 MediaProvider.instance 取 Map，避免每个条目都做一次
+    // InheritedWidget 查找（旧实现每项一次 Provider.of）。
+    final cached = MediaProvider.instance?.nonMediaSizes[p];
     if (cached != null) return cached;
     final fallback = _fallbackSizes[p];
     if (fallback != null) return fallback;
@@ -3287,10 +3313,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (MediaProvider.isRemotePath(p)) {
       return MediaProvider.getCachedRemoteFileModified(p) ?? DateTime.now();
     }
-    final cached = Provider.of<MediaProvider>(
-      context,
-      listen: false,
-    ).nonMediaDates[p];
+    final cached = MediaProvider.instance?.nonMediaDates[p];
     if (cached != null && cached > 0) {
       return DateTime.fromMillisecondsSinceEpoch(cached);
     }
@@ -3305,14 +3328,22 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   final Map<String, int> _fallbackSizes = <String, int>{};
   final Map<String, DateTime> _fallbackDates = <String, DateTime>{};
   final Set<String> _fallbackStatPending = <String>{};
-  bool _fallbackRefreshScheduled = false;
 
-  /// 多个异步 stat 同时完成时合并成一帧刷新，避免逐个 setState 造成新的掉帧。
+  // 并发上限：大存储设备上未索引的自定义文档/安装包可能有几千个，
+  // 旧实现每个条目都立刻发起一次 entity.stat()，形成无上限并发 I/O +
+  // 每个完成都触发一次 setState 的风暴。改为固定并发队列 + 合并刷新。
+  static const int _kFallbackStatConcurrency = 8;
+  final Queue<FileSystemEntity> _fallbackStatQueue = Queue<FileSystemEntity>();
+  int _fallbackStatActive = 0;
+
+  Timer? _fallbackRefreshTimer;
+
+  /// stat 完成后的刷新节流：120ms 内的多次完成合并成一次 setState。
   void _scheduleFallbackRefresh() {
-    if (_fallbackRefreshScheduled || !mounted) return;
-    _fallbackRefreshScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fallbackRefreshScheduled = false;
+    if (!mounted) return;
+    if (_fallbackRefreshTimer != null) return;
+    _fallbackRefreshTimer = Timer(const Duration(milliseconds: 120), () {
+      _fallbackRefreshTimer = null;
       if (mounted) setState(() {});
     });
   }
@@ -3322,31 +3353,47 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (_fallbackStatPending.contains(p)) return;
     if (_fallbackSizes.containsKey(p) && _fallbackDates.containsKey(p)) return;
     _fallbackStatPending.add(p);
-    () async {
-      try {
-        final stat = await entity.stat();
-        if (!mounted) return;
-        _fallbackSizes[p] = stat.size;
-        _fallbackDates[p] = stat.modified;
-      } catch (_) {
-        // 读不到就记住 0 / 纪元值，避免滚动时反复重试造成新的 I/O 风暴。
-        if (!mounted) return;
-        _fallbackSizes[p] = 0;
-        _fallbackDates[p] = DateTime.fromMillisecondsSinceEpoch(0);
-      } finally {
-        _fallbackStatPending.remove(p);
-      }
-      // 简单上限，避免长期浏览海量文件时 Map 无限增长；清掉旧条目但保留当前项。
-      if (_fallbackSizes.length > 2000) {
-        final size = _fallbackSizes[p];
-        final date = _fallbackDates[p];
-        _fallbackSizes.clear();
-        _fallbackDates.clear();
-        if (size != null) _fallbackSizes[p] = size;
-        if (date != null) _fallbackDates[p] = date;
-      }
-      _scheduleFallbackRefresh();
-    }();
+    _fallbackStatQueue.addLast(entity);
+    _pumpFallbackStatQueue();
+  }
+
+  void _pumpFallbackStatQueue() {
+    while (_fallbackStatActive < _kFallbackStatConcurrency &&
+        _fallbackStatQueue.isNotEmpty) {
+      final entity = _fallbackStatQueue.removeFirst();
+      _fallbackStatActive++;
+      _runFallbackStat(entity);
+    }
+  }
+
+  Future<void> _runFallbackStat(FileSystemEntity entity) async {
+    final p = entity.path;
+    try {
+      final stat = await entity.stat();
+      if (!mounted) return;
+      _fallbackSizes[p] = stat.size;
+      _fallbackDates[p] = stat.modified;
+    } catch (_) {
+      // 读不到就记住 0 / 纪元值，避免滚动时反复重试造成新的 I/O 风暴。
+      if (!mounted) return;
+      _fallbackSizes[p] = 0;
+      _fallbackDates[p] = DateTime.fromMillisecondsSinceEpoch(0);
+    } finally {
+      _fallbackStatPending.remove(p);
+      _fallbackStatActive--;
+    }
+    if (!mounted) return;
+    // 简单上限，避免长期浏览海量文件时 Map 无限增长；清掉旧条目但保留当前项。
+    if (_fallbackSizes.length > 2000) {
+      final size = _fallbackSizes[p];
+      final date = _fallbackDates[p];
+      _fallbackSizes.clear();
+      _fallbackDates.clear();
+      if (size != null) _fallbackSizes[p] = size;
+      if (date != null) _fallbackDates[p] = date;
+    }
+    _scheduleFallbackRefresh();
+    _pumpFallbackStatQueue();
   }
 
   // _groupByMonth 结果缓存：分组是 O(n)（含逐项日期解析），
@@ -3360,18 +3407,24 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     List<T> items,
     DateTime Function(T) getDate,
   ) {
-    final locale = L10n.of(context).localeName;
+    final l10n = L10n.of(context);
+    final locale = l10n.localeName;
     if (identical(_groupCacheSource, items) &&
         _groupCacheLocale == locale &&
         _groupCacheResult is Map<String, List<T>>) {
       return _groupCacheResult as Map<String, List<T>>;
     }
     final groups = <String, List<T>>{};
+    // 月份分组标题只与 (年, 月) 有关：循环外取一次 l10n，并按年月缓存格式化
+    // 结果，避免数万条逐项做 InheritedWidget 查找 + 两次日期格式化。
+    final monthHeaderCache = <int, String>{};
     for (final item in items) {
       final date = getDate(item);
-      final monthKey = L10n.of(
-        context,
-      ).ui_month_group_header(date.year, date.month);
+      final ym = date.year * 12 + date.month;
+      final monthKey = monthHeaderCache[ym] ??= l10n.ui_month_group_header(
+        date.year,
+        date.month,
+      );
       groups.putIfAbsent(monthKey, () => []).add(item);
     }
     _groupCacheSource = items;
@@ -3824,7 +3877,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = images.map(_keyOfItem).toList();
+    _rememberVisibleOrder(images);
     if (images.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -4361,7 +4414,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = videos.map(_keyOfItem).toList();
+    _rememberVisibleOrder(videos);
     if (videos.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -4855,7 +4908,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = audios.map(_keyOfItem).toList();
+    _rememberVisibleOrder(audios);
     if (audios.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<SongModel>(
@@ -5306,7 +5359,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = documents.map(_keyOfItem).toList();
+    _rememberVisibleOrder(documents);
     if (documents.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(
@@ -5709,7 +5762,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = files.map(_keyOfItem).toList();
+    _rememberVisibleOrder(files);
     if (files.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(

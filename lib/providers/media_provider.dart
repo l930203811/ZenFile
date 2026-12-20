@@ -1657,6 +1657,22 @@ class MediaProvider extends ChangeNotifier {
   int _videosStamp = 0;
   List<dynamic>? _shotsOut;
   int _shotsStamp = 0;
+  // 非媒体 + 音频 getter 的记忆化缓存。大存储/多文件设备上这 5 个列表动辄
+  // 数万条，此前每次读取都重新「过滤 + 拼音排序」；而首页分类计数、分类页
+  // build 每次通知/重建都会读多次，是典型的多文件用户卡顿热点。
+  // _catalogRevision 在每次 notifyListeners 时自增，配合源列表身份/长度与
+  // 过滤配置一起构成失效条件（含原地 removeWhere/add 修改列表的场景）。
+  int _catalogRevision = 0;
+  List<SongModel>? _audiosOut;
+  int _audiosStamp = 0;
+  List<FileSystemEntity>? _documentsOut;
+  int _documentsStamp = 0;
+  List<FileSystemEntity>? _archivesOut;
+  int _archivesStamp = 0;
+  List<FileSystemEntity>? _downloadsOut;
+  int _downloadsStamp = 0;
+  List<FileSystemEntity>? _apksOut;
+  int _apksStamp = 0;
   // 后台刷新防抖：避免 home_screen 在每次 onResume 都触发一次全量扫描，
   // 多个扫描并发跑在主线程会把 UI 撑爆（表现为「打开 app 几秒后卡死」）。
   DateTime? _lastBackgroundRefresh;
@@ -1682,9 +1698,24 @@ class MediaProvider extends ChangeNotifier {
   }
 
   /// 点开头文件/目录判定：路径任意一段以 . 开头即视为隐藏项（回收站常见形态）。
+  ///
+  /// 旧实现 `replaceAll('\\','/').split('/').any(...)` 每项都分配字符串 + List，
+  /// 在几十万文件的过滤循环里是主要 GC 来源；改为零分配扫描，语义完全一致。
   static bool isDotPrefixedPath(String path) {
-    final normalized = path.replaceAll('\\', '/');
-    return normalized.split('/').any((segment) => segment.startsWith('.'));
+    var segmentStart = true;
+    for (var i = 0; i < path.length; i++) {
+      final c = path.codeUnitAt(i);
+      if (c == 0x2F || c == 0x5C) {
+        // '/' 或 '\'
+        segmentStart = true;
+        continue;
+      }
+      if (segmentStart) {
+        if (c == 0x2E) return true; // '.'
+        segmentStart = false;
+      }
+    }
+    return false;
   }
 
   bool _passesDotFilter(String path) =>
@@ -1769,6 +1800,18 @@ class MediaProvider extends ChangeNotifier {
       ...(_excludedDefaultPaths['音频'] ?? const <String>[]),
       ...(_excludedFolders['音频'] ?? const <String>[]),
     ];
+    final sortOrder = getSortOrderForCategory('音频');
+    final stamp = Object.hash(
+      _catalogRevision,
+      identityHashCode(_audios),
+      _audios.length,
+      Object.hashAll(excluded),
+      _excludeDotPrefixedFiles,
+      sortOrder.index,
+      _deletedMediaPaths.length,
+      _emptyAudioPaths.length,
+    );
+    if (_audiosOut != null && _audiosStamp == stamp) return _audiosOut!;
     // 双保险：黑名单非空时先滤掉本会话已删除路径（_audios 各合并点本已过滤，
     // 这里兜底防止未来新增合并路径漏过滤导致「删了又出现」）。
     final list = _stripDeletedAudios(_audios).where((song) {
@@ -1785,6 +1828,8 @@ class MediaProvider extends ChangeNotifier {
       return true;
     }).toList();
     _sortAudiosByName(list);
+    _audiosOut = list;
+    _audiosStamp = stamp;
     return list;
   }
 
@@ -1827,18 +1872,36 @@ class MediaProvider extends ChangeNotifier {
       ...(_excludedDefaultPaths['文档'] ?? const <String>[]),
       ...(_excludedFolders['文档'] ?? const <String>[]),
     ];
+    final customPaths = _customCategoryPaths['文档'] ?? const <String>[];
+    final sortOrder = getSortOrderForCategory('文档');
+    final stamp = Object.hash(
+      _catalogRevision,
+      identityHashCode(_documents),
+      _documents.length,
+      Object.hashAll(excluded),
+      Object.hashAll(customPaths),
+      _excludeDotPrefixedFiles,
+      sortOrder.index,
+      PreferencesService.getMediaNoiseFilter('文档'),
+      identityHashCode(_nonMediaSizes),
+      _nonMediaSizes.length,
+    );
+    if (_documentsOut != null && _documentsStamp == stamp) return _documentsOut!;
     final excludeAllScanned = excluded.contains('内部存储（扫描所有文件夹）');
     final list = _documents.where((file) {
-      final docPaths = _customCategoryPaths['文档'] ?? [];
-      final isCustom = docPaths.any((dir) => p.isWithin(dir, file.path));
+      final isCustom = customPaths.isNotEmpty &&
+          customPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
       if (!_passesDotFilter(file.path)) return false;
-      if (_isNonMediaEmptyFiltered(file.path, '文档', _kMinDocBytes))
+      if (_isNonMediaEmptyFiltered(file.path, '文档', _kMinDocBytes)) {
         return false;
+      }
       return true;
     }).toList();
     _sortNonMediaByName(list, '文档');
+    _documentsOut = list;
+    _documentsStamp = stamp;
     return list;
   }
 
@@ -1847,18 +1910,36 @@ class MediaProvider extends ChangeNotifier {
       ...(_excludedDefaultPaths['压缩包'] ?? const <String>[]),
       ...(_excludedFolders['压缩包'] ?? const <String>[]),
     ];
+    final customPaths = _customCategoryPaths['压缩包'] ?? const <String>[];
+    final sortOrder = getSortOrderForCategory('压缩包');
+    final stamp = Object.hash(
+      _catalogRevision,
+      identityHashCode(_archives),
+      _archives.length,
+      Object.hashAll(excluded),
+      Object.hashAll(customPaths),
+      _excludeDotPrefixedFiles,
+      sortOrder.index,
+      PreferencesService.getMediaNoiseFilter('压缩包'),
+      identityHashCode(_nonMediaSizes),
+      _nonMediaSizes.length,
+    );
+    if (_archivesOut != null && _archivesStamp == stamp) return _archivesOut!;
     final excludeAllScanned = excluded.contains('内部存储（扫描所有文件夹）');
     final list = _archives.where((file) {
-      final archPaths = _customCategoryPaths['压缩包'] ?? [];
-      final isCustom = archPaths.any((dir) => p.isWithin(dir, file.path));
+      final isCustom = customPaths.isNotEmpty &&
+          customPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
       if (!_passesDotFilter(file.path)) return false;
-      if (_isNonMediaEmptyFiltered(file.path, '压缩包', _kMinArchiveBytes))
+      if (_isNonMediaEmptyFiltered(file.path, '压缩包', _kMinArchiveBytes)) {
         return false;
+      }
       return true;
     }).toList();
     _sortNonMediaByName(list, '压缩包');
+    _archivesOut = list;
+    _archivesStamp = stamp;
     return list;
   }
 
@@ -1867,14 +1948,32 @@ class MediaProvider extends ChangeNotifier {
       ...(_excludedDefaultPaths['下载'] ?? const <String>[]),
       ...(_excludedFolders['下载'] ?? const <String>[]),
     ];
+    final sortOrder = getSortOrderForCategory('下载');
+    final stamp = Object.hash(
+      _catalogRevision,
+      identityHashCode(_downloads),
+      _downloads.length,
+      Object.hashAll(excluded),
+      _excludeDotPrefixedFiles,
+      sortOrder.index,
+      PreferencesService.getMediaNoiseFilter('下载'),
+      identityHashCode(_nonMediaSizes),
+      _nonMediaSizes.length,
+    );
+    if (_downloadsOut != null && _downloadsStamp == stamp) {
+      return _downloadsOut!;
+    }
     final list = _downloads.where((file) {
       if (_isPathExcluded(file.path, excluded)) return false;
       if (!_passesDotFilter(file.path)) return false;
-      if (_isNonMediaEmptyFiltered(file.path, '下载', _kMinDownloadBytes))
+      if (_isNonMediaEmptyFiltered(file.path, '下载', _kMinDownloadBytes)) {
         return false;
+      }
       return true;
     }).toList();
     _sortNonMediaByName(list, '下载');
+    _downloadsOut = list;
+    _downloadsStamp = stamp;
     return list;
   }
 
@@ -1883,18 +1982,36 @@ class MediaProvider extends ChangeNotifier {
       ...(_excludedDefaultPaths['安装包'] ?? const <String>[]),
       ...(_excludedFolders['安装包'] ?? const <String>[]),
     ];
+    final customPaths = _customCategoryPaths['安装包'] ?? const <String>[];
+    final sortOrder = getSortOrderForCategory('安装包');
+    final stamp = Object.hash(
+      _catalogRevision,
+      identityHashCode(_apks),
+      _apks.length,
+      Object.hashAll(excluded),
+      Object.hashAll(customPaths),
+      _excludeDotPrefixedFiles,
+      sortOrder.index,
+      PreferencesService.getMediaNoiseFilter('安装包'),
+      identityHashCode(_nonMediaSizes),
+      _nonMediaSizes.length,
+    );
+    if (_apksOut != null && _apksStamp == stamp) return _apksOut!;
     final excludeAllScanned = excluded.contains('内部存储（扫描所有文件夹）');
     final list = _apks.where((file) {
-      final apkPaths = _customCategoryPaths['安装包'] ?? [];
-      final isCustom = apkPaths.any((dir) => p.isWithin(dir, file.path));
+      final isCustom = customPaths.isNotEmpty &&
+          customPaths.any((dir) => p.isWithin(dir, file.path));
       if (excludeAllScanned && !isCustom) return false;
       if (_isPathExcluded(file.path, excluded)) return false;
       if (!_passesDotFilter(file.path)) return false;
-      if (_isNonMediaEmptyFiltered(file.path, '安装包', _kMinApkBytes))
+      if (_isNonMediaEmptyFiltered(file.path, '安装包', _kMinApkBytes)) {
         return false;
+      }
       return true;
     }).toList();
     _sortNonMediaByName(list, '安装包');
+    _apksOut = list;
+    _apksStamp = stamp;
     return list;
   }
 
@@ -2269,6 +2386,7 @@ class MediaProvider extends ChangeNotifier {
     BuildTriggerCounter.mediaNotifications++;
     // 数据变更的唯一收敛点：只置脏（O(1)），重算延后到真正被读取时执行。
     _filteredCountsDirty = true;
+    _catalogRevision++;
     super.notifyListeners();
   }
 
@@ -5510,6 +5628,26 @@ class MediaProvider extends ChangeNotifier {
       case '截图':
         _shotsOut = null;
         _shotsStamp = 0;
+        break;
+      case '音频':
+        _audiosOut = null;
+        _audiosStamp = 0;
+        break;
+      case '文档':
+        _documentsOut = null;
+        _documentsStamp = 0;
+        break;
+      case '压缩包':
+        _archivesOut = null;
+        _archivesStamp = 0;
+        break;
+      case '下载':
+        _downloadsOut = null;
+        _downloadsStamp = 0;
+        break;
+      case '安装包':
+        _apksOut = null;
+        _apksStamp = 0;
         break;
     }
   }
