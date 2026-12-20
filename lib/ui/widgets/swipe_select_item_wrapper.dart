@@ -43,6 +43,15 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
   /// 本次横滑累计位移（区分横滑与误触）。
   double _dx = 0;
 
+  /// 当前按下的指针数（Listener 原始统计，不经过手势竞技场）。
+  int _activePointers = 0;
+
+  /// 本次手势期间是否出现过 ≥2 指（双指滑动切页的起点特征）。
+  /// 一旦出现，本次横滑结束不触发选择 —— 防止双指切页误触单指滑动多选
+  /// （用户反馈：浏览页双指切页时条目被误选中）。横向拖动识别器只跟踪
+  /// 第一根手指，第二指落下不会打断它，必须在包装器里自行判定。
+  bool _sawMultiPointer = false;
+
   @override
   void dispose() {
     _flash.dispose();
@@ -54,20 +63,48 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
     final moved = _dx.abs();
     _dx = 0;
     if (widget.onSwipeSelect == null) return;
+    // 多指手势（双指切页）期间不触发滑动选择。
+    if (_sawMultiPointer) return;
     if (moved > 24 || velocity > 250) {
       _flash.forward(from: 0);
       widget.onSwipeSelect!.call();
     }
   }
 
+  void _onPointerDown(PointerDownEvent event) {
+    _activePointers++;
+    if (_activePointers > 1) {
+      _sawMultiPointer = true;
+      _dx = 0;
+    }
+  }
+
+  void _onPointerReleased() {
+    if (_activePointers > 0) _activePointers--;
+    if (_activePointers == 0) _sawMultiPointer = false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Listener(
+      onPointerDown: _onPointerDown,
+      onPointerUp: (_) => _onPointerReleased(),
+      onPointerCancel: (_) => _onPointerReleased(),
+      child: GestureDetector(
       // translucent：不拦截子级命中（tap/长按/拖拽照常），只在横向拖动
       // 识别成功时才接管——与列表纵向滚动按主导方向裁决。
       behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (_) => _dx = 0,
-      onHorizontalDragUpdate: (details) => _dx += details.delta.dx,
+      onHorizontalDragStart: (_) {
+        _dx = 0;
+        _sawMultiPointer = _activePointers > 1;
+      },
+      onHorizontalDragUpdate: (details) {
+        if (_activePointers > 1) {
+          _dx = 0;
+          return;
+        }
+        _dx += details.delta.dx;
+      },
       onHorizontalDragEnd: _onDragEnd,
       onHorizontalDragCancel: () => _dx = 0,
       child: AnimatedBuilder(
@@ -94,6 +131,7 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
           );
         },
         child: widget.child,
+      ),
       ),
     );
   }

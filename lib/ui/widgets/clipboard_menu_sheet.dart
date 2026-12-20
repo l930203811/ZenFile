@@ -111,7 +111,15 @@ Future<void> showClipboardMenuSheet(
                                   },
                                   onRemoveTask: () {
                                     provider.removeClipboardTask(i);
-                                    setSheetState(() {});
+                                    // 移除最后一个任务后直接关闭面板：
+                                    // 否则面板留在「空列表 + 底部清除/粘贴」
+                                    // 的残缺状态（用户反馈：右上角 ✕ 关不完，
+                                    // 系统返回键反而正常——它关的是整个弹窗）。
+                                    if (provider.clipboardTasks.isEmpty) {
+                                      Navigator.pop(sheetContext);
+                                    } else {
+                                      setSheetState(() {});
+                                    }
                                   },
                                 ),
                                 // 任务间的分割线（最后一项不显示）
