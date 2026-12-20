@@ -26,6 +26,20 @@ class DragPayload {
   /// 该字段挂在 payload 上随一次拖拽会话共享，天然按会话隔离。
   String? hoverNavigatedTo;
 
+  /// 松手时真正要落地的目录（悬停导航走位方案的最终落点）。
+  ///
+  /// 背景：条目级 DragTarget 在悬停导航触发 loadDirectory 后会随列表重建被
+  /// dispose，Flutter 的 DragTargetState.didDrop() 见到 !mounted 会直接 return，
+  /// 于是条目级 onAccept 永不执行 —— 这正是「悬停打开目录后松手不移动」的根因。
+  ///
+  /// 修复思路：条目级 DragTarget 退化为「悬停传感器」，只负责通知「若此刻松手，
+  /// 应落到哪个目录」，并把结果写到这里；真正的粘贴由不会因目录切换而消失的
+  /// pane-level DragTarget（directory_screen / pane_browser 的列表外层）执行。
+  /// 该字段在每次 onWillAccept / onMove 进入条目时刷新，离开时清回 null，
+  /// 保证松手落点始终与手指当前悬停位置一致。未悬停到任何条目（落到列表空白 /
+  /// 其他 pane 空白）时为 null，pane-level 回退到该 pane 的当前目录。
+  String? dropDestination;
+
   DragPayload({
     required this.path,
     required this.isDirectory,

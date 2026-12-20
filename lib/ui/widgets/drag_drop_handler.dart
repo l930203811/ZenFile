@@ -8,7 +8,6 @@ import '../../services/remote/remote_client.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
-import 'drag_drop_action_dialog.dart';
 import 'draggable_item.dart';
 import 'multi_select_action_dialog.dart';
 import 'swipe_select_item_wrapper.dart';
@@ -37,6 +36,10 @@ class DragDropHandler extends StatefulWidget {
   /// 父目录项本身不可被拖拽，只作为落点/导航区。
   final String? parentNavPath;
 
+  /// 所在 pane 的 tab 下标（双窗口悬停导航用）。传入时悬停进入目录走
+  /// loadDirectoryForTab 精确作用于本 pane，避免误导航到活动 tab；单窗口不传。
+  final int? tabIndex;
+
   const DragDropHandler({
     super.key,
     required this.child,
@@ -49,6 +52,7 @@ class DragDropHandler extends StatefulWidget {
     this.remoteItems,
     this.connection,
     this.parentNavPath,
+    this.tabIndex,
   });
 
   @override
@@ -67,6 +71,17 @@ class _DragDropHandlerState extends State<DragDropHandler> {
     super.dispose();
   }
 
+  /// 悬停导航：单窗口走活动 tab；双窗口按 [tabIndex] 精确作用于本 pane，
+  /// 避免拖拽期间把活动 tab（可能是另一个窗口）导航走。
+  void _hoverNavigate(FileManagerProvider provider, String path) {
+    final idx = widget.tabIndex;
+    if (idx != null) {
+      provider.loadDirectoryForTab(idx, path, showLoading: false);
+    } else {
+      provider.loadDirectory(path);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.read<FileManagerProvider>();
@@ -81,80 +96,34 @@ class _DragDropHandlerState extends State<DragDropHandler> {
           if (data == null || data.paths.isEmpty) return false;
           if (!data.hasMoved) return false;
           if (data.paths.contains(widget.parentNavPath)) return false;
-          setState(() {
-            _isDragOver = true;
-          });
+          setState(() => _isDragOver = true);
+          // 悬停传感器：只声明「此刻松手应落到父目录」，不成为 active target。
+          // 真正的粘贴交给不会因目录切换而 dispose 的 pane-level DragTarget，
+          // 否则本 target 在导航后随列表重建消失，didDrop 的 !mounted 会吞掉 onAccept。
+          data.dropDestination = widget.parentNavPath;
+          data.hoverNavigatedTo = null;
           _hoverTimer?.cancel();
-          // 悬停导航到父目录（本地/远程统一：这是用户主动的逐级走位，
-          // 与拖动经过普通远程目录的误触保护不同）。
-          // 仅在实际导航触发时才记 hoverNavigatedTo：松手时落到「当前显示的
-          // 目录」，逐级悬停每层只认最后一次真正导航到的层级；快速拖到 `...`
-          // 未触发导航时落到 parentNavPath（用户所见即所得的父目录）。
           _hoverTimer = Timer(const Duration(milliseconds: 700), () {
             if (mounted) {
               data.hoverNavigatedTo = widget.parentNavPath;
-              provider.loadDirectory(widget.parentNavPath!);
+              _hoverNavigate(provider, widget.parentNavPath!);
             }
           });
-          return true;
+          // 返回 false：本项作为传感器留在 hit path，让外层 pane-level 接管 drop。
+          return false;
+        },
+        onMove: (details) {
+          // 返回 false 后 onWillAccept 只在首次进入时触发一次；手指在本项内
+          // 移动时靠 onMove 持续刷新落点，避免逐级悬停后落到旧目标。
+          details.data.dropDestination = widget.parentNavPath;
         },
         onLeave: (data) {
-          setState(() {
-            _isDragOver = false;
-          });
+          setState(() => _isDragOver = false);
           _hoverTimer?.cancel();
-        },
-        onAccept: (data) async {
-          setState(() {
-            _isDragOver = false;
-          });
-          _hoverTimer?.cancel();
-          if (!data.hasMoved) return;
-          // 悬停已导航到父目录 ⇒ 落到当前活动 tab 的当前目录；
-          // 未悬停导航（快速拖到 `...` 松手）⇒ 落到 parentNavPath。
-          final navTarget = data.hoverNavigatedTo ?? widget.parentNavPath!;
-          // 悬停导航可能尚未触发（快速拖到 `...` 就松手）：先确保当前 tab
-          // 已落到目标目录，再粘贴，保证「松手移动到父目录」稳定生效。
-          if (provider.currentPath != navTarget) {
-            await provider.loadDirectory(navTarget);
+          // 离开传感器即撤销落点声明；外层 pane-level 回退到当前目录。
+          if (data != null && data.dropDestination == widget.parentNavPath) {
+            data.dropDestination = null;
           }
-          final targetTab = provider.activeTabIndex;
-          final sameVolume = !data.isRemote &&
-              data.paths.every(
-                (src) => FileUtils.isSameStorageVolume(
-                  src,
-                  navTarget,
-                  volumeRoots: provider.storageVolumes.map((v) => v.path),
-                ),
-              );
-          if (provider.showDragDropDialog) {
-            DragDropActionDialog.show(
-              context: Navigator.of(context).context,
-              sourcePaths: data.paths,
-              initialTargetPath: navTarget,
-              isRemote: data.isRemote,
-              remoteItems: data.remoteItems,
-              connection: data.connection,
-            );
-            return;
-          }
-          if (data.isRemote &&
-              data.remoteItems != null &&
-              data.connection != null) {
-            provider.setRemoteClipboard(
-              data.remoteItems!,
-              isCut: sameVolume,
-              connection: data.connection!,
-            );
-          } else {
-            provider.setClipboard(data.paths, isCut: sameVolume);
-          }
-          await provider.pasteFileToTab(
-            context,
-            targetTab,
-            clearAfterPaste: true,
-          );
-          provider.clearSelection();
         },
         builder: (context, candidateData, rejectedData) {
           return AnimatedContainer(
@@ -347,92 +316,37 @@ class _DragDropHandlerState extends State<DragDropHandler> {
                 _isDragOver = true;
               });
 
-              // 进入普通文件夹落点：清除父目录项可能残留的导航目标，
-              // 避免上一次 `...` 悬停污染本次落点判定。
+              // 悬停传感器：只声明「此刻松手应落到本目录」，不成为 active target。
+              // 真正的粘贴交给不会因目录切换而 dispose 的 pane-level DragTarget。
+              data.dropDestination = widget.path;
               data.hoverNavigatedTo = null;
               _hoverTimer?.cancel();
               // 悬停导航：本地目录 900ms 后自动进入，松手即落到当前目录
               // （MT 管理器式「拖着文件先走位、松手才落地」）。远程目录不自动
-              // 进入：loadDirectory 走活动 tab，拖拽期间悬停路过的远程目录会把
-              // 源 pane 导航走（远程加载慢、列表重建多），松手落点从「同父目录=拒绝」
-              // 变成「另一个父目录=接受」⇒ 误触拖放弹窗。
+              // 进入：远程加载慢、列表重建多，悬停路过会把源 pane 导航走 ⇒ 误触。
               if (!widget.isRemote) {
                 _hoverTimer = Timer(const Duration(milliseconds: 900), () {
                   if (mounted) {
-                    provider.loadDirectory(widget.path);
+                    _hoverNavigate(provider, widget.path);
                   }
                 });
               }
-
-              return true;
+              // 返回 false：本项作为传感器留在 hit path，让外层 pane-level 接管 drop。
+              return false;
+            },
+            onMove: (details) {
+              // 返回 false 后 onWillAccept 只在首次进入时触发一次；手指在本项内
+              // 移动时靠 onMove 持续刷新落点。
+              details.data.dropDestination = widget.path;
             },
             onLeave: (data) {
               setState(() {
                 _isDragOver = false;
               });
               _hoverTimer?.cancel();
-            },
-            onAccept: (data) async {
-              setState(() {
-                _isDragOver = false;
-              });
-              _hoverTimer?.cancel();
-              // 双保险：onWillAccept 之后手指若有微小回移也不会改变 hasMoved，
-              // 但极端时序下（如 rebuild 换新 payload）仍在此复核未移动伪落点。
-              if (!data.hasMoved) return;
-              if (provider.showDragDropDialog) {
-                DragDropActionDialog.show(
-                  context: Navigator.of(context).context,
-                  sourcePaths: data.paths,
-                  initialTargetPath: widget.path,
-                  isRemote: data.isRemote,
-                  remoteItems: data.remoteItems,
-                  connection: data.connection,
-                );
-                return;
+              if (data != null && data.dropDestination == widget.path) {
+                data.dropDestination = null;
               }
-              // 找到包含目标目录的 tab（拖到另一窗口的文件夹上时目标 pane
-              // 往往尚未激活），统一按该 tab 为粘贴目的地；找不到退回活动 tab。
-              int targetTab = provider.activeTabIndex;
-              for (int i = 0; i < provider.tabs.length; i++) {
-                if (provider.tabs[i].currentPath == widget.path ||
-                    widget.path.startsWith(
-                      provider.tabs[i].currentPath + p.posix.separator,
-                    )) {
-                  targetTab = i;
-                  break;
-                }
-              }
-              provider.setActiveTab(targetTab);
-              // 无需确认时，同盘直接移动、跨盘直接复制。
-              // 远程参与时一律按跨盘复制处理，避免误删远端/本地源。
-              final sameVolume = !data.isRemote &&
-                  !widget.isRemote &&
-                  data.paths.every(
-                    (src) => FileUtils.isSameStorageVolume(
-                      src,
-                      widget.path,
-                      volumeRoots:
-                          provider.storageVolumes.map((v) => v.path),
-                    ),
-                  );
-              if (data.isRemote &&
-                  data.remoteItems != null &&
-                  data.connection != null) {
-                provider.setRemoteClipboard(
-                  data.remoteItems!,
-                  isCut: sameVolume,
-                  connection: data.connection!,
-                );
-              } else {
-                provider.setClipboard(data.paths, isCut: sameVolume);
-              }
-              await provider.pasteFileToTab(
-                context,
-                targetTab,
-                clearAfterPaste: true,
-              );
-              provider.clearSelection();
             },
             builder: (context, candidateData, rejectedData) {
               return AnimatedContainer(

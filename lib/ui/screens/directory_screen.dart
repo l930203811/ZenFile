@@ -2161,24 +2161,38 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   child: DragTarget<DragPayload>(
                     onWillAccept: (data) {
                       if (data == null || data.paths.isEmpty) return false;
+                      if (!data.hasMoved) return false;
                       final sourceParent = p.posix.dirname(data.paths.first);
-                      if (sourceParent == provider.currentPath) return false;
+                      // 落点优先取悬停传感器声明的目录（父目录 `...` / 子目录），
+                      // 未悬停条目时回退到当前目录。这样悬停导航后列表重建、
+                      // 条目级 DragTarget 被 dispose，drop 仍能由本稳定 target 执行。
+                      final target = data.dropDestination ?? provider.currentPath;
+                      if (sourceParent == target) return false;
                       if (data.paths.any(
                         (x) =>
-                            provider.currentPath == x ||
-                            provider.currentPath.startsWith(
-                              x + p.posix.separator,
-                            ),
+                            target == x ||
+                            target.startsWith(x + p.posix.separator),
                       ))
                         return false;
                       return true;
                     },
-                    onAccept: (data) {
+                    onAccept: (data) async {
+                      if (!data.hasMoved) return;
+                      final target = data.dropDestination ?? provider.currentPath;
+                      // 悬停导航可能尚未完成（计时器未到）就已松手：先把当前 tab
+                      // 落到目标目录，保证「松手即移动到所见目录」稳定生效。
+                      if (provider.currentPath != target) {
+                        await provider.loadDirectory(
+                          target,
+                          recordHistory: false,
+                        );
+                        if (!context.mounted) return;
+                      }
                       if (provider.showDragDropDialog) {
                         DragDropActionDialog.show(
                           context: context,
                           sourcePaths: data.paths,
-                          initialTargetPath: provider.currentPath,
+                          initialTargetPath: target,
                           isRemote: data.isRemote,
                           remoteItems: data.remoteItems,
                           connection: data.connection,
@@ -2191,7 +2205,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             data.paths.every(
                               (src) => FileUtils.isSameStorageVolume(
                                 src,
-                                provider.currentPath,
+                                target,
                                 volumeRoots: provider.storageVolumes
                                     .map((v) => v.path),
                               ),
@@ -2210,8 +2224,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             isCut: sameVolume,
                           );
                         }
-                        provider.pasteFile(context, clearAfterPaste: true);
+                        await provider.pasteFile(
+                          context,
+                          clearAfterPaste: true,
+                        );
                       }
+                      provider.clearSelection();
                     },
                     builder: (context, candidateData, rejectedData) {
                       return GestureDetector(

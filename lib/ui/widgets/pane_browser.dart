@@ -484,8 +484,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
       _goUp(provider, tab);
     }
 
+    // 父目录项包 DragDropHandler：拖放悬停 `...` 时导航到父目录（MT 式先走位），
+    // 松手由 pane-level 落到本 pane 当前目录。与单窗口 directory_screen 对齐。
+    final Widget tile;
     if (isGrid) {
-      return FolderGridItem(
+      tile = FolderGridItem(
         folder: folder,
         isSelected: false,
         iconScale: provider.iconScale,
@@ -495,16 +498,26 @@ class _PaneBrowserState extends State<PaneBrowser> {
         onIconTap: null,
         onAction: (_) {},
       );
+    } else {
+      tile = _buildCompactFolderItem(
+        context,
+        provider,
+        folder,
+        false,
+        false,
+        tab.remoteConnection,
+        isParentItem: true,
+        onTapOverride: onTap,
+      );
     }
-    return _buildCompactFolderItem(
-      context,
-      provider,
-      folder,
-      false,
-      false,
-      tab.remoteConnection,
-      isParentItem: true,
-      onTapOverride: onTap,
+    return DragDropHandler(
+      key: ValueKey('parent_nav_${folder.path}_pane${widget.tabIndex}'),
+      path: folder.path,
+      isDirectory: true,
+      parentNavPath: folder.path,
+      tabIndex: widget.tabIndex,
+      enabled: provider.enableDragDrop,
+      child: tile,
     );
   }
 
@@ -1236,25 +1249,42 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     child: DragTarget<DragPayload>(
                       onWillAccept: (data) {
                         if (data == null || data.paths.isEmpty) return false;
+                        if (!data.hasMoved) return false;
                         final sourceParent = p.posix.dirname(data.paths.first);
-                        if (sourceParent == tab.currentPath) return false;
+                        // 落点优先取悬停传感器声明的目录，未悬停条目时回退到本 pane 当前目录。
+                        final target = data.dropDestination ?? tab.currentPath;
+                        if (sourceParent == target) return false;
                         if (data.paths.any(
                           (x) =>
-                              tab.currentPath == x ||
-                              tab.currentPath.startsWith(x + p.posix.separator),
+                              target == x ||
+                              target.startsWith(x + p.posix.separator),
                         ))
                           return false;
                         return true;
                       },
                       onAccept: (data) async {
+                        if (!data.hasMoved) return;
                         _activatePane(provider);
                         final targetTabIndex = widget.tabIndex;
-                        final targetPath = tab.currentPath;
+                        final target =
+                            data.dropDestination ?? tab.currentPath;
+                        // 悬停导航可能尚未完成（计时器未到）就已松手：先把本 pane
+                        // 落到目标目录，保证「松手即移动到所见目录」稳定生效。
+                        if (tab.currentPath != target) {
+                          await provider.loadDirectoryForTab(
+                            targetTabIndex,
+                            target,
+                            showLoading: false,
+                            recordHistory: false,
+                          );
+                          _activatePane(provider);
+                          if (!context.mounted) return;
+                        }
                         if (provider.showDragDropDialog) {
                           DragDropActionDialog.show(
                             context: context,
                             sourcePaths: data.paths,
-                            initialTargetPath: targetPath,
+                            initialTargetPath: target,
                             isRemote: data.isRemote,
                             remoteItems: data.remoteItems,
                             connection: data.connection,
@@ -1267,7 +1297,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                               data.paths.every(
                                 (src) => FileUtils.isSameStorageVolume(
                                   src,
-                                  targetPath,
+                                  target,
                                   volumeRoots: provider.storageVolumes
                                       .map((v) => v.path),
                                 ),
@@ -1292,6 +1322,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             clearAfterPaste: true,
                           );
                         }
+                        provider.clearSelection();
                       },
                       builder: (context, candidateData, rejectedData) {
                         return (tab.isLoading && tab.currentFiles.isEmpty)
@@ -1539,6 +1570,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 item.isRemote
                                                                 ? tab.remoteConnection
                                                                 : null,
+                                                            tabIndex:
+                                                                widget.tabIndex,
                                                             child: FolderGridItem(
                                                               key:
                                                                   ValueKey<
@@ -1856,6 +1889,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
             ? [folder.remoteSource!]
             : null,
         connection: folder.isRemote ? remoteConnection : null,
+        tabIndex: widget.tabIndex,
         child: InkWell(
           onTap:
               onTapOverride ??
