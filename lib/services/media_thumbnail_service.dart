@@ -12,6 +12,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../core/utils.dart';
 import 'remote/remote_client.dart';
+import 'remote_streaming_service.dart';
+import 'webdav_debug_log.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 
 /// Service for generating media thumbnails from local file paths.
 /// Uses Android's [MediaMetadataRetriever] via platform channel.
@@ -123,6 +127,19 @@ class MediaThumbnailService {
   /// 大小的文件做完整下载重试；更大的文件放弃，避免为一张缩略图下载整部
   /// 电影、长时间占用下载队列与带宽。
   static const int kVideoFullDownloadMaxBytes = 300 * 1024 * 1024; // 300MB
+
+  /// 远程视频缩略图「失败负缓存」（内存级，仅当前会话有效）。
+  ///
+  /// RMVB（原生 MediaMetadataRetriever 不支持 RealMedia 解码）、moov 在尾部的
+  /// 非 faststart MP4 等，头部探测**永远**拿不到首帧。若不记负缓存，每次重进
+  /// 目录都会重新下载 8MB 头部并重试一次注定失败的提取——反复占用仅有的
+  /// 3 个并发槽与带宽令牌，把同一批其它文件的缩略图全部拖到超时。这是
+  /// 「有的显示有的不显示 / 时有时无」的另一半根因（成功结果走磁盘缓存，
+  /// 天然不会重复下载；这里补上失败侧）。
+  static final Set<String> _videoThumbFailedKeys = <String>{};
+
+  static String _videoThumbFailKey(String? connectionId, String remotePath, int fileSize) =>
+      '${connectionId ?? ''}|$remotePath|$fileSize';
 
   /// 远程缩略图任务队列（FIFO）。任务按加入顺序出队，但最多同时执行
   /// [_remoteMaxConcurrent] 个（而不是严格串行）：小缩略图不会被前面一个大
@@ -239,36 +256,63 @@ class MediaThumbnailService {
     required String localPath,
     required int fileSize,
     bool useRange = false,
-    int rangeBytes = 2 * 1024 * 1024,
+    /// Range 模式的头部字节数。调用方显式指定：
+    ///  · 视频头部探测传 [kVideoHeaderBytes]（8MB，覆盖 faststart 的 moov+首帧）；
+    ///  · 音频封面默认 1MB（内嵌封面通常在前几 KB~几 MB）。
+    ///
+    /// ⚠️ 旧实现在这里有一行「rangeBytes > 512KB → 钳到 1MB」的无注释钳制，
+    /// 把视频的 8MB 头部请求静默砍成 1MB——moov/首帧超过 1MB 的视频一律
+    /// 提取不到首帧，列表回退占位图标，正是「同格式视频随机不显示缩略图」
+    /// 的根因。现改为完全尊重调用方的显式请求。
+    int rangeBytes = 1024 * 1024,
   }) async {
     if (client is SmartFallbackRemoteClient &&
         client.conn.blockVideoThumbOnTunnel &&
         DualHostRouteTracker.notifierFor(client.conn.id).value == DualHostRouteState.tunnelFallback) {
       return;
     }
-    final effectiveRange = rangeBytes > 512 * 1024 ? 1024 * 1024 : rangeBytes;
-    await withRemoteThrottle(() async {
-      if (useRange) {
-        try {
-          await client.downloadRange(remotePath, localPath, 0, effectiveRange);
-        } catch (e) {
-          // 部分服务器/客户端不支持 range 下载，回退到完整下载
-          debugPrint('downloadRange 失败，回退完整下载: $e');
+    final effectiveRange = rangeBytes;
+    WebdavDebugLog.log('[远程缩略图] 开始下载 path=$remotePath '
+        'size=$fileSize range=${useRange ? effectiveRange : 0}');
+    try {
+      await withRemoteThrottle(() async {
+        if (useRange) {
+          try {
+            await client.downloadRange(remotePath, localPath, 0, effectiveRange);
+          } catch (e) {
+            // 部分服务器/客户端不支持 range 下载，回退到完整下载。
+            // ⚠️ 兜底必须受大小约束：为一张缩略图整文件下载一部 127MB 的
+            // 电影会占用并发槽数十秒，把同一批其它缩略图全部拖到超时
+            // （issue #83 同类反馈）。与整文件下载路径共用 15MB 上限。
+            if (fileSize > 15 * 1024 * 1024) {
+              WebdavDebugLog.log(
+                  '[远程缩略图] range 失败且文件 >15MB，跳过整文件兜底 path=$remotePath');
+              return;
+            }
+            WebdavDebugLog.log('[远程缩略图] range 失败，回退整文件下载: $e');
+            await client.downloadFile(remotePath, localPath, (_) {});
+          }
+        } else {
+          // 非 Range 模式（整文件下载路径）：大文件与隧道流量直接跳过，
+          // 杜绝为一张缩略图下载数十 MB / 数 GB 的完整文件（issue #83 反馈）。
+          if (fileSize > 15 * 1024 * 1024) {
+            WebdavDebugLog.log('[远程缩略图] 文件 >15MB，跳过整文件下载 path=$remotePath');
+            return;
+          }
+          if (client is SmartFallbackRemoteClient &&
+              client.conn.blockVideoThumbOnTunnel &&
+              DualHostRouteTracker.notifierFor(client.conn.id).value ==
+                  DualHostRouteState.tunnelFallback) {
+            WebdavDebugLog.log('[远程缩略图] 隧道线路阻断，跳过 path=$remotePath');
+            return;
+          }
           await client.downloadFile(remotePath, localPath, (_) {});
         }
-      } else {
-        // 非 Range 模式（整文件下载路径）：大文件与隧道流量直接跳过，
-        // 杜绝为一张缩略图下载数十 MB / 数 GB 的完整文件（issue #83 反馈）。
-        if (fileSize > 15 * 1024 * 1024) return;
-        if (client is SmartFallbackRemoteClient &&
-            client.conn.blockVideoThumbOnTunnel &&
-            DualHostRouteTracker.notifierFor(client.conn.id).value ==
-                DualHostRouteState.tunnelFallback) {
-          return;
-        }
-        await client.downloadFile(remotePath, localPath, (_) {});
-      }
-    }, bytes: useRange ? math.min(fileSize, effectiveRange) : fileSize);
+      }, bytes: useRange ? math.min(fileSize, effectiveRange) : fileSize);
+    } catch (e) {
+      WebdavDebugLog.log('[远程缩略图] 下载失败 path=$remotePath: $e');
+      rethrow;
+    }
   }
 
   /// 生成远程视频缩略图（统一入口，供列表 / 网格 / 紧凑三种视图复用，避免
@@ -290,12 +334,23 @@ class MediaThumbnailService {
     required int fileSize,
     required String ext,
   }) async {
+    // 本会话已确认失败的文件（RMVB / moov 在尾部等）直接跳过：
+    // 不再重复下载 8MB 头部做注定失败的提取，把并发槽与带宽让给其它文件。
+    final failKey = _videoThumbFailKey(
+      client is SmartFallbackRemoteClient ? client.conn.id : null,
+      remotePath,
+      fileSize,
+    );
+    if (_videoThumbFailedKeys.contains(failKey)) {
+      return null;
+    }
     final tempDir = await getTempDir();
     final headerPath = p.join(tempDir.path, uniqueTempName(ext));
     if (client is SmartFallbackRemoteClient &&
         client.conn.blockVideoThumbOnTunnel &&
         DualHostRouteTracker.notifierFor(client.conn.id).value ==
             DualHostRouteState.tunnelFallback) {
+      WebdavDebugLog.log('[远程缩略图] 视频缩略图隧道线路阻断，跳过 path=$remotePath');
       return null;
     }
     try {
@@ -310,19 +365,170 @@ class MediaThumbnailService {
       );
       var bytes = await generateVideoThumbnail(headerPath);
       if (bytes != null && bytes.length > 20) {
+        WebdavDebugLog.log('[远程缩略图] 视频首帧提取成功 path=$remotePath');
         return bytes;
       }
 
-      // 头部拿不到首帧：通常是 moov 在尾部的非 faststart 视频。
-      // 不再做完整下载兜底——为一张缩略图下载整部电影不可接受
-      //（issue #83 反馈：.avi/.mkv 反复触发全量下载）。
+      // 头部拿不到首帧（moov 在尾部的非 faststart 视频、RMVB 这类原生提取器
+      // 不支持的容器、部分机型对截断文件的帧解码失败）：走 mpv 截帧兜底——
+      // 经按需 Range 反代打开临时流式会话，libmpv/ffmpeg 解码首帧（与实际
+      // 播放同一套解码器，反代会按需拉「尾部 moov + 首帧」少量字节）。
+      // 播放中跳过兜底（带宽让给播放流），且不记负缓存——下次进目录重试。
+      Uint8List? mpvBytes;
+      final playbackActive = _playbackRefCount > 0;
+      if (!playbackActive) {
+        mpvBytes = await generateRemoteVideoThumbnailViaMpv(
+          client: client,
+          remotePath: remotePath,
+          fileSize: fileSize,
+        );
+        if (mpvBytes != null && mpvBytes.length > 20) {
+          WebdavDebugLog.log('[远程缩略图] mpv 截帧兜底成功 path=$remotePath');
+          return mpvBytes;
+        }
+      }
+
+      // 兜底后仍拿不到首帧：记入本会话负缓存，避免每次重进目录都重新下载
+      // 8MB 头部重试，毒化整个缩略图队列。（issue #83 反馈：.avi/.mkv 反复
+      // 触发全量下载。）
+      _videoThumbFailedKeys.add(failKey);
+      WebdavDebugLog.log('[远程缩略图] 视频首帧提取失败（已记本会话负缓存）path=$remotePath');
       return null;
+    } catch (e) {
+      // 下载/提取抛异常（瞬时网络问题）：只记日志不加负缓存，下次仍会重试。
+      WebdavDebugLog.log('[远程缩略图] 视频缩略图异常 path=$remotePath: $e');
+      rethrow;
     } finally {
       try {
         final f = File(headerPath);
         if (f.existsSync()) await f.delete();
       } catch (_) {}
     }
+  }
+
+  // ── mpv 截帧兜底（无内嵌封面 / 原生提取器不支持的容器）────────────────────
+
+  /// mpv 截帧兜底的串行链尾：同一时刻最多一个临时 mpv 实例（每个实例
+  /// 解码器 + 渲染上下文约占 50~100MB，串行把峰值内存钉住）。
+  static Future<void>? _mpvThumbTail;
+
+  /// mpv 打开流并解析出元数据的等待上限（moov 在尾部时反代要先按需拉
+  /// 尾部块，给足时间）。
+  static const Duration _mpvOpenTimeout = Duration(seconds: 20);
+
+  /// 等待视频帧解码就绪的等待上限。
+  static const Duration _mpvFrameTimeout = Duration(seconds: 8);
+
+  /// 经流式反代 + libmpv 截取远程视频首帧（重量级兜底）。
+  ///
+  /// 覆盖原生 MediaMetadataRetriever 解不了的场景：
+  ///  · RMVB 等私有容器——原生提取器不支持 RealMedia，但随 media_kit 内置的
+  ///    ffmpeg 可以顺序解码（App 播放 RMVB 走的正是 mpv）；
+  ///  · moov 在尾部的 MP4——截断头部文件无 moov，而反代会按需拉取尾部块；
+  ///  · 部分机型对截断文件帧解码失败。
+  ///
+  /// 前提：客户端支持随机读（[RemoteClient.supportsRangeRead]）——mpv 用
+  /// Range 请求按需取「尾部 moov + 首帧」少量字节，不会下载整个文件；
+  /// 不支持随机读的协议（顺序下载代理）跳过，避免为一张缩略图拉整文件。
+  ///
+  /// 串行执行（同一时刻最多一个 mpv 实例）；失败返回 null（由调用方记
+  /// 负缓存）。播放中不会被调用（调用方已用 [_playbackRefCount] 过滤）。
+  static Future<Uint8List?> generateRemoteVideoThumbnailViaMpv({
+    required RemoteClient client,
+    required String remotePath,
+    required int fileSize,
+  }) async {
+    if (!client.supportsRangeRead) return null;
+    final result = Completer<Uint8List?>();
+    _mpvThumbTail = (_mpvThumbTail ?? Future<void>.value()).then((_) async {
+      try {
+        result.complete(await _mpvCaptureFirstFrame(client, remotePath, fileSize));
+      } catch (e) {
+        WebdavDebugLog.log('[远程缩略图] mpv 截帧异常 path=$remotePath: $e');
+        result.complete(null);
+      }
+    });
+    return result.future;
+  }
+
+  static Future<Uint8List?> _mpvCaptureFirstFrame(
+    RemoteClient client,
+    String remotePath,
+    int fileSize,
+  ) async {
+    // 经按需 Range 反代起一个临时流式会话（与实际播放共用同一套取流链路；
+    // stopStreaming 兼容回收 HttpRangeProxyService 与顺序下载两种会话）。
+    final proxyUrl = await RemoteStreamingService.instance.startStreaming(
+      client,
+      remotePath,
+      p.basename(remotePath),
+      fileSize: fileSize > 0 ? fileSize : null,
+    );
+    final player = Player(
+      configuration: PlayerConfiguration(
+        // 缩略图只需首帧附近数据，缓冲给小（默认 32MB 太奢侈）
+        bufferSize: 16 * 1024 * 1024,
+        osc: false,
+        libass: false,
+        muted: true,
+      ),
+    );
+    // 离屏渲染上下文：screenshot-raw 需要 VO 帧输出，创建离屏 texture
+    // 即可满足（不挂到任何 widget）；软解避免无显示表面的硬解问题。
+    // 构造函数内部异步初始化（screenshot 会等待其就绪）；其原生资源在
+    // player.dispose() 时经 release 链自动释放（2.0.1 无公开 dispose）。
+    VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: false,
+      ),
+    );
+    try {
+      await player.open(Media(proxyUrl), play: false);
+      final opened = await _waitUntil(
+        // state.duration 非空类型（未加载时为 Duration.zero）
+        () => player.state.duration > Duration.zero,
+        _mpvOpenTimeout,
+      );
+      if (!opened) {
+        WebdavDebugLog.log('[远程缩略图] mpv 截帧超时（未加载出元数据）path=$remotePath');
+        return null;
+      }
+      // 跳过片头黑帧：与原生 decodeVideoFrame 的 1s 起点策略一致
+      try {
+        await player.seek(const Duration(seconds: 1));
+      } catch (_) {}
+      final frameReady = await _waitUntil(
+        () => player.state.width != null && player.state.height != null,
+        _mpvFrameTimeout,
+      );
+      if (!frameReady) return null;
+      final shot = await player.screenshot(format: 'image/jpeg');
+      if (shot == null || shot.length < 100) return null;
+      // 缩放到 ≤512px JPEG（复用既有 isolate 缩放函数），控制缓存体积与
+      // 列表解码开销；解码失败退回 mpv 原图，功能不降级。
+      final scaled = await Isolate.run(() => _encodeThumbnail(shot, 512));
+      return scaled ?? shot;
+    } finally {
+      // VideoController 无公开 dispose：player.dispose() 经 release 链
+      // 一并释放其原生资源（texture / 渲染上下文）。
+      try {
+        await player.dispose();
+      } catch (_) {}
+      try {
+        await RemoteStreamingService.instance.stopStreaming(proxyUrl);
+      } catch (_) {}
+    }
+  }
+
+  /// 轮询等待 [test] 成立或超时，返回 test 的最终值。
+  static Future<bool> _waitUntil(bool Function() test, Duration timeout) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (test()) return true;
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+    return test();
   }
 
   /// 将已下载的远程图片压缩为最长边 [maxDim] 的 JPEG 缩略图并写入 [thumbPath]。
