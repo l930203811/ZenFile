@@ -27,6 +27,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:charset/charset.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zenfile/services/remote/ftp_client.dart';
 
@@ -51,6 +52,11 @@ class MockFtpServer {
 
   /// 请求-响应交错违例计数：若一条命令到达时前一条尚未处理完，即计一次。
   int interleavedCount = 0;
+
+  /// 老式电脑端 FTP 服务器模拟（2026-12-20 四层兼容修复）：
+  /// FEAT 不报 MLSD、PASV 无括号、MLSD 直接 500、LIST 用 GBK 输出中文名并带
+  /// total 汇总行与坏行。用于验证「测试成功但打开报错」的端到端修复。
+  bool legacy = false;
 
   Future<void> start() async {
     _server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -112,20 +118,54 @@ class MockFtpServer {
         case 'SIZE':
           return reply('213 42');
         case 'CWD':
-          cwd = arg.trim().isEmpty ? '/' : arg.trim();
+          final rawArg = arg.trim();
+          // 客户端对含空格路径会加双引号（2026-12-20 修复），这里还原真实路径。
+          cwd = (rawArg.startsWith('"') && rawArg.endsWith('"'))
+              ? rawArg.substring(1, rawArg.length - 1)
+              : (rawArg.isEmpty ? '/' : rawArg);
           return reply('250 Directory changed to $cwd');
+        case 'FEAT':
+          // 多行响应：老式服务器不报 MLSD，但支持 UTF8。
+          if (legacy) return reply('211-Features://r//n UTF8\r\n211 End');
+          return reply('211-Features://r//n MLSD\r\n UTF8\r\n211 End');
+        case 'OPTS':
+          return reply('200 OPTS UTF8 ON');
         case 'PASV':
           dataServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
           final p = dataServer!.port;
+          if (legacy) {
+            // 老服务器常见格式：无括号。
+            return reply(
+                '227 Entering Passive Mode 127,0,0,1,${p >> 8},${p & 0xff}');
+          }
           return reply(
               '227 Entering Passive Mode (127,0,0,1,${p >> 8},${p & 0xff})');
         case 'MLSD':
+          if (legacy) return reply('500 MLSD not supported');
           final ds = dataServer;
           if (ds == null) return reply('425 Use PASV first');
           await reply('150 Opening data connection');
           final data = await ds.first.timeout(const Duration(seconds: 5));
           final lines = dirs[cwd] ?? const <String>[];
           data.write(lines.map((l) => '$l\r\n').join());
+          await data.flush();
+          await data.close();
+          await ds.close();
+          dataServer = null;
+          return reply('226 Transfer complete');
+        case 'LIST':
+          final ds = dataServer;
+          if (ds == null) return reply('425 Use PASV first');
+          await reply('150 Opening data connection');
+          final data = await ds.first.timeout(const Duration(seconds: 5));
+          // GBK 中文名 + total 汇总行 + 坏行：三层同时发作时旧实现必定整页失败。
+          final lines = [
+            'total 2',
+            'drwxr-xr-x 1 u u 4096 Dec 20 10:00 中文 目录',
+            '-rw-r--r-- 1 u u 123 Dec 20 10:00 文档.txt',
+            'this line cannot be parsed',
+          ];
+          data.add(gbk.encode(lines.join('\r\n') + '\r\n'));
           await data.flush();
           await data.close();
           await ds.close();
@@ -305,5 +345,27 @@ void main() {
 
     final subAgain = await client.listDirectory('/sub');
     expect(subAgain.single.name, 'inner.bin');
+  });
+
+  test('老式 FTP（无 MLSD + GBK + 无括号 PASV + total/坏行）能正常列目录并进空格目录',
+      () async {
+    await client.disconnect();
+    server.legacy = true;
+    await client.connect();
+
+    final items = await client.listDirectory('/');
+    final names = items.map((e) => e.name).toList();
+
+    // FEAT 探测 → MLSD 500 降级 LIST → GBK 解码 → 逐行跳过 total/坏行。
+    expect(server.commands, contains('FEAT'));
+    expect(server.commands, contains('LIST'));
+    expect(names, contains('中文 目录'));
+    expect(names, contains('文档.txt'));
+    expect(names.length, 2);
+    expect(items.firstWhere((e) => e.name == '中文 目录').isDirectory, isTrue);
+
+    // 含空格路径 CWD 加引号后可正常进入。
+    final sub = await client.listDirectory('/中文 目录');
+    expect(sub.length, 2);
   });
 }

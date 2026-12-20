@@ -389,7 +389,45 @@ class FTPSocket {
     }
 
     logger.log('Connected!');
+
+    // ZenFile 补丁（2026-12-20）：登录后探测 FEAT，按服务器能力选列目录命令与编码。
+    // 电脑端 FTP（IIS / Serv-U / 路由器内置 / Windows 服务）很多不支持 MLSD，
+    // 若默认发 MLSD 会回 500 → 列目录失败 → 上层重连再失败，即用户看到的
+    // 「测试成功但打开报远程目录加载失败」。
+    await _detectFeatures();
     return true;
+  }
+
+  /// 登录后探测服务器能力，决定列目录命令与文件名编码。
+  ///
+  /// 策略「只降不升」：一旦判定不支持 MLSD 就固定 LIST，绝不在同一连接里来回切
+  /// （避免 MLSD 500 → 切 LIST → 又切回 MLSD 的死循环）。FEAT 本身被拒绝或超时
+  /// 也按老服务器保守切 LIST。支持 UTF8 时发 OPTS UTF8 ON，尽量让服务器直接用
+  /// UTF-8 输出文件名；不支持时仍有目录列表侧的 GBK 兜底。
+  Future<void> _detectFeatures() async {
+    try {
+      final resp = await sendCommand(
+        'FEAT',
+        responseTimeout: const Duration(seconds: 5),
+      );
+      final features = resp.message.toUpperCase();
+      if (!features.contains('MLSD')) {
+        listCommand = ListCommand.list;
+        logger.log('FEAT: MLSD unsupported -> use LIST');
+      }
+      if (features.contains('UTF8')) {
+        try {
+          await sendCommand('OPTS UTF8 ON',
+              responseTimeout: const Duration(seconds: 5));
+        } catch (_) {
+          // OPTS 失败不影响列目录，后续还有 GBK 解码兜底。
+        }
+      }
+    } catch (_) {
+      // FEAT 被拒（500/502）/ 超时：老服务器典型表现，保守切 LIST。
+      listCommand = ListCommand.list;
+      logger.log('FEAT unavailable -> use LIST');
+    }
   }
 
   Future<FTPReply> openDataTransferChannel() async {

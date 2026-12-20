@@ -12,6 +12,8 @@ environment:
 dependencies:
   path: ^1.9.1
   intl: ^0.20.2
+  # ZenFile 补丁（2026-12-20）：列目录文件名编码 GBK 兜底。
+  charset: ^2.0.0
 
 dev_dependencies:
   test: ^1.26.3
