@@ -1429,25 +1429,37 @@ class SmbService {
         if (newShareName.isEmpty()) throw Exception("Invalid new path: no share name specified")
         if (oldShareName != newShareName) throw Exception("Cross-share rename is not supported")
 
-        return try {
-            val share = getShare(entry, oldShareName)
-            val diskEntry = share.open(
-                oldPathInShare,
-                EnumSet.of(AccessMask.GENERIC_WRITE),
-                null,
-                allShareAccess(),
-                SMB2CreateDisposition.FILE_OPEN,
-                null
-            )
+        // SMB2 通过 SetInfo(FILE_RENAME_INFORMATION) 改名时，服务端要求打开句柄
+        // 必须带 DELETE 访问权 —— 只开 GENERIC_WRITE 会被 Windows 共享 / Samba
+        // 直接拒 STATUS_ACCESS_DENIED(0xc0000022)「SetInfo failed」，与账号权限
+        // 无关。与 deleteFileReliable 同款双策略：极少数服务器拒 DELETE 掩码时
+        // 退回 GENERIC_WRITE 再试一次。
+        var lastError: Exception? = null
+        for (access in listOf(
+            EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES),
+            EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.FILE_READ_ATTRIBUTES)
+        )) {
             try {
-                diskEntry.rename(newPathInShare)
-            } finally {
-                diskEntry.close()
+                val share = getShare(entry, oldShareName)
+                val diskEntry = share.open(
+                    oldPathInShare,
+                    access,
+                    null,
+                    allShareAccess(),
+                    SMB2CreateDisposition.FILE_OPEN,
+                    null
+                )
+                try {
+                    diskEntry.rename(newPathInShare)
+                } finally {
+                    diskEntry.close()
+                }
+                return true
+            } catch (e: Exception) {
+                lastError = e
             }
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to rename '$oldPath' to '$newPath': ${e.message}", e)
         }
+        throw Exception("Failed to rename '$oldPath' to '$newPath': ${lastError?.message}", lastError)
     }
 
     // ──────────────────────────────────────────────────────────────────────
