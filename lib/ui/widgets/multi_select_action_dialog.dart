@@ -61,7 +61,12 @@ class MultiSelectActionDialog {
       }
       switch (action) {
         case 'copy':
-          provider.copySelected();
+          await handleCopyWithDestination(
+            context,
+            provider,
+            paths: provider.selectedPaths.toList(),
+            defaultCopy: () async => provider.copySelected(),
+          );
           break;
         case 'cut':
           await handleCutWithDestination(

@@ -8462,6 +8462,12 @@ class L10nJa extends L10n {
   String get cut_to_other_window => '別のウィンドウへ切り取り';
 
   @override
+  String get copy_to_clipboard => 'クリップボードへコピー';
+
+  @override
+  String get copy_to_other_window => '別のウィンドウへコピー';
+
+  @override
   String get auto_open_created_folder => '作成したフォルダーを自動で開く';
 
   @override

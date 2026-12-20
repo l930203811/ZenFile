@@ -8707,6 +8707,12 @@ class L10nAr extends L10n {
   String get cut_to_other_window => 'قص إلى النافذة الأخرى';
 
   @override
+  String get copy_to_clipboard => 'نسخ إلى الحافظة';
+
+  @override
+  String get copy_to_other_window => 'نسخ إلى النافذة الأخرى';
+
+  @override
   String get auto_open_created_folder =>
       'فتح المجلدات التي تم إنشاؤها تلقائيًا';
 

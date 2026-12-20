@@ -8822,6 +8822,12 @@ class L10nRu extends L10n {
   String get cut_to_other_window => 'Вырезать в другое окно';
 
   @override
+  String get copy_to_clipboard => 'Копировать в буфер обмена';
+
+  @override
+  String get copy_to_other_window => 'Копировать в другое окно';
+
+  @override
   String get auto_open_created_folder =>
       'Автоматически открывать созданные папки';
 

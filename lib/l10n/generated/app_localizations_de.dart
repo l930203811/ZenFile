@@ -8833,6 +8833,12 @@ class L10nDe extends L10n {
   String get cut_to_other_window => 'In das andere Fenster ausschneiden';
 
   @override
+  String get copy_to_clipboard => 'In die Zwischenablage kopieren';
+
+  @override
+  String get copy_to_other_window => 'In das andere Fenster kopieren';
+
+  @override
   String get auto_open_created_folder => 'Erstellte Ordner automatisch öffnen';
 
   @override

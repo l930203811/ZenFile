@@ -15514,6 +15514,18 @@ abstract class L10n {
   /// **'剪切到另一窗口'**
   String get cut_to_other_window;
 
+  /// ui\widgets\cut_destination_sheet.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到剪贴板'**
+  String get copy_to_clipboard;
+
+  /// ui\widgets\cut_destination_sheet.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到另一窗口'**
+  String get copy_to_other_window;
+
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:

@@ -8471,6 +8471,12 @@ class L10nKo extends L10n {
   String get cut_to_other_window => '다른 창으로 잘라내기';
 
   @override
+  String get copy_to_clipboard => '클립보드로 복사';
+
+  @override
+  String get copy_to_other_window => '다른 창으로 복사';
+
+  @override
   String get auto_open_created_folder => '생성한 폴더 자동 열기';
 
   @override

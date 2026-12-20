@@ -8736,6 +8736,14 @@
   "@cut_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
+  "copy_to_clipboard": "Copier vers le presse-papiers",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "Copier vers l'autre fenêtre",
+  "@copy_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
   "auto_open_created_folder": "Ouvrir automatiquement les dossiers créés",
   "@auto_open_created_folder": {
     "description": "ui\\screens\\more_settings_screen.dart"

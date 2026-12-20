@@ -375,24 +375,25 @@ class _PaneBrowserState extends State<PaneBrowser> {
         break;
       case 'copy':
         if (item == null) break;
-        if (isMulti) {
-          provider.copySelected();
-        } else {
-          provider.copyFile(item.path);
-        }
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: isMulti ? provider.selectedPaths.toList() : [item.path],
+          defaultCopy: () async => isMulti
+              ? provider.copySelected()
+              : provider.copyFile(item.path),
+        );
         break;
       case 'cut':
         if (item == null) break;
-        if (isMulti) {
-          provider.cutSelected();
-        } else {
-          await handleCutWithDestination(
-            context,
-            provider,
-            paths: [item.path],
-            defaultCut: () async => provider.cutFile(item.path),
-          );
-        }
+        await handleCutWithDestination(
+          context,
+          provider,
+          paths: isMulti ? provider.selectedPaths.toList() : [item.path],
+          defaultCut: () async => isMulti
+              ? provider.cutSelected()
+              : provider.cutFile(item.path),
+        );
         break;
       case 'rename':
         if (item != null) _handleAction(context, 'rename', item.path);
@@ -582,7 +583,12 @@ class _PaneBrowserState extends State<PaneBrowser> {
         await provider.showOpenWithSheet(context, path);
         break;
       case 'copy':
-        provider.copyFile(path);
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: [path],
+          defaultCopy: () async => provider.copyFile(path),
+        );
         break;
       case 'cut':
         await handleCutWithDestination(

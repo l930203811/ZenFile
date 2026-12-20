@@ -8736,6 +8736,14 @@
   "@cut_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
+  "copy_to_clipboard": "نسخ إلى الحافظة",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "نسخ إلى النافذة الأخرى",
+  "@copy_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
   "auto_open_created_folder": "فتح المجلدات التي تم إنشاؤها تلقائيًا",
   "@auto_open_created_folder": {
     "description": "ui\\screens\\more_settings_screen.dart"

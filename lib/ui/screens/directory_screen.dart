@@ -1001,7 +1001,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         await provider.extractArchiveDirectly(context, path);
         break;
       case 'copy':
-        provider.copyFile(path);
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: [path],
+          defaultCopy: () async => provider.copyFile(path),
+        );
         // ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L10n.of(context).msg4fb42e6e)));
         break;
       case 'cut':

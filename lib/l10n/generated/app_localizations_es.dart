@@ -8853,6 +8853,12 @@ class L10nEs extends L10n {
   String get cut_to_other_window => 'Cortar a la otra ventana';
 
   @override
+  String get copy_to_clipboard => 'Copiar al portapapeles';
+
+  @override
+  String get copy_to_other_window => 'Copiar a la otra ventana';
+
+  @override
   String get auto_open_created_folder =>
       'Abrir automáticamente las carpetas creadas';
 

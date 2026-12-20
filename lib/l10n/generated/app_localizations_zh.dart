@@ -8284,6 +8284,12 @@ class L10nZh extends L10n {
   String get cut_to_other_window => '剪切到另一窗口';
 
   @override
+  String get copy_to_clipboard => '复制到剪贴板';
+
+  @override
+  String get copy_to_other_window => '复制到另一窗口';
+
+  @override
   String get auto_open_created_folder => '新建文件夹自动打开';
 
   @override
@@ -17269,6 +17275,12 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get cut_to_other_window => '剪下到另一視窗';
+
+  @override
+  String get copy_to_clipboard => '複製到剪貼簿';
+
+  @override
+  String get copy_to_other_window => '複製到另一視窗';
 
   @override
   String get auto_open_created_folder => '新建資料夾自動開啟';

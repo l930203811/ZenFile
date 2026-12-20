@@ -9104,6 +9104,14 @@
   "@cut_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
+  "copy_to_clipboard": "复制到剪贴板",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "复制到另一窗口",
+  "@copy_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
   "auto_open_created_folder": "新建文件夹自动打开",
   "@auto_open_created_folder": {
     "description": "ui\\screens\\more_settings_screen.dart"

@@ -102,7 +102,12 @@ class SelectionActionBar extends StatelessWidget {
                     label: L10n.of(context).ui_copy,
                     hideLabel: provider.hideActionText,
                     onTap: () {
-                      provider.copySelected();
+                      handleCopyWithDestination(
+                        context,
+                        provider,
+                        paths: provider.selectedPaths.toList(),
+                        defaultCopy: () async => provider.copySelected(),
+                      );
                       // ScaffoldMessenger.of(context).showSnackBar(
                       //   SnackBar(content: Text('Copied $selectedCount item(s)')),
                       // );

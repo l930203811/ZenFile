@@ -8872,6 +8872,12 @@ class L10nFr extends L10n {
   String get cut_to_other_window => 'Couper vers l\'autre fenêtre';
 
   @override
+  String get copy_to_clipboard => 'Copier vers le presse-papiers';
+
+  @override
+  String get copy_to_other_window => 'Copier vers l\'autre fenêtre';
+
+  @override
   String get auto_open_created_folder =>
       'Ouvrir automatiquement les dossiers créés';
 
