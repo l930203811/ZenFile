@@ -10,6 +10,7 @@ import '../../providers/file_manager_provider.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 import '../../services/remote_guard_service.dart';
+import '../../services/remote/remote_error_localizer.dart';
 import '../../providers/media_provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/quick_categories_grid.dart';
@@ -1628,11 +1629,59 @@ class _HomeScreenState extends State<HomeScreen>
       }
       return;
     }
-    final client = FileManagerProvider.createRemoteClient(conn);
+    // 连接 + 列目录在慢速外网服务器上可能耗时 15~60 秒：点击即弹加载指示，
+    // connect 加总超时——否则期间界面纹丝不动，表现为「点击无响应」（与
+    // 网络分类页入口同一套防护，用户反馈「测试成功但保存后点击无响应」）。
+    bool dialogOpen = true;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Flexible(
+              child: Text(
+                L10n.of(context).msg3005ba4d,
+                style: const TextStyle(fontSize: 14),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() => dialogOpen = false);
+    // 提前捕获根导航引用：等待期间页面可能被销毁（mounted 变 false），
+    // 届时仍须能关掉加载弹窗，否则弹窗永久残留。
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    void closeLoading() {
+      if (dialogOpen) {
+        dialogOpen = false;
+        rootNav.pop();
+      }
+    }
+
     try {
-      await client.connect();
+      final client = FileManagerProvider.createRemoteClient(conn);
+      await client.connect().timeout(const Duration(seconds: 20));
+      closeLoading();
       if (!mounted) return;
-      await context.read<FileManagerProvider>().openRemoteTab(client, conn);
+      await context
+          .read<FileManagerProvider>()
+          .openRemoteTab(client, conn)
+          .timeout(const Duration(seconds: 90));
       if (mounted) {
         if (ShellNavigator.hasPages) ShellNavigator.popAll();
         _slotPageStack.clear();
@@ -1645,15 +1694,18 @@ class _HomeScreenState extends State<HomeScreen>
         }
       }
     } catch (e) {
+      closeLoading();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).e13(e)),
+            content: Text(localizeRemoteError(e, L10n.of(context))),
             backgroundColor: Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
+    } finally {
+      closeLoading();
     }
   }
 

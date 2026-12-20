@@ -7,6 +7,7 @@ import '../../services/network_connections_service.dart';
 // import '../../services/netdisk_auth_store.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/remote_guard_service.dart';
+import '../../services/remote/remote_error_localizer.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 import 'network_connection_wizard_screen.dart';
@@ -25,6 +26,9 @@ class NetworkCategoryScreen extends StatefulWidget {
 class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
   List<NetworkConnectionModel> _connections = [];
   bool _isLoading = true;
+  /// 正在连接中的连接 id：连接可能耗时数十秒（慢速外网服务器），期间
+  /// 禁止重复发起连接（重复点击此前表现为「点了没反应」）。
+  String? _connectingId;
 
   @override
   void initState() {
@@ -45,6 +49,99 @@ class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
 
   bool _isNetdisk(NetworkConnectionModel c) =>
       c.type.toLowerCase().contains('netdisk');
+
+  /// 点击已保存连接：远程保护 PIN → 连接 → 打开远程 tab → 切浏览页。
+  ///
+  /// 连接 + 列目录在慢速外网服务器上可能耗时 15~60 秒：此前点击后零反馈、
+  /// connect 无总超时、createRemoteClient 同步异常落在 try 之外——三者叠加
+  /// 表现为用户反馈的「测试成功但保存后点击无响应」。现点击即弹加载指示、
+  /// 各步加总超时、任何失败（含未知挂起）都落到本地化错误提示。
+  Future<void> _openConnection(NetworkConnectionModel conn) async {
+    if (_connectingId != null) return;
+    // 远程保护开启且未解锁时，先验证 PIN 再连接
+    if (!await RemoteGuardService.guard(context)) return;
+    if (!mounted || _connectingId != null) return;
+    setState(() => _connectingId = conn.id);
+    final provider = context.read<FileManagerProvider>();
+    final l10n = L10n.of(context);
+    // 点击即弹加载指示（根导航，与向导测试的样式一致）
+    bool dialogOpen = true;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Flexible(
+              child: Text(
+                l10n.msg3005ba4d,
+                style: const TextStyle(fontSize: 14),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() => dialogOpen = false);
+    // 提前捕获根导航引用：等待期间页面可能被销毁（mounted 变 false），
+    // 届时仍须能关掉加载弹窗，否则弹窗永久残留。
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    void closeLoading() {
+      if (dialogOpen) {
+        dialogOpen = false;
+        rootNav.pop();
+      }
+    }
+
+    try {
+      final client = FileManagerProvider.createRemoteClient(conn);
+      await client.connect().timeout(const Duration(seconds: 20));
+      // 必须 await：openRemoteTab 内部要 loadDirectory 到
+      // rootPath，且依赖 activeTab 指向刚建的远程 tab。
+      // 不 await 的话，下方 onNavigateTab(1) 会在
+      // loadDirectory 完成前把 activeTab 切走（竞态），
+      // 远程 tab 永远加载不到内容（表现为空目录）。
+      await provider
+          .openRemoteTab(client, conn)
+          .timeout(const Duration(seconds: 90));
+      closeLoading();
+      if (mounted) {
+        // 通知首页切换到浏览页，并关闭当前页面
+        widget.onNavigateTab?.call(1);
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      closeLoading();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(localizeRemoteError(e, l10n)),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      closeLoading();
+      if (mounted) {
+        setState(() => _connectingId = null);
+      } else {
+        _connectingId = null;
+      }
+    }
+  }
 
   IconData _getIconForType(String type) {
     if (FileManagerProvider.isSmbType(type)) return Icons.dns_rounded;
@@ -216,38 +313,7 @@ class _NetworkCategoryScreenState extends State<NetworkCategoryScreen> {
                             // 信息区：图标 + 名称 + 地址，点击连接
                             Expanded(
                               child: InkWell(
-                                onTap: () async {
-                                  final provider = context.read<FileManagerProvider>();
-                                  // 远程保护开启且未解锁时，先验证 PIN 再连接
-                                  if (!await RemoteGuardService.guard(context)) return;
-                                  final client = FileManagerProvider.createRemoteClient(conn);
-                                  try {
-                                    await client.connect();
-                                    if (context.mounted) {
-                                      // 必须 await：openRemoteTab 内部要 loadDirectory 到
-                                      // rootPath，且依赖 activeTab 指向刚建的远程 tab。
-                                      // 不 await 的话，下方 onNavigateTab(1) 会在
-                                      // loadDirectory 完成前把 activeTab 切走（竞态），
-                                      // 远程 tab 永远加载不到内容（表现为空目录）。
-                                      await provider.openRemoteTab(client, conn);
-                                      // 通知首页切换到浏览页，并关闭当前页面
-                                      widget.onNavigateTab?.call(1);
-                                      Navigator.pop(context);
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      final l10n = L10n.of(context);
-                                      // ⛔ 聚合网盘暂时下线：netdisk_auth_expired 专用提示与
-                                      // 「登录态过期即删除该连接」的处理一并移除。
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(l10n.e13(e.toString())),
-                                          backgroundColor: Colors.redAccent,
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
+                                onTap: () => _openConnection(conn),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
