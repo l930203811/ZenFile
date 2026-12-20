@@ -9992,6 +9992,7 @@ class FileManagerProvider extends ChangeNotifier {
   String? _rangeAnchorPath;
 
   /// 长按选择（范围填充版）：
+  /// - 已选中项：再次左右滑 / 调用本方法 → 取消该项选中；
   /// - 非多选状态：选中该项并记录为锚点（与 toggleSelection 单选行为一致）；
   /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前列表显示顺序，含两端）
   ///   加入选中；锚点失效时以当前列表中第一个已选中项为锚点。
@@ -10005,6 +10006,15 @@ class FileManagerProvider extends ChangeNotifier {
       toggleSelection(path);
       return;
     }
+    // 已勾选条目再次左右滑：取消该项勾选（轻点勾选开关的补充入口）。
+    if (selectedPaths.contains(path)) {
+      selectedPaths.remove(path);
+      if (selectedPaths.isEmpty || _rangeAnchorPath == path) {
+        _rangeAnchorPath = null;
+      }
+      notifyListeners();
+      return;
+    }
     if (selectedPaths.isEmpty) {
       selectedPaths.add(path);
       _rangeAnchorPath = path;
@@ -10013,7 +10023,8 @@ class FileManagerProvider extends ChangeNotifier {
     }
     int anchorIdx = -1;
     final anchor = _rangeAnchorPath;
-    if (anchor != null) {
+    // 主锚点仅在其条目仍处于选中状态时有效。
+    if (anchor != null && selectedPaths.contains(anchor)) {
       anchorIdx = list.indexWhere((f) => f.path == anchor);
     }
     if (anchorIdx < 0) {

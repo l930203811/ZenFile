@@ -924,6 +924,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
 
   /// 左右滑选择（范围填充版）—— MT 管理器式多选入口（2026-12-19，
   /// 原「长按选择」语义由横向滑动接管，长按改为弹三点菜单/多选弹窗）：
+  /// - 已勾选项：再次左右滑 → 取消该项勾选（与轻点勾选开关一致）；
   /// - 非多选状态：选中该项并记录为锚点（与 _toggleSelection 单选行为一致）；
   /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前显示顺序，含两端）
   ///   加入选中；锚点失效时以列表中第一个已选中项为新锚点。
@@ -931,6 +932,24 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   void _swipeSelect(String? filePath, String? assetId) {
     final curKey = _keyOfSelection(filePath, assetId);
     if (curKey == null) return;
+    final isSelected = curKey.startsWith('asset:')
+        ? _selectedAssetIds.contains(curKey.substring(6))
+        : _selectedFilePaths.contains(curKey);
+    if (isSelected) {
+      // 已勾选条目再次左右滑：取消该项勾选。
+      setState(() {
+        if (curKey.startsWith('asset:')) {
+          _selectedAssetIds.remove(curKey.substring(6));
+        } else {
+          _selectedFilePaths.remove(curKey);
+        }
+        if (!_isSelectionMode || _rangeAnchorKey == curKey) {
+          _rangeAnchorKey = null;
+        }
+      });
+      ShellNavigator.setChildSelectionMode(_isSelectionMode);
+      return;
+    }
     if (!_isSelectionMode || _visibleOrderKeys.isEmpty) {
       _rangeAnchorKey = curKey;
       _toggleSelection(filePath, assetId);
