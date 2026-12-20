@@ -1626,10 +1626,17 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final bool isEncrypted =
         filePath != null && await CryptOperations.isEncryptedFile(filePath);
     if (!mounted) return;
+    // 顶部标题：与浏览页 FileActionSheet 一致显示文件名；没有真实路径
+    // （如仅拿到 asset 标题）时退回调用方传入的展示名，避免标题空白。
+    final rawTitle = (filePath != null && filePath.isNotEmpty)
+        ? path_helper.basename(filePath)
+        : name;
+    final sheetTitle = rawTitle.trim().isNotEmpty ? rawTitle : null;
     // 与浏览页文件/文件夹三点菜单一致：居中 Dialog 样式（2026-12-19 统一）。
     return ActionGridSheet.show(
       context,
       centered: true,
+      title: sheetTitle,
       items: <ActionItem>[
         if (filePath != null && FileUtils.isArchive(filePath))
           ActionItem(
