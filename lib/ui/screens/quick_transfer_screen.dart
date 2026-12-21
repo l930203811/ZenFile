@@ -16,6 +16,7 @@ import '../../providers/file_manager_provider.dart';
 import '../screens/internal_file_picker_screen.dart';
 import '../screens/qr_scanner_screen.dart';
 import '../widgets/circled_back_button.dart';
+import '../widgets/progress_ring_shell.dart';
 
 /// 快传页面：基于 WiFi Direct (P2P) 的点对点直传，参考 ES 快传 / QQ 面对面快传。
 ///
@@ -1568,60 +1569,104 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
   Widget _buildProgress(BuildContext context) {
     final ratio = _total > 0 ? _sent / _total : 0.0;
     // 接收方已连接但尚未收到发送方的文件清单：显示「已连接」+ 等待发送
-    // 提示（不定进度条）。文案必须与「等待对方点击连接」的等待页明确
+    // 提示（不定进度环）。文案必须与「等待对方点击连接」的等待页明确
     // 区分开，否则用户会误以为握手还没完成。
     final waiting = !_isSender && _waitingManifest && !_done;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    // 与复制/剪切等进度弹窗统一：复用 ProgressRingShell 双环进度样式。
+    // 快传只有字节级整体进度，没有「当前文件」的独立百分比，故内圈传 ratio
+    // 与外圈同步（与复制/剪切单文件场景一致）；等待清单阶段用不定进度环。
+    // 快传是独立页面无「后台/取消」按钮，仅保留方向图标、标题、统计与返回。
+    return Center(
+      child: ProgressRingShell(
+        overall: ratio,
+        inner: waiting ? null : ratio,
+        indeterminate: waiting,
         children: [
-          // 图标徽章：等待清单时绿色对勾（连接已建立，等的是文件），
-          // 否则按发送/接收方向显示箭头图标。
+          // 顶部方向图标：等待清单时绿勾（连接已建立，等的是文件），
+          // 传输中按发送/接收方向显示箭头；完成后统一绿勾。
           Container(
-            width: 88,
-            height: 88,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: colorScheme.primaryContainer.withAlpha(100),
+              color: colorScheme.primaryContainer.withValues(alpha: 0.5),
             ),
             child: Icon(
-              waiting
+              waiting || _done
                   ? Broken.tick_circle
                   : (_isSender ? Broken.export : Broken.import),
-              size: 40,
-              color: waiting ? Colors.green : colorScheme.primary,
+              size: 30,
+              color: (waiting || _done) ? Colors.green : colorScheme.primary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+
+          // 标题（与复制/剪切弹窗同字号字重）
           Text(
-            waiting
-                ? L10n.of(context).quick_transfer_connected_waiting_files
-                : (_isSender
-                    ? L10n.of(context).quick_transfer_sending
-                    : L10n.of(context).quick_transfer_receiving),
-            style: Theme.of(context).textTheme.titleMedium,
+            _done
+                ? L10n.of(context).quick_transfer_complete
+                : waiting
+                    ? L10n.of(context).quick_transfer_connected_waiting_files
+                    : (_isSender
+                        ? L10n.of(context).quick_transfer_sending
+                        : L10n.of(context).quick_transfer_receiving),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
+            ),
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          if (waiting)
-            const LinearProgressIndicator(minHeight: 6)
-          else ...[
-            LinearProgressIndicator(value: ratio),
-            const SizedBox(height: 8),
-            Text('${(ratio * 100).toStringAsFixed(0)}%  ·  ${_formatSize(_sent)} / ${_formatSize(_total)}'),
-            const SizedBox(height: 8),
-            Text(_currentFile, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+
+          // 统计：百分比 + 已传/总量（传输中才显示）
+          if (!waiting && !_done) ...[
+            Text(
+              '${(ratio * 100).toStringAsFixed(0)}%  ·  ${_formatSize(_sent)} / ${_formatSize(_total)}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Text(
+                _currentFile,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurface.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
           ],
+
+          // 完成态：返回按钮
           if (_done) ...[
             const SizedBox(height: 16),
-            const Icon(Broken.tick_circle, color: Colors.green, size: 40),
-            Text(L10n.of(context).quick_transfer_complete),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _reset,
-              icon: const Icon(Broken.arrow_left_2),
-              label: Text(L10n.of(context).quick_transfer_back),
+            SizedBox(
+              width: 100,
+              height: 36,
+              child: FilledButton(
+                onPressed: _reset,
+                style: FilledButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+                child: Text(
+                  L10n.of(context).quick_transfer_back,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
             ),
           ],
         ],
