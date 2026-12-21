@@ -5115,16 +5115,19 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 底层：无封面时的占位背景 + 音乐图标（与改动前一致）
+          // 底层：无封面时的占位背景 + 音乐图标。
+          // 瓦片为 4:3 横向（高度较小），图标必须放在上半部，
+          // 否则会与底部「格式 / 文件名 / 艺术家」文字区垂直重叠。
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Center(
+            child: Align(
+              alignment: const Alignment(0, -0.4),
               child: Icon(
                 Broken.music,
-                size: 32,
+                size: 28,
                 color: theme.colorScheme.primary,
               ),
             ),
@@ -5179,7 +5182,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     title,
                     maxLines: 1,
@@ -5190,7 +5193,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     artist,
                     maxLines: 1,
