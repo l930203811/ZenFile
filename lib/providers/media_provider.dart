@@ -210,8 +210,21 @@ Map<String, List<String>> _groupPathsByParentDir(List<String> paths) {
   return map;
 }
 
+/// 媒体路径归一化（主线程与 isolate 共用，保证黑名单命中一致）。
+/// 浏览页删除常用的 `/sdcard/...` 与 MediaStore 返回的
+/// `/storage/emulated/0/...` 是同一文件，不归一会让删除黑名单失效，
+/// 刷新时又把同一个音频从系统索引里带回来（用户反馈「删了仍显示」）。
+String _canonicalizeMediaPath(String path) {
+  var p = path.replaceAll('\\', '/').replaceAll(RegExp(r'/+'), '/');
+  if (p.startsWith('file://')) p = p.substring(7);
+  if (p.startsWith('/sdcard/')) {
+    p = '/storage/emulated/0/${p.substring(8)}';
+  }
+  return p;
+}
+
 String _normalizeMediaPathIsolate(String path) =>
-    path.replaceAll(RegExp(r'/+'), '/');
+    _canonicalizeMediaPath(path);
 
 /// 在 isolate 内对一组路径求字节总和（供媒体分类大小统计，
 /// 系统索引无文件大小属性，stat 放后台 isolate 避免阻塞 UI）。
@@ -4021,6 +4034,11 @@ class MediaProvider extends ChangeNotifier {
       // 强制刷新：等待非媒体重扫真正完成后再翻 _isLoading=false（刷新按钮恢复可点）。
       if (pendingForceScan != null) {
         await pendingForceScan;
+        // 全量递归扫描会把文件系统发现的媒体按路径并回 _audios；若系统索引
+        // 仍返回已删除的陈旧条目，或补充媒体集里还留着幽灵路径，这一次并集
+        // 会把它们重新带回列表（用户反馈「手动刷新仍显示已删音频」）。
+        // 扫描完成后再做一次存在性裁剪，确保刷新结束时列表就是干净的。
+        await SlowOp.run('启动加载.刷新后二次裁剪', pruneDeletedMedia);
       }
 
       PreferencesService.saveCategoryCount('图片', images.length);
@@ -5100,9 +5118,8 @@ class MediaProvider extends ChangeNotifier {
     return p.isWithin(customPath, filePath);
   }
 
-  /// 归一化路径用于去重比较（合并连续斜杠）。
-  String _normalizeMediaPath(String path) =>
-      path.replaceAll(RegExp(r'/+'), '/');
+  /// 归一化路径用于去重与删除黑名单比较（与 isolate 版共用同一套规则）。
+  String _normalizeMediaPath(String path) => _canonicalizeMediaPath(path);
 
   /// 自定义分类路径扫描。
   ///
@@ -5884,11 +5901,12 @@ class MediaProvider extends ChangeNotifier {
     if (paths.isEmpty) return;
     final set = paths.where((p) => p.isNotEmpty).toSet();
     if (set.isEmpty) return;
+    final normalizedSet = set.map(_normalizeMediaPath).toSet();
     // 记录删除路径：MediaStore / 系统索引滞后时，后续刷新会把已删除条目重新带回
     // （音频尤其明显——querySongs 会短暂仍返回已删文件），故在这里登记黑名单，
     // 之后所有音频合并/恢复点都过滤它，保证「删掉就是删掉了」。
-    for (final pth in set) {
-      _deletedMediaPaths.add(_normalizeMediaPath(pth));
+    for (final pth in normalizedSet) {
+      _deletedMediaPaths.add(pth);
     }
     while (_deletedMediaPaths.length > _kDeletedMediaPathsCap) {
       _deletedMediaPaths.remove(_deletedMediaPaths.first);
@@ -5902,18 +5920,20 @@ class MediaProvider extends ChangeNotifier {
         _archives.length +
         _downloads.length +
         _apks.length;
-    _images.removeWhere((e) => set.contains(e.path));
-    _videos.removeWhere((e) => set.contains(e.path));
-    _screenshots.removeWhere((e) => set.contains(e.path));
-    _customImages.removeWhere((e) => set.contains(e.path));
-    _customVideos.removeWhere((e) => set.contains(e.path));
-    _customScreenshots.removeWhere((e) => set.contains(e.path));
-    _audios.removeWhere((e) => set.contains(e.data));
+    bool wasDeleted(String p) =>
+        normalizedSet.contains(_normalizeMediaPath(p));
+    _images.removeWhere((e) => wasDeleted(e.path));
+    _videos.removeWhere((e) => wasDeleted(e.path));
+    _screenshots.removeWhere((e) => wasDeleted(e.path));
+    _customImages.removeWhere((e) => wasDeleted(e.path));
+    _customVideos.removeWhere((e) => wasDeleted(e.path));
+    _customScreenshots.removeWhere((e) => wasDeleted(e.path));
+    _audios.removeWhere((e) => wasDeleted(e.data));
     _audioFolders = _groupAudiosByParentDir(audios);
-    _documents.removeWhere((e) => set.contains(e.path));
-    _archives.removeWhere((e) => set.contains(e.path));
-    _downloads.removeWhere((e) => set.contains(e.path));
-    _apks.removeWhere((e) => set.contains(e.path));
+    _documents.removeWhere((e) => wasDeleted(e.path));
+    _archives.removeWhere((e) => wasDeleted(e.path));
+    _downloads.removeWhere((e) => wasDeleted(e.path));
+    _apks.removeWhere((e) => wasDeleted(e.path));
     final after =
         _images.length +
         _videos.length +

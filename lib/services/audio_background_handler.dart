@@ -323,6 +323,12 @@ class ZenFileAudioHandler extends BaseAudioHandler
   /// 将当前 MediaItem 持久化为 lastPlayedAudio，确保后台切歌或界面销毁后仍能恢复
   /// （不受「记住播放位置」影响：顶部卡片要显示最后播放的文件）
   void _persistCurrentMediaItem() {
+    // 视频后台播放复用本 handler 的 mediaItem / 通知栏，但绝不能写进
+    // lastPlayedAudio：视频页异步补封面时会调 updateCurrentItem()，
+    // 曾无条件走到这里把视频路径写成「上次播放音频」，导致音频分类页
+    // 顶部卡片显示视频文件（用户反馈 2026-12-21）。
+    // attach(persistAsAudio: false) 虽已守住入口，这里再统一兜底所有调用点。
+    if (videoSession) return;
     final item = mediaItem.value;
     if (item != null && item.id.isNotEmpty) {
       PreferencesService.saveLastPlayedAudio(

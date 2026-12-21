@@ -655,7 +655,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
   }
 
   Future<void> _createNewFile() async {
-    final currentDir = p.dirname(_currentFilePath);
+    // 空编辑器（工具箱入口）的 _currentFilePath 为空，p.dirname('') 会得到 '.'，
+    // 拼出的相对路径在 Android 上不可写 → 抛异常 → 旧代码弹英文 'Error: ...'。
+    // 统一用应用根目录作为新建位置（与「另存为」的默认目录一致）。
+    final currentDir = _currentFilePath.isEmpty
+        ? context.read<FileManagerProvider>().rootPath
+        : p.dirname(_currentFilePath);
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final newPath = p.join(currentDir, 'untitled_$timestamp.txt');
 
@@ -686,7 +691,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L10n.of(context).e9(e))),
+        );
       }
     }
   }
@@ -780,7 +787,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L10n.of(context).e9(e))),
+        );
       }
     }
   }
@@ -1155,7 +1164,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     final isHtml = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm');
     final isMd = lowerPath.endsWith('.md') || lowerPath.endsWith('.markdown');
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
@@ -1579,8 +1588,48 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
               ],
             ),
     );
+    // 输入内容后按系统返回键会直接 pop、内容无声丢失：拦截并弹确认框。
+    return PopScope(
+      canPop: !_isModified,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _showExitConfirmation();
+      },
+      child: scaffold,
+    );
   }
 
+  /// 未保存修改时按系统返回键的确认弹窗：保存 / 放弃 / 取消（全多语言）。
+  Future<void> _showExitConfirmation() async {
+    final l10n = L10n.of(context);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(l10n.editor_exit_confirm_title),
+        content: Text(l10n.editor_exit_confirm_message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(l10n.ui_cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop('discard'),
+            child: Text(l10n.editor_exit_discard),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop('save'),
+            child: Text(l10n.ui_save),
+          ),
+        ],
+      ),
+    );
+    if (action == 'save') {
+      await _saveFile();
+      if (mounted && !_isModified) Navigator.of(context).pop();
+    } else if (action == 'discard' && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
 
   Widget _buildTextField(ThemeData theme) {
     return Padding(

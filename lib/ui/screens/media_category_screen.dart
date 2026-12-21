@@ -6518,7 +6518,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   'title': activeItem.title,
                   'artist': activeItem.artist ?? '',
                 };
-              } else if (lastPlayed != null) {
+              } else if (lastPlayed != null &&
+                  FileUtils.isAudio(lastPlayed['path'] ?? '')) {
+                // 兜底：历史版本可能已把视频路径写进 lastPlayedAudio，
+                // 这里按扩展名挡掉，避免旧记录继续串显在音频卡片上。
                 info = lastPlayed;
               } else {
                 return const SizedBox.shrink();

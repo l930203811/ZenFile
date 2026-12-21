@@ -54,7 +54,13 @@ class AppTheme {
       var effectiveSeed = rawColor;
       var seedFlipped = false;
       if (!light && rawColor.computeLuminance() < 0.05) {
-        effectiveSeed = const Color(0xFFF2F2F2);
+        // 不能统一翻成固定白：那样所有近黑自选色（纯黑 / 深蓝 / 深红 …）
+        // 都得到同一个 primary，用户「切换主题色」看起来完全没反应。
+        // 改为保留色相 / 饱和度、只把亮度抬到可见区间：
+        // 纯黑（饱和度 0）→ 中性柔白，深蓝 → 浅蓝，深红 → 浅红，彼此可区分。
+        final hsl = HSLColor.fromColor(rawColor);
+        final lifted = (0.72 + hsl.lightness).clamp(0.0, 1.0).toDouble();
+        effectiveSeed = hsl.withLightness(lifted).toColor();
         seedFlipped = true;
       }
       final baseScheme = ColorScheme.fromSeed(

@@ -2122,6 +2122,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       FileManagerProvider,
       ({
         String accent,
+        int seedValue,
         String font,
         bool systemFontReady,
         bool cjkFallbackReady,
@@ -2132,6 +2133,10 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     >(
       selector: (_, fm) => (
         accent: fm.accentColorOption,
+        // 自定义主题色再次取色时 accent 仍是 'custom'，仅 notifyListeners()
+        // 不会让 Selector 重建（选中字段全相等）⇒ 主题缓存键不变 ⇒ 切换主题色
+        // 不生效，必须切一次 AMOLED 才刷新。把种子色值本身纳入选中字段。
+        seedValue: PreferencesService.getSeedColor(fm.accentColorOption).value,
         font: fm.fontFamilyOption,
         systemFontReady: fm.systemFontReady,
         cjkFallbackReady: fm.cjkFallbackReady,
@@ -2141,9 +2146,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       ),
       builder: (context, sel, _) {
         final currentAccentOption = sel.accent;
-        final baseSeedColor = PreferencesService.getSeedColor(
-          currentAccentOption,
-        );
+        final baseSeedColor = Color(sel.seedValue);
 
         return DynamicColorBuilder(
           builder: (mui.ColorScheme? dynamicLight, mui.ColorScheme? dynamicDark) {
