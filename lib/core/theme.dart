@@ -47,14 +47,25 @@ class AppTheme {
     if (customScheme != null) {
       colorScheme = customScheme.copyWith(brightness: brightness);
     } else {
+      // issue #126：用户自选近黑主题色（custom 取纯黑 / 深灰，亮度 < 0.05）
+      // 会被 primary 原样沿用 —— 深色 / AMOLED 模式下图标、高亮全部「黑对黑」
+      // 看不见（浅色模式黑对白正常）。深色模式下把近黑种子色自动翻转为柔白，
+      // onPrimary 同步反黑保证按钮文字可读；浅色模式不动。
+      var effectiveSeed = rawColor;
+      var seedFlipped = false;
+      if (!light && rawColor.computeLuminance() < 0.05) {
+        effectiveSeed = const Color(0xFFF2F2F2);
+        seedFlipped = true;
+      }
       final baseScheme = ColorScheme.fromSeed(
-        seedColor: rawColor,
+        seedColor: effectiveSeed,
         brightness: brightness,
         contrastLevel: 0.05,
         dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
       );
       colorScheme = baseScheme.copyWith(
-        primary: rawColor,
+        primary: effectiveSeed,
+        onPrimary: seedFlipped ? Colors.black : null,
       );
     }
 
