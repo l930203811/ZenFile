@@ -26,7 +26,9 @@ class BackgroundPlayPermission {
     androidShowNotificationBadge: true,
     androidStopForegroundOnPause: false,
     androidNotificationClickStartsActivity: false,
-    notificationColor: Color(0xFF6200EE),
+    // 与 main.dart 的 AudioServiceConfig 保持一致：深中性灰，避免无封面时
+    // 国产 ROM 把媒体通知着色成白底白字。
+    notificationColor: Color(0xFF242424),
   );
 
   /// 申请通知权限（安卓 13+ 必填，否则系统直接拦掉媒体通知；低版本不会弹框）。

@@ -241,7 +241,11 @@ void main() {
             // fork 版 audio_service 在 androidNotificationClickStartsActivity: true 时
             // 会自动生成有效的 contentIntent，不会传入 null。
             androidNotificationClickStartsActivity: true,
-            notificationColor: Color(0xFF6200EE),
+            // ⚠️ 不能给亮色/高饱和色：部分国产 ROM 会把 MediaStyle 通知整张卡片
+            // 按 setColor 着色（无内嵌封面时没有封面主色可兜底），旧值 0xFF6200EE
+            // 被渲染成白/淡紫底 + 白字，深色模式下看不清。改用深中性灰，
+            // 有封面时系统仍取封面主色，行为不变。
+            notificationColor: Color(0xFF242424),
           ),
         );
         isAudioServiceInitialized = true;
@@ -2123,6 +2127,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       ({
         String accent,
         int seedValue,
+        int themeRevision,
         String font,
         bool systemFontReady,
         bool cjkFallbackReady,
@@ -2137,6 +2142,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
         // 不会让 Selector 重建（选中字段全相等）⇒ 主题缓存键不变 ⇒ 切换主题色
         // 不生效，必须切一次 AMOLED 才刷新。把种子色值本身纳入选中字段。
         seedValue: PreferencesService.getSeedColor(fm.accentColorOption).value,
+        themeRevision: fm.themeRevision,
         font: fm.fontFamilyOption,
         systemFontReady: fm.systemFontReady,
         cjkFallbackReady: fm.cjkFallbackReady,
@@ -2165,7 +2171,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
             // ==/hashCode（逐字段比较），同样的动态取色算出来的 hashCode 相同，
             // 不会每次都判为「变了」。
             final themeKey =
-                '${sel.font}|${sel.systemFontReady}|${sel.cjkFallbackReady}|${sel.amoled}|${baseSeedColor.toString()}'
+                '${sel.accent}|${sel.themeRevision}|${sel.font}|${sel.systemFontReady}|${sel.cjkFallbackReady}|${sel.amoled}|${baseSeedColor.toString()}'
                 '|${activeLightScheme?.hashCode ?? -1}'
                 '|${activeDarkScheme?.hashCode ?? -1}';
             if (_themeCacheKey != themeKey) {

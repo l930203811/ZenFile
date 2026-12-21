@@ -813,10 +813,20 @@ class FileManagerProvider extends ChangeNotifier {
   String _accentColorOption = 'blue';
   String get accentColorOption => _accentColorOption;
 
+  /// 主题重建版本号：主题色变更时自增，供 main.dart 的主题缓存键使用。
+  /// 只靠种子色值在个别 ROM / 自定义取色路径上可能出现「值没变但主题没刷新」，
+  /// 显式版本号保证任何一次主题色提交都会让缓存键变化。
+  int themeRevision = 0;
+
+  void bumpThemeRevision() {
+    themeRevision++;
+  }
+
   void setAccentColorOption(String val) {
     if (_accentColorOption == val) return;
     _accentColorOption = val;
     PreferencesService.saveAccentColor(val);
+    bumpThemeRevision();
     notifyListeners();
   }
 

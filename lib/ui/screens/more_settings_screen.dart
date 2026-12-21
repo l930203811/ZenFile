@@ -3912,6 +3912,9 @@ void _showCustomColorPickerDialog(
                         if (fileManager.accentColorOption != 'custom') {
                           fileManager.setAccentColorOption('custom');
                         } else {
+                          // 自定义色已选中时仅 notifyListeners：Selector 依赖的
+                          // 字段必须变化才会重建，这里显式自增主题版本号兜底。
+                          fileManager.bumpThemeRevision();
                           fileManager.notifyListeners();
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
