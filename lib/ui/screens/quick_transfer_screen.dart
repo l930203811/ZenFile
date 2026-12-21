@@ -88,6 +88,9 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
   int _sent = 0;
   int _total = 0;
   String _currentFile = '';
+  // 当前文件独立进度（内圈）：已传字节 / 当前文件总字节；_total 为整体（外圈）
+  int _currentFileBytes = 0;
+  int _currentFileTotal = 0;
   bool _done = false;
   String? _error;
   bool _permissionGranted = false;
@@ -652,21 +655,33 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
         onIncomingManifest: (manifest) async {
           if (mounted) {
             setState(() {
+              // 对称会话支持一次连接内多次互发：每轮新传输开始都必须清掉
+              // 上一轮的完成态与进度，否则会「一边显示传输完成一边跳进度」
+              // ——接收端上一轮 done 后 _done=true，新一轮 manifest 到来若不
+              // 重置，标题一直是完成态，而 onReceiveProgress 又刷新进度环。
               _isSender = false;
               _transferring = true;
               _waitingManifest = false;
               _error = null;
+              _done = false;
+              _sent = 0;
+              _total = 0;
+              _currentFile = '';
+              _currentFileBytes = 0;
+              _currentFileTotal = 0;
             });
           }
           return _askAccept(manifest);
         },
-        onReceiveProgress: (r, t, cur) {
+        onReceiveProgress: (r, t, cur, curBytes, curTotal) {
           if (mounted) {
             setState(() {
               _isSender = false;
               _sent = r;
               _total = t;
               _currentFile = cur;
+              _currentFileBytes = curBytes;
+              _currentFileTotal = curTotal;
             });
           }
         },
@@ -679,6 +694,8 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
             _sent = 0;
             _total = 0;
             _currentFile = '';
+            _currentFileBytes = 0;
+            _currentFileTotal = 0;
           });
           if (success) {
             final open = await _askOpenLocation();
@@ -748,6 +765,12 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
         _busy = false;
         _error = null;
         _done = false;
+        // 与接收侧对称：新一轮发送前清零进度，避免沿用上一轮的残留值
+        _sent = 0;
+        _total = 0;
+        _currentFile = '';
+        _currentFileBytes = 0;
+        _currentFileTotal = 0;
       });
     }
     try {
@@ -764,12 +787,14 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
       }
       await session.sendFiles(
         files: files,
-        onProgress: (s, t, cur) {
+        onProgress: (s, t, cur, curBytes, curTotal) {
           if (mounted) {
             setState(() {
               _sent = s;
               _total = t;
               _currentFile = cur;
+              _currentFileBytes = curBytes;
+              _currentFileTotal = curTotal;
               _isSender = true;
             });
           }
@@ -845,6 +870,8 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
       _sent = 0;
       _total = 0;
       _currentFile = '';
+      _currentFileBytes = 0;
+      _currentFileTotal = 0;
       _selectedPaths = [];
       _connectingPeer = null;
       _goIp = null;
@@ -1568,6 +1595,13 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
 
   Widget _buildProgress(BuildContext context) {
     final ratio = _total > 0 ? _sent / _total : 0.0;
+    // 内圈=当前文件进度，外圈=整体进度（与复制/剪切一致）：
+    // 当前文件进度不再复用整体 ratio，而是用传输会话回调带出的
+    // 「当前文件已传字节 / 当前文件总字节」独立计算，切到下一个文件时
+    // 自然归零重新推进。
+    final fileRatio = _currentFileTotal > 0
+        ? (_currentFileBytes / _currentFileTotal).clamp(0.0, 1.0)
+        : 0.0;
     // 接收方已连接但尚未收到发送方的文件清单：显示「已连接」+ 等待发送
     // 提示（不定进度环）。文案必须与「等待对方点击连接」的等待页明确
     // 区分开，否则用户会误以为握手还没完成。
@@ -1576,13 +1610,13 @@ class _QuickTransferScreenState extends State<QuickTransferScreen>
     final colorScheme = theme.colorScheme;
 
     // 与复制/剪切等进度弹窗统一：复用 ProgressRingShell 双环进度样式。
-    // 快传只有字节级整体进度，没有「当前文件」的独立百分比，故内圈传 ratio
-    // 与外圈同步（与复制/剪切单文件场景一致）；等待清单阶段用不定进度环。
+    // 外圈=整体字节进度（ratio），内圈=当前文件进度（fileRatio），语义与
+    // 复制/剪切的「整体 / 当前文件」双环完全一致；等待清单阶段用不定进度环。
     // 快传是独立页面无「后台/取消」按钮，仅保留方向图标、标题、统计与返回。
     return Center(
       child: ProgressRingShell(
         overall: ratio,
-        inner: waiting ? null : ratio,
+        inner: waiting ? null : fileRatio,
         indeterminate: waiting,
         children: [
           // 顶部方向图标：等待清单时绿勾（连接已建立，等的是文件），

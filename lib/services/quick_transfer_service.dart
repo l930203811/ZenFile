@@ -564,7 +564,13 @@ class TransferSession {
   final QuickTransferService service;
   final String saveDir;
   final Future<bool> Function(Manifest) onIncomingManifest;
-  final void Function(int received, int total, String currentFile) onReceiveProgress;
+  final void Function(
+    int received,
+    int total,
+    String currentFile,
+    int currentFileBytes,
+    int currentFileTotal,
+  ) onReceiveProgress;
   final void Function(String relativePath) onFileSaved;
   final Future<bool> Function() shouldCancel;
   final void Function(dynamic error) onError;
@@ -649,6 +655,7 @@ class TransferSession {
       int received = 0;
       String? currentFile;
       int currentRemaining = 0;
+      int currentFileTotal = 0; // 当前文件总字节（file_start 的 size），用于内圈进度
       int lastEmitAt = 0;
       String lastEmitFile = '';
 
@@ -665,6 +672,7 @@ class TransferSession {
           case 'file_start':
             currentFile = map['relativePath'] as String;
             currentRemaining = map['size'] as int;
+            currentFileTotal = currentRemaining;
             // 打开输出文件（覆盖写；append 在重传/残留半成品场景会叠加旧数据）
             await sink?.flush();
             await sink?.close();
@@ -681,6 +689,7 @@ class TransferSession {
             onFileSaved(map['relativePath'] as String);
             currentFile = null;
             currentRemaining = 0;
+            currentFileTotal = 0;
             break;
           case 'done':
             await sink?.flush();
@@ -719,7 +728,15 @@ class TransferSession {
               now - lastEmitAt >= 100) {
             lastEmitAt = now;
             lastEmitFile = currentFile;
-            onReceiveProgress(received, totalBytes, currentFile);
+            // 内圈当前文件进度 = (文件总字节 - 剩余字节) / 文件总字节
+            final currentFileBytes = currentFileTotal - currentRemaining;
+            onReceiveProgress(
+              received,
+              totalBytes,
+              currentFile,
+              currentFileBytes,
+              currentFileTotal,
+            );
           }
         }
       }
@@ -740,7 +757,13 @@ class TransferSession {
   /// 写 done → 等 receive_ack。响应通过 [_pending] 由接收循环转交。
   Future<void> sendFiles({
     required List<FileEntry> files,
-    required void Function(int sent, int total, String currentFile) onProgress,
+    required void Function(
+      int sent,
+      int total,
+      String currentFile,
+      int currentFileBytes,
+      int currentFileTotal,
+    ) onProgress,
   }) async {
     if (_transferring) throw Exception('传输进行中，请稍后再发');
     _transferring = true;
@@ -801,7 +824,8 @@ class TransferSession {
               now - lastEmitAt >= 100) {
             lastEmitAt = now;
             lastEmitFile = f.relativePath;
-            onProgress(displaySent, totalBytes, f.relativePath);
+            // 内圈当前文件进度 = 当前文件已发送字节 / 当前文件总字节
+            onProgress(displaySent, totalBytes, f.relativePath, offset, f.size);
           }
           if (offset % (QuickTransferService.chunkSize * 16) == 0) {
             await Future.delayed(Duration.zero);
@@ -821,7 +845,7 @@ class TransferSession {
       _pending = Completer<Map<String, dynamic>?>();
       final ack = await _pending!.future;
       if (ack != null && ack['type'] == 'receive_ack') {
-        onProgress(totalBytes, totalBytes, '');
+        onProgress(totalBytes, totalBytes, '', totalBytes, totalBytes);
       }
     } finally {
       _transferring = false;
