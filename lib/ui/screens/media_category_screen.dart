@@ -5116,20 +5116,35 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         fit: StackFit.expand,
         children: [
           // 底层：无封面时的占位背景 + 音乐图标。
-          // 瓦片为 4:3 横向（高度较小），图标必须放在上半部，
-          // 否则会与底部「格式 / 文件名 / 艺术家」文字区垂直重叠。
+          // 瓦片为 4:3 横向（较矮），底部「格式 / 文件名 / 艺术家」三行文字
+          // 占用固定高度约 46px；用 LayoutBuilder 把图标严格限制在文字区之上
+          // 的封面区内居中，避免按百分比定位时图标底边压到格式标签造成重叠。
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Align(
-              alignment: const Alignment(0, -0.4),
-              child: Icon(
-                Broken.music,
-                size: 28,
-                color: theme.colorScheme.primary,
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // padding 6 + 格式9 + 间距3 + 标题11 + 间距3 + 艺术家10 ≈ 46
+                const textZoneHeight = 46.0;
+                final artHeight = (constraints.maxHeight - textZoneHeight)
+                    .clamp(0.0, double.infinity)
+                    .toDouble();
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: artHeight,
+                    child: Center(
+                      child: Icon(
+                        Broken.music,
+                        size: 28,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           // 封面铺满整张卡片（与图片/视频网格同款布局，细长瓦片下不会溢出），
