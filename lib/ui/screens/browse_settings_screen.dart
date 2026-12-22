@@ -13,9 +13,9 @@ import '../widgets/circled_back_button.dart';
 // 原样迁移，仅改为公开顶层函数 —— 读写仍是同一份 FileManagerProvider 状态）
 // ----------------------------------------------------
 
-// （v2.3：原「手风琴折叠分组」组件 CollapsibleSection 已删除 —— 「通用设置」
-// 与「浏览页设置」的分组入口改为 SettingsGroupEntryCard 卡片 + 全屏子页面，
-// 见 more_settings_screen.dart。）
+// （历史：原「手风琴折叠分组」CollapsibleSection → v2.3 改为分组入口卡片 +
+// 全屏子页 → 现「浏览页设置」已彻底去分组，所有设置项平铺为单一页面；
+// 「通用设置」仍沿用分组入口卡片，见 more_settings_screen.dart。）
 
 /// 「三点禁用尾部信息」当前选项的文案。
 String getTrailingInfoTypeLabel(BuildContext context, String option) {
@@ -323,18 +323,18 @@ void toggleMultiTabsWithScope(BuildContext context, FileManagerProvider fileMana
   );
 }
 
-/// 「浏览页设置」子页面（v2.3 重组）：改为「入口列表」—— 两个分组入口卡片，
-/// 点击经 MaterialPageRoute 进入对应全屏子页面（不再使用手风琴折叠）。
+/// 「浏览页设置」页面：所有设置项平铺在单一页面，不再分组、不再有子页面。
 ///
-/// 分组内容拆为两个子页：文件浏览器与导航 / 列表与布局样式（见下方
-/// _BrowserNavGroupScreen 等）。所有开关仍读写 [FileManagerProvider] 同一份
-/// 字段并落盘到 PreferencesService，prefs key 与读写语义不变。
-/// 原「时间与日期显示」按方案留在「通用设置」，此处不再重复。
+/// 所有开关仍读写 [FileManagerProvider] 同一份字段并落盘到 PreferencesService，
+/// prefs key 与读写语义不变。原「时间与日期显示」按方案留在「通用设置」，此处不重复。
 class BrowseSettingsScreen extends StatelessWidget {
   const BrowseSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fileManager = context.watch<FileManagerProvider>();
+
     // 「导航栏常驻其他页面」：开启时本页（全屏路由）也显示与首页同款的底部
     // 4-tab —— 点击经 HomeScreen.pendingTabSwitch 回首页并切换到对应 tab；
     // 开关关闭时原样返回本页，行为与接入前一致。
@@ -342,59 +342,6 @@ class BrowseSettingsScreen extends StatelessWidget {
       child: Scaffold(
       appBar: AppBar(
         title: Text(L10n.of(context).ui_settings_browse_page),
-        leading: const CircledBackButton(),
-      ),
-      body: SafeArea(
-        child: ListView(
-          physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.only(top: 16, left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16),
-          children: [
-            // ===== 文件浏览器与导航：入口卡片 → 全屏子页面 =====
-            SettingsGroupEntryCard(
-              icon: Broken.folder,
-              title: L10n.of(context).msg1cfeaace,
-              subtitle: L10n.of(context).ui_settings_browser_nav_desc,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const _BrowserNavGroupScreen()),
-              ),
-            ),
-            // ===== 列表与布局样式：入口卡片 → 全屏子页面 =====
-            SettingsGroupEntryCard(
-              icon: Broken.row_vertical,
-              title: L10n.of(context).ui_list_layout_style,
-              subtitle: L10n.of(context).ui_settings_list_layout_desc,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const _ListLayoutGroupScreen()),
-              ),
-            ),
-          ],
-        ),
-      ),
-      ),
-    );
-  }
-}
-
-/// 「文件浏览器与导航」全屏子页面（原手风琴组 0 内容原样迁入，共 10 项）。
-///
-/// 纯 UI 迁移：地址栏 / 悬浮添加按钮 / 远程云徽章 / 隐藏文件 / 自动打开新建
-/// 文件夹 / 文件夹高亮 / 多标签页 / 分屏 / 拖拽（及确认弹窗子项），
-/// 读写语义不变。
-class _BrowserNavGroupScreen extends StatelessWidget {
-  const _BrowserNavGroupScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fileManager = context.watch<FileManagerProvider>();
-
-    // 「导航栏常驻其他页面」接入（详见 BrowseSettingsScreen 同款包装）。
-    return PersistentNavBarScope(
-      child: Scaffold(
-      appBar: AppBar(
-        title: Text(L10n.of(context).msg1cfeaace),
         leading: const CircledBackButton(),
       ),
       body: SafeArea(
@@ -564,38 +511,6 @@ class _BrowserNavGroupScreen extends StatelessWidget {
                   onTap: () => fileManager.toggleShowDragDropDialog(),
                 ),
               ),
-          ],
-        ),
-      ),
-      ),
-    );
-  }
-}
-
-/// 「列表与布局样式」全屏子页面（原手风琴组 1 内容原样迁入，共 6 项）。
-///
-/// 纯 UI 迁移：文件夹内文件数 / 文件夹内容数 / 文件夹大小 / 自适应多行名称 /
-/// 显示三点操作按钮（含显示模式弹窗）/ 三点禁用尾部信息，读写语义不变。
-class _ListLayoutGroupScreen extends StatelessWidget {
-  const _ListLayoutGroupScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fileManager = context.watch<FileManagerProvider>();
-
-    // 「导航栏常驻其他页面」接入（详见 BrowseSettingsScreen 同款包装）。
-    return PersistentNavBarScope(
-      child: Scaffold(
-      appBar: AppBar(
-        title: Text(L10n.of(context).ui_list_layout_style),
-        leading: const CircledBackButton(),
-      ),
-      body: SafeArea(
-        child: ListView(
-          physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.only(top: 16, left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16),
-          children: [
             SettingsTile(
               icon: Broken.folder_open,
               title: L10n.of(context).ui_show_folder_contents_count,
