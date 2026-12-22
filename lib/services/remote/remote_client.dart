@@ -99,6 +99,14 @@ abstract class RemoteClient {
   /// Used by RemoteStreamingService for progressive streaming support.
   Future<int> getFileSize(String remotePath);
 
+  // 逐连接单文件多线程分段下载开关（对齐 MT 管理器的「多线程传输」）。
+  // 默认 false；由 buildRemoteClient 从 NetworkConnectionModel.multiThreadTransfer
+  // 注入。各协议 downloadFile 依据此值决定是否走分段并行：
+  //   · SFTP/SMB：内建并行，关闭时退化为单连接；
+  //   · WebDAV/FTP：支持时分段并行，探测不支持 Range 自动回退；
+  //   · SAF：无分段能力，忽略此值。
+  bool multiThreadEnabled = false;
+
   // 取消令牌：设置为 true 时，进行中的 downloadFile/uploadFile 应尽快退出
   bool _cancelled = false;
   bool get isCancelled => _cancelled;
@@ -241,6 +249,86 @@ abstract class RemoteClient {
       stream: File(tmp).openRead(),
       tempFilePath: tmp,
     );
+  }
+
+  /// 单文件多线程分段下载（逐连接「多线程传输」开关的实现）。
+  ///
+  /// 把 [totalSize] 切成 [_segmentCount] 段，每段经 [downloadRange] 写入独立
+  /// 分片文件并**校验分片实际大小 == 请求长度**——若某段大小不符（服务端忽略
+  /// Range/REST 返回了整文件），立即抛异常让调用方回退单连接，绝不产出残缺文件。
+  /// 各段并行拉取，进度按已落盘字节汇总；全部成功后按顺序合并到 [localPath]。
+  ///
+  /// 返回 true 表示分段下载成功；调用方捕获到异常即回退原单连接 downloadFile。
+  static const int _segmentCount = 4;
+  static const int _minSizeForSegment = 8 * 1024 * 1024;
+
+  Future<bool> downloadFileSegmented(
+    String remotePath,
+    String localPath,
+    int totalSize,
+    Function(double progress) onProgress, {
+    String? tag,
+  }) async {
+    if (totalSize < _minSizeForSegment) {
+      throw Exception('file too small for segmented download');
+    }
+    final tmpDir = await Directory.systemTemp.createTemp('zenfile_seg_');
+    final partPaths = <String>[];
+    try {
+      final rawChunk = (totalSize / _segmentCount).ceil();
+      final ranges = <(int start, int len)>[];
+      for (int i = 0; i < _segmentCount; i++) {
+        final start = i * rawChunk;
+        if (start >= totalSize) break;
+        final len = (start + rawChunk <= totalSize) ? rawChunk : (totalSize - start);
+        ranges.add((start, len));
+      }
+
+      int doneBytes = 0;
+      Future<void> fetch(int idx, int start, int len) async {
+        final part = '${tmpDir.path}/part_$idx.bin';
+        partPaths.add(part);
+        await downloadRange(remotePath, part, start, len);
+        final actual = await File(part).length();
+        if (actual != len) {
+          // 服务端未按 Range 返回精确区间（如返回整文件/忽略 REST）→ 判定不支持
+          // 分段，抛异常让调用方整体回退单连接，避免合并出残缺文件。
+          throw Exception(
+            'segment $idx size mismatch: expected $len got $actual',
+          );
+        }
+        doneBytes += len;
+        onProgress((doneBytes / totalSize).clamp(0.0, 1.0));
+      }
+
+      await Future.wait([
+        for (int i = 0; i < ranges.length; i++)
+          fetch(i, ranges[i].$1, ranges[i].$2),
+      ]);
+
+      // 顺序合并各分片到目标文件。
+      final out = File(localPath);
+      if (out.existsSync()) out.deleteSync();
+      final sink = out.openWrite();
+      try {
+        for (final part in partPaths) {
+          await for (final chunk in File(part).openRead()) {
+            sink.add(chunk);
+          }
+          await sink.flush();
+        }
+      } finally {
+        await sink.close();
+      }
+      if (isCancelled) throw Exception('Cancelled');
+      onProgress(1.0);
+      return true;
+    } finally {
+      // 清理分片临时目录。
+      try {
+        tmpDir.deleteSync(recursive: true);
+      } catch (_) {}
+    }
   }
 }
 

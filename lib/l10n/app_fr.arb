@@ -7299,14 +7299,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Transfert séquentiel",
+  "transfer_mode_title": "Transfert simultané de fichiers",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "Une fois activé, les fichiers sont envoyés un par un et chacun est immédiatement enregistré sur le serveur ; en cas de coupure, les fichiers terminés sont conservés (idéal en données mobiles / tunnel VPN). Désactivé = envois simultanés pour une vitesse maximale",
+  "transfer_mode_desc": "Une fois activé, plusieurs fichiers sont envoyés simultanément pour une vitesse maximale ; une fois désactivé, ils sont envoyés un par un et chacun est immédiatement enregistré, afin que les fichiers terminés surviennent à une coupure (idéal en données mobiles / tunnel VPN)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Simultané",
+  "more_summary_none": "Aucun",
+  "multi_thread_title": "Transfert multi-thread",
+  "multi_thread_desc": "Divise un seul gros fichier en segments et le télécharge via des connexions parallèles ; plus rapide en cas de latence élevée ou de limitation par connexion. WebDAV/FTP reviennent à une seule connexion si le découpage n’est pas pris en charge.",
+  "multi_thread_short": "Multi-thread",
   "remote_download_progress": "Téléchargement vers le cache local",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

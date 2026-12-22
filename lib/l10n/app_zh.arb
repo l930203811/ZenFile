@@ -7555,14 +7555,19 @@
   "@dual_host_test_fallback": {
     "description": "issue 83 dual route test: dual_host_test_fallback"
   },
-  "transfer_mode_title": "单文件顺序传输",
+  "transfer_mode_title": "多文件并发传输",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快",
+  "transfer_mode_desc": "开启后多个文件并发上传，峰值速度更快；关闭则逐个顺序上传、每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "并发传输",
+  "more_summary_none": "无",
+  "multi_thread_title": "多线程传输",
+  "multi_thread_desc": "单个大文件切成多段、多连接并行下载，高延迟或服务端单连接限速时更快；WebDAV/FTP 若不支持分段会自动回退单连接",
+  "multi_thread_short": "多线程",
   "remote_download_progress": "正在下载到本地缓存",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

@@ -7073,11 +7073,27 @@ class L10nJa extends L10n {
   String get dual_host_test_fallback => '代替回線';
 
   @override
-  String get transfer_mode_title => '逐次転送（1ファイルずつ）';
+  String get transfer_mode_title => '並行ファイル転送';
 
   @override
   String get transfer_mode_desc =>
-      '有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します';
+      '有効にすると複数のファイルを並行転送し最大速度を発揮します。無効時は1つずつ順番に転送し、完了したものから即座にサーバーへ保存するため、回線が途切れても完了済みファイルは失われません（モバイル回線 / VPN トンネルに最適）';
+
+  @override
+  String get more_transfer_short => '並行転送';
+
+  @override
+  String get more_summary_none => 'なし';
+
+  @override
+  String get multi_thread_title => 'マルチスレッド転送';
+
+  @override
+  String get multi_thread_desc =>
+      '大きな1ファイルを複数のセグメントに分割し、複数の接続で並列ダウンロードします。高遅延や接続単位の速度制限があるサーバーで高速化。WebDAV/FTPは分割非対応の場合は自動的に単一接続へ戻ります。';
+
+  @override
+  String get multi_thread_short => 'マルチスレッド';
 
   @override
   String get remote_download_progress => 'ローカルキャッシュへダウンロード中';

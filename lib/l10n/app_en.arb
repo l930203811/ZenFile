@@ -7361,14 +7361,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Sequential file transfer",
+  "transfer_mode_title": "Concurrent file transfer",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed",
+  "transfer_mode_desc": "When enabled, multiple files are uploaded concurrently for maximum speed; when disabled, files are uploaded one by one and each is committed to the server immediately, so finished files survive a dropped connection (great on mobile data / VPN tunnels)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Concurrent",
+  "more_summary_none": "None",
+  "multi_thread_title": "Multi-threaded Transfer",
+  "multi_thread_desc": "Split a single large file into segments and download them over parallel connections; faster on high latency or per-connection throttled servers. WebDAV/FTP fall back to single connection if segmented download is unsupported.",
+  "multi_thread_short": "Multi-thread",
   "remote_download_progress": "Downloading to local cache",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

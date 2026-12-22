@@ -40,6 +40,25 @@ class NetworkConnectionModel {
   final bool blockVideoThumbOnTunnel;
   final int routePingIntervalSec;
 
+  // ── 逐连接并发传输（替代原全局「单文件顺序传输」开关）──
+  // false（默认）= 单文件顺序上传/下载：每个文件传完立即落盘，弱网/VPN 稳定，
+  //               网络中断已完成文件不丢失（与旧版默认行为一致）；
+  // true        = 多文件并发上传：峰值速度优先，适合稳定网络。
+  // 仅对支持并发上传的协议（WebDAV/OpenList）真正生效；SFTP/FTP/SMB 等
+  // 单连接协议底层强制串行，此开关不改变其安全性。
+  final bool concurrentTransfer;
+
+  // ── 逐连接单文件多线程分段下载（对齐 MT 管理器的「多线程传输」）──
+  // false（默认）= 单连接流式下载；
+  // true         = 单文件切成多段、多连接并行下载（高 RTT / 服务端单连接限速
+  //                场景提速明显）。各协议能力不同：
+  //                · SFTP / SMB：原生已支持分段并行，关闭时退化为单连接；
+  //                · WebDAV / FTP：支持时走分段并行，探测到对端不支持 Range
+  //                  自动回退单连接；
+  //                · SAF：无分段能力，开关不适用。
+  // 迁移：旧连接（字段缺失）中 SFTP/SMB 原本无条件并行，读取时补 true 以免退化。
+  final bool multiThreadTransfer;
+
   NetworkConnectionModel({
     required this.id,
     required this.name,
@@ -65,6 +84,8 @@ class NetworkConnectionModel {
     this.showVpnIndicator = true,
     this.blockVideoThumbOnTunnel = true,
     this.routePingIntervalSec = 5,
+    this.concurrentTransfer = false,
+    this.multiThreadTransfer = false,
   });
 
   /// 是否配置了可用的 SOCKS5 代理（类型正确且主机/端口齐全）。
@@ -108,10 +129,18 @@ class NetworkConnectionModel {
         'showVpnIndicator': showVpnIndicator,
         'blockVideoThumbOnTunnel': blockVideoThumbOnTunnel,
         'routePingIntervalSec': routePingIntervalSec,
+        'concurrentTransfer': concurrentTransfer,
+        'multiThreadTransfer': multiThreadTransfer,
       };
 
-  factory NetworkConnectionModel.fromJson(Map<String, dynamic> json) =>
-      NetworkConnectionModel(
+  factory NetworkConnectionModel.fromJson(Map<String, dynamic> json) {
+    final rawType = (json['type'] as String?) ?? '';
+    final typeLower = rawType.toLowerCase();
+    // 旧连接没有 multiThreadTransfer 字段：SFTP/SMB 原本无条件并行，补 true
+    // 保持原行为；其余协议补 false（新功能默认关闭）。
+    final migratedMultiThread = (json['multiThreadTransfer'] as bool?) ??
+        (typeLower.contains('sftp') || typeLower.contains('smb'));
+    return NetworkConnectionModel(
         id: json['id'] as String,
         name: json['name'] as String,
         type: json['type'] as String,
@@ -136,5 +165,8 @@ class NetworkConnectionModel {
         showVpnIndicator: (json['showVpnIndicator'] as bool?) ?? true,
         blockVideoThumbOnTunnel: (json['blockVideoThumbOnTunnel'] as bool?) ?? true,
         routePingIntervalSec: (json['routePingIntervalSec'] as int?) ?? 5,
-      );
+        concurrentTransfer: (json['concurrentTransfer'] as bool?) ?? false,
+        multiThreadTransfer: migratedMultiThread,
+    );
+  }
 }

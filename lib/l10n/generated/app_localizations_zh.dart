@@ -6950,11 +6950,27 @@ class L10nZh extends L10n {
   String get dual_host_test_fallback => '备用线路';
 
   @override
-  String get transfer_mode_title => '单文件顺序传输';
+  String get transfer_mode_title => '多文件并发传输';
 
   @override
   String get transfer_mode_desc =>
-      '开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快';
+      '开启后多个文件并发上传，峰值速度更快；关闭则逐个顺序上传、每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）';
+
+  @override
+  String get more_transfer_short => '并发传输';
+
+  @override
+  String get more_summary_none => '无';
+
+  @override
+  String get multi_thread_title => '多线程传输';
+
+  @override
+  String get multi_thread_desc =>
+      '单个大文件切成多段、多连接并行下载，高延迟或服务端单连接限速时更快；WebDAV/FTP 若不支持分段会自动回退单连接';
+
+  @override
+  String get multi_thread_short => '多线程';
 
   @override
   String get remote_download_progress => '正在下载到本地缓存';
@@ -15944,11 +15960,27 @@ class L10nZhTw extends L10nZh {
   String get dual_host_test_fallback => '備用線路';
 
   @override
-  String get transfer_mode_title => '單檔案順序傳輸';
+  String get transfer_mode_title => '多檔案並行傳輸';
 
   @override
   String get transfer_mode_desc =>
-      '開啟後多個檔案逐個順序上傳，每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）；關閉為多檔案並行，峰值速度更快';
+      '開啟後多個檔案並行上傳，峰值速度更快；關閉則逐個順序上傳、每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）';
+
+  @override
+  String get more_transfer_short => '並行傳輸';
+
+  @override
+  String get more_summary_none => '無';
+
+  @override
+  String get multi_thread_title => '多執行緒傳輸';
+
+  @override
+  String get multi_thread_desc =>
+      '單一大檔案切成多段、多連線並行下載，高延遲或伺服器單連線限速時更快；WebDAV/FTP 若不支援分段會自動回退單連線';
+
+  @override
+  String get multi_thread_short => '多執行緒';
 
   @override
   String get remote_download_progress => '正在下載到本機快取';

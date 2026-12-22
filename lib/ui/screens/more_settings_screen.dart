@@ -263,10 +263,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       L10n.of(context).apk_open_mode_title,
       apkGroupTitle,
     );
-    final transferModeVis = _shouldShow(
-      L10n.of(context).transfer_mode_title,
-      L10n.of(context).transfer_mode_desc,
-    );
 
     final accentColorVis = _shouldShow(
       L10n.of(context).msg1b9633fe,
@@ -308,7 +304,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       keepApkVis,
       securityScanVis,
       apkOpenModeVis,
-      transferModeVis,
     ];
 
     // —— 分类页设置：主屏幕自定义 ——
@@ -972,33 +967,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                                           'chooser'
                                       ? 'builtin'
                                       : 'chooser',
-                                );
-                                setState(() {});
-                              },
-                            ),
-                          if (transferModeVis)
-                            SettingsTile(
-                              icon: Icons.swap_vert_rounded,
-                              title: L10n.of(context).transfer_mode_title,
-                              subtitle: L10n.of(context).transfer_mode_desc,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value:
-                                      PreferencesService.getTransferSequentialMode(),
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (val) {
-                                    PreferencesService.saveTransferSequentialMode(
-                                      val,
-                                    );
-                                    setState(() {});
-                                  },
-                                ),
-                              ),
-                              trailingInteractive: true,
-                              onTap: () {
-                                PreferencesService.saveTransferSequentialMode(
-                                  !PreferencesService.getTransferSequentialMode(),
                                 );
                                 setState(() {});
                               },
@@ -2175,33 +2143,6 @@ class _BehaviorGroupScreen extends StatelessWidget {
                   ),
                 ),
                 onTap: () => fileManager.toggleRememberLastFolder(),
-              ),
-              // —— 顺序传输（单文件稳定模式）：v3.8.8 新增，与主页搜索态共用词条 ——
-              // 子页是无状态 StatelessWidget，开关自刷新用 StatefulBuilder 局部重建。
-              StatefulBuilder(
-                builder: (ctx, setLocalState) => SettingsTile(
-                  icon: Icons.swap_vert_rounded,
-                  title: L10n.of(ctx).transfer_mode_title,
-                  subtitle: L10n.of(ctx).transfer_mode_desc,
-                  trailing: Transform.scale(
-                    scale: 0.85,
-                    child: Switch(
-                      value: PreferencesService.getTransferSequentialMode(),
-                      activeColor: theme.colorScheme.primary,
-                      onChanged: (val) {
-                        PreferencesService.saveTransferSequentialMode(val);
-                        setLocalState(() {});
-                      },
-                    ),
-                  ),
-                  trailingInteractive: true,
-                  onTap: () {
-                    PreferencesService.saveTransferSequentialMode(
-                      !PreferencesService.getTransferSequentialMode(),
-                    );
-                    setLocalState(() {});
-                  },
-                ),
               ),
             ],
           ),

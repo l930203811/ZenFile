@@ -7292,11 +7292,27 @@ class L10nEn extends L10n {
   String get dual_host_test_fallback => 'Fallback';
 
   @override
-  String get transfer_mode_title => 'Sequential file transfer';
+  String get transfer_mode_title => 'Concurrent file transfer';
 
   @override
   String get transfer_mode_desc =>
-      'When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed';
+      'When enabled, multiple files are uploaded concurrently for maximum speed; when disabled, files are uploaded one by one and each is committed to the server immediately, so finished files survive a dropped connection (great on mobile data / VPN tunnels)';
+
+  @override
+  String get more_transfer_short => 'Concurrent';
+
+  @override
+  String get more_summary_none => 'None';
+
+  @override
+  String get multi_thread_title => 'Multi-threaded Transfer';
+
+  @override
+  String get multi_thread_desc =>
+      'Split a single large file into segments and download them over parallel connections; faster on high latency or per-connection throttled servers. WebDAV/FTP fall back to single connection if segmented download is unsupported.';
+
+  @override
+  String get multi_thread_short => 'Multi-thread';
 
   @override
   String get remote_download_progress => 'Downloading to local cache';

@@ -55,10 +55,10 @@ class WebDavRemoteClient extends RemoteClient {
   ///   （302 重定向到网盘直链后，media_kit 无法正常播放：防盗链/有效期/Range 不支持等）
   bool _supportsDirectStreaming = true;
 
-  /// 当前正在进行的上传请求（PUT），用于在取消时立即中断底层 socket。
-  /// 若不中断，request.add 的数据会在后台继续发送，导致取消后仍传输十几秒，
-  /// 且挂起的连接会污染连接池，使后续 DELETE 复用坏连接而失败。
-  HttpClientRequest? _activeUploadRequest;
+  /// 当前正在进行的上传请求（PUT）集合，用于在取消时立即中断底层 socket。
+  /// 多文件并发上传时会有多个 PUT 在途，用集合而非单字段，cancel() 才能逐个
+  /// 精确 abort；单字段会互相覆盖，导致部分连接悬挂、取消不彻底。
+  final Set<HttpClientRequest> _activeUploadRequests = <HttpClientRequest>{};
 
   WebDavRemoteClient({
     required this.host,
@@ -230,15 +230,18 @@ class WebDavRemoteClient extends RemoteClient {
     // 立即中断正在进行的 PUT 请求：否则请求体仍会在后台发送，取消后上传仍持续
     // 十几秒；且挂起的连接会污染 HttpClient 连接池，导致后续 DELETE 复用该坏
     // 连接而失败（表现就是“残留的部分文件无法删除”）。
-    try {
-      _activeUploadRequest?.abort();
-    } catch (_) {}
+    // 逐个中断所有在途 PUT（并发上传时可能有多个），避免任何一个悬挂。
+    for (final req in List<HttpClientRequest>.from(_activeUploadRequests)) {
+      try {
+        req.abort();
+      } catch (_) {}
+    }
   }
 
   @override
   void resetCancel() {
     super.resetCancel();
-    _activeUploadRequest = null;
+    _activeUploadRequests.clear();
     try {
       _httpClient.close(force: true);
     } catch (_) {}
@@ -660,6 +663,30 @@ class WebDavRemoteClient extends RemoteClient {
     Function(double progress) onProgress, {
     int? expectedSize,
   }) async {
+    // 逐连接「多线程传输」：尝试单文件分段并行下载。getFileSize 走 PROPFIND
+    // （302 模式下由 OpenList 自身应答，可靠拿大小）。分片大小校验失败或任一
+    // 段异常时回退下面的单连接流式下载，绝不产出残缺文件。
+    if (multiThreadEnabled) {
+      try {
+        final segSize = expectedSize ?? await getFileSize(remotePath);
+        if (segSize > 0) {
+          final ok = await downloadFileSegmented(
+            remotePath,
+            localPath,
+            segSize,
+            onProgress,
+            tag: 'webdav',
+          );
+          if (ok) return;
+        }
+      } catch (e) {
+        // 用户取消导致的异常一律不回退，直接抛出，避免"点了取消后台仍续传"。
+        if (isCancelled) rethrow;
+        // 分段不可用（服务端忽略 Range / 302 直链不支持分段）→ 回退单连接。
+        WebdavDebugLog.log('[WebDAV] segmented download failed, fallback to single stream: $e');
+      }
+    }
+
     final response = await _followRedirectGet(
       _baseUrl + _encodeUrlPath(remotePath),
     );
@@ -864,7 +891,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
     final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
-    _activeUploadRequest = request;
+    _activeUploadRequests.add(request);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
       request.headers.set('Authorization', auth);
@@ -922,7 +949,16 @@ class WebDavRemoteClient extends RemoteClient {
         throw Exception('WebDAV upload error: ${response.statusCode}');
       }
       if (totalSize > 0) {
-        final remoteSize = await getFileSize(normalizedPath);
+        // OpenList 302 模式下 PUT 返回后服务端仍在异步转存到网盘，PROPFIND 查
+        // 大小偶发滞后（返回 0 或旧值）。短暂重试几次再判定，避免并发上传时
+        // 误判 size mismatch 而连累整批（用户反馈「传一半就取消」的根因之一）。
+        var remoteSize = await getFileSize(normalizedPath);
+        for (int attempt = 0;
+            attempt < 3 && remoteSize >= 0 && remoteSize != totalSize;
+            attempt++) {
+          await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+          remoteSize = await getFileSize(normalizedPath);
+        }
         WebdavDebugLog.log('[OP] PUT size check $normalizedPath: local=$totalSize, remote=$remoteSize');
         if (remoteSize >= 0 && remoteSize != totalSize) {
           unawaited(_cleanupAbortedUpload(normalizedPath));
@@ -945,7 +981,7 @@ class WebDavRemoteClient extends RemoteClient {
       rethrow;
     } finally {
       await raf.close();
-      _activeUploadRequest = null;
+      _activeUploadRequests.remove(request);
     }
   }
 

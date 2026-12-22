@@ -7296,14 +7296,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Sequenzielle Übertragung",
+  "transfer_mode_title": "Parallele Dateiübertragung",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "Bei Aktivierung werden Dateien nacheinander hochgeladen und jede sofort auf dem Server gespeichert. Bei einem Verbindungsabbruch bleiben bereits übertragene Dateien erhalten (ideal für mobile Daten / VPN-Tunnel). Bei Deaktivierung: parallele Übertragung für maximale Geschwindigkeit",
+  "transfer_mode_desc": "Bei Aktivierung werden mehrere Dateien parallel für maximale Geschwindigkeit hochgeladen; bei Deaktivierung nacheinander, wobei jede sofort gespeichert wird, sodass übertragene Dateien bei Verbindungsabbruch erhalten bleiben (ideal für mobile Daten / VPN-Tunnel)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Parallel",
+  "more_summary_none": "Keine",
+  "multi_thread_title": "Multi-Threaded Transfer",
+  "multi_thread_desc": "Eine große Datei in Segmente aufteilen und über parallele Verbindungen herunterladen; schneller bei hoher Latenz oder server­seitiger Drosselung pro Verbindung. WebDAV/FTP fallen auf eine Verbindung zurück, falls Segmentierung nicht unterstützt wird.",
+  "multi_thread_short": "Multi-Thread",
   "remote_download_progress": "Wird in lokalen Cache heruntergeladen",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

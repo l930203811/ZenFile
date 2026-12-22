@@ -594,6 +594,29 @@ class FtpRemoteClient extends RemoteClient {
     // 丢弃（_stale），若在此直接抛错，用户会看到「刚上传完就无法下载/播放」。
     // 真正依赖 `_ftpConnect` 的只有下面的 ftpconnect 兜底路径，检查放在那里。
 
+    // 逐连接「多线程传输」：尝试经 FTP REST 偏移的分段并行下载。拿大小失败或
+    // 服务端不支持 REST（分片大小校验失败）时回退下面的单连接 raw socket 下载。
+    if (multiThreadEnabled) {
+      try {
+        final segSize = expectedSize ?? await getFileSize(remotePath).timeout(
+              const Duration(seconds: 8),
+            );
+        if (segSize > 0) {
+          final ok = await downloadFileSegmented(
+            remotePath,
+            localPath,
+            segSize,
+            onProgress,
+            tag: 'ftp',
+          );
+          if (ok) return;
+        }
+      } catch (_) {
+        if (isCancelled) rethrow;
+        debugPrint('FTP segmented download failed, fallback to single connection');
+      }
+    }
+
     // Try raw socket download first — it writes data to disk with periodic
     // flushing, which is critical for the streaming proxy to read data
     // while the download is in progress. ftpconnect's downloadFile buffers

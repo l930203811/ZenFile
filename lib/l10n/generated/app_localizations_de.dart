@@ -7371,11 +7371,27 @@ class L10nDe extends L10n {
   String get dual_host_test_fallback => 'Fallback';
 
   @override
-  String get transfer_mode_title => 'Sequenzielle Übertragung';
+  String get transfer_mode_title => 'Parallele Dateiübertragung';
 
   @override
   String get transfer_mode_desc =>
-      'Bei Aktivierung werden Dateien nacheinander hochgeladen und jede sofort auf dem Server gespeichert. Bei einem Verbindungsabbruch bleiben bereits übertragene Dateien erhalten (ideal für mobile Daten / VPN-Tunnel). Bei Deaktivierung: parallele Übertragung für maximale Geschwindigkeit';
+      'Bei Aktivierung werden mehrere Dateien parallel für maximale Geschwindigkeit hochgeladen; bei Deaktivierung nacheinander, wobei jede sofort gespeichert wird, sodass übertragene Dateien bei Verbindungsabbruch erhalten bleiben (ideal für mobile Daten / VPN-Tunnel)';
+
+  @override
+  String get more_transfer_short => 'Parallel';
+
+  @override
+  String get more_summary_none => 'Keine';
+
+  @override
+  String get multi_thread_title => 'Multi-Threaded Transfer';
+
+  @override
+  String get multi_thread_desc =>
+      'Eine große Datei in Segmente aufteilen und über parallele Verbindungen herunterladen; schneller bei hoher Latenz oder server­seitiger Drosselung pro Verbindung. WebDAV/FTP fallen auf eine Verbindung zurück, falls Segmentierung nicht unterstützt wird.';
+
+  @override
+  String get multi_thread_short => 'Multi-Thread';
 
   @override
   String get remote_download_progress =>

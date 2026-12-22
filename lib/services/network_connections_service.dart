@@ -150,6 +150,8 @@ class NetworkConnectionsService {
       showRouteIndicator: conn.showRouteIndicator,
       showVpnIndicator: conn.showVpnIndicator,
       routePingIntervalSec: conn.routePingIntervalSec,
+      concurrentTransfer: conn.concurrentTransfer,
+      multiThreadTransfer: conn.multiThreadTransfer,
     );
   }
 
@@ -346,7 +348,14 @@ class NetworkConnectionsService {
   static void Function(NetworkConnectionModel conn)? onConnectionUpdated;
   static void Function()? onAbortedUploadCleaned;
 
+  /// 构建客户端并注入逐连接「多线程分段下载」开关（统一入口）。
   static RemoteClient buildRemoteClient(NetworkConnectionModel conn) {
+    final client = _buildRemoteClientRaw(conn);
+    client.multiThreadEnabled = conn.multiThreadTransfer;
+    return client;
+  }
+
+  static RemoteClient _buildRemoteClientRaw(NetworkConnectionModel conn) {
     if (conn.hasDualHost) {
       DualHostRouteTracker.seedConnectionIfAbsent(conn);
       conn = DualHostRouteTracker.latestConnectionFor(conn.id) ?? conn;
@@ -371,6 +380,7 @@ class NetworkConnectionsService {
         sshKeyPath: conn.sshKeyPath,
         sshKeyPassword: conn.sshKeyPassword,
         authMethod: conn.authMethod,
+        multiThreadTransfer: conn.multiThreadTransfer,
         proxyType: 'none',
       );
       final secondaryConn = NetworkConnectionModel(
@@ -386,6 +396,7 @@ class NetworkConnectionsService {
         sshKeyPath: conn.sshKeyPath,
         sshKeyPassword: conn.sshKeyPassword,
         authMethod: conn.authMethod,
+        multiThreadTransfer: conn.multiThreadTransfer,
         proxyType: conn.fallbackUseProxy ? conn.proxyType : 'none',
         proxyHost: conn.proxyHost,
         proxyPort: conn.proxyPort,

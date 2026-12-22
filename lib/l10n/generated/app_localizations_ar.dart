@@ -7276,11 +7276,27 @@ class L10nAr extends L10n {
   String get dual_host_test_fallback => 'احتياطي';
 
   @override
-  String get transfer_mode_title => 'نقل تسلسلي للملفات';
+  String get transfer_mode_title => 'نقل الملفات المتزامن';
 
   @override
   String get transfer_mode_desc =>
-      'عند التفعيل يتم رفع الملفات واحدا تلو الآخر ويُحفظ كل ملف على الخادم فور اكتماله؛ إذا انقطع الاتصال تبقى الملفات المكتملة محفوظة (مناسب للبيانات الخلوية / أنفاق VPN). عند الإيقاف: رفع متزامن لأقصى سرعة';
+      'عند التفعيل تُرفع عدة ملفات بشكل متزامن لأقصى سرعة؛ عند الإيقاف تُرفع الملفات واحدا تلو الآخر ويُحفظ كل ملف فور اكتماله، فتبقى الملفات المكتملة محفوظة عند انقطاع الاتصال (مناسب للبيانات الخلوية / أنفاق VPN)';
+
+  @override
+  String get more_transfer_short => 'متزامن';
+
+  @override
+  String get more_summary_none => 'لا شيء';
+
+  @override
+  String get multi_thread_title => 'نقل متعدد المسارات';
+
+  @override
+  String get multi_thread_desc =>
+      'يقسّم ملفًا كبيرًا واحدًا إلى مقاطع وينزّلها عبر اتصالات متوازية؛ أسرع مع زمن الوصول العالي أو تحديد السرعة لكل اتصال. يعود WebDAV/FTP إلى اتصال واحد تلقائيًا إذا لم يدعم التقسيم.';
+
+  @override
+  String get multi_thread_short => 'متعدد المسارات';
 
   @override
   String get remote_download_progress =>

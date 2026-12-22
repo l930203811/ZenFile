@@ -2512,7 +2512,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                             val sessionId = call.argument<String>("sessionId") ?: ""
                             val remotePath = call.argument<String>("remotePath") ?: ""
                             val localPath = call.argument<String>("localPath") ?: ""
-                            val res = smb.downloadFile(sessionId, remotePath, localPath)
+                            val pipelined = call.argument<Boolean>("pipelined") ?: true
+                            val res = smb.downloadFile(sessionId, remotePath, localPath, pipelined)
                             runOnUiThread { result.success(res) }
                         }
                         "downloadRange" -> {

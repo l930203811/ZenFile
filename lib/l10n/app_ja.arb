@@ -7303,14 +7303,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "逐次転送（1ファイルずつ）",
+  "transfer_mode_title": "並行ファイル転送",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します",
+  "transfer_mode_desc": "有効にすると複数のファイルを並行転送し最大速度を発揮します。無効時は1つずつ順番に転送し、完了したものから即座にサーバーへ保存するため、回線が途切れても完了済みファイルは失われません（モバイル回線 / VPN トンネルに最適）",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "並行転送",
+  "more_summary_none": "なし",
+  "multi_thread_title": "マルチスレッド転送",
+  "multi_thread_desc": "大きな1ファイルを複数のセグメントに分割し、複数の接続で並列ダウンロードします。高遅延や接続単位の速度制限があるサーバーで高速化。WebDAV/FTPは分割非対応の場合は自動的に単一接続へ戻ります。",
+  "multi_thread_short": "マルチスレッド",
   "remote_download_progress": "ローカルキャッシュへダウンロード中",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

@@ -7299,14 +7299,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "نقل تسلسلي للملفات",
+  "transfer_mode_title": "نقل الملفات المتزامن",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "عند التفعيل يتم رفع الملفات واحدا تلو الآخر ويُحفظ كل ملف على الخادم فور اكتماله؛ إذا انقطع الاتصال تبقى الملفات المكتملة محفوظة (مناسب للبيانات الخلوية / أنفاق VPN). عند الإيقاف: رفع متزامن لأقصى سرعة",
+  "transfer_mode_desc": "عند التفعيل تُرفع عدة ملفات بشكل متزامن لأقصى سرعة؛ عند الإيقاف تُرفع الملفات واحدا تلو الآخر ويُحفظ كل ملف فور اكتماله، فتبقى الملفات المكتملة محفوظة عند انقطاع الاتصال (مناسب للبيانات الخلوية / أنفاق VPN)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "متزامن",
+  "more_summary_none": "لا شيء",
+  "multi_thread_title": "نقل متعدد المسارات",
+  "multi_thread_desc": "يقسّم ملفًا كبيرًا واحدًا إلى مقاطع وينزّلها عبر اتصالات متوازية؛ أسرع مع زمن الوصول العالي أو تحديد السرعة لكل اتصال. يعود WebDAV/FTP إلى اتصال واحد تلقائيًا إذا لم يدعم التقسيم.",
+  "multi_thread_short": "متعدد المسارات",
   "remote_download_progress": "جارٍ التنزيل إلى ذاكرة التخزين المؤقت المحلية",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

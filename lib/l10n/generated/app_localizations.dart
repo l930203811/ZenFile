@@ -13024,14 +13024,44 @@ abstract class L10n {
   /// issue 83 feedback: transfer_mode_title
   ///
   /// In zh, this message translates to:
-  /// **'单文件顺序传输'**
+  /// **'多文件并发传输'**
   String get transfer_mode_title;
 
   /// issue 83 feedback: transfer_mode_desc
   ///
   /// In zh, this message translates to:
-  /// **'开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快'**
+  /// **'开启后多个文件并发上传，峰值速度更快；关闭则逐个顺序上传、每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）'**
   String get transfer_mode_desc;
+
+  /// No description provided for @more_transfer_short.
+  ///
+  /// In zh, this message translates to:
+  /// **'并发传输'**
+  String get more_transfer_short;
+
+  /// No description provided for @more_summary_none.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get more_summary_none;
+
+  /// No description provided for @multi_thread_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'多线程传输'**
+  String get multi_thread_title;
+
+  /// No description provided for @multi_thread_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'单个大文件切成多段、多连接并行下载，高延迟或服务端单连接限速时更快；WebDAV/FTP 若不支持分段会自动回退单连接'**
+  String get multi_thread_desc;
+
+  /// No description provided for @multi_thread_short.
+  ///
+  /// In zh, this message translates to:
+  /// **'多线程'**
+  String get multi_thread_short;
 
   /// issue 83 feedback: remote_download_progress
   ///

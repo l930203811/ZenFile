@@ -7394,11 +7394,27 @@ class L10nEs extends L10n {
   String get dual_host_test_fallback => 'Alternativa';
 
   @override
-  String get transfer_mode_title => 'Transferencia secuencial';
+  String get transfer_mode_title => 'Transferencia concurrente de archivos';
 
   @override
   String get transfer_mode_desc =>
-      'Al activarlo, los archivos se suben uno a uno y cada uno se guarda en el servidor de inmediato; si se corta la conexión, los archivos completados no se pierden (ideal para datos móviles / túneles VPN). Desactivado = subidas concurrentes para máxima velocidad';
+      'Al activarlo, varios archivos se suben concurrentemente para máxima velocidad; al desactivarlo, se suben uno a uno y cada uno se guarda de inmediato, por lo que los completados no se pierden si se corta la conexión (ideal para datos móviles / túneles VPN)';
+
+  @override
+  String get more_transfer_short => 'Concurrente';
+
+  @override
+  String get more_summary_none => 'Ninguno';
+
+  @override
+  String get multi_thread_title => 'Transferencia multiproceso';
+
+  @override
+  String get multi_thread_desc =>
+      'Divide un único archivo grande en segmentos y lo descarga mediante conexiones paralelas; más rápido con alta latencia o limitación por conexión. WebDAV/FTP vuelven a una sola conexión si no admiten segmentos.';
+
+  @override
+  String get multi_thread_short => 'Multiproceso';
 
   @override
   String get remote_download_progress => 'Descargando a la caché local';

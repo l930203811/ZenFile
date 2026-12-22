@@ -7077,11 +7077,27 @@ class L10nKo extends L10n {
   String get dual_host_test_fallback => '대체 회선';
 
   @override
-  String get transfer_mode_title => '파일 순차 전송';
+  String get transfer_mode_title => '동시 파일 전송';
 
   @override
   String get transfer_mode_desc =>
-      '사용 시 파일을 하나씩 순서대로 업로드하며 완료되는 대로 서버에 즉시 저장합니다. 연결이 끊겨도 완료된 파일은 손실되지 않습니다(모바일 데이터 / VPN 터널에 적합). 비활성화 시 동시 전송으로 최대 속도를 냅니다';
+      '사용 시 여러 파일을 동시에 전송하여 최대 속도를 냅니다. 비활성화 시 하나씩 순서대로 전송하며 완료되는 대로 서버에 즉시 저장하므로 연결이 끊겨도 완료된 파일은 손실되지 않습니다(모바일 데이터 / VPN 터널에 적합)';
+
+  @override
+  String get more_transfer_short => '동시 전송';
+
+  @override
+  String get more_summary_none => '없음';
+
+  @override
+  String get multi_thread_title => '멀티 스레드 전송';
+
+  @override
+  String get multi_thread_desc =>
+      '큰 파일 하나를 여러 조각으로 나누어 여러 연결로 병렬 다운로드합니다. 지연이 크거나 연결별 속도 제한이 있는 서버에서 빠릅니다. WebDAV/FTP는 세그먼트를 지원하지 않으면 단일 연결로 자동 전환됩니다.';
+
+  @override
+  String get multi_thread_short => '멀티 스레드';
 
   @override
   String get remote_download_progress => '로컬 캐시에 다운로드 중';

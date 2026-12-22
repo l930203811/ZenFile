@@ -7407,11 +7407,27 @@ class L10nFr extends L10n {
   String get dual_host_test_fallback => 'Secours';
 
   @override
-  String get transfer_mode_title => 'Transfert séquentiel';
+  String get transfer_mode_title => 'Transfert simultané de fichiers';
 
   @override
   String get transfer_mode_desc =>
-      'Une fois activé, les fichiers sont envoyés un par un et chacun est immédiatement enregistré sur le serveur ; en cas de coupure, les fichiers terminés sont conservés (idéal en données mobiles / tunnel VPN). Désactivé = envois simultanés pour une vitesse maximale';
+      'Une fois activé, plusieurs fichiers sont envoyés simultanément pour une vitesse maximale ; une fois désactivé, ils sont envoyés un par un et chacun est immédiatement enregistré, afin que les fichiers terminés surviennent à une coupure (idéal en données mobiles / tunnel VPN)';
+
+  @override
+  String get more_transfer_short => 'Simultané';
+
+  @override
+  String get more_summary_none => 'Aucun';
+
+  @override
+  String get multi_thread_title => 'Transfert multi-thread';
+
+  @override
+  String get multi_thread_desc =>
+      'Divise un seul gros fichier en segments et le télécharge via des connexions parallèles ; plus rapide en cas de latence élevée ou de limitation par connexion. WebDAV/FTP reviennent à une seule connexion si le découpage n’est pas pris en charge.';
+
+  @override
+  String get multi_thread_short => 'Multi-thread';
 
   @override
   String get remote_download_progress => 'Téléchargement vers le cache local';

@@ -7443,14 +7443,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "單檔案順序傳輸",
+  "transfer_mode_title": "多檔案並行傳輸",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "開啟後多個檔案逐個順序上傳，每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）；關閉為多檔案並行，峰值速度更快",
+  "transfer_mode_desc": "開啟後多個檔案並行上傳，峰值速度更快；關閉則逐個順序上傳、每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "並行傳輸",
+  "more_summary_none": "無",
+  "multi_thread_title": "多執行緒傳輸",
+  "multi_thread_desc": "單一大檔案切成多段、多連線並行下載，高延遲或伺服器單連線限速時更快；WebDAV/FTP 若不支援分段會自動回退單連線",
+  "multi_thread_short": "多執行緒",
   "remote_download_progress": "正在下載到本機快取",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

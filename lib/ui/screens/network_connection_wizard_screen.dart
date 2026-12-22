@@ -35,7 +35,7 @@ class NetworkConnectionWizardScreen extends StatefulWidget {
 }
 
 class _NetworkConnectionWizardScreenState
-    extends State<NetworkConnectionWizardScreen> {
+    extends State<NetworkConnectionWizardScreen> with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _currentStep = 0;
 
@@ -228,6 +228,12 @@ class _NetworkConnectionWizardScreenState
       }
     }
   }
+  // 逐连接并发传输开关（替代原全局「单文件顺序传输」）：
+  // false（默认）= 顺序传输，true = 多文件并发。仅对支持并发的协议生效。
+  bool _concurrentTransfer = false;
+  // 逐连接单文件多线程分段下载：false（默认）= 单连接；true = 分段并行。
+  // SFTP/SMB 内建并行，WebDAV/FTP 支持时走分段，SAF 不适用。
+  bool _multiThreadTransfer = false;
   bool _dualHostEnabled = false;
   final _fallbackHostController = TextEditingController();
   final _fallbackPortController = TextEditingController();
@@ -291,6 +297,11 @@ class _NetworkConnectionWizardScreenState
   @override
   void initState() {
     super.initState();
+    // 软键盘遮挡修复（华为畅享 20e 等 EMUI 机型）：键盘弹出动画期间
+    // viewInsets 尚未生效，Flutter 对 TextField 的默认 ensureVisible 滚动
+    // 发生在窗口 resize 之前，导致滚动位置计算错误、输入框仍被键盘盖住。
+    // 这里监听视口变化，待 resize 稳定后对当前焦点输入框补一次滚动。
+    WidgetsBinding.instance.addObserver(this);
     final existing = widget.existingConnection;
     if (existing != null) {
       _selectedType = existing.type;
@@ -319,6 +330,8 @@ class _NetworkConnectionWizardScreenState
       _showRouteIndicator = existing.showRouteIndicator;
       _showVpnIndicator = existing.showVpnIndicator;
       _blockVideoThumbOnTunnel = existing.blockVideoThumbOnTunnel;
+      _concurrentTransfer = existing.concurrentTransfer;
+      _multiThreadTransfer = existing.multiThreadTransfer;
       _routePingIntervalSec =
           _pingIntervals.contains(existing.routePingIntervalSec)
           ? existing.routePingIntervalSec
@@ -346,6 +359,7 @@ class _NetworkConnectionWizardScreenState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _nameController.dispose();
     _hostController.dispose();
@@ -361,6 +375,30 @@ class _NetworkConnectionWizardScreenState
     _fallbackHostController.dispose();
     _fallbackPortController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // 键盘弹出/收起会触发 metrics 变化。等两帧让 Scaffold 的
+    // resizeToAvoidBottomInset 与 PageView/ListView 布局稳定后，
+    // 再把当前焦点输入框滚入可视区（alignment 0.15：尽量靠顶，
+    // 避免键盘再次弹出时二次遮挡）。EMUI 等机型上首次 metrics
+    // 可能仍带过渡值，故延时一帧后再确认一次。
+    super.didChangeMetrics();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        if (ctx == null) return;
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.15,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    });
   }
 
   void _nextStep() {
@@ -1219,6 +1257,8 @@ class _NetworkConnectionWizardScreenState
       proxyPassword: _proxyEnabled && _proxyPasswordController.text.isNotEmpty
           ? _proxyPasswordController.text
           : null,
+      concurrentTransfer: _concurrentTransfer,
+      multiThreadTransfer: _multiThreadTransfer,
     );
 
     if (widget.existingConnection != null) {
@@ -1448,6 +1488,8 @@ class _NetworkConnectionWizardScreenState
       sshKeyPath: existing.sshKeyPath,
       sshKeyPassword: existing.sshKeyPassword,
       authMethod: existing.authMethod,
+      concurrentTransfer: existing.concurrentTransfer,
+      multiThreadTransfer: existing.multiThreadTransfer,
     );
     await NetworkConnectionsService.deleteConnection(existing.id);
     await NetworkConnectionsService.saveConnection(connection);
@@ -1839,11 +1881,10 @@ class _NetworkConnectionWizardScreenState
             _buildSshKeySection(theme),
           ],
 
-          // 逐连接 SOCKS5 代理（issue #83）
+          // 「更多」：低频高级选项（并发传输 / 双路由 / 代理）统一收纳，
+          // 折叠标题显示当前状态摘要，避免用户连不上时找不到关键配置。
           const SizedBox(height: 20),
-          _buildDualHostSection(theme),
-          const SizedBox(height: 16),
-          _buildProxySection(theme),
+          _buildMoreSection(theme),
 
           const SizedBox(height: 8),
         ],
@@ -2943,6 +2984,78 @@ class _NetworkConnectionWizardScreenState
           : (protocol == 'https' ? '443' : '80');
       _pathController.text = path.isNotEmpty ? path : '/';
     });
+  }
+
+  /// 「更多」折叠区：收纳低频高级选项（逐连接并发传输 / 双路由 / 代理）。
+  /// 折叠标题显示已启用项摘要，避免用户连不上时想不到展开这里找关键配置。
+  Widget _buildMoreSection(ThemeData theme) {
+    final l10n = L10n.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: false,
+        // 图标不做主色高亮：折叠与展开态均跟随正文前景色，
+        // 避免被误认为是强调入口。
+        leading: Icon(Icons.tune_rounded, color: theme.colorScheme.onSurfaceVariant),
+        collapsedIconColor: theme.colorScheme.onSurfaceVariant,
+        iconColor: theme.colorScheme.onSurfaceVariant,
+        collapsedTextColor: theme.colorScheme.onSurface,
+        textColor: theme.colorScheme.onSurface,
+        title: Text(
+          l10n.ui_more,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        children: [
+          // 逐连接并发传输开关（替代原全局「单文件顺序传输」）
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _concurrentTransfer,
+            onChanged: (v) => setState(() => _concurrentTransfer = v),
+            title: Text(
+              l10n.transfer_mode_title,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              l10n.transfer_mode_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          // 逐连接单文件多线程分段下载开关。
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _multiThreadTransfer,
+            onChanged: (v) => setState(() => _multiThreadTransfer = v),
+            title: Text(
+              l10n.multi_thread_title,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              l10n.multi_thread_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildDualHostSection(theme),
+          const SizedBox(height: 16),
+          _buildProxySection(theme),
+        ],
+      ),
+    );
   }
 
   /// 双路由（远程访问）配置区（issue #83）：主 = 本地 LAN 直连，备 = 远程

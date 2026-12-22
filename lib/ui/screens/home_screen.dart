@@ -501,6 +501,8 @@ class _HomeScreenState extends State<HomeScreen>
             showRouteIndicator: conn.showRouteIndicator,
             routePingIntervalSec: conn.routePingIntervalSec,
             showVpnIndicator: conn.showVpnIndicator,
+            concurrentTransfer: conn.concurrentTransfer,
+            multiThreadTransfer: conn.multiThreadTransfer,
           )
         : conn;
 

@@ -12698,7 +12698,7 @@ class FileManagerProvider extends ChangeNotifier {
           processedFileCount++;
           // 顺序传输模式下每传完一个文件立即刷新目录（Issue #83 用户反馈）：
           // 弱网批量下载时用户能马上看到已落盘的文件，而不是等整批结束。
-          if (PreferencesService.getTransferSequentialMode() &&
+          if (!(conn.concurrentTransfer) &&
               !activeTab.isRemote &&
               !_isOperationCancelled) {
             try {
@@ -14204,9 +14204,12 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    if (!client.supportsConcurrentUpload ||
-        PreferencesService.getTransferSequentialMode()) {
-      // 单连接协议，或用户选择了「稳定（单文件顺序）」模式：严格串行。
+    // 逐连接并发开关：新字段 concurrentTransfer=true 表示并发；
+    // 未配置/旧连接默认 false=顺序（与旧全局开关默认行为一致）。
+    final bool concurrentForThisConn =
+        activeTab.remoteConnection?.concurrentTransfer ?? false;
+    if (!client.supportsConcurrentUpload || !concurrentForThisConn) {
+      // 单连接协议，或该连接未开启「多文件并发传输」：严格串行。
       // 顺序模式下每个文件 uploadFile 返回即代表服务器已落盘确认，
       // 中断时已完成文件的进度与数据均保留（Issue #83 用户反馈场景）。
       for (final j in jobs) {
@@ -14234,9 +14237,15 @@ class FileManagerProvider extends ChangeNotifier {
     // 无状态 HTTP 协议（WebDAV / OpenList）：多文件并发，重叠等待。
     int cursor = 0;
     Object? firstError;
+    // 一处失败后不再领取新任务，但【不取消全局】——让已在途的上传自然完成。
+    // 旧实现立即 client.cancel() + _isOperationCancelled=true，会把其它正常在途
+    // 的 PUT 一并掐断，用户看到「传一半就取消」；随后 loadDirectory 触发
+    // resetCancel() 的 force:true 又强关连接池，弹出「连接已断开」。OpenList
+    // 302 模式下某个文件 size 校验偶发失败就会连累整批，故改为失败隔离。
+    bool stopTakingNew = false;
     Future<void> worker() async {
       while (true) {
-        if (_isOperationCancelled) return;
+        if (_isOperationCancelled || stopTakingNew) return;
         final i = cursor;
         if (i >= jobs.length) return;
         cursor = i + 1; // 单线程 Dart 下「读+自增」原子，无需加锁
@@ -14244,14 +14253,9 @@ class FileManagerProvider extends ChangeNotifier {
         try {
           await runOne(j);
         } catch (e) {
-          if (firstError == null) {
-            firstError = e;
-            // 一处失败即中止其余在途上传：cancel 会让 WebDAV.uploadFile 检测到
-            // isCancelled 并中断底层 socket，避免残留半截文件 / 继续无意义传输。
-            client.cancel();
-            _isOperationCancelled = true;
-    _abortedUploadCleanupDone = false;
-          }
+          if (firstError == null) firstError = e;
+          // 只停新任务，不 cancel、不设 _isOperationCancelled：在途上传继续完成。
+          stopTakingNew = true;
           return;
         }
         if (_isOperationCancelled) return;

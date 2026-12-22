@@ -925,6 +925,8 @@ class LanClient extends RemoteClient {
       'sessionId': session,
       'remotePath': _normalizePath(remotePath),
       'localPath': localPath,
+      // 逐连接「多线程传输」开关：关闭时原生走单连接 streamed。
+      'pipelined': multiThreadEnabled,
     });
 
     if (sizeQuery != null) {

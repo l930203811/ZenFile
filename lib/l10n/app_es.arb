@@ -7299,14 +7299,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Transferencia secuencial",
+  "transfer_mode_title": "Transferencia concurrente de archivos",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "Al activarlo, los archivos se suben uno a uno y cada uno se guarda en el servidor de inmediato; si se corta la conexión, los archivos completados no se pierden (ideal para datos móviles / túneles VPN). Desactivado = subidas concurrentes para máxima velocidad",
+  "transfer_mode_desc": "Al activarlo, varios archivos se suben concurrentemente para máxima velocidad; al desactivarlo, se suben uno a uno y cada uno se guarda de inmediato, por lo que los completados no se pierden si se corta la conexión (ideal para datos móviles / túneles VPN)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Concurrente",
+  "more_summary_none": "Ninguno",
+  "multi_thread_title": "Transferencia multiproceso",
+  "multi_thread_desc": "Divide un único archivo grande en segmentos y lo descarga mediante conexiones paralelas; más rápido con alta latencia o limitación por conexión. WebDAV/FTP vuelven a una sola conexión si no admiten segmentos.",
+  "multi_thread_short": "Multiproceso",
   "remote_download_progress": "Descargando a la caché local",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"

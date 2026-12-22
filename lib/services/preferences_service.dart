@@ -1032,19 +1032,6 @@ class PreferencesService {
     await _prefs?.setString(_keyApkOpenMode, mode);
   }
 
-  // --- 传输模式：true = 单文件顺序上传（默认，稳定性优先：每个文件传完立即落盘到服务器，
-  //     网络中断时已完成的文件不丢失，适合移动网络 / VPN / SOCKS5 隧道）；
-  //     false = 多文件并发上传（峰值速度优先） ---
-  static const String _keyTransferSequentialMode = 'transfer_sequential_mode';
-
-  static bool getTransferSequentialMode() {
-    return _prefs?.getBool(_keyTransferSequentialMode) ?? true;
-  }
-
-  static Future<void> saveTransferSequentialMode(bool val) async {
-    await _prefs?.setBool(_keyTransferSequentialMode, val);
-  }
-
   // --- 指纹解锁总开关（默认关闭；与凭据是否登记解耦，确保新用户默认关闭） ---
   static const String _keyBiometricUnlockEnabled = 'biometric_unlock_enabled';
 

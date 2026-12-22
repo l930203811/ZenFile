@@ -551,7 +551,12 @@ class SftpRemoteClient extends RemoteClient {
     // truncate(totalSize) 预置整文件大小，而代理用「文件长度」作为已下载
     // 水位 → 瞬间误判为全部就绪 → 读到未写入的全 0 字节喂给播放器 → 卡死。
     final isStreamingTarget = localPath.endsWith('.partial');
-    if (totalSize <= 0 || totalSize < _minSizeForParallel || isStreamingTarget) {
+    // 逐连接多线程开关：关闭时退化为单连接顺序流（默认关闭）；
+    // 旧连接迁移已把 SFTP 补为 true，保持升级前无条件并行的行为。
+    if (!multiThreadEnabled ||
+        totalSize <= 0 ||
+        totalSize < _minSizeForParallel ||
+        isStreamingTarget) {
       await _downloadSingleStream(remotePath, localPath, onProgress, totalSize);
       return;
     }

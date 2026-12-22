@@ -1473,7 +1473,12 @@ class SmbService {
     // 顺序无关，SMB2 按 offset 落盘/读取。
     // ──────────────────────────────────────────────────────────────────────
 
-    fun downloadFile(sessionId: String, remotePath: String, localPath: String): Boolean {
+    fun downloadFile(sessionId: String, remotePath: String, localPath: String, pipelined: Boolean = true): Boolean {
+        // 逐连接「多线程传输」开关：关闭时直接用单连接顺序流，跳过 pipelined
+        // 并行读（默认 pipelined=true 保持旧行为；旧 SMB 连接迁移已补 true）。
+        if (!pipelined) {
+            return downloadFileStreamed(sessionId, remotePath, localPath)
+        }
         // 断线自动重连 + 断点续传（用户反馈：大文件传输中连接断开报 Broken pipe，
         // 数 GB 从头重来）。传输层失败（SocketException / TransportException /
         // 在途响应超时）时重建会话并从本地已下载字节数续传。
