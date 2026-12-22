@@ -1352,7 +1352,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "ファイルリストの上部に編集可能なWindowsエクスプローラースタイルのアドレスバーを表示",
+  "windows1": "ファイルリストの上部に現在のパスのパンくずナビゲーションを表示し、任意の階層をタップして移動できます",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

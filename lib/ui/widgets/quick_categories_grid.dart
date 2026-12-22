@@ -23,6 +23,7 @@ import '../screens/toolbox_screen.dart';
 import '../screens/recycle_bin_screen.dart';
 import '../screens/backup_settings_screen.dart';
 import '../../services/recycle_bin_service.dart';
+import 'bottom_tab_extra_entries.dart';
 
 /// 分类网格的卡片间距（上下左右同值；与优化前一致，不要再单独调大）。
 const double _kCategoryGridSpacing = 2.0;
@@ -494,6 +495,14 @@ class QuickCategoriesGrid extends StatefulWidget {
                 'label': conn.name,
                 'icon': Broken.cloud,
               }),
+          // 工具箱 / 连接的子功能可单独占一个底栏槽位，直达对应页面，
+          // 不再依赖先进入「工具箱」或「连接」聚合页。
+          ...bottomTabExtraEntries(sheetContext).map((e) => {
+                'type': 'extra',
+                'key': e.key,
+                'label': e.label,
+                'icon': e.icon,
+              }),
         ];
         final currentType = current?['type'];
         final currentKey = current?['key'];
@@ -530,51 +539,56 @@ class QuickCategoriesGrid extends StatefulWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              // 动作项固定在标题下方（非 Flexible）：入口再多也一定可见，
+              // 不会被两列长列表挤出可视区或随列表滚动。
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    if (current != null)
+                      Expanded(
+                        child: _pickerActionCell(
+                          icon: Broken.refresh,
+                          label: l10n.ui_restore_default,
+                          color: Colors.orange.shade600,
+                          selected: false,
+                          onTap: () => Navigator.pop(sheetContext, {
+                            'type': 'reset',
+                            'key': '',
+                          }),
+                        ),
+                      ),
+                    if (current != null) const SizedBox(width: 10),
+                    Expanded(
+                      child: _pickerActionCell(
+                        icon: Broken.close_circle,
+                        label: l10n.ui_close,
+                        color: theme.colorScheme.error,
+                        selected: !PreferencesService.getBottomTabSlotEnabled(slot),
+                        onTap: () => Navigator.pop(sheetContext, {
+                          'type': 'disabled',
+                          'key': '',
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 8),
               Flexible(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    // 两列布局：中间纵向分割线，避免单列过长需要滚动。
-                    // 末尾跟两个灰字动作项：「恢复默认」（仅已配置时出现）与
-                    // 「关闭」（隐藏该槽位，tab 不再显示在底部导航栏；原配置保留，
-                    // 重新选择页面即恢复显示）。
-                    final all = [
-                      ...options,
-                      if (current != null)
-                        {
-                          'type': 'reset',
-                          'key': '',
-                          'label': l10n.ui_restore_default,
-                          'icon': Broken.refresh,
-                          'isReset': true,
-                        },
-                      {
-                        'type': 'disabled',
-                        'key': '',
-                        'label': l10n.ui_close,
-                        'icon': Broken.close_circle,
-                        'isDisable': true,
-                      },
-                    ];
-                    final half = (all.length / 2).ceil();
-                    final left = all.sublist(0, half);
-                    final right = all.sublist(half);
+                    // 两列布局：中间纵向分割线，缩短单列高度。
+                    // 入口增多时由 SingleChildScrollView 整体滚动；
+                    // 「恢复默认」「关闭」动作项已移到列表下方固定吸底，
+                    // 无论入口多少都始终可见（此前挤在右列末尾会被裁出可视区）。
+                    final half = (options.length / 2).ceil();
+                    final left = options.sublist(0, half);
+                    final right = options.sublist(half);
                     Widget buildCell(Map<String, dynamic> opt) {
-                      final isReset = opt['isReset'] == true;
-                      final isDisable = opt['isDisable'] == true;
-                      // 「关闭」与「恢复默认」同为动作项，但颜色区分语义：
-                      // 关闭 = 红（危险动作），恢复默认 = 黄（警示/重置）。
-                      final isAction = isReset || isDisable;
-                      final Color actionColor = isDisable
-                          ? theme.colorScheme.error
-                          : Colors.orange.shade600;
-                      // 「关闭」的选中态看槽位启用开关（已关闭时打勾），
-                      // 其余项看当前页面配置。
-                      final selected = isDisable
-                          ? !PreferencesService.getBottomTabSlotEnabled(slot)
-                          : !isReset &&
-                              currentType == opt['type'] &&
-                              currentKey == opt['key'];
+                      final selected = currentType == opt['type'] &&
+                          currentKey == opt['key'];
                       return InkWell(
                         onTap: () => Navigator.pop(sheetContext, {
                           'type': opt['type'] as String,
@@ -590,9 +604,7 @@ class QuickCategoriesGrid extends StatefulWidget {
                               Icon(
                                 opt['icon'] as IconData,
                                 size: 20,
-                                color: isAction
-                                    ? actionColor
-                                    : theme.colorScheme.primary,
+                                color: theme.colorScheme.primary,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -600,9 +612,6 @@ class QuickCategoriesGrid extends StatefulWidget {
                                   opt['label'] as String,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: isAction
-                                      ? TextStyle(color: actionColor)
-                                      : null,
                                 ),
                               ),
                               if (selected)
@@ -625,17 +634,20 @@ class QuickCategoriesGrid extends StatefulWidget {
                       );
                     }
 
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: buildCol(left)),
-                        Container(
-                          width: 1,
-                          color: theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.3),
-                        ),
-                        Expanded(child: buildCol(right)),
-                      ],
+                    return SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: buildCol(left)),
+                          Container(
+                            width: 1,
+                            color: theme.colorScheme.outlineVariant
+                                .withValues(alpha: 0.3),
+                          ),
+                          Expanded(child: buildCol(right)),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -645,6 +657,48 @@ class QuickCategoriesGrid extends StatefulWidget {
           ),
         );
       },
+    );
+  }
+
+  /// 底部 tab 选择器的固定动作项（「恢复默认」/「关闭」）：
+  /// 与入口列表分离、始终吸底可见，避免入口过多时被挤出可视区。
+  static Widget _pickerActionCell({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: 4),
+              Icon(Broken.check, size: 16, color: color),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

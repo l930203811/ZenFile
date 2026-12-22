@@ -1348,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Afficher la barre d'adresse modifiable de style Explorateur Windows en haut de la liste de fichiers",
+  "windows1": "Afficher une barre de fil d'Ariane du chemin actuel en haut de la liste de fichiers ; toucher un segment pour y accéder",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

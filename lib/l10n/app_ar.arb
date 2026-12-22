@@ -1348,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "إظهار شريط عناوين قابل للتعديل بأسلوب مستكشف Windows في أعلى قائمة الملفات",
+  "windows1": "إظهار شريط تنقل (فتات الخبز) للمسار الحالي في أعلى قائمة الملفات؛ اضغط على أي جزء للانتقال إلى ذلك المجلد",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

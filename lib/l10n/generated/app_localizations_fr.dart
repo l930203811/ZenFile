@@ -1193,7 +1193,7 @@ class L10nFr extends L10n {
 
   @override
   String get windows1 =>
-      'Afficher la barre d\'adresse modifiable de style Explorateur Windows en haut de la liste de fichiers';
+      'Afficher une barre de fil d\'Ariane du chemin actuel en haut de la liste de fichiers ; toucher un segment pour y accéder';
 
   @override
   String get msg74e86197 =>

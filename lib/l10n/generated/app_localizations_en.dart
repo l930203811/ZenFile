@@ -1174,7 +1174,7 @@ class L10nEn extends L10n {
 
   @override
   String get windows1 =>
-      'Show editable Windows Explorer-style address bar at top of file list';
+      'Show a breadcrumb bar of the current path at the top of the file list; tap any segment to jump to that folder';
 
   @override
   String get msg74e86197 =>

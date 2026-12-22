@@ -1348,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Mostrar barra de direcciones editable estilo Explorador de Windows en la parte superior de la lista de archivos",
+  "windows1": "Mostrar una barra de navegación de migas de pan de la ruta actual en la parte superior de la lista de archivos; toca cualquier segmento para ir a esa carpeta",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

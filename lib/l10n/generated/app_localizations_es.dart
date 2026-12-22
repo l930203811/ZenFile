@@ -1194,7 +1194,7 @@ class L10nEs extends L10n {
 
   @override
   String get windows1 =>
-      'Mostrar barra de direcciones editable estilo Explorador de Windows en la parte superior de la lista de archivos';
+      'Mostrar una barra de navegación de migas de pan de la ruta actual en la parte superior de la lista de archivos; toca cualquier segmento para ir a esa carpeta';
 
   @override
   String get msg74e86197 =>

@@ -1351,7 +1351,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Show editable Windows Explorer-style address bar at top of file list",
+  "windows1": "Show a breadcrumb bar of the current path at the top of the file list; tap any segment to jump to that folder",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

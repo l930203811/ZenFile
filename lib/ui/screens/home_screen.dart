@@ -14,6 +14,7 @@ import '../../services/remote/remote_error_localizer.dart';
 import '../../providers/media_provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/quick_categories_grid.dart';
+import '../widgets/bottom_tab_extra_entries.dart';
 import '../widgets/swipe_select_item_wrapper.dart';
 import '../widgets/circled_back_button.dart';
 import '../widgets/liquid_bottom_bar.dart'
@@ -1576,6 +1577,14 @@ class _HomeScreenState extends State<HomeScreen>
     // issue #83：底栏槽位直接指向 Remote 侧栏的保存连接。
     if (type == 'remote') {
       unawaited(_openRemoteSlotEntry(key));
+      return;
+    }
+    // 工具箱 / 连接子功能占槽位：从统一注册表取页面并推入壳内导航，占本槽位高亮。
+    if (type == 'extra') {
+      final entry = findBottomTabExtraEntry(context, key ?? '');
+      if (entry != null) {
+        _pushSlotPage(slot, entry.buildPage);
+      }
       return;
     }
     if (type == 'custom_entry') {

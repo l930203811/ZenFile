@@ -11,6 +11,7 @@ import '../../services/network_connections_service.dart';
 import '../../services/remote/smart_fallback_client.dart';
 import 'liquid_bottom_bar.dart';
 import 'quick_categories_grid.dart';
+import 'bottom_tab_extra_entries.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 /// 首页 IndexedStack 中「设置」tab 的序号（0 分类 / 1 浏览 / 2 传输 / 3 设置）。
@@ -321,6 +322,15 @@ class ZenFileBottomNavBar extends StatelessWidget {
             if (conn.hasDualHost) conn,
           ];
         }
+      }
+      return [defaultIcon, defaultLabel, defaultIndex, false, slot];
+    }
+    // 工具箱 / 连接子功能占槽位：图标与标题取统一注册表；isCustomEntry=true
+    // → 点击走 onOpenSlotEntry，由宿主推入对应页面。
+    if (type == 'extra') {
+      final entry = findBottomTabExtraEntry(context, key ?? '');
+      if (entry != null) {
+        return [entry.icon, entry.label, -1, true, slot];
       }
       return [defaultIcon, defaultLabel, defaultIndex, false, slot];
     }

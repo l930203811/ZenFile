@@ -1345,7 +1345,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Bearbeitbare Windows-Explorer-Adressleiste oben in der Dateiliste anzeigen",
+  "windows1": "Eine Breadcrumb-Leiste des aktuellen Pfads oben in der Dateiliste anzeigen; Tippen auf ein Element springt zu diesem Ordner",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

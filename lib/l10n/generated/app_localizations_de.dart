@@ -1192,7 +1192,7 @@ class L10nDe extends L10n {
 
   @override
   String get windows1 =>
-      'Bearbeitbare Windows-Explorer-Adressleiste oben in der Dateiliste anzeigen';
+      'Eine Breadcrumb-Leiste des aktuellen Pfads oben in der Dateiliste anzeigen; Tippen auf ein Element springt zu diesem Ordner';
 
   @override
   String get msg74e86197 =>

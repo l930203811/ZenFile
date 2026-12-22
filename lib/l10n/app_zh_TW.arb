@@ -1376,7 +1376,7 @@
   "@msg26e4c5d6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "在檔案列表頂部顯示可編輯的Windows資源管理器風格位址列",
+  "windows1": "在檔案列表頂部顯示當前路徑的麵包屑導覽列，可點擊快速返回任一上層目錄",
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

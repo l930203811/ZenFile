@@ -1127,7 +1127,7 @@ class L10nZh extends L10n {
   String get msg26e4c5d6 => '显示地址栏';
 
   @override
-  String get windows1 => '在文件列表顶部显示可编辑的Windows资源管理器风格地址栏';
+  String get windows1 => '在文件列表顶部显示当前路径的面包屑导航条，可点击快速返回任意上级目录';
 
   @override
   String get msg74e86197 => '直接以文件夹（相册）首选视图打开图片/视频快捷分类';
@@ -10150,7 +10150,7 @@ class L10nZhTw extends L10nZh {
   String get msg26e4c5d6 => '顯示位址列';
 
   @override
-  String get windows1 => '在檔案列表頂部顯示可編輯的Windows資源管理器風格位址列';
+  String get windows1 => '在檔案列表頂部顯示當前路徑的麵包屑導覽列，可點擊快速返回任一上層目錄';
 
   @override
   String get msg74e86197 => '直接以資料夾（相簿）首選檢視開啟圖片/影片快捷分類';

@@ -1129,7 +1129,7 @@ class L10nJa extends L10n {
   String get msg26e4c5d6 => 'アドレスバーを表示';
 
   @override
-  String get windows1 => 'ファイルリストの上部に編集可能なWindowsエクスプローラースタイルのアドレスバーを表示';
+  String get windows1 => 'ファイルリストの上部に現在のパスのパンくずナビゲーションを表示し、任意の階層をタップして移動できます';
 
   @override
   String get msg74e86197 => 'フォルダ（ギャラリー）優先ビューで画像/動画のショートカットカテゴリを直接開く';

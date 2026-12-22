@@ -1390,7 +1390,7 @@
   "@msg26e4c5d6": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "在文件列表顶部显示可编辑的Windows资源管理器风格地址栏",
+  "windows1": "在文件列表顶部显示当前路径的面包屑导航条，可点击快速返回任意上级目录",
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

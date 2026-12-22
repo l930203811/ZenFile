@@ -388,7 +388,7 @@ class L10nKo extends L10n {
   String get windows => '원격 경로 호환성 수정 (Windows 플랫폼 경로 구분자 문제)';
 
   @override
-  String get msg65eefc98 => '주소 표시줄 토글이 스타일 경로 빵크럼bs를 제어하도록 변경';
+  String get msg65eefc98 => '주소 표시줄 토글이 스타일이 적용된 경로 빵크럼을 제어하도록 변경';
 
   @override
   String get msg96a6856a => '기본 홈 페이지 설정 (시작 시 카테고리 또는 탐색 페이지 선택)';
@@ -1129,7 +1129,8 @@ class L10nKo extends L10n {
   String get msg26e4c5d6 => '주소 표시줄 표시';
 
   @override
-  String get windows1 => '파일 목록 상단에 편집 가능한 Windows 탐색기 스타일 주소 표시줄 표시';
+  String get windows1 =>
+      '파일 목록 상단에 현재 경로의 빵크럼 탐색 표시줄을 표시하며, 원하는 상위 폴더를 눌러 이동할 수 있습니다';
 
   @override
   String get msg74e86197 => '이미지/비디오 바로가기를 폴더(갤러리)에서 바로 엽니다';
