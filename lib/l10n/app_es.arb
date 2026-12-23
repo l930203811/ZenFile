@@ -8983,6 +8983,7 @@
   "lyric_color_reset": "Restablecer",
   "lyric_offset": "Desplazamiento de letra",
   "lyric_offset_desc": "Ajusta el tiempo de toda la letra: negativo = antes, positivo = después",
+  "lyric_offset_swipe_hint": "También puedes deslizar a la izquierda o derecha sobre el área de letras del reproductor para ajustar el desplazamiento rápidamente y pulsar «Restablecer» para volver",
   "lyric_offset_scope_current": "Canción actual",
   "lyric_offset_scope_global": "Global",
   "lyric_offset_effective": "Vigente",

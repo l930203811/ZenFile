@@ -9208,6 +9208,10 @@ class L10nFr extends L10n {
       'Décale le timing de toutes les lignes : négatif = plus tôt, positif = plus tard';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'Vous pouvez aussi glisser horizontalement sur la zone des paroles du lecteur pour ajuster le décalage rapidement, puis toucher « Réinitialiser » pour restaurer';
+
+  @override
   String get lyric_offset_scope_current => 'Morceau actuel';
 
   @override

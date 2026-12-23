@@ -9036,6 +9036,10 @@ class L10nAr extends L10n {
       'تعديل توقيت كل كلمات الأغنية: السالب = أبكر، الموجب = أحدث';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'يمكنك أيضًا السحب يمينًا أو يسارًا على منطقة كلمات الأغاني في المشغّل لضبط الإزاحة بسرعة، ثم الضغط على «إعادة تعيين» للاستعادة';
+
+  @override
   String get lyric_offset_scope_current => 'الأغنية الحالية';
 
   @override

@@ -8774,6 +8774,10 @@ class L10nJa extends L10n {
   String get lyric_offset_desc => '歌詞全体のタイミングを調整（負値＝早く、正値＝遅く）';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'プレイヤーの歌詞エリアで左右にスワイプしてもオフセットを調整できます。調整後は「リセット」で元に戻せます';
+
+  @override
   String get lyric_offset_scope_current => '現在の曲';
 
   @override

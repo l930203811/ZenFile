@@ -9045,6 +9045,7 @@
   "lyric_color_reset": "Reset to default",
   "lyric_offset": "Lyric offset",
   "lyric_offset_desc": "Shift the timing of all lyrics: negative = earlier, positive = later",
+  "lyric_offset_swipe_hint": "You can also swipe left/right on the player's lyrics area to adjust the offset quickly, then tap Reset to restore",
   "lyric_offset_scope_current": "Current song",
   "lyric_offset_scope_global": "Global",
   "lyric_offset_effective": "Effective",

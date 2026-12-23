@@ -9063,6 +9063,10 @@ class L10nEn extends L10n {
       'Shift the timing of all lyrics: negative = earlier, positive = later';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'You can also swipe left/right on the player\'s lyrics area to adjust the offset quickly, then tap Reset to restore';
+
+  @override
   String get lyric_offset_scope_current => 'Current song';
 
   @override

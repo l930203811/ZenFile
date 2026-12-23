@@ -329,6 +329,28 @@ class _LyricOffsetDialogState extends State<LyricOffsetDialog> {
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
               ),
             ),
+            const SizedBox(height: 8),
+            // 提示可在播放器歌词上半区左右滑动快速调偏移（与此处双向同步）。
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.swipe_rounded,
+                  size: 15,
+                  color: primary.withValues(alpha: 0.75),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    l10n.lyric_offset_swipe_hint,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

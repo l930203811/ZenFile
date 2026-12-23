@@ -8983,6 +8983,7 @@
   "lyric_color_reset": "Réinitialiser",
   "lyric_offset": "Décalage des paroles",
   "lyric_offset_desc": "Décale le timing de toutes les lignes : négatif = plus tôt, positif = plus tard",
+  "lyric_offset_swipe_hint": "Vous pouvez aussi glisser horizontalement sur la zone des paroles du lecteur pour ajuster le décalage rapidement, puis toucher « Réinitialiser » pour restaurer",
   "lyric_offset_scope_current": "Morceau actuel",
   "lyric_offset_scope_global": "Global",
   "lyric_offset_effective": "Effectif",

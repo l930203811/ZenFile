@@ -16096,6 +16096,12 @@ abstract class L10n {
   /// **'调整整首歌词的时间：负值提前，正值延后'**
   String get lyric_offset_desc;
 
+  /// No description provided for @lyric_offset_swipe_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可在播放器歌词区域左右滑动快速调整偏移，滑动后点「重置」恢复'**
+  String get lyric_offset_swipe_hint;
+
   /// No description provided for @lyric_offset_scope_current.
   ///
   /// In zh, this message translates to:

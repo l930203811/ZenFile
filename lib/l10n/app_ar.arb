@@ -8983,6 +8983,7 @@
   "lyric_color_reset": "إعادة تعيين",
   "lyric_offset": "إزاحة كلمات الأغاني",
   "lyric_offset_desc": "تعديل توقيت كل كلمات الأغنية: السالب = أبكر، الموجب = أحدث",
+  "lyric_offset_swipe_hint": "يمكنك أيضًا السحب يمينًا أو يسارًا على منطقة كلمات الأغاني في المشغّل لضبط الإزاحة بسرعة، ثم الضغط على «إعادة تعيين» للاستعادة",
   "lyric_offset_scope_current": "الأغنية الحالية",
   "lyric_offset_scope_global": "عام",
   "lyric_offset_effective": "القيمة المطبقة",

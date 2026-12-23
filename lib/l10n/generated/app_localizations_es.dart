@@ -9188,6 +9188,10 @@ class L10nEs extends L10n {
       'Ajusta el tiempo de toda la letra: negativo = antes, positivo = después';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'También puedes deslizar a la izquierda o derecha sobre el área de letras del reproductor para ajustar el desplazamiento rápidamente y pulsar «Restablecer» para volver';
+
+  @override
   String get lyric_offset_scope_current => 'Canción actual';
 
   @override

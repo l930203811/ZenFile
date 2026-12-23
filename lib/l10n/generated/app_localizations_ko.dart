@@ -8788,6 +8788,10 @@ class L10nKo extends L10n {
   String get lyric_offset_desc => '전체 가사 타이밍 조정(음수 = 앞당김, 양수 = 지연)';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      '플레이어 가사 영역에서 좌우로 스와이프해 오프셋을 빠르게 조정할 수도 있으며, 조정 후 «초기화»를 눌러 되돌릴 수 있습니다';
+
+  @override
   String get lyric_offset_scope_current => '현재 곡';
 
   @override

@@ -8587,6 +8587,9 @@ class L10nZh extends L10n {
   String get lyric_offset_desc => '调整整首歌词的时间：负值提前，正值延后';
 
   @override
+  String get lyric_offset_swipe_hint => '也可在播放器歌词区域左右滑动快速调整偏移，滑动后点「重置」恢复';
+
+  @override
   String get lyric_offset_scope_current => '当前歌曲';
 
   @override
@@ -17612,6 +17615,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get lyric_offset_desc => '調整整首歌詞的時間：負值提前，正值延後';
+
+  @override
+  String get lyric_offset_swipe_hint => '也可在播放器歌詞區域左右滑動快速調整偏移，滑動後點「重設」恢復';
 
   @override
   String get lyric_offset_scope_current => '目前歌曲';

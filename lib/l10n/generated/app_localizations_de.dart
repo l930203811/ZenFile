@@ -9166,6 +9166,10 @@ class L10nDe extends L10n {
       'Timing aller Textzeilen verschieben: negativ = früher, positiv = später';
 
   @override
+  String get lyric_offset_swipe_hint =>
+      'Du kannst auch im Lyrikbereich des Players nach links/rechts wischen, um den Versatz schnell anzupassen, und danach auf „Zurücksetzen“ tippen';
+
+  @override
   String get lyric_offset_scope_current => 'Aktueller Titel';
 
   @override

@@ -43,6 +43,7 @@ import 'lyric_settings_page.dart';
 import 'lyric_color_picker_dialog.dart';
 import 'lyric_style_dropdown.dart';
 import 'lyrics_view_widget.dart';
+import 'lyric_offset_swipe_area.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class AudioPlayerScreen extends StatefulWidget {
@@ -259,6 +260,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 生效的歌词整体偏移（毫秒）：单曲覆盖优先，否则全局值。
   /// 正值 = 歌词延后，负值 = 歌词提前；见 [_lyricPosition]。
   int _lyricOffsetMs = 0;
+
+  /// 本次手势滑动前的「单曲偏移」：null = 当时无单曲覆盖（回落全局）。
+  /// 供「重置」按钮精确恢复到滑动前状态，与歌词设置弹窗双向一致。
+  int? _swipeStartSongOffsetMs;
 
   // 桌面歌词悬浮窗
   bool _desktopLyricEnabled = false;
@@ -1227,6 +1232,32 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     if (ms != _lyricOffsetMs) {
       setState(() => _lyricOffsetMs = ms);
     }
+  }
+
+  /// 开始歌词区左右滑动：记下滑动前的单曲覆盖，供「重置」恢复。
+  void _noteLyricOffsetSwipeStart() {
+    _swipeStartSongOffsetMs = PreferencesService.getLyricOffsetForSong(
+      _currentPath,
+    );
+  }
+
+  /// 歌词区左右滑动结束：与歌词设置弹窗一致，手势调整落在「当前歌曲」作用域，
+  /// 这样打开设置弹窗（默认编辑当前歌曲）即可看到并继续微调同一数值。
+  Future<void> _commitLyricOffsetFromSwipe(int ms) async {
+    await PreferencesService.saveLyricOffsetForSong(_currentPath, ms);
+    _refreshLyricOffset();
+  }
+
+  /// 滑动后的「重置」按钮：恢复到本次滑动前的偏移（保留原有单曲/全局配置）。
+  Future<void> _resetLyricOffsetFromSwipe() async {
+    final before = _swipeStartSongOffsetMs;
+    if (before == null) {
+      await PreferencesService.removeLyricOffsetForSong(_currentPath);
+    } else {
+      await PreferencesService.saveLyricOffsetForSong(_currentPath, before);
+    }
+    _swipeStartSongOffsetMs = null;
+    _refreshLyricOffset();
   }
 
   /// 远程音频内嵌歌词：按 remote://{connectionId}|{path} 解析出连接，
@@ -2739,6 +2770,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     onSeek: (d) => player.seek(d),
                   )
                 : _buildInlineNoLyrics(theme, isDark, accent));
+      final Widget lyricView;
       if (immersive) {
         // 沉浸态：点击空白处唤出/收起 UI（歌词行自身的点击跳转由
         // LyricsViewWidget 内部处理，不会与外层手势冲突）。
@@ -2747,27 +2779,39 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         // 挂到 Expanded 下（见 _buildNormalScreenLayout），高度已经有限；而半屏
         // 那条路是 SingleChildScrollView 里无界高度的 Column，强制 expand 会撞
         // 「unbounded height」。
-        return GestureDetector(
+        lyricView = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _toggleImmersiveChrome,
           child: lyricsChild,
         );
-      }
-      return GestureDetector(
-        onDoubleTap: _showLyricsPanel,
-        onLongPress: _showEqualizerSheet,
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.35,
-          ),
-          decoration: BoxDecoration(
-            color: (isDark ? Colors.white : Colors.black).withValues(
-              alpha: 0.03,
+      } else {
+        lyricView = GestureDetector(
+          onDoubleTap: _showLyricsPanel,
+          onLongPress: _showEqualizerSheet,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.35,
             ),
-            borderRadius: BorderRadius.circular(20),
+            decoration: BoxDecoration(
+              color: (isDark ? Colors.white : Colors.black).withValues(
+                alpha: 0.03,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: lyricsChild,
           ),
-          child: lyricsChild,
-        ),
+        );
+      }
+      // 左右滑动调整歌词偏移只包住歌词显示区（上半区），与下半区波形进度条
+      // 隔离，避免调偏移时误触 seek；歌词行点击跳转与纵向滚动不受影响。
+      return LyricOffsetSwipeArea(
+        songPath: _currentPath,
+        offsetMs: _lyricOffsetMs,
+        onDragStart: _noteLyricOffsetSwipeStart,
+        onPreview: _previewLyricOffset,
+        onCommit: _commitLyricOffsetFromSwipe,
+        onReset: _resetLyricOffsetFromSwipe,
+        child: lyricView,
       );
     }
 

@@ -8980,6 +8980,7 @@
   "lyric_color_reset": "Zurücksetzen",
   "lyric_offset": "Songtext-Versatz",
   "lyric_offset_desc": "Timing aller Textzeilen verschieben: negativ = früher, positiv = später",
+  "lyric_offset_swipe_hint": "Du kannst auch im Lyrikbereich des Players nach links/rechts wischen, um den Versatz schnell anzupassen, und danach auf „Zurücksetzen“ tippen",
   "lyric_offset_scope_current": "Aktueller Titel",
   "lyric_offset_scope_global": "Global",
   "lyric_offset_effective": "Wirksam",
