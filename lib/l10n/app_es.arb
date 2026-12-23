@@ -4657,6 +4657,10 @@
   },
   "ui_auto_download_lyrics": "Descargar letras automáticamente",
   "ui_auto_download_lyrics_desc": "Buscar en línea automáticamente cuando no haya letras locales, priorizando las letras palabra por palabra",
+  "ui_lyric_priority": "Prioridad de visualización de letras",
+  "ui_lyric_priority_desc": "Orden de lectura cuando existen letras incrustadas y un archivo .lrc local",
+  "ui_lyric_priority_embedded": "Letras incrustadas primero",
+  "ui_lyric_priority_local": "Archivo .lrc local primero",
   "ui_lyrics_auto_downloaded": "Letras descargadas automáticamente",
   "msg_overlay_permission_required": "Se requiere permiso de ventana flotante para mostrar la letra de escritorio. Concédelo en Configuración y vuelve a intentarlo.",
   "@msg_overlay_permission_required": {

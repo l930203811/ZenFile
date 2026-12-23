@@ -4657,6 +4657,10 @@
   },
   "ui_auto_download_lyrics": "تنزيل الكلمات تلقائيًا",
   "ui_auto_download_lyrics_desc": "البحث تلقائيًا عبر الإنترنت عند عدم وجود كلمات محلية، مع إعطاء الأولوية للكلمات التي تدعم العرض حرفًا بحرف",
+  "ui_lyric_priority": "أولوية عرض كلمات الأغاني",
+  "ui_lyric_priority_desc": "ترتيب القراءة عند وجود كلمات مضمّنة وملف .lrc محلي",
+  "ui_lyric_priority_embedded": "الكلمات المضمّنة أولاً",
+  "ui_lyric_priority_local": "ملف .lrc المحلي أولاً",
   "ui_lyrics_auto_downloaded": "تم تنزيل الكلمات تلقائيًا",
   "msg_overlay_permission_required": "يلزم إذن النافذة العائمة لعرض كلمات سطح المكتب. يرجى منحه في الإعدادات وإعادة المحاولة.",
   "@msg_overlay_permission_required": {

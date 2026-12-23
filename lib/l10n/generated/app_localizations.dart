@@ -84,7 +84,8 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -92,7 +93,9 @@ abstract class L10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -8592,6 +8595,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'本地没有歌词时自动在线搜索，优先逐字歌词'**
   String get ui_auto_download_lyrics_desc;
+
+  /// No description provided for @ui_lyric_priority.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词显示优先级'**
+  String get ui_lyric_priority;
+
+  /// No description provided for @ui_lyric_priority_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'内嵌歌词与本地 .lrc 同时存在时的读取顺序'**
+  String get ui_lyric_priority_desc;
+
+  /// No description provided for @ui_lyric_priority_embedded.
+  ///
+  /// In zh, this message translates to:
+  /// **'内嵌歌词优先'**
+  String get ui_lyric_priority_embedded;
+
+  /// No description provided for @ui_lyric_priority_local.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地歌词优先'**
+  String get ui_lyric_priority_local;
 
   /// SnackBar shown when lyrics were downloaded automatically
   ///

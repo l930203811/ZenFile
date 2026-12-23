@@ -4819,6 +4819,19 @@ class L10nRu extends L10n {
       'Если локального текста нет — автоматический онлайн-поиск, приоритет у текста с отображением по словам';
 
   @override
+  String get ui_lyric_priority => 'Приоритет отображения текста';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Порядок чтения при наличии встроенного текста и локального файла .lrc';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Сначала встроенный текст';
+
+  @override
+  String get ui_lyric_priority_local => 'Сначала локальный файл .lrc';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Текст песни загружен автоматически';
 
   @override

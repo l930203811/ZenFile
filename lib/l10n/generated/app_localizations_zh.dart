@@ -4576,6 +4576,18 @@ class L10nZh extends L10n {
   String get ui_auto_download_lyrics_desc => '本地没有歌词时自动在线搜索，优先逐字歌词';
 
   @override
+  String get ui_lyric_priority => '歌词显示优先级';
+
+  @override
+  String get ui_lyric_priority_desc => '内嵌歌词与本地 .lrc 同时存在时的读取顺序';
+
+  @override
+  String get ui_lyric_priority_embedded => '内嵌歌词优先';
+
+  @override
+  String get ui_lyric_priority_local => '本地歌词优先';
+
+  @override
   String get ui_lyrics_auto_downloaded => '已自动下载歌词';
 
   @override
@@ -13563,6 +13575,18 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_auto_download_lyrics_desc => '本機沒有歌詞時自動線上搜尋，優先逐字歌詞';
+
+  @override
+  String get ui_lyric_priority => '歌詞顯示優先級';
+
+  @override
+  String get ui_lyric_priority_desc => '內嵌歌詞與本機 .lrc 同時存在時的讀取順序';
+
+  @override
+  String get ui_lyric_priority_embedded => '內嵌歌詞優先';
+
+  @override
+  String get ui_lyric_priority_local => '本機歌詞優先';
 
   @override
   String get ui_lyrics_auto_downloaded => '已自動下載歌詞';

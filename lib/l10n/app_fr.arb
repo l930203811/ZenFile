@@ -4657,6 +4657,10 @@
   },
   "ui_auto_download_lyrics": "Téléchargement automatique des paroles",
   "ui_auto_download_lyrics_desc": "Recherche automatique en ligne si aucune parole locale n’est trouvée, en privilégiant l’affichage mot à mot",
+  "ui_lyric_priority": "Priorité d'affichage des paroles",
+  "ui_lyric_priority_desc": "Ordre de lecture lorsque des paroles intégrées et un fichier .lrc local existent",
+  "ui_lyric_priority_embedded": "Paroles intégrées en priorité",
+  "ui_lyric_priority_local": "Fichier .lrc local en priorité",
   "ui_lyrics_auto_downloaded": "Paroles téléchargées automatiquement",
   "msg_overlay_permission_required": "L'autorisation de fenêtre flottante est requise pour afficher les paroles de bureau. Veuillez l'accorder dans les Paramètres et réessayer.",
   "@msg_overlay_permission_required": {

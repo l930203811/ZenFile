@@ -4752,6 +4752,19 @@ class L10nAr extends L10n {
       'البحث تلقائيًا عبر الإنترنت عند عدم وجود كلمات محلية، مع إعطاء الأولوية للكلمات التي تدعم العرض حرفًا بحرف';
 
   @override
+  String get ui_lyric_priority => 'أولوية عرض كلمات الأغاني';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'ترتيب القراءة عند وجود كلمات مضمّنة وملف .lrc محلي';
+
+  @override
+  String get ui_lyric_priority_embedded => 'الكلمات المضمّنة أولاً';
+
+  @override
+  String get ui_lyric_priority_local => 'ملف .lrc المحلي أولاً';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'تم تنزيل الكلمات تلقائيًا';
 
   @override

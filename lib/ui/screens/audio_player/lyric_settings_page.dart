@@ -63,6 +63,96 @@ class _LyricSettingsPageState extends State<LyricSettingsPage> {
     PreferencesService.getLyricAnimationStyleName(),
   );
 
+  /// 当前歌词显示优先级（内嵌优先 / 本地优先）。
+  String get _priority => PreferencesService.getLyricPriority();
+
+  String _priorityLabel(L10n l10n) =>
+      _priority == PreferencesService.lyricPriorityLocal
+          ? l10n.ui_lyric_priority_local
+          : l10n.ui_lyric_priority_embedded;
+
+  Future<void> _showPriorityDialog() async {
+    final l10n = L10n.of(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark
+        ? const Color(0xFF1E1E2E)
+        : theme.colorScheme.surface;
+    final titleColor = isDark ? Colors.white : theme.colorScheme.onSurface;
+    var selected = _priority;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          return AlertDialog(
+            backgroundColor: surface,
+            title: Text(
+              l10n.ui_lyric_priority,
+              style: TextStyle(
+                color: titleColor,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Text(
+                    l10n.ui_lyric_priority_desc,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: titleColor.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+                for (final option in <(String value, String label, IconData icon)>[
+                  (
+                    PreferencesService.lyricPriorityEmbedded,
+                    l10n.ui_lyric_priority_embedded,
+                    Icons.memory_rounded,
+                  ),
+                  (
+                    PreferencesService.lyricPriorityLocal,
+                    l10n.ui_lyric_priority_local,
+                    Icons.description_outlined,
+                  ),
+                ])
+                  RadioListTile<String>(
+                    value: option.$1,
+                    groupValue: selected,
+                    title: Text(
+                      option.$2,
+                      style: TextStyle(fontSize: 14, color: titleColor),
+                    ),
+                    secondary: Icon(
+                      option.$3,
+                      size: 20,
+                      color: selected == option.$1
+                          ? theme.colorScheme.primary
+                          : titleColor.withValues(alpha: 0.6),
+                    ),
+                    activeColor: theme.colorScheme.primary,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setDialog(() => selected = v);
+                      PreferencesService.saveLyricPriority(v);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted) return;
+    setState(() {});
+  }
+
   // ── 歌词三色 ──────────────────────────────────────────────────────────
   // null = 未自定义（用默认配色）。effective 用于色点 / 色值展示。
 
@@ -210,6 +300,20 @@ class _LyricSettingsPageState extends State<LyricSettingsPage> {
                 if (!mounted) return;
                 setState(() => _autoDownloadLyrics = v);
               },
+            ),
+            theme,
+          ),
+          // ── 歌词显示优先级 ──────────────────────────────────────────────
+          _bordered(
+            ListTile(
+              leading: const Icon(Icons.queue_music_rounded),
+              title: Text(
+                l10n.ui_lyric_priority,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(_priorityLabel(l10n)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _showPriorityDialog,
             ),
             theme,
           ),

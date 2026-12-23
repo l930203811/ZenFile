@@ -4617,6 +4617,18 @@ class L10nJa extends L10n {
       'ローカルに歌詞がない場合は自動でオンライン検索し、逐字表示に対応した歌詞を優先します';
 
   @override
+  String get ui_lyric_priority => '歌詞の表示優先順位';
+
+  @override
+  String get ui_lyric_priority_desc => '埋め込み歌詞とローカル .lrc が両方ある場合の読み込み順';
+
+  @override
+  String get ui_lyric_priority_embedded => '埋め込み歌詞を優先';
+
+  @override
+  String get ui_lyric_priority_local => 'ローカル .lrc を優先';
+
+  @override
   String get ui_lyrics_auto_downloaded => '歌詞を自動でダウンロードしました';
 
   @override

@@ -4841,6 +4841,19 @@ class L10nEs extends L10n {
       'Buscar en línea automáticamente cuando no haya letras locales, priorizando las letras palabra por palabra';
 
   @override
+  String get ui_lyric_priority => 'Prioridad de visualización de letras';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Orden de lectura cuando existen letras incrustadas y un archivo .lrc local';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Letras incrustadas primero';
+
+  @override
+  String get ui_lyric_priority_local => 'Archivo .lrc local primero';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Letras descargadas automáticamente';
 
   @override

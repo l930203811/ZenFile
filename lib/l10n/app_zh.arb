@@ -4880,6 +4880,10 @@
   "@ui_auto_download_lyrics_desc": {
     "description": "Subtitle of the auto-download lyrics switch"
   },
+  "ui_lyric_priority": "歌词显示优先级",
+  "ui_lyric_priority_desc": "内嵌歌词与本地 .lrc 同时存在时的读取顺序",
+  "ui_lyric_priority_embedded": "内嵌歌词优先",
+  "ui_lyric_priority_local": "本地歌词优先",
   "ui_lyrics_auto_downloaded": "已自动下载歌词",
   "@ui_lyrics_auto_downloaded": {
     "description": "SnackBar shown when lyrics were downloaded automatically"

@@ -4657,6 +4657,10 @@
   },
   "ui_auto_download_lyrics": "가사 자동 다운로드",
   "ui_auto_download_lyrics_desc": "로컬 가사가 없으면 자동으로 온라인 검색하며, 글자 단위 가사를 우선합니다",
+  "ui_lyric_priority": "가사 표시 우선순위",
+  "ui_lyric_priority_desc": "내장 가사와 로컬 .lrc가 모두 있을 때의 읽기 순서",
+  "ui_lyric_priority_embedded": "내장 가사 우선",
+  "ui_lyric_priority_local": "로컬 .lrc 우선",
   "ui_lyrics_auto_downloaded": "가사를 자동으로 다운로드했습니다",
   "msg_overlay_permission_required": "데스크톱 가사를 표시하려면 오버레이 권한이 필요합니다. 설정에서 권한을 부여한 후 다시 시도하세요.",
   "@msg_overlay_permission_required": {

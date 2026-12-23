@@ -4769,6 +4769,19 @@ class L10nEn extends L10n {
       'Search online automatically when no local lyrics are found, preferring word-by-word lyrics';
 
   @override
+  String get ui_lyric_priority => 'Lyric Display Priority';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Reading order when both embedded lyrics and a local .lrc exist';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Embedded Lyrics First';
+
+  @override
+  String get ui_lyric_priority_local => 'Local .lrc First';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Lyrics downloaded automatically';
 
   @override

@@ -4842,6 +4842,19 @@ class L10nFr extends L10n {
       'Recherche automatique en ligne si aucune parole locale n’est trouvée, en privilégiant l’affichage mot à mot';
 
   @override
+  String get ui_lyric_priority => 'Priorité d\'affichage des paroles';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Ordre de lecture lorsque des paroles intégrées et un fichier .lrc local existent';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Paroles intégrées en priorité';
+
+  @override
+  String get ui_lyric_priority_local => 'Fichier .lrc local en priorité';
+
+  @override
   String get ui_lyrics_auto_downloaded =>
       'Paroles téléchargées automatiquement';
 

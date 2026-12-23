@@ -1295,20 +1295,40 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
     // 异步加载歌词
     Future(() async {
-      // 1. 内嵌歌词优先：文件内置的同步歌词（USLT/SYLT/©lyr/LYRICS…）最贴合
-      //    原曲，且不会被此前「自动在线下载」留在同目录或映射里的 stale .lrc
-      //    盖掉。实测有用户因自动下载残留的 .lrc 而看不到本可正常识别的内嵌
-      //    歌词，故改为内嵌最优先。
-      //    纯 http 流式地址无法按字节随机读，跳过；remote:// 虚拟路径走
-      //    RemoteClient.downloadRange 取头部标签区。
+      // 内嵌 / 本地 .lrc 的读取顺序由「歌词显示优先级」决定：
+      // - embedded（默认）：内嵌优先，避免自动下载残留的 stale .lrc 盖掉内嵌歌词；
+      // - local：本地优先，同名 .lrc 更可控（WAV 等格式内嵌歌词兼容性弱，#125 建议）。
+      // 任一来源命中真实歌词即显示；两者都未命中且非「纯音乐占位」时才在线搜索。
       final isHttpStream = audioPath.startsWith('http');
       final isRemoteVirtual = audioPath.startsWith('remote://');
-      List<LyricLine>? embedded;
-      String diag = '';
-      // 内嵌歌词被判定为纯音乐占位时记下，后续跳过在线搜索（与原行为一致），
-      // 但仍允许本地 .lrc 兜底（用户可能放了一份真实本地歌词）。
-      bool embeddedPlaceholder = false;
-      if (!isHttpStream) {
+      // 内嵌歌词被判定为纯音乐占位时记下，后续跳过在线搜索。
+      bool hasPlaceholder = false;
+
+      bool applyLyrics(List<LyricLine>? raw) {
+        if (generation != _lyricsLoadGeneration) return true;
+        final sanitized = _sanitizeLyrics(raw);
+        if (sanitized == null) {
+          if (_lyricsWerePlaceholder) hasPlaceholder = true;
+          return false;
+        }
+        if (mounted) {
+          setState(() {
+            _isLoadingLyrics = false;
+            _lyrics = sanitized;
+          });
+          if (_desktopLyricEnabled) {
+            DesktopLyricController.instance.setLyrics(sanitized);
+          }
+        }
+        return true;
+      }
+
+      // 纯 http 流式地址无法按字节随机读，跳过；remote:// 虚拟路径走
+      // RemoteClient.downloadRange 取头部标签区。
+      Future<bool> tryEmbedded() async {
+        if (isHttpStream) return false;
+        List<LyricLine>? embedded;
+        String diag = '';
         try {
           if (isRemoteVirtual) {
             embedded = await _extractRemoteEmbeddedLyrics(audioPath);
@@ -1333,55 +1353,38 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         debugPrint(
           '[EmbeddedLyrics] path=$audioPath lines=${embedded?.length} $diag',
         );
+        if (generation != _lyricsLoadGeneration) return true;
+        if (embedded == null || embedded.isEmpty) return false;
+        return applyLyrics(embedded);
+      }
+
+      // 同名 .lrc / 已保存的映射。
+      Future<bool> tryLocal() async {
+        final loaded = LyricParser.loadLyricForAudio(audioPath);
+        if (generation != _lyricsLoadGeneration) return true;
+        if (loaded == null) return false;
+        return applyLyrics(loaded.lyrics);
+      }
+
+      final localFirst =
+          PreferencesService.getLyricPriority() ==
+          PreferencesService.lyricPriorityLocal;
+      final sources = <Future<bool> Function()>[
+        if (localFirst) tryLocal else tryEmbedded,
+        if (localFirst) tryEmbedded else tryLocal,
+      ];
+      for (final source in sources) {
         if (generation != _lyricsLoadGeneration) return;
-
-        if (embedded != null && embedded.isNotEmpty) {
-          final sanitized = _sanitizeLyrics(embedded);
-          if (sanitized != null) {
-            // 真实内嵌歌词：直接用，不再看本地 / 在线。
-            if (mounted) {
-              setState(() {
-                _isLoadingLyrics = false;
-                _lyrics = sanitized;
-              });
-              if (_desktopLyricEnabled) {
-                DesktopLyricController.instance.setLyrics(sanitized);
-              }
-            }
-            return;
-          }
-          // 内嵌歌词被判定为纯音乐占位：视为「本曲无词」，仍允许本地 .lrc 兜底，
-          // 但不再走在线搜索（保持与原行为一致）。
-          embeddedPlaceholder = true;
-          if (_lyricsWerePlaceholder) {
-            // 已是占位状态，直接结束。
-            if (mounted) setState(() => _isLoadingLyrics = false);
-            return;
-          }
-        }
+        // 占位判定只属于当前来源，不跨来源传播。
+        _lyricsWerePlaceholder = false;
+        if (await source()) return;
       }
 
-      // 2. 本地 .lrc：同名文件 / 已保存的映射。内嵌未命中或为占位时兜底。
-      final loaded = LyricParser.loadLyricForAudio(audioPath);
-      if (generation != _lyricsLoadGeneration) return;
-      if (loaded != null) {
-        final sanitized = _sanitizeLyrics(loaded.lyrics);
-        if (mounted) {
-          setState(() {
-            _lyrics = sanitized;
-            _isLoadingLyrics = false;
-          });
-          if (_desktopLyricEnabled) {
-            DesktopLyricController.instance.setLyrics(sanitized);
-          }
-        }
-        return;
-      }
-
-      // 3. 内嵌为纯音乐占位：跳过在线搜索，保持无歌词状态（用户仍可手动搜）。
-      if (embeddedPlaceholder) {
+      // 3. 任一来源为纯音乐占位：跳过在线搜索，保持无歌词状态（用户仍可手动搜）。
+      if (hasPlaceholder) {
         if (mounted && generation == _lyricsLoadGeneration) {
           setState(() {
+            _lyricsWerePlaceholder = true;
             _lyrics = null;
             _isLoadingLyrics = false;
           });
@@ -2935,8 +2938,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     setState(() => _lyricOffsetMs = ms);
   }
 
-  /// 打开歌词设置页（桌面歌词 / 歌词颜色 / 歌词偏移 / 在线搜索 / 本地导入）。
+  /// 打开歌词设置页（桌面歌词 / 歌词优先级 / 歌词颜色 / 歌词偏移 / 在线搜索 / 本地导入）。
   void _showLyricSettingsPage() {
+    final priorityBefore = PreferencesService.getLyricPriority();
     Navigator.of(context)
         .push(
           MaterialPageRoute(
@@ -2961,6 +2965,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             );
           });
           _refreshLyricOffset();
+          // 设置页可改「歌词显示优先级」：变化时立即按新顺序重新加载歌词。
+          if (PreferencesService.getLyricPriority() != priorityBefore) {
+            _loadLyrics();
+          }
           // 设置页还能改「三色」：桌面歌词正在显示时必须把新配色推给
           // 原生层，否则要等下次重开桌面歌词才变色（看着像没生效）。
           if (_desktopLyricEnabled &&

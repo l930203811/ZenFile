@@ -1854,6 +1854,23 @@ class PreferencesService {
   static Future<void> saveLyricAnimationStyleName(String styleName) async =>
       _prefs?.setString(_keyLyricAnimationStyle, styleName) ?? Future.value();
 
+  // --- Lyric Source Priority ---
+  /// 内嵌歌词与本地同名 .lrc 同时存在时的读取优先级：
+  /// [lyricPriorityEmbedded] 内嵌优先（默认，沿用既有行为，避免自动下载残留的
+  /// .lrc 盖掉内嵌歌词）；[lyricPriorityLocal] 本地优先（issue #125 建议：
+  /// 同名 .lrc 更可控，WAV 等格式内嵌歌词兼容性弱）。
+  static const String _keyLyricPriority = 'lyric_priority';
+  static const String lyricPriorityEmbedded = 'embedded';
+  static const String lyricPriorityLocal = 'local';
+
+  static String getLyricPriority() {
+    final v = _prefs?.getString(_keyLyricPriority);
+    return v == lyricPriorityLocal ? lyricPriorityLocal : lyricPriorityEmbedded;
+  }
+
+  static Future<void> saveLyricPriority(String priority) async =>
+      _prefs?.setString(_keyLyricPriority, priority) ?? Future.value();
+
   // --- Lyrics Display Mode ---
   /// 歌词显示模式：0=关闭, 1=单行, 2=多行内联（半屏）。
   /// 全屏（3）为瞬时态，不落盘。读取时钳制在 0..2，异常值回落 1（默认单行）。

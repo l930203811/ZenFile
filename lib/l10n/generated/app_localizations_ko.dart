@@ -4620,6 +4620,18 @@ class L10nKo extends L10n {
       '로컬 가사가 없으면 자동으로 온라인 검색하며, 글자 단위 가사를 우선합니다';
 
   @override
+  String get ui_lyric_priority => '가사 표시 우선순위';
+
+  @override
+  String get ui_lyric_priority_desc => '내장 가사와 로컬 .lrc가 모두 있을 때의 읽기 순서';
+
+  @override
+  String get ui_lyric_priority_embedded => '내장 가사 우선';
+
+  @override
+  String get ui_lyric_priority_local => '로컬 .lrc 우선';
+
+  @override
   String get ui_lyrics_auto_downloaded => '가사를 자동으로 다운로드했습니다';
 
   @override
