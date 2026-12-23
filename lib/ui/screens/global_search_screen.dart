@@ -230,6 +230,18 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     _executeSearch();
   }
 
+  /// 「提交一次搜索」：只在用户明确发起搜索时记录历史 —— 回车 / 键盘搜索键 /
+  /// 点击历史词条。防抖自动触发的中间输入（z → ze → zen…）不写入历史，
+  /// 否则搜索历史会被同一个词的输入过程灌满（用户反馈）。
+  void _commitSearch() {
+    if (_query.isNotEmpty) {
+      // 记录本次搜索词（最近优先去重），供下次打开搜索页复用。
+      PreferencesService.addSearchHistory(_query);
+      _searchHistory = PreferencesService.getSearchHistory();
+    }
+    _executeSearch();
+  }
+
   void _executeSearch() {
     _searchDebounceTimer?.cancel();
     _searchSubscription?.cancel();
@@ -238,11 +250,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     // 代次：每次新搜索自增。旧搜索里正在分片解析的结果凭代次丢弃，
     // 否则「先输 a 再输 ab」时 a 的结果会在 ab 的列表里冒出来。
     final gen = ++_searchGeneration;
-    if (_query.isNotEmpty) {
-      // 记录本次搜索词（最近优先去重），供下次打开搜索页复用。
-      PreferencesService.addSearchHistory(_query);
-      _searchHistory = PreferencesService.getSearchHistory();
-    }
     if (_query.isEmpty) {
       setState(() {
         _results = [];
@@ -861,6 +868,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 controller: _searchController,
                 autofocus: true,
                 onChanged: _onSearchChanged,
+                // 键盘右下角显示「搜索」；提交时才把当前词写入搜索历史。
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _commitSearch(),
                 style: theme.textTheme.titleMedium,
                 decoration: InputDecoration(
                   hintText: isGlobal ? L10n.of(context).ui_global_search : L10n.of(context).msgf2ef53c0,
@@ -1121,6 +1131,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             onPressed: () {
                               _searchController.text = term;
                               _onSearchChanged(term);
+                              // 点历史词条视为一次明确搜索：置顶该词并立即执行。
+                              _commitSearch();
                             },
                           ),
                         ),
