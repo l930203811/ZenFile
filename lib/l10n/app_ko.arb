@@ -4661,6 +4661,8 @@
   "ui_lyric_priority_desc": "내장 가사와 로컬 .lrc가 모두 있을 때의 읽기 순서",
   "ui_lyric_priority_embedded": "내장 가사 우선",
   "ui_lyric_priority_local": "로컬 .lrc 우선",
+  "ui_search_history": "검색 기록",
+  "ui_clear_search_history": "지우기",
   "ui_lyrics_auto_downloaded": "가사를 자동으로 다운로드했습니다",
   "msg_overlay_permission_required": "데스크톱 가사를 표시하려면 오버레이 권한이 필요합니다. 설정에서 권한을 부여한 후 다시 시도하세요.",
   "@msg_overlay_permission_required": {

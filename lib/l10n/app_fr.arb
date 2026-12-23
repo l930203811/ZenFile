@@ -4661,6 +4661,8 @@
   "ui_lyric_priority_desc": "Ordre de lecture lorsque des paroles intégrées et un fichier .lrc local existent",
   "ui_lyric_priority_embedded": "Paroles intégrées en priorité",
   "ui_lyric_priority_local": "Fichier .lrc local en priorité",
+  "ui_search_history": "Historique de recherche",
+  "ui_clear_search_history": "Effacer",
   "ui_lyrics_auto_downloaded": "Paroles téléchargées automatiquement",
   "msg_overlay_permission_required": "L'autorisation de fenêtre flottante est requise pour afficher les paroles de bureau. Veuillez l'accorder dans les Paramètres et réessayer.",
   "@msg_overlay_permission_required": {

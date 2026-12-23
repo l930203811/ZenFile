@@ -4661,6 +4661,8 @@
   "ui_lyric_priority_desc": "Orden de lectura cuando existen letras incrustadas y un archivo .lrc local",
   "ui_lyric_priority_embedded": "Letras incrustadas primero",
   "ui_lyric_priority_local": "Archivo .lrc local primero",
+  "ui_search_history": "Historial de búsqueda",
+  "ui_clear_search_history": "Borrar",
   "ui_lyrics_auto_downloaded": "Letras descargadas automáticamente",
   "msg_overlay_permission_required": "Se requiere permiso de ventana flotante para mostrar la letra de escritorio. Concédelo en Configuración y vuelve a intentarlo.",
   "@msg_overlay_permission_required": {

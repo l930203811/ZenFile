@@ -13,6 +13,7 @@ import '../widgets/file_action_dialogs.dart';
 import '../widgets/batch_rename_dialog.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/folder_share_service.dart';
+import '../../services/preferences_service.dart';
 import '../widgets/directory_tab_bar.dart';
 import '../../core/utils.dart';
 import '../widgets/selection_action_bar.dart';
@@ -68,6 +69,8 @@ class GlobalSearchScreen extends StatefulWidget {
 
 class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   final TextEditingController _searchController = TextEditingController();
+  /// 最近搜索历史（issue #125）：进入页面时保留上次关键词并展示可点选的历史。
+  List<String> _searchHistory = const <String>[];
   String _query = '';
   String? _selectedFilter; // All, Folders, Images, Videos, Audio, Documents
   
@@ -140,6 +143,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   @override
   void initState() {
     super.initState();
+    _searchHistory = PreferencesService.getSearchHistory();
+    // 搜索栏保留上次关键词；_query 仍为空，不会一进页面就触发全盘扫描，
+    // 用户点搜索/回车或点历史词条即可开始搜索。
+    if (_searchHistory.isNotEmpty) {
+      _searchController.text = _searchHistory.first;
+    }
     final fileProvider = context.read<FileManagerProvider>();
     _fileManager = fileProvider;
     // 默认从「当前所在文件夹」开始搜索（与 ES 一致：在隐私系统/子文件夹内打开搜索即搜该目录），
@@ -229,6 +238,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     // 代次：每次新搜索自增。旧搜索里正在分片解析的结果凭代次丢弃，
     // 否则「先输 a 再输 ab」时 a 的结果会在 ab 的列表里冒出来。
     final gen = ++_searchGeneration;
+    if (_query.isNotEmpty) {
+      // 记录本次搜索词（最近优先去重），供下次打开搜索页复用。
+      PreferencesService.addSearchHistory(_query);
+      _searchHistory = PreferencesService.getSearchHistory();
+    }
     if (_query.isEmpty) {
       setState(() {
         _results = [];
@@ -1038,6 +1052,84 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             ),
           ),
           
+          // 最近搜索历史（issue #125）：输入为空时展示，点词条直接复用搜索。
+          if (_query.isEmpty && _searchHistory.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.history_rounded,
+                        size: 16,
+                        color: theme.colorScheme.onSurface.withAlpha(153),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          L10n.of(context).ui_search_history,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface.withAlpha(178),
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () async {
+                          await PreferencesService.clearSearchHistory();
+                          if (mounted) {
+                            setState(() => _searchHistory = const <String>[]);
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            L10n.of(context).ui_clear_search_history,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final term in _searchHistory)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width - 40,
+                          ),
+                          child: ActionChip(
+                            label: Text(
+                              term,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () {
+                              _searchController.text = term;
+                              _onSearchChanged(term);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
           // Search Progress Indicator
           if (_isSearching)
             LinearProgressIndicator(

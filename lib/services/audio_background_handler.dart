@@ -417,8 +417,9 @@ class ZenFileAudioHandler extends BaseAudioHandler
         if (d <= Duration.zero) return;
         final item = mediaItem.value;
         if (item == null) return;
-        // 仅当当前 MediaItem 缺时长时才回写，避免每次 duration 事件都重建通知。
-        if (item.duration != null && item.duration! > Duration.zero) return;
+        // 时长变化（含从 null/0 补齐、或修正 MediaStore 对 FLAC 给出的错误时长）
+        // 都回写一次：Android MediaStyle 只有拿到正数 duration 才渲染可拖进度条。
+        if (item.duration == d) return;
         mediaItem.add(item.copyWith(duration: d));
         if (persistAsAudio) _persistCurrentMediaItem();
       }),
@@ -746,6 +747,16 @@ class ZenFileAudioHandler extends BaseAudioHandler
   // ─── Private helpers ─────────────────────────────────────────────────────
 
   void _emitPlaybackState({required bool playing, Duration? position}) {
+    // 最后一道防线：部分 FLAC 的 MediaStore 时长缺失/为 0，Android 通知栏就不会
+    // 渲染可拖进度条（#125）。播放器一旦解析出真实时长就回写当前 MediaItem。
+    final liveDuration = _player?.state.duration ?? Duration.zero;
+    if (liveDuration > Duration.zero) {
+      final item = mediaItem.value;
+      if (item != null &&
+          (item.duration == null || item.duration! <= Duration.zero)) {
+        mediaItem.add(item.copyWith(duration: liveDuration));
+      }
+    }
     final currentPos = position ?? _player?.state.position ?? Duration.zero;
     // 去重：playing 与 position 都没变时不再推送 —— 每次 playbackState.add 都会经
     // MethodChannel 到原生主线程重建通知，冗余推送正是 ANR（无响应）的直接来源。

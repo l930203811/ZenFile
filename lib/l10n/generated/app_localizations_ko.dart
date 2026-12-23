@@ -4632,6 +4632,12 @@ class L10nKo extends L10n {
   String get ui_lyric_priority_local => '로컬 .lrc 우선';
 
   @override
+  String get ui_search_history => '검색 기록';
+
+  @override
+  String get ui_clear_search_history => '지우기';
+
+  @override
   String get ui_lyrics_auto_downloaded => '가사를 자동으로 다운로드했습니다';
 
   @override

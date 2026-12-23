@@ -4832,6 +4832,12 @@ class L10nRu extends L10n {
   String get ui_lyric_priority_local => 'Сначала локальный файл .lrc';
 
   @override
+  String get ui_search_history => 'История поиска';
+
+  @override
+  String get ui_clear_search_history => 'Очистить';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Текст песни загружен автоматически';
 
   @override

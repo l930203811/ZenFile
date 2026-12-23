@@ -4765,6 +4765,12 @@ class L10nAr extends L10n {
   String get ui_lyric_priority_local => 'ملف .lrc المحلي أولاً';
 
   @override
+  String get ui_search_history => 'سجل البحث';
+
+  @override
+  String get ui_clear_search_history => 'مسح';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'تم تنزيل الكلمات تلقائيًا';
 
   @override

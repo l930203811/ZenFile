@@ -4683,6 +4683,8 @@
   "ui_lyric_priority_desc": "Reading order when both embedded lyrics and a local .lrc exist",
   "ui_lyric_priority_embedded": "Embedded Lyrics First",
   "ui_lyric_priority_local": "Local .lrc First",
+  "ui_search_history": "Search History",
+  "ui_clear_search_history": "Clear",
   "ui_lyrics_auto_downloaded": "Lyrics downloaded automatically",
   "msg_overlay_permission_required": "Overlay permission is required to show desktop lyrics. Please grant it in Settings and retry.",
   "@msg_overlay_permission_required": {

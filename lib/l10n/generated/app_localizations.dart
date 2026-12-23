@@ -8620,6 +8620,18 @@ abstract class L10n {
   /// **'本地歌词优先'**
   String get ui_lyric_priority_local;
 
+  /// No description provided for @ui_search_history.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索历史'**
+  String get ui_search_history;
+
+  /// No description provided for @ui_clear_search_history.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get ui_clear_search_history;
+
   /// SnackBar shown when lyrics were downloaded automatically
   ///
   /// In zh, this message translates to:

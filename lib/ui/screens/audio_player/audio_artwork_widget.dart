@@ -62,6 +62,7 @@ class AudioArtworkCache {
     if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
       return _parseOggPicture(path);
     }
+    if (lower.endsWith('.wav')) return _parseWavPicture(path);
     return null;
   }
 
@@ -174,6 +175,139 @@ class AudioArtworkCache {
     } catch (_) {
       return null;
     }
+  }
+
+  /// WAV 内嵌封面：解析 RIFF/WAVE 容器里的 `id3 ` chunk（ID3v2 APIC 帧）。
+  ///
+  /// WAV 本身没有图片块，Mp3tag / Foobar2000 等通常把 ID3v2 标签整个塞进一个
+  /// `id3 ` chunk；Android 原生 MediaExtractor 对 WAV 的 id3 chunk 支持不一致，
+  /// 故按 RIFF 结构自行解析，只读元数据区，不搬运整段音频数据。
+  static Future<Uint8List?> _parseWavPicture(String path) async {
+    final RandomAccessFile raf;
+    try {
+      raf = File(path).openSync();
+    } catch (_) {
+      return null;
+    }
+    try {
+      final head = raf.readSync(12);
+      if (head.length < 12) return null;
+      if (ascii.decode(head.sublist(0, 4)) != 'RIFF' ||
+          ascii.decode(head.sublist(8, 12)) != 'WAVE') {
+        return null;
+      }
+      final fileLen = raf.lengthSync();
+      while (raf.positionSync() + 8 <= fileLen) {
+        final chunkHead = raf.readSync(8);
+        if (chunkHead.length < 8) break;
+        final fourCC = ascii.decode(chunkHead.sublist(0, 4));
+        final size = chunkHead[4] |
+            (chunkHead[5] << 8) |
+            (chunkHead[6] << 16) |
+            (chunkHead[7] << 24);
+        final dataStart = raf.positionSync();
+        if ((fourCC == 'id3 ' || fourCC == 'ID3 ') &&
+            size > 0 &&
+            size <= 8 * 1024 * 1024) {
+          final tag = raf.readSync(size);
+          if (tag.length < size) return null;
+          final pic = _parseId3v2Apic(tag);
+          if (pic != null) return pic;
+        }
+        final next = dataStart + size + (size.isOdd ? 1 : 0);
+        if (next <= dataStart || next > fileLen) break;
+        raf.setPositionSync(next);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        raf.closeSync();
+      } catch (_) {}
+    }
+  }
+
+  /// 从 ID3v2.3 / v2.4 标签中取第一个 APIC（内嵌封面）帧的图片字节。
+  static Uint8List? _parseId3v2Apic(Uint8List tag) {
+    if (tag.length < 10 || ascii.decode(tag.sublist(0, 3)) != 'ID3') {
+      return null;
+    }
+    final major = tag[3];
+    if (major != 3 && major != 4) return null;
+    final flags = tag[4];
+    final tagSize = _synchsafe32(tag, 6);
+    if (tagSize <= 0) return null;
+    var end = 10 + tagSize;
+    if (end > tag.length) end = tag.length;
+    var off = 10;
+    // 扩展头（0x40 标志）：前 4 字节 synchsafe 含自身长度。
+    if ((flags & 0x40) != 0 && off + 4 <= end) {
+      final extSize = _synchsafe32(tag, off);
+      if (extSize < 4) return null;
+      off += extSize;
+    }
+    // 全局 unsynchronisation（0xFF 0x00 → 0xFF），v2.3 常见。
+    final body = (flags & 0x80) != 0
+        ? _deUnsync(Uint8List.sublistView(tag, off, end))
+        : Uint8List.sublistView(tag, off, end);
+    var p = 0;
+    while (p + 10 <= body.length) {
+      final id = ascii.decode(body.sublist(p, p + 4));
+      if (id.isEmpty || id.codeUnitAt(0) == 0) break; // padding
+      final frameSize =
+          major == 4 ? _synchsafe32(body, p + 4) : _be32(body, p + 4);
+      if (frameSize <= 0 || p + 10 + frameSize > body.length) break;
+      final frame = Uint8List.sublistView(body, p + 10, p + 10 + frameSize);
+      if (id == 'APIC') {
+        final pic = _parseApicFrame(frame);
+        if (pic != null) return pic;
+      }
+      p += 10 + frameSize;
+    }
+    return null;
+  }
+
+  static int _be32(Uint8List b, int o) =>
+      (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+
+  static int _synchsafe32(Uint8List b, int o) =>
+      ((b[o] & 0x7F) << 21) |
+      ((b[o + 1] & 0x7F) << 14) |
+      ((b[o + 2] & 0x7F) << 7) |
+      (b[o + 3] & 0x7F);
+
+  static Uint8List _deUnsync(Uint8List src) {
+    final out = <int>[];
+    for (var i = 0; i < src.length; i++) {
+      out.add(src[i]);
+      if (src[i] == 0xFF && i + 1 < src.length && src[i + 1] == 0x00) i++;
+    }
+    return Uint8List.fromList(out);
+  }
+
+  /// APIC 帧：encoding(1) / mime(以 0 结尾) / picType(1) / desc(以 0 结尾) / 图片。
+  static Uint8List? _parseApicFrame(Uint8List frame) {
+    if (frame.length < 8) return null;
+    final enc = frame[0];
+    final unit = (enc == 1 || enc == 2) ? 2 : 1;
+    int skipTerminated(int pos) {
+      while (pos + unit <= frame.length) {
+        var allZero = true;
+        for (var k = 0; k < unit; k++) {
+          if (frame[pos + k] != 0) allZero = false;
+        }
+        if (allZero) return pos + unit;
+        pos += unit;
+      }
+      return -1;
+    }
+
+    final afterMime = skipTerminated(1);
+    if (afterMime < 0 || afterMime + 1 > frame.length) return null;
+    final afterDesc = skipTerminated(afterMime + 1); // +1 = pictureType
+    if (afterDesc < 0 || afterDesc >= frame.length) return null;
+    return Uint8List.sublistView(frame, afterDesc);
   }
 
   static Future<Uint8List?> getArtwork(int audioId) async {

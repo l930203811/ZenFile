@@ -637,6 +637,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     if (!Platform.isAndroid) return;
     // 开关关闭：不挂载 / 释放已有 Visualizer（省电 + 无原生采集回调）。
     if (!_spectrumEnabled) {
+      _vizEnsureGeneration++;
       unawaited(AudioVisualizerService.instance.stop());
       return;
     }
@@ -644,31 +645,41 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     WebdavDebugLog.log('[viz] sync playing=$playing');
     final viz = AudioVisualizerService.instance;
     if (!playing) {
+      _vizEnsureGeneration++;
       unawaited(viz.stop());
       return;
     }
     unawaited(_ensureVisualizerStarted(viz));
   }
 
+  int _vizEnsureGeneration = 0;
+
   Future<void> _ensureVisualizerStarted(AudioVisualizerService viz) async {
-    // ⚠️ 首次尝试几乎必然早于 mpv 建立 AudioTrack：media_kit 的 playing=true
-    // 在 open() 时就触发，而 AudioTrack 要等解码真正出声才创建 —— 部分机型的
-    // Visualizer 引擎在「会话还没有输出轨道」时初始化失败（真机实测日志：
-    // `Cannot initialize Visualizer engine, error: -3` = AudioEffect NO_INIT，
-    // sid 与 AO 档位均正常）。⇒ 播放期间退避重试，等轨道出现；5 次仍失败
-    // 则本轮放弃回落伪波形（引擎确实缺失的机型也只多 5 次轻量尝试）。
-    for (var attempt = 0; attempt < 6; attempt++) {
+    final gen = ++_vizEnsureGeneration;
+    // 新 player 的会话号由 configureBeforeOpen 异步写入，退出播放器再打开同一曲目
+    // 时 playing=true 往往先于 sid 就绪（#125）。此前用 1.5s 递增退避且 sid=0 也
+    // 直接试挂（必被原生拒绝），容易在 AudioTrack 出现前耗尽重试 ⇒ 频谱消失。
+    // 现在短间隔等待 sid 就绪后再挂，并用 generation 防止多次 sync 并发抢挂。
+    for (var attempt = 0; attempt < 24; attempt++) {
       if (attempt > 0) {
-        await Future<void>.delayed(Duration(milliseconds: 1500 * attempt));
+        await Future<void>.delayed(const Duration(milliseconds: 400));
       }
       // ⚠️ 用 player.state.playing（实时真值）而不是 isPlaying 状态字段：
       // 复用 player 的路径（后台播放返回 / existingPlayer）里 _initListeners()
       // 在 setState(isPlaying) **之前**执行，初始 sync 时状态字段还是默认的
       // false —— 若在这里读它，重进页面时频谱永远不会启动（用户反馈
       // 2026-10-29：退出页面再进频谱消失，切歌才恢复）。
-      if (!mounted || !player.state.playing) return;
+      if (!mounted || !player.state.playing || gen != _vizEnsureGeneration) {
+        return;
+      }
       final sid = MpvAudioOutputService.sessionIdOf(player) ?? 0;
-      if (attempt == 0 || sid <= 0) {
+      if (sid <= 0) {
+        if (attempt == 0 || attempt % 10 == 0) {
+          WebdavDebugLog.log('[viz] 等待音频会话号就绪 #${attempt + 1}');
+        }
+        continue;
+      }
+      if (attempt == 0 || attempt % 10 == 0) {
         WebdavDebugLog.log(
           '[viz] ensure attempt#${attempt + 1} sid=$sid '
           'ao=${PreferencesService.getAudioOutputMode().key} '
@@ -3674,10 +3685,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final song = _allSongs.isNotEmpty ? _allSongs[index] : null;
     Duration? songDuration;
     final durationMs = song?.duration;
-    if (durationMs != null) {
+    if (durationMs != null && durationMs > 0) {
       songDuration = Duration(milliseconds: durationMs);
-    } else if (index == _currentIndex && duration != Duration.zero) {
-      songDuration = duration;
+    } else if (index == _currentIndex) {
+      // FLAC 等文件的 MediaStore 时长可能为 null/0，Android 通知栏因此不渲染
+      // 可拖进度条（#125）；用播放器实时时长兜底。
+      final live = duration > Duration.zero ? duration : player.state.duration;
+      if (live > Duration.zero) songDuration = live;
     }
     final rawArtist = song?.artist ?? widget.artist;
     final rawAlbum = song?.album ?? '';

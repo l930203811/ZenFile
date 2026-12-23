@@ -4855,6 +4855,12 @@ class L10nFr extends L10n {
   String get ui_lyric_priority_local => 'Fichier .lrc local en priorité';
 
   @override
+  String get ui_search_history => 'Historique de recherche';
+
+  @override
+  String get ui_clear_search_history => 'Effacer';
+
+  @override
   String get ui_lyrics_auto_downloaded =>
       'Paroles téléchargées automatiquement';
 

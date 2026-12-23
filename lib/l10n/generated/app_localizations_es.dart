@@ -4854,6 +4854,12 @@ class L10nEs extends L10n {
   String get ui_lyric_priority_local => 'Archivo .lrc local primero';
 
   @override
+  String get ui_search_history => 'Historial de búsqueda';
+
+  @override
+  String get ui_clear_search_history => 'Borrar';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Letras descargadas automáticamente';
 
   @override

@@ -4665,6 +4665,8 @@
   "ui_lyric_priority_desc": "埋め込み歌詞とローカル .lrc が両方ある場合の読み込み順",
   "ui_lyric_priority_embedded": "埋め込み歌詞を優先",
   "ui_lyric_priority_local": "ローカル .lrc を優先",
+  "ui_search_history": "検索履歴",
+  "ui_clear_search_history": "クリア",
   "ui_lyrics_auto_downloaded": "歌詞を自動でダウンロードしました",
   "msg_overlay_permission_required": "デスクトップ歌詞を表示するにはオーバーレイ権限が必要です。設定で許可してから再試行してください。",
   "@msg_overlay_permission_required": {

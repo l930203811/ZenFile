@@ -4782,6 +4782,12 @@ class L10nEn extends L10n {
   String get ui_lyric_priority_local => 'Local .lrc First';
 
   @override
+  String get ui_search_history => 'Search History';
+
+  @override
+  String get ui_clear_search_history => 'Clear';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Lyrics downloaded automatically';
 
   @override

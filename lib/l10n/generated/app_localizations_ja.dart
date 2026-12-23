@@ -4629,6 +4629,12 @@ class L10nJa extends L10n {
   String get ui_lyric_priority_local => 'ローカル .lrc を優先';
 
   @override
+  String get ui_search_history => '検索履歴';
+
+  @override
+  String get ui_clear_search_history => 'クリア';
+
+  @override
   String get ui_lyrics_auto_downloaded => '歌詞を自動でダウンロードしました';
 
   @override

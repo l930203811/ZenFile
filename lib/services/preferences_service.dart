@@ -2780,4 +2780,30 @@ class PreferencesService {
   static Future<void> saveFavorites(List<Map<String, dynamic>> list) async {
     await _prefs?.setString(_keyFavorites, jsonEncode(list));
   }
+
+  // --- Search History (issue #125) ---
+  /// 全局搜索的历史关键词（最近优先，最多 8 条）。
+  static const String _keySearchHistory = 'search_history';
+  static const int maxSearchHistory = 8;
+
+  static List<String> getSearchHistory() {
+    final list = _prefs?.getStringList(_keySearchHistory);
+    if (list == null) return const <String>[];
+    return list.where((s) => s.trim().isNotEmpty).toList();
+  }
+
+  static Future<void> addSearchHistory(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    final list = getSearchHistory().where((s) => s != q).toList();
+    list.insert(0, q);
+    if (list.length > maxSearchHistory) {
+      list.removeRange(maxSearchHistory, list.length);
+    }
+    await _prefs?.setStringList(_keySearchHistory, list);
+  }
+
+  static Future<void> clearSearchHistory() async {
+    await _prefs?.remove(_keySearchHistory);
+  }
 }

@@ -4588,6 +4588,12 @@ class L10nZh extends L10n {
   String get ui_lyric_priority_local => '本地歌词优先';
 
   @override
+  String get ui_search_history => '搜索历史';
+
+  @override
+  String get ui_clear_search_history => '清除';
+
+  @override
   String get ui_lyrics_auto_downloaded => '已自动下载歌词';
 
   @override
@@ -13587,6 +13593,12 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_lyric_priority_local => '本機歌詞優先';
+
+  @override
+  String get ui_search_history => '搜尋歷史';
+
+  @override
+  String get ui_clear_search_history => '清除';
 
   @override
   String get ui_lyrics_auto_downloaded => '已自動下載歌詞';

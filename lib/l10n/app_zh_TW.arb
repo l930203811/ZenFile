@@ -4727,6 +4727,8 @@
   "ui_lyric_priority_desc": "內嵌歌詞與本機 .lrc 同時存在時的讀取順序",
   "ui_lyric_priority_embedded": "內嵌歌詞優先",
   "ui_lyric_priority_local": "本機歌詞優先",
+  "ui_search_history": "搜尋歷史",
+  "ui_clear_search_history": "清除",
   "ui_lyrics_auto_downloaded": "已自動下載歌詞",
   "msg_overlay_permission_required": "需要懸浮窗許可權才能顯示桌面歌詞，請前往設定授權後重試",
   "@msg_overlay_permission_required": {
