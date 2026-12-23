@@ -17,6 +17,10 @@ import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
 import 'global_search_screen.dart';
 import '../widgets/folder_grid_item.dart';
+import '../widgets/path_breadcrumb_bar.dart';
+import '../widgets/zenfile_bottom_nav_bar.dart'
+    show ZenFileBottomNavBar, kZenFileSettingsTabIndex;
+import 'home_screen.dart' show HomeScreen;
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class InternalFilePickerScreen extends StatefulWidget {
@@ -53,6 +57,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
   final Set<String> _selectedPaths = {};
   final Map<String, double> _scrollOffsets = {};
   final ScrollController _scrollController = ScrollController();
+  final ScrollController _breadcrumbController = ScrollController();
 
   /// 选择器自己的排序方式：与浏览页共用 FileSortType，但**只作用于本地 _items**，
   /// 不写入 provider（避免污染浏览页/其它 tab 的排序设置）。
@@ -111,6 +116,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _breadcrumbController.dispose();
     super.dispose();
   }
 
@@ -715,6 +721,63 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     );
   }
 
+  /// 当前路径的面包屑（与浏览页完全同源的分段算法）。
+  ({List<String> labels, List<String> targets}) _breadcrumbPaths() {
+    return FileManagerProvider.breadcrumbPaths(
+      currentPath: _currentPath,
+      isRemoteTab: false,
+      remoteRoot: '/',
+      rootLabel: L10n.of(context).msgc2b9f4b9,
+    );
+  }
+
+  /// 顶部第二行：独立的路径面包屑栏（不与顶部栏标题挤在同一行）。
+  /// 左侧下拉按钮可切换存储卷，右侧为可横向滚动、点击可跳转的面包屑。
+  Widget _buildBreadcrumbRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final bc = _breadcrumbPaths();
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, right: 4, top: 6, bottom: 2),
+      child: SizedBox(
+        height: 22,
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: () => _showStorageVolumeModal(context),
+              child: Container(
+                height: 22,
+                width: 22,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(
+                  Broken.arrow_down_2,
+                  size: 14,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: PathBreadcrumbBar(
+                labels: bc.labels,
+                targets: bc.targets,
+                currentPath: _currentPath,
+                scrollController: _breadcrumbController,
+                onTap: (path) => _loadDirectory(path),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context, {
     required bool isGrid,
     required double iconScale,
@@ -839,6 +902,12 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     final isGrid = context.select<FileManagerProvider, bool>((p) => p.isGridView);
     final iconScale = context.select<FileManagerProvider, double>((p) => p.iconScale);
     final paddingMultiplier = context.select<FileManagerProvider, double>((p) => p.itemPaddingMultiplier);
+    // 「导航栏常驻其他页面」开启时，选择器也属于「其他页面」：在自身 Scaffold
+    // 上渲染与设置子页同款的 4-tab，Scaffold 会自动把 FAB 抬到底栏上方，
+    // 避免右下角「使用此文件夹」与导航栏重叠。
+    final persistentNav = context.select<FileManagerProvider, bool>(
+      (p) => p.persistentTabBar && p.bottomNavBarEnabled,
+    );
 
     // 每帧只算一次「排序 + 分类过滤」后的列表，空态与 _buildBody 共用。
     final visibleItems = _visibleItems;
@@ -860,12 +929,12 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
               }
             },
           ),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.pickDirectory ? L10n.of(context).msg33b0b21c : L10n.of(context).ui_pick_files_folders, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              Text(_currentPath, style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
-            ],
+          // 路径改由顶部第二行独立面包屑栏显示，避免与标题挤在一行被截断。
+          title: Text(
+            widget.pickDirectory
+                ? L10n.of(context).msg33b0b21c
+                : L10n.of(context).ui_pick_files_folders,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           actions: [
             IconButton(
@@ -909,17 +978,32 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
               ),
           ],
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : visibleItems.isEmpty
-                ? Center(child: Text(L10n.of(context).msg4614630a))
-                : _buildBody(
-                    context,
-                    isGrid: isGrid,
-                    iconScale: iconScale,
-                    paddingMultiplier: paddingMultiplier,
-                    visibleItems: visibleItems,
-                  ),
+        body: Column(
+          children: [
+            _buildBreadcrumbRow(context),
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : visibleItems.isEmpty
+                      ? Center(child: Text(L10n.of(context).msg4614630a))
+                      : _buildBody(
+                          context,
+                          isGrid: isGrid,
+                          iconScale: iconScale,
+                          paddingMultiplier: paddingMultiplier,
+                          visibleItems: visibleItems,
+                        ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: persistentNav
+            ? ZenFileBottomNavBar(
+                currentIndex: kZenFileSettingsTabIndex,
+                activeBottomSlot: -1,
+                onSwitchTab: HomeScreen.requestCrossRouteTabSwitch,
+                onOpenSlotEntry: HomeScreen.requestCrossRouteSlotEntry,
+              )
+            : null,
         floatingActionButton: widget.pickDirectory
             ? _selectedPaths.isNotEmpty
                 ? FloatingActionButton.extended(
