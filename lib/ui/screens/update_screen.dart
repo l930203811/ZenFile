@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.8';
+  static const String _latestChangelogVersion = 'v3.9.9';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v399,
     _v398,
     _v397,
     _v396,
@@ -1091,7 +1092,65 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.8 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.9 ────────────────────────────────────────────────
+  static const _Changelog _v399 = _Changelog(
+    version: 'v3.9.9',
+    date: '2026-12-24',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '逐连接传输模式：连接向导「更多」菜单可为每个远程连接单独配置多文件并发与多线程分段下载；WebDAV / FTP 支持单文件分段并行下载（探测失败自动回退单连接），大文件传输明显提速；同时修复并发上传失败级联取消、EMUI 机型软键盘遮挡输入框的问题',
+        '快传传输进度双环：双环分别展示当前文件与整体进度，进度界面与复制 / 剪切样式统一，完成态判定更准',
+        '歌词偏移滑动调节：在播放器歌词上半区左右滑动即可实时微调——右滑提前、左滑延后，松手自动保存并短暂显示「重置」按钮；偏移弹窗同步显示方向提示',
+        '歌词显示优先级设置（#125）：可设置内嵌歌词 / 本地 .lrc 优先，WAV 也支持读取同名 .lrc 歌词',
+        '全局搜索历史（#125）：记录最近 8 条搜索词，进入搜索页保留上次关键词，支持点选历史词条与一键清除',
+        'WAV 内嵌封面（#125）：解析 RIFF id3 chunk 中的 ID3v2 APIC 帧，WAV 文件也能显示内嵌专辑封面',
+        '文件选择器焕新：顶部路径改为与浏览页同款的 V 形面包屑，独立显示在顶部第二行，点击任意一级即可跳转对应目录；选择器统一全屏显示，悬浮按钮不再与常驻导航栏重叠',
+        '浏览页设置精简：原「文件浏览器与导航」「列表与布局样式」两个分组子页合并为单一平铺页面，分类页设置（呈现方式、类别开关等）也一并迁入，一页看完所有选项',
+        '4-tab 自定义入口增强：工具箱 / 连接的子功能可加入 4-tab 并作为独立 Tab；动作项固定在标题下方吸顶显示，入口列表改为两列可滚动',
+        '文本编辑器返回保护：编辑未保存时按系统返回键弹确认框（保存 / 放弃 / 取消），新建文件的报错提示补全多语言',
+        '#125 与 #126 的每一条建议都已逐条落地——你们把问题描述得足够清楚，我们才能把修复做得足够准确，这份默契比任何致谢都珍贵',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复深色 / AMOLED 模式下近黑自选主题色「黑对黑」的问题（#126）：自选色自动翻转为保留色相的柔白，且切换主题色即时生效无需重启',
+        '修复华为机型全屏长歌词换行动画错位到第一行的问题：视觉行判定改为按字盒中心就近匹配，兼容系统字体度量差异',
+        '修复深色模式下通知栏无封面时白底的问题：媒体通知卡片兼容深色配色',
+        '修复 FLAC 通知栏进度条无法拖动的问题（#125）：时长缺失时改用播放器实时时长补齐',
+        '修复退出重进同一音频后频谱消失的问题（#125）：等待播放会话就绪后再挂载可视化器',
+        '修复音频网格瓦片重叠的问题：占位图标上移缩小，格式 / 文件名 / 艺术家不再互相压叠',
+        '修复音视频卡片串显最后播放记录的问题：视频后台播放不再被误记为音频记录，历史脏数据按扩展名兜底清理',
+        '修复音频分类删除文件后记录仍残留的问题：路径归一化兼容多种前缀，删除后强制刷新',
+        '修复搜索历史把防抖过程中的中间输入词逐个入库的问题：现在只在明确提交搜索时记录',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Per-connection transfer mode: configure concurrent multi-file transfer and multi-threaded segmented download individually for each remote connection from the wizard\'s "More" menu; WebDAV / FTP support single-file segmented parallel downloads (automatic fallback to a single connection when probing fails), significantly speeding up large-file transfers. Also fixes cascading cancellation of concurrent uploads and the soft keyboard covering input fields on EMUI devices',
+        'Dual-ring quick-share progress: two rings show current-file and overall progress separately, unified with the copy / cut progress style, with more accurate completion detection',
+        'Swipe to adjust lyric offset: swipe left / right on the upper half of the lyrics in the player for real-time fine-tuning — swipe right to advance, left to delay; released offsets are saved automatically with a brief "Reset" button, and the offset dialog now shows directional hints',
+        'Lyric source priority setting (#125): choose between embedded lyrics / local .lrc first; WAV files now support matching .lrc lyrics too',
+        'Global search history (#125): keeps the last 8 search terms, restores the previous keyword when reopening the search page, supports tapping history entries and one-tap clearing',
+        'Embedded artwork for WAV (#125): parses the ID3v2 APIC frame inside RIFF id3 chunks so WAV files can display embedded album covers',
+        'File picker refresh: the top path is now the same V-shaped breadcrumb as the browse page, shown on its own second row — tap any level to jump straight to that directory; the picker always opens fullscreen and the floating button no longer overlaps the persistent nav bar',
+        'Streamlined browse settings: the "Files & navigation" and "List & layout style" sub-pages are merged into a single flat page, and category-page settings (presentation, category toggles, etc.) move in as well — everything on one page',
+        '4-tab custom entries enhanced: toolbox / connection sub-features can be added to the 4-tab as standalone tabs; action entries are pinned below the title, and the entry list becomes a two-column scrollable layout',
+        'Text editor back protection: pressing the system back button with unsaved changes now asks (Save / Discard / Cancel), and the new-file error message is fully localized',
+        'Every suggestion from #125 and #126 has been implemented item by item — your clear problem reports are what make precise fixes possible, and that trust means more than any words of thanks',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed near-black custom theme colors being "black on black" in dark / AMOLED mode (#126): custom colors are automatically flipped to a soft light tone that keeps the hue, and theme changes now apply instantly without restart',
+        'Fixed full-screen wrapped-lyrics animation mis-aligning to the first line on Huawei devices: visual line detection now matches by nearest glyph-box center, tolerating system font metric differences',
+        'Fixed the media notification showing a white background without artwork in dark mode: the notification card now adapts to dark colors',
+        'Fixed FLAC notification progress bar not being draggable (#125): falls back to the player\'s real-time duration when MediaStore duration is missing',
+        'Fixed the visualizer disappearing after leaving and re-entering the same audio (#125): the visualizer now attaches only after the playback session is ready',
+        'Fixed overlapping text in audio grid tiles: the placeholder icon is smaller and raised, so format / filename / artist no longer collide',
+        'Fixed audio/video cards showing stale last-played records: background video playback is no longer mis-recorded as audio, and legacy dirty records are cleaned by extension',
+        'Fixed deleted audio files still appearing in category pages: path normalization handles multiple prefixes and forces a refresh after deletion',
+        'Fixed search history recording every debounce intermediate input: history is now written only on an explicit search submission',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.8 ────────────────────────────────────────────────
   static const _Changelog _v398 = _Changelog(
     version: 'v3.9.8',
     date: '2026-12-20',
