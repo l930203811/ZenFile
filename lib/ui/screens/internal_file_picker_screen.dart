@@ -18,9 +18,8 @@ import '../widgets/file_grid_item.dart';
 import 'global_search_screen.dart';
 import '../widgets/folder_grid_item.dart';
 import '../widgets/path_breadcrumb_bar.dart';
-import '../widgets/zenfile_bottom_nav_bar.dart'
-    show ZenFileBottomNavBar, kZenFileSettingsTabIndex;
-import 'home_screen.dart' show HomeScreen;
+import '../widgets/liquid_bottom_bar.dart'
+    show kLiquidBarHeight, kLiquidNavBottomGap, kLiquidNavTopGap;
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class InternalFilePickerScreen extends StatefulWidget {
@@ -731,6 +730,19 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     );
   }
 
+  /// 「导航栏常驻其他页面」开启时底层 4-tab 的总高；关闭时返回 0。
+  /// 与 ZenFileBottomNavBar 的 SafeArea + Padding + LiquidBottomBar 高度一致。
+  double _persistentNavHeight(BuildContext context) {
+    final persistent = context.select<FileManagerProvider, bool>(
+      (p) => p.persistentTabBar && p.bottomNavBarEnabled,
+    );
+    if (!persistent) return 0;
+    return MediaQuery.viewPaddingOf(context).bottom +
+        kLiquidNavTopGap +
+        kLiquidBarHeight +
+        kLiquidNavBottomGap;
+  }
+
   /// 顶部第二行：独立的路径面包屑栏（不与顶部栏标题挤在同一行）。
   /// 左侧下拉按钮可切换存储卷，右侧为可横向滚动、点击可跳转的面包屑。
   Widget _buildBreadcrumbRow(BuildContext context) {
@@ -789,9 +801,12 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     // FAB 悬浮在 body 之上，会给列表末尾的条目留出可点区域，
     // 否则最底部的文件/文件夹会被「添加所选」按钮遮挡，无法选中。
     final hasFab = widget.pickDirectory || _selectedPaths.isNotEmpty;
+    // 「导航栏常驻其他页面」开启时，底层常驻 4-tab 仍会覆盖在选择器底部：
+    // 列表末尾与 FAB 都要额外让出这条底栏的高度，避免被遮挡。
+    final navReserve = _persistentNavHeight(context);
     final bottomPadding = hasFab
-        ? mediaQuery.padding.bottom + 88 // FAB 高 56 + 边距 16 + 缓冲
-        : mediaQuery.padding.bottom + 8;
+        ? mediaQuery.padding.bottom + navReserve + 88 // FAB 高 56 + 边距 16 + 缓冲
+        : mediaQuery.padding.bottom + navReserve + 8;
 
     return CustomScrollView(
       controller: _scrollController,
@@ -902,12 +917,9 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     final isGrid = context.select<FileManagerProvider, bool>((p) => p.isGridView);
     final iconScale = context.select<FileManagerProvider, double>((p) => p.iconScale);
     final paddingMultiplier = context.select<FileManagerProvider, double>((p) => p.itemPaddingMultiplier);
-    // 「导航栏常驻其他页面」开启时，选择器也属于「其他页面」：在自身 Scaffold
-    // 上渲染与设置子页同款的 4-tab，Scaffold 会自动把 FAB 抬到底栏上方，
-    // 避免右下角「使用此文件夹」与导航栏重叠。
-    final persistentNav = context.select<FileManagerProvider, bool>(
-      (p) => p.persistentTabBar && p.bottomNavBarEnabled,
-    );
+    // 「导航栏常驻其他页面」开启时，底层常驻 4-tab 仍覆盖在选择器底部：
+    // 不重复渲染底栏，仅把悬浮按钮抬到它上方。
+    final navHeight = _persistentNavHeight(context);
 
     // 每帧只算一次「排序 + 分类过滤」后的列表，空态与 _buildBody 共用。
     final visibleItems = _visibleItems;
@@ -965,11 +977,6 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
               tooltip: L10n.of(context).msgf3a485df,
               onPressed: _createFolder,
             ),
-            IconButton(
-              icon: const Icon(Icons.sd_storage_rounded),
-              tooltip: L10n.of(context).selectStorageDrive,
-              onPressed: () => _showStorageVolumeModal(context),
-            ),
             if (_selectedPaths.isNotEmpty)
               IconButton(
                 icon: const Icon(Broken.close_square),
@@ -996,13 +1003,8 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: persistentNav
-            ? ZenFileBottomNavBar(
-                currentIndex: kZenFileSettingsTabIndex,
-                activeBottomSlot: -1,
-                onSwitchTab: HomeScreen.requestCrossRouteTabSwitch,
-                onOpenSlotEntry: HomeScreen.requestCrossRouteSlotEntry,
-              )
+        floatingActionButtonLocation: navHeight > 0
+            ? _AbovePersistentNavFabLocation(navHeight)
             : null,
         floatingActionButton: widget.pickDirectory
             ? _selectedPaths.isNotEmpty
@@ -1031,5 +1033,25 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                 : null,
       ),
     );
+  }
+}
+
+/// 「导航栏常驻其他页面」开启时，把 FAB 抬到屏幕底部常驻 4-tab 上方，
+/// 避免右下角「使用此文件夹」与导航栏重叠。
+class _AbovePersistentNavFabLocation extends FloatingActionButtonLocation {
+  const _AbovePersistentNavFabLocation(this.navHeight);
+
+  /// 常驻底栏总高（含系统手势条高度）。
+  final double navHeight;
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
+    final base = FloatingActionButtonLocation.endFloat.getOffset(scaffoldGeometry);
+    const bottomGap = 12.0;
+    final dy = scaffoldGeometry.scaffoldSize.height -
+        navHeight -
+        bottomGap -
+        scaffoldGeometry.floatingActionButtonSize.height;
+    return Offset(base.dx, dy < 0 ? 0 : dy);
   }
 }
