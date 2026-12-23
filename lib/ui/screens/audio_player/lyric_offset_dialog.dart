@@ -10,6 +10,16 @@ String formatLyricOffset(int ms) {
   return '$sign${s.toStringAsFixed(1)}s';
 }
 
+/// 带「提前 / 延后」语义的偏移文本（如 `提前 1.2s` / `延后 0.5s` / `0.0s`）。
+///
+/// 偏移为「歌词时间轴整体平移量」：正值 = 歌词延后，负值 = 歌词提前。
+String formatLyricOffsetDirection(int ms, L10n l10n) {
+  if (ms == 0) return formatLyricOffset(0);
+  final dir = ms < 0 ? l10n.lyric_offset_earlier : l10n.lyric_offset_later;
+  final abs = formatLyricOffset(ms.abs());
+  return '$dir $abs';
+}
+
 /// 歌词整体偏移设置弹窗（全屏歌词页顶栏 / 歌词设置页共用）。
 ///
 /// - **作用域**：「当前歌曲」仅对正在播放的歌曲生效（覆盖全局），
@@ -309,10 +319,10 @@ class _LyricOffsetDialogState extends State<LyricOffsetDialog> {
               label: formatLyricOffset((_valueSec * 1000).round()),
               onChanged: _onSlider,
             ),
-            // 生效值说明
+            // 生效值说明（带「提前 / 延后」语义，正=延后、负=提前）
             Text(
               '${l10n.lyric_offset_effective}: '
-              '${formatLyricOffset(effective)}'
+              '${formatLyricOffsetDirection(effective, l10n)}'
               '${overridden ? '（${l10n.lyric_offset_scope_current}）' : ''}',
               textAlign: TextAlign.center,
               style: TextStyle(

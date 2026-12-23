@@ -9155,7 +9155,13 @@ class L10nRu extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'Также можно провести пальцем влево/вправо по области текста в плеере для быстрой настройки смещения, затем нажать «Сбросить» для возврата';
+      'Также можно провести пальцем по области текста в плеере: вправо — раньше, влево — позже, затем нажать «Сбросить» для возврата';
+
+  @override
+  String get lyric_offset_earlier => 'Раньше';
+
+  @override
+  String get lyric_offset_later => 'Позже';
 
   @override
   String get lyric_offset_scope_current => 'Текущий трек';

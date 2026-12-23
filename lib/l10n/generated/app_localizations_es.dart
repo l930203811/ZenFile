@@ -9189,7 +9189,13 @@ class L10nEs extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'También puedes deslizar a la izquierda o derecha sobre el área de letras del reproductor para ajustar el desplazamiento rápidamente y pulsar «Restablecer» para volver';
+      'También puedes deslizar sobre el área de letras del reproductor: a la derecha para adelantar, a la izquierda para retrasar, y pulsar «Restablecer» para volver';
+
+  @override
+  String get lyric_offset_earlier => 'Adelantar';
+
+  @override
+  String get lyric_offset_later => 'Retrasar';
 
   @override
   String get lyric_offset_scope_current => 'Canción actual';

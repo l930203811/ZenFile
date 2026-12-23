@@ -11,7 +11,8 @@ import 'lyric_offset_dialog.dart';
 /// 只包住歌词显示区（播放器上半区），与下半区的波形进度条彻底隔离，
 /// 因此左右滑动不会误触 seek；歌词行点击跳转、列表纵向滚动仍可正常使用。
 ///
-/// - 水平拖动按 0.1s 步进实时预览偏移（与歌词设置弹窗同一范围/步进）；
+/// - 水平拖动按 0.1s 步进实时预览偏移（与歌词设置弹窗同一范围/步进）：
+///   **右滑 = 歌词提前**（负偏移），**左滑 = 歌词延后**（正偏移）；
 /// - 松手后 [onCommit] 落盘，并短暂显示「重置」按钮，点击 [onReset]
 ///   恢复本次滑动前的偏移；
 /// - 切歌时自动收起提示与按钮。
@@ -102,7 +103,9 @@ class _LyricOffsetSwipeAreaState extends State<LyricOffsetSwipeArea> {
   void _onDragUpdate(DragUpdateDetails details) {
     if (_dragStartMs == null) return;
     _dragDx += details.delta.dx;
-    final ms = _clampedMs(_dragStartMs! + _dragDx * _kMsPerPixel);
+    // 偏移为「播放位置 − 偏移」：负值让歌词更早出现、正值让歌词更晚出现。
+    // 右滑 dx>0 → 负偏移（提前）；左滑 dx<0 → 正偏移（延后）。
+    final ms = _clampedMs(_dragStartMs! - _dragDx * _kMsPerPixel);
     if (ms == _lastPreviewMs) return;
     _lastPreviewMs = ms;
     widget.onPreview(ms);
@@ -112,7 +115,7 @@ class _LyricOffsetSwipeAreaState extends State<LyricOffsetSwipeArea> {
     final start = _dragStartMs;
     if (start == null) return;
     final moved = _dragDx.abs() > 8;
-    final ms = _clampedMs(start + _dragDx * _kMsPerPixel);
+    final ms = _clampedMs(start - _dragDx * _kMsPerPixel);
     _dragStartMs = null;
     _lastPreviewMs = null;
     _dragDx = 0;
@@ -198,14 +201,20 @@ class _LyricOffsetSwipeAreaState extends State<LyricOffsetSwipeArea> {
         if (_dragging)
           Positioned(
             top: 10,
-            child: IgnorePointer(child: _pill(formatLyricOffset(widget.offsetMs), onTap: null)),
+            child: IgnorePointer(
+              child: _pill(
+                formatLyricOffsetDirection(widget.offsetMs, l10n),
+                onTap: null,
+              ),
+            ),
           ),
         if (_showReset)
           Positioned(
             top: 10,
             right: 12,
             child: _pill(
-              '${l10n.lyric_offset_reset} ${formatLyricOffset(widget.offsetMs)}',
+              '${l10n.lyric_offset_reset} '
+              '${formatLyricOffsetDirection(widget.offsetMs, l10n)}',
               onTap: _onResetTap,
             ),
           ),

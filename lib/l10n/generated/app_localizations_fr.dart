@@ -9209,7 +9209,13 @@ class L10nFr extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'Vous pouvez aussi glisser horizontalement sur la zone des paroles du lecteur pour ajuster le décalage rapidement, puis toucher « Réinitialiser » pour restaurer';
+      'Vous pouvez aussi glisser sur la zone des paroles du lecteur : vers la droite pour avancer, vers la gauche pour retarder, puis toucher « Réinitialiser »';
+
+  @override
+  String get lyric_offset_earlier => 'Avancer';
+
+  @override
+  String get lyric_offset_later => 'Retarder';
 
   @override
   String get lyric_offset_scope_current => 'Morceau actuel';

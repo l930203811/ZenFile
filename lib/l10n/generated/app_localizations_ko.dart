@@ -8789,7 +8789,13 @@ class L10nKo extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      '플레이어 가사 영역에서 좌우로 스와이프해 오프셋을 빠르게 조정할 수도 있으며, 조정 후 «초기화»를 눌러 되돌릴 수 있습니다';
+      '플레이어 가사 영역에서 좌우로 스와이프해 조정할 수도 있습니다: 오른쪽은 앞당기기, 왼쪽은 늦추기, 조정 후 «초기화»로 되돌리기';
+
+  @override
+  String get lyric_offset_earlier => '앞당기기';
+
+  @override
+  String get lyric_offset_later => '늦추기';
 
   @override
   String get lyric_offset_scope_current => '현재 곡';

@@ -16099,8 +16099,20 @@ abstract class L10n {
   /// No description provided for @lyric_offset_swipe_hint.
   ///
   /// In zh, this message translates to:
-  /// **'也可在播放器歌词区域左右滑动快速调整偏移，滑动后点「重置」恢复'**
+  /// **'也可在播放器歌词区域左右滑动快速调整偏移：右滑提前、左滑延后，滑动后点「重置」恢复'**
   String get lyric_offset_swipe_hint;
+
+  /// No description provided for @lyric_offset_earlier.
+  ///
+  /// In zh, this message translates to:
+  /// **'提前'**
+  String get lyric_offset_earlier;
+
+  /// No description provided for @lyric_offset_later.
+  ///
+  /// In zh, this message translates to:
+  /// **'延后'**
+  String get lyric_offset_later;
 
   /// No description provided for @lyric_offset_scope_current.
   ///

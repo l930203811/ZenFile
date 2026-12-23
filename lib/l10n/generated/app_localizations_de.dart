@@ -9167,7 +9167,13 @@ class L10nDe extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'Du kannst auch im Lyrikbereich des Players nach links/rechts wischen, um den Versatz schnell anzupassen, und danach auf „Zurücksetzen“ tippen';
+      'Du kannst auch im Lyrikbereich des Players wischen: nach rechts für frühere, nach links für spätere Lyrics, danach auf „Zurücksetzen“ tippen';
+
+  @override
+  String get lyric_offset_earlier => 'Früher';
+
+  @override
+  String get lyric_offset_later => 'Später';
 
   @override
   String get lyric_offset_scope_current => 'Aktueller Titel';

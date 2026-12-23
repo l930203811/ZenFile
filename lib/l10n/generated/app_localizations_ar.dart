@@ -9037,7 +9037,13 @@ class L10nAr extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'يمكنك أيضًا السحب يمينًا أو يسارًا على منطقة كلمات الأغاني في المشغّل لضبط الإزاحة بسرعة، ثم الضغط على «إعادة تعيين» للاستعادة';
+      'يمكنك أيضًا السحب على منطقة كلمات الأغاني في المشغّل: يمينًا لتقديم الكلمات، ويسارًا لتأخيرها، ثم الضغط على «إعادة تعيين» للاستعادة';
+
+  @override
+  String get lyric_offset_earlier => 'تقديم';
+
+  @override
+  String get lyric_offset_later => 'تأخير';
 
   @override
   String get lyric_offset_scope_current => 'الأغنية الحالية';

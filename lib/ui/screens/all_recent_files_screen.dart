@@ -10,7 +10,12 @@ import '../../models/file_item_model.dart';
 import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_action_dialogs.dart';
-import '../widgets/selection_action_bar.dart';
+import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
+import '../widgets/multi_select_action_bar.dart';
+import '../widgets/multi_select_action_dialog.dart';
+import '../widgets/swipe_select_item_wrapper.dart';
+import '../widgets/browse_item_menu.dart';
+import '../widgets/liquid_bottom_bar.dart';
 import '../widgets/progress_overlay.dart';
 import '../widgets/create_archive_dialog.dart';
 import '../widgets/bulk_crypt_actions.dart';
@@ -33,6 +38,10 @@ class AllRecentFilesScreen extends StatefulWidget {
 class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
   List<FileItemModel> _recentFiles = [];
   bool _isLoading = true;
+
+  /// MT 式左右滑范围填充的锚点路径（与浏览页 provider._rangeAnchorPath 同语义，
+  /// 但本页列表来自 _recentFiles 而非 provider.currentFiles，故自持锚点）。
+  String? _rangeAnchorPath;
 
   /// 全量扫描是否仍在后台 isolate 中进行（列表底部显示「加载中」小尾巴）。
   bool _backgroundScanning = false;
@@ -296,18 +305,128 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
     setState(() {});
   }
 
+  /// 左右滑多选（MT 式范围填充，与浏览页 provider.longPressSelect 同语义）：
+  /// - 已勾选项再次横滑 → 取消勾选；
+  /// - 非多选态 → 选中并记录锚点；
+  /// - 多选态 → 选中锚点与当前项之间的全部条目；锚点失效时以首个已选中项为锚点。
+  void _swipeSelect(String path) {
+    final provider = context.read<FileManagerProvider>();
+    final selected = provider.selectedPaths;
+    final idx = _recentFiles.indexWhere((f) => f.path == path);
+    if (idx < 0) {
+      _rangeAnchorPath = path;
+      _toggleSelection(path);
+      return;
+    }
+    if (selected.contains(path)) {
+      selected.remove(path);
+      if (selected.isEmpty || _rangeAnchorPath == path) {
+        _rangeAnchorPath = null;
+      }
+      provider.notifyListeners();
+      setState(() {});
+      return;
+    }
+    if (selected.isEmpty) {
+      selected.add(path);
+      _rangeAnchorPath = path;
+      provider.notifyListeners();
+      setState(() {});
+      return;
+    }
+    var anchorIdx = -1;
+    final anchor = _rangeAnchorPath;
+    if (anchor != null && selected.contains(anchor)) {
+      anchorIdx = _recentFiles.indexWhere((f) => f.path == anchor);
+    }
+    if (anchorIdx < 0) {
+      for (var i = 0; i < _recentFiles.length; i++) {
+        if (selected.contains(_recentFiles[i].path)) {
+          anchorIdx = i;
+          break;
+        }
+      }
+    }
+    if (anchorIdx < 0) {
+      _rangeAnchorPath = path;
+      _toggleSelection(path);
+      return;
+    }
+    final lo = anchorIdx < idx ? anchorIdx : idx;
+    final hi = anchorIdx < idx ? idx : anchorIdx;
+    for (var i = lo; i <= hi; i++) {
+      selected.add(_recentFiles[i].path);
+    }
+    _rangeAnchorPath = path;
+    provider.notifyListeners();
+    setState(() {});
+  }
+
+  /// 全选「最近」列表（不复用 provider.selectAll，那是浏览页 currentFiles）。
   void _selectAll() {
     final provider = context.read<FileManagerProvider>();
-    for (final item in _recentFiles) {
-      provider.toggleSelection(item.path);
-    }
+    provider.selectedPaths
+      ..clear()
+      ..addAll(_recentFiles.map((e) => e.path));
+    provider.notifyListeners();
+    setState(() {});
+  }
+
+  /// 反选「最近」列表。
+  void _invertSelection() {
+    final provider = context.read<FileManagerProvider>();
+    final all = _recentFiles.map((e) => e.path).toSet();
+    final next = all.difference(provider.selectedPaths);
+    provider.selectedPaths
+      ..clear()
+      ..addAll(next);
+    provider.notifyListeners();
     setState(() {});
   }
 
   void _clearSelection() {
+    _rangeAnchorPath = null;
     final provider = context.read<FileManagerProvider>();
     provider.clearSelection();
     setState(() {});
+  }
+
+  /// 长按分流（与浏览页 / 分类页一致）：
+  /// - 已选中项长按 → 居中多选动作弹窗；
+  /// - 未选中项长按 → 单文件居中三点菜单（与右侧 ⋮ 同款）。
+  void _handleItemLongPress(FileItemModel item) {
+    final provider = context.read<FileManagerProvider>();
+    if (provider.selectedPaths.contains(item.path)) {
+      _showMultiSelectActionDialog();
+      return;
+    }
+    _showItemMenu(item);
+  }
+
+  void _showItemMenu(FileItemModel item) {
+    if (item.isDirectory) {
+      BrowseItemMenu.showFolderMenu(
+        context,
+        folder: item,
+        onAction: (action) => _handleAction(context, action, item.path),
+      );
+    } else {
+      BrowseItemMenu.showFileMenu(
+        context,
+        file: item,
+        showInLocation: true,
+        onAction: (action) => _handleAction(context, action, item.path),
+      );
+    }
+  }
+
+  void _showMultiSelectActionDialog() {
+    final provider = context.read<FileManagerProvider>();
+    MultiSelectActionDialog.show(
+      context,
+      provider,
+      title: L10n.of(context).selectedcount(provider.selectedPaths.length),
+    );
   }
 
   void _handleAction(BuildContext context, String action, String path) async {
@@ -600,19 +719,15 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                 onPressed: () => Navigator.pop(context),
               ),
         title: Text(
-          _isSelectionMode ? '' : L10n.of(context).msg54355dd8,
+          _isSelectionMode
+              ? L10n.of(context).selectedcount(_selectedPaths.length)
+              : L10n.of(context).msg54355dd8,
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),
         ),
         actions: _isSelectionMode
-            ? [
-                IconButton(
-                  icon: const Icon(Broken.tick_square),
-                  tooltip: L10n.of(context).ui_select_all,
-                  onPressed: _selectAll,
-                ),
-              ]
+            ? null
             : [
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded),
@@ -624,8 +739,28 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                 ),
               ],
       ),
+      // 与浏览页统一：纯图标多选栏（全选/反选/退出/更多）紧贴 4-tab；
+      // 更多按钮弹居中 MultiSelectActionDialog。
       bottomNavigationBar: _isSelectionMode
-          ? SelectionActionBar(provider: provider)
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MultiSelectActionBar(
+                  provider: provider,
+                  attached: provider.bottomNavBarEnabled &&
+                      provider.persistentTabBar,
+                  onSelectAll: _selectAll,
+                  onInvertSelection: _invertSelection,
+                  onExitSelection: _clearSelection,
+                  onMore: _showMultiSelectActionDialog,
+                ),
+                SizedBox(
+                  height: (MediaQuery.paddingOf(context).bottom -
+                          kLiquidNavTopGap)
+                      .clamp(0.0, double.infinity),
+                ),
+              ],
+            )
           : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -694,8 +829,9 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                 final item = _recentFiles[index];
                 final isItemSelected = _selectedPaths.contains(item.path);
 
+                final Widget row;
                 if (item.isDirectory) {
-                  return FolderItem(
+                  row = FolderItem(
                     folder: item,
                     isSelected: isItemSelected,
                     onTap: () {
@@ -705,14 +841,13 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                         provider.loadDirectory(item.path);
                       }
                     },
-                    onLongPress: () {
-                      _toggleSelection(item.path);
-                    },
+                    onLongPress: () => _handleItemLongPress(item),
+                    onIconTap: () => _toggleSelection(item.path),
                     onAction: (action) =>
                         _handleAction(context, action, item.path),
                   );
                 } else {
-                  return FileItem(
+                  row = FileItem(
                     file: item,
                     isSelected: isItemSelected,
                     showShowInLocationOption: true,
@@ -724,13 +859,16 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                         provider.openFile(context, item.path);
                       }
                     },
-                    onLongPress: () {
-                      _toggleSelection(item.path);
-                    },
+                    onLongPress: () => _handleItemLongPress(item),
+                    onIconTap: () => _toggleSelection(item.path),
                     onAction: (action) =>
                         _handleAction(context, action, item.path),
                   );
                 }
+                return SwipeSelectItemWrapper(
+                  onSwipeSelect: () => _swipeSelect(item.path),
+                  child: row,
+                );
               },
             ),
     );

@@ -9064,7 +9064,13 @@ class L10nEn extends L10n {
 
   @override
   String get lyric_offset_swipe_hint =>
-      'You can also swipe left/right on the player\'s lyrics area to adjust the offset quickly, then tap Reset to restore';
+      'You can also swipe on the player\'s lyrics area: swipe right for earlier lyrics, swipe left for later lyrics, then tap Reset to restore';
+
+  @override
+  String get lyric_offset_earlier => 'Earlier';
+
+  @override
+  String get lyric_offset_later => 'Later';
 
   @override
   String get lyric_offset_scope_current => 'Current song';
