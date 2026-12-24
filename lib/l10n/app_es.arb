@@ -636,7 +636,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "Información del Archivo de Audio",
+  "msgfc449780": "Propiedades",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -1260,7 +1260,7 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "Mostrar en Ubicación",
+  "msgcd8264f1": "Localizar",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -5785,7 +5785,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "Abrir en ubicación",
+  "ui_app_open_location": "Localizar",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },

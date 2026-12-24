@@ -16,6 +16,7 @@ import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../widgets/bottom_tab_extra_entries.dart';
 import '../widgets/swipe_select_item_wrapper.dart';
+import '../widgets/pinch_zoom_scaler.dart';
 import '../widgets/circled_back_button.dart';
 import '../widgets/liquid_bottom_bar.dart'
     show kLiquidBarHeight, kLiquidNavBottomGap, kLiquidNavTopGap;
@@ -910,6 +911,13 @@ class _HomeScreenState extends State<HomeScreen>
                     }
                     _activePointers[event.pointer] = event.position;
                     _syncPointerTracker();
+                    if (_activePointers.length >= 2) {
+                      // 记录最近多指时刻：SwipeSelectItemWrapper 在多指结束后
+                      // 500ms 内仍抑制滑动多选（盖住「捏合中一指先抬、另一指
+                      // 残余横移」被判定为单指滑动的泄漏窗口）。
+                      SwipeSelectPointerTracker.lastMultiTouchAt =
+                          DateTime.now();
+                    }
                     if (_activePointers.length == 1) {
                       _dualFingerStartCenter = null;
                     } else if (_activePointers.length == 2) {
@@ -923,6 +931,12 @@ class _HomeScreenState extends State<HomeScreen>
                   onPointerMove: (event) {
                     if (_activePointers.containsKey(event.pointer)) {
                       _activePointers[event.pointer] = event.position;
+                      // 双指按住期间持续刷新多指时刻（第二指按下后长时间
+                      // 捏合也保持抑制窗口有效）。
+                      if (_activePointers.length >= 2) {
+                        SwipeSelectPointerTracker.lastMultiTouchAt =
+                            DateTime.now();
+                      }
                     }
                   },
                   onPointerUp: (event) {
@@ -930,7 +944,10 @@ class _HomeScreenState extends State<HomeScreen>
                     if (_activePointers.length == 2 &&
                         _dualFingerStartCenter != null) {
                       final fileProvider = context.read<FileManagerProvider>();
-                      if (fileProvider.enableDualFingerSwipe) {
+                      if (fileProvider.enableDualFingerSwipe &&
+                          // 浏览页双指捏合缩放进行中 / 刚结束：跳过切页判定，
+                          // 防止捏合的中心漂移误触发切页（用户 2026-12-24 反馈）。
+                          !PinchZoomScaler.recentlyInteracting) {
                         final positions = _activePointers.values.toList();
                         final endCenter = Offset(
                           (positions[0].dx + positions[1].dx) / 2,

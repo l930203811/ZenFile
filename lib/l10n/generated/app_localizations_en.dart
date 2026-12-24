@@ -604,7 +604,7 @@ class L10nEn extends L10n {
   String get msgb7c87215 => 'Sound Effects & Equalizer';
 
   @override
-  String get msgfc449780 => 'Audio File Info';
+  String get msgfc449780 => 'Properties';
 
   @override
   String get msgb4fbc92c => 'Backup & Restore';
@@ -1110,7 +1110,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Show in Location';
+  String get msgcd8264f1 => 'Locate';
 
   @override
   String get msg2a4cfb07 => 'Open with...';
@@ -6027,7 +6027,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Open in Location';
+  String get ui_app_open_location => 'Locate';
 
   @override
   String get img_dimensions => 'Dimensions';

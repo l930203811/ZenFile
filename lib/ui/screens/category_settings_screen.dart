@@ -16,9 +16,9 @@ import '../widgets/circled_back_button.dart';
 /// 「分类页设置」子页面：收纳作用于主屏幕（分类页）的全部设置项。
 ///
 /// 纯 UI 重组（自原主列表 /「常规与行为」分流而来）：本页不持有任何新状态，
-/// 读写仍是同一份 provider / 偏好存储。原「自定义快捷方式」对话框分隔线下方的
-/// 分类页呈现设置（每行显示 / 卡片样式 / 添加快捷方式 / 拖动提示）已平铺迁入本页，
-/// 对话框上半区为导航栏设置、下半区仅剩分类列表本身。
+/// 读写仍是同一份 provider / 偏好存储。2026-12-24 布局重排：呈现类设置
+///（每行显示 / 卡片样式 / 长按拖动提示）紧跟顶部「启用分类页」总开关，
+/// 类别开关列表随后；「添加文件夹/文件快捷方式」固定在页面底部。
 /// （原 selectionActionBarList 的「导航栏设置」入口与「隐藏操作栏文字」开关
 /// 分别上移为顶层「导航栏与底栏」入口与 NavBarSettingsSheet 面板项，见
 /// more_settings_screen.dart 主列表与 nav_bar_settings_sheet.dart。）
@@ -64,11 +64,7 @@ class CategorySettingsScreen extends StatelessWidget {
                   _setEnabled(context, !fileManager.enableCategoryPage),
             ),
 
-            // ===== 原「自定义快捷方式」对话框分隔线下方的分类页设置区 =====
-            // 类别开关列表（系统 / 存储 / 空间 / 下载 / 音频 / 视频 / 图片 …）：
-            // 上次迁移漏掉的就是这批由对话框 itemBuilder 渲染的列表项，现补齐。
-            _buildCategoryToggleList(context, mediaProvider),
-            // ===== 每行显示（2 / 3 / 4 列）=====
+            // ===== 每行显示（2 / 3 / 4 列）=====（紧跟总开关，见布局重排说明）
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 4.0,
@@ -195,7 +191,29 @@ class CategorySettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
-            // ===== 添加文件 / 文件夹快捷方式 =====
+            // 「长按图标拖动排列分类图标」提示：与下方类别开关列表呼应，
+            // 列表项支持长按拖动排序。布局重排后本提示紧随呈现设置、
+            // 位于类别列表之上。
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 4.0,
+                vertical: 4.0,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  L10n.of(context).msg445a43cb,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+
+            // ===== 类别开关列表（系统 / 存储 / 空间 / 下载 / 音频 / 视频 / 图片 …）
+            _buildCategoryToggleList(context, mediaProvider),
+            // ===== 添加文件 / 文件夹快捷方式（保持页面底部）=====
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
               child: OutlinedButton.icon(
@@ -227,25 +245,6 @@ class CategorySettingsScreen extends StatelessWidget {
                     }
                   }
                 },
-              ),
-            ),
-            // 「长按图标拖动排列分类图标」提示：原紧贴对话框分类列表上方，
-            // 现分类页呈现设置集中到本页，拖拽排序仍在分类页/对话框内进行，
-            // 故保留此提示以说明列表项可长按拖动。
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 4.0,
-                vertical: 4.0,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  L10n.of(context).msg445a43cb,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    fontSize: 13,
-                  ),
-                ),
               ),
             ),
           ],

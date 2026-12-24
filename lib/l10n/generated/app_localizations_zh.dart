@@ -568,7 +568,7 @@ class L10nZh extends L10n {
   String get msgb7c87215 => '音效与均衡器';
 
   @override
-  String get msgfc449780 => '音频文件信息';
+  String get msgfc449780 => '属性';
 
   @override
   String get msgb4fbc92c => '备份与恢复';
@@ -1065,7 +1065,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => '在位置中显示';
+  String get msgcd8264f1 => '定位';
 
   @override
   String get msg2a4cfb07 => '打开方式...';
@@ -5748,7 +5748,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get ui_app_open_location => '打开所在位置';
+  String get ui_app_open_location => '定位';
 
   @override
   String get img_dimensions => '尺寸';
@@ -9635,7 +9635,7 @@ class L10nZhTw extends L10nZh {
   String get msgb7c87215 => '音效與均衡器';
 
   @override
-  String get msgfc449780 => '音訊檔案資訊';
+  String get msgfc449780 => '屬性';
 
   @override
   String get msgb4fbc92c => '備份與恢復';
@@ -10132,7 +10132,7 @@ class L10nZhTw extends L10nZh {
   }
 
   @override
-  String get msgcd8264f1 => '在位置中顯示';
+  String get msgcd8264f1 => '定位';
 
   @override
   String get msg2a4cfb07 => '開啟方式...';
@@ -14786,7 +14786,7 @@ class L10nZhTw extends L10nZh {
   }
 
   @override
-  String get ui_app_open_location => '開啟所在位置';
+  String get ui_app_open_location => '定位';
 
   @override
   String get img_dimensions => '尺寸';

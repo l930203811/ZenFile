@@ -374,8 +374,12 @@ class FileManagerProvider extends ChangeNotifier {
   FileManagerProvider() {
     _sortType = PreferencesService.getSortType();
     _isGridView = PreferencesService.getIsGridView();
-    _iconScale = PreferencesService.getIconScale();
-    _itemPaddingMultiplier = PreferencesService.getItemPaddingMultiplier();
+    // 旧 icon_scale 偏好迁移：滑块已移除、改为浏览页双指捏合缩放后，
+    // 单 / 双窗口两个模式首次均以用户已调好的图标大小为基准（新用户为 1.0），
+    // 之后两个比例各自独立演化、互不影响。
+    final migratedZoom = PreferencesService.getIconScale();
+    _singleWindowZoom = migratedZoom;
+    _dualWindowZoom = migratedZoom;
     _showHiddenFiles = PreferencesService.getShowHiddenFiles();
     _autoOpenCreatedFolder = PreferencesService.getAutoOpenCreatedFolder();
     _showFloatingAddButton = PreferencesService.getShowFloatingAddButton();
@@ -1179,27 +1183,50 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  double _iconScale = 1.0;
-  double get iconScale => _iconScale;
+  // ===== 浏览页大小与间距：双指缩放（单 / 双窗口独立比例）=====
+  // 2026-12-24 起「查看和排序」里的「图标大小 / 大小和间距」两个滑块移除，
+  // 改为浏览页双指捏合直接缩放：单一缩放比例 zoom ∈ [0.7, 1.5] 同时驱动
+  // 图标大小（[iconScale]）与条目间距（[itemPaddingMultiplier] 由 zoom 派生）。
+  // 单窗口与双窗口各持一份比例（[singleWindowZoom] / [dualWindowZoom]），
+  // 切换布局互不牵连，避免单双窗口显示不协调。
+  double _singleWindowZoom = 1.0;
+  double _dualWindowZoom = 1.0;
 
-  void setIconScale(double scale) {
-    final clamped = scale.clamp(0.7, 1.5);
-    if (_iconScale == clamped) return;
-    _iconScale = clamped;
-    PreferencesService.saveIconScale(_iconScale);
+  /// 当前是否处于双窗口模式（分屏开启且左右 pane 各有一个标签页）。
+  bool get isDualPaneActive => _enableSplitScreen && _tabs.length >= 2;
+
+  double get singleWindowZoom => _singleWindowZoom;
+  double get dualWindowZoom => _dualWindowZoom;
+
+  /// 当前模式（单 / 双窗口）的缩放比例。
+  double get activeZoom => isDualPaneActive ? _dualWindowZoom : _singleWindowZoom;
+
+  /// 写入当前模式的缩放比例（缩放手势运行时调用，节流由调用方负责）。
+  /// [dual] 由手势包装器按所在布局分支显式传入；为 null 时按
+  /// [isDualPaneActive] 运行时推断（兼容旧调用）。
+  void setZoomForCurrentMode(double zoom, {bool? dual}) {
+    final clamped = zoom.clamp(0.7, 1.5);
+    final useDual = dual ?? isDualPaneActive;
+    if (useDual) {
+      if (_dualWindowZoom == clamped) return;
+      _dualWindowZoom = clamped;
+      PreferencesService.saveDualWindowZoom(_dualWindowZoom);
+    } else {
+      if (_singleWindowZoom == clamped) return;
+      _singleWindowZoom = clamped;
+      PreferencesService.saveSingleWindowZoom(_singleWindowZoom);
+    }
     notifyListeners();
   }
 
-  double _itemPaddingMultiplier = 0.0;
-  double get itemPaddingMultiplier => _itemPaddingMultiplier;
+  /// 图标缩放：旧滑块字段已删除，现由当前模式的捏合缩放比例直接充当。
+  /// 取值范围与旧滑块一致（0.7 ~ 1.5），所有既有消费点无需改动。
+  double get iconScale => activeZoom;
 
-  void setItemPaddingMultiplier(double mult) {
-    final clamped = mult.clamp(-0.5, 2.0);
-    if (_itemPaddingMultiplier == clamped) return;
-    _itemPaddingMultiplier = clamped;
-    PreferencesService.saveItemPaddingMultiplier(_itemPaddingMultiplier);
-    notifyListeners();
-  }
+  /// 条目间距倍率：由当前模式缩放比例派生（zoom 1.0 → 0%，两侧按 2 倍
+  /// 系数放大），保持旧 itemPaddingMultiplier 语义（负值 = 收紧贴边）。
+  double get itemPaddingMultiplier =>
+      ((activeZoom - 1.0) * 2.0).clamp(-0.5, 2.0);
 
   void _sortList(List<FileItemModel> items, String path) {
     final activeSort = getSortTypeForPath(path);

@@ -600,7 +600,7 @@ class L10nAr extends L10n {
   String get msgb7c87215 => 'المؤثرات الصوتية ومعادل الصوت';
 
   @override
-  String get msgfc449780 => 'معلومات ملف الصوت';
+  String get msgfc449780 => 'الخصائص';
 
   @override
   String get msgb4fbc92c => 'النسخ الاحتياطي والاستعادة';
@@ -1105,7 +1105,7 @@ class L10nAr extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'إظهار في الموقع';
+  String get msgcd8264f1 => 'تحديد الموقع';
 
   @override
   String get msg2a4cfb07 => 'فتح باستخدام...';
@@ -6009,7 +6009,7 @@ class L10nAr extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'فتح في الموقع';
+  String get ui_app_open_location => 'تحديد الموقع';
 
   @override
   String get img_dimensions => 'الأبعاد';

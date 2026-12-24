@@ -570,7 +570,7 @@ class L10nKo extends L10n {
   String get msgb7c87215 => '사운드 효과 및 이퀄라이저';
 
   @override
-  String get msgfc449780 => '오디오 파일 정보';
+  String get msgfc449780 => '속성';
 
   @override
   String get msgb4fbc92c => '백업 및 복원';
@@ -1067,7 +1067,7 @@ class L10nKo extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => '위치에서 보기';
+  String get msgcd8264f1 => '위치 표시';
 
   @override
   String get msg2a4cfb07 => '다른 앱으로 열기...';
@@ -5849,7 +5849,7 @@ class L10nKo extends L10n {
   }
 
   @override
-  String get ui_app_open_location => '위치에서 열기';
+  String get ui_app_open_location => '위치 표시';
 
   @override
   String get img_dimensions => '크기';

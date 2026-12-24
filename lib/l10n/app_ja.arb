@@ -640,7 +640,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "オーディオファイル情報",
+  "msgfc449780": "プロパティ",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -1264,7 +1264,7 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "保存先を表示",
+  "msgcd8264f1": "場所を表示",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -5789,7 +5789,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "場所を開く",
+  "ui_app_open_location": "場所を表示",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },

@@ -84,8 +84,7 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -93,9 +92,7 @@ abstract class L10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1159,7 +1156,7 @@ abstract class L10n {
   /// ui\screens\audio_player\audio_player_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'音频文件信息'**
+  /// **'属性'**
   String get msgfc449780;
 
   /// ui\screens\backup_settings_screen.dart
@@ -2101,7 +2098,7 @@ abstract class L10n {
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'在位置中显示'**
+  /// **'定位'**
   String get msgcd8264f1;
 
   /// ui\screens\media_category_screen.dart
@@ -10771,7 +10768,7 @@ abstract class L10n {
   /// ui_app_open_location label
   ///
   /// In zh, this message translates to:
-  /// **'打开所在位置'**
+  /// **'定位'**
   String get ui_app_open_location;
 
   /// Immersive viewer bottom info: image dimensions

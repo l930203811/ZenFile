@@ -31,6 +31,7 @@ import '../../../services/audio_visualizer_service.dart';
 import '../../../services/webdav_debug_log.dart';
 import '../../../providers/file_manager_provider.dart';
 import '../../../providers/media_provider.dart';
+import '../../widgets/selection_action_bar.dart';
 import '../../navigation/shell_navigator.dart';
 import '../internal_file_picker_screen.dart';
 import 'audio_artwork_widget.dart';
@@ -4101,16 +4102,22 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: Text(
-                      _currentPath,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => Navigator.pop(ctx),
+                    // 不再显示路径 subtitle（2026-12-24 用户反馈：菜单项下方
+                    // 的地址栏影响美观；属性面板内的「路径」行也已隐藏）。
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      // 改用通用属性面板（与其他文件入口一致，词条已更名「属性」）。
+                      final path = _currentPath;
+                      if (path.isEmpty) return;
+                      showDialog(
+                        context: this.context,
+                        builder: (dialogCtx) => PropertiesModalDialog(
+                          selectedPaths: [path],
+                          provider: this.context
+                              .read<FileManagerProvider>(),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

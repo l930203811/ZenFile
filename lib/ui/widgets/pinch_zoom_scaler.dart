@@ -1,0 +1,216 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/file_manager_provider.dart';
+
+/// 缩放 HUD 显示值（null = 隐藏浮层）。捏合激活后实时刷新为当前缩放比例，
+/// 松手约 800ms 后归零隐藏——既是视觉反馈，也便于真机上确认手势是否送达。
+final ValueNotifier<double?> pinchZoomHud = ValueNotifier(null);
+
+/// 浏览页双指捏合缩放包装器。
+///
+/// 实现方式：**原始 [Listener] 跟踪指针**，不走 GestureDetector / 手势竞技场
+/// —— 不会与列表滚动、长按多选、拖拽落点争抢手势，单指行为完全不受影响。
+///
+/// 与「双指切页」（home_screen 的 Listener 计数方案）的防误触分工：
+/// * 切页看两指**中心位移**（>30px 判定）；
+/// * 本缩放要求两指**间距变化超过 8%** 才激活（纯平移的切页手势不会激活）；
+/// * 激活后置位 [interacting]，home_screen 在其后 400ms 内抑制双指切页，
+///   避免捏合的中心漂移误触发切页。
+///
+/// 缩放值写入 [FileManagerProvider.setZoomForCurrentMode]，[dual] 由目录屏
+/// 单 / 双窗口两个布局分支**显式指定**，各自落到独立比例，松手即持久化。
+class PinchZoomScaler extends StatefulWidget {
+  final Widget child;
+
+  /// 缩放落点：true = 双窗口独立比例，false = 单窗口独立比例。
+  final bool dual;
+
+  const PinchZoomScaler({
+    super.key,
+    required this.child,
+    this.dual = false,
+  });
+
+  /// 捏合缩放进行中（供 home_screen 抑制双指切页误触）。
+  static bool interacting = false;
+
+  /// 最近一次捏合结束时刻：结束后 400ms 内仍抑制切页（盖住抬手瞬间
+  /// 中心漂移导致的切页误判）。
+  static DateTime? _lastEndAt;
+
+  static bool get recentlyInteracting {
+    if (interacting) return true;
+    final t = _lastEndAt;
+    return t != null &&
+        DateTime.now().difference(t) < const Duration(milliseconds: 400);
+  }
+
+  @override
+  State<PinchZoomScaler> createState() => _PinchZoomScalerState();
+}
+
+class _PinchZoomScalerState extends State<PinchZoomScaler> {
+  /// 激活阈值：两指间距相对起始变化超过 8% 才认定是「捏合缩放」，
+  /// 纯平移（双指切页）永远到不了这个阈值，从源头防误触。
+  static const double _activateRatioDelta = 0.08;
+
+  final Map<int, Offset> _pointers = {};
+  double? _startDistance;
+  double? _startZoom;
+  double? _lastApplied;
+  bool _engaged = false;
+
+  OverlayEntry? _hudEntry;
+  Timer? _hudHideTimer;
+
+  /// 两指实时间距（按登记顺序取前两个指针）。
+  double _distance() {
+    final p = _pointers.values.toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  // ===== 缩放 HUD 浮层 =====
+
+  void _showHud() {
+    if (_hudEntry != null) return;
+    _hudHideTimer?.cancel();
+    _hudEntry = OverlayEntry(
+      builder: (_) => ValueListenableBuilder<double?>(
+        valueListenable: pinchZoomHud,
+        builder: (context, zoom, _) {
+          final shown = zoom;
+          if (shown == null) return const SizedBox.shrink();
+          return Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    '${(shown * 100).round()}%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_hudEntry!);
+  }
+
+  void _scheduleHideHud() {
+    _hudHideTimer?.cancel();
+    _hudHideTimer = Timer(const Duration(milliseconds: 800), () {
+      pinchZoomHud.value = null;
+      _hudEntry?.remove();
+      _hudEntry = null;
+    });
+  }
+
+  // ===== 指针跟踪 =====
+
+  void _onPointerDown(PointerDownEvent event) {
+    _pointers[event.pointer] = event.position;
+    if (_pointers.length == 2) {
+      final d = _distance();
+      // 起始间距过小（两指并拢误触）不建立基准，避免比例被无限放大。
+      if (d > 10) {
+        _startDistance = d;
+        _startZoom = widget.dual
+            ? context.read<FileManagerProvider>().dualWindowZoom
+            : context.read<FileManagerProvider>().singleWindowZoom;
+        _lastApplied = _startZoom;
+      } else {
+        _startDistance = null;
+        _startZoom = null;
+      }
+    } else {
+      _startDistance = null;
+      _startZoom = null;
+    }
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_pointers.containsKey(event.pointer)) return;
+    _pointers[event.pointer] = event.position;
+    final startDistance = _startDistance;
+    final startZoom = _startZoom;
+    if (_pointers.length < 2 || startDistance == null || startZoom == null) {
+      return;
+    }
+    final d = _distance();
+    if (d <= 0) return;
+    final ratio = d / startDistance;
+
+    // 未激活：等间距变化越过阈值才认定捏合缩放，纯平移（切页）不进入。
+    if (!_engaged) {
+      if ((ratio - 1).abs() < _activateRatioDelta) return;
+      _engaged = true;
+      PinchZoomScaler.interacting = true;
+      HapticFeedback.selectionClick();
+      _showHud();
+    }
+
+    final zoom = (startZoom * ratio).clamp(0.7, 1.5);
+    // 节流：变化量 < 0.01 不写入，避免捏合过程每帧 notifyListeners 触发
+    // 整个文件列表重建。
+    final last = _lastApplied;
+    if (last != null && (zoom - last).abs() < 0.01) return;
+    _lastApplied = zoom;
+    context
+        .read<FileManagerProvider>()
+        .setZoomForCurrentMode(zoom, dual: widget.dual);
+    pinchZoomHud.value = zoom;
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    if (_pointers.length < 2) {
+      if (_engaged) {
+        PinchZoomScaler.interacting = false;
+        PinchZoomScaler._lastEndAt = DateTime.now();
+        _scheduleHideHud();
+        _engaged = false;
+      }
+      _startDistance = null;
+      _startZoom = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _hudHideTimer?.cancel();
+    _hudEntry?.remove();
+    _hudEntry = null;
+    if (_engaged) PinchZoomScaler.interacting = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: _onPointerEnd,
+      onPointerCancel: _onPointerEnd,
+      child: widget.child,
+    );
+  }
+}

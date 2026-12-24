@@ -570,7 +570,7 @@ class L10nJa extends L10n {
   String get msgb7c87215 => 'サウンドエフェクトとイコライザー';
 
   @override
-  String get msgfc449780 => 'オーディオファイル情報';
+  String get msgfc449780 => 'プロパティ';
 
   @override
   String get msgb4fbc92c => 'バックアップと復元';
@@ -1067,7 +1067,7 @@ class L10nJa extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => '保存先を表示';
+  String get msgcd8264f1 => '場所を表示';
 
   @override
   String get msg2a4cfb07 => '開く方法...';
@@ -5844,7 +5844,7 @@ class L10nJa extends L10n {
   }
 
   @override
-  String get ui_app_open_location => '場所を開く';
+  String get ui_app_open_location => '場所を表示';
 
   @override
   String get img_dimensions => 'サイズ';

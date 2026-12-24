@@ -615,7 +615,7 @@ class L10nRu extends L10n {
   String get msgb7c87215 => 'Звуковые Эффекты и Эквалайзер';
 
   @override
-  String get msgfc449780 => 'Информация об Аудиофайле';
+  String get msgfc449780 => 'Свойства';
 
   @override
   String get msgb4fbc92c => 'Резервное Копирование и Восстановление';
@@ -1124,7 +1124,7 @@ class L10nRu extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Показать в Расположении';
+  String get msgcd8264f1 => 'Показать в папке';
 
   @override
   String get msg2a4cfb07 => 'Открыть с помощью...';
@@ -6083,7 +6083,7 @@ class L10nRu extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Открыть в папке';
+  String get ui_app_open_location => 'Показать в папке';
 
   @override
   String get img_dimensions => 'Размеры';

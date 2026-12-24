@@ -615,7 +615,7 @@ class L10nDe extends L10n {
   String get msgb7c87215 => 'Soundeffekte & Equalizer';
 
   @override
-  String get msgfc449780 => 'Audiodatei-Informationen';
+  String get msgfc449780 => 'Eigenschaften';
 
   @override
   String get msgb4fbc92c => 'Sicherung & Wiederherstellung';
@@ -1126,7 +1126,7 @@ class L10nDe extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Im Speicherort anzeigen';
+  String get msgcd8264f1 => 'Lokalisieren';
 
   @override
   String get msg2a4cfb07 => 'Öffnen mit...';
@@ -6079,7 +6079,7 @@ class L10nDe extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Ort öffnen';
+  String get ui_app_open_location => 'Lokalisieren';
 
   @override
   String get img_dimensions => 'Abmessungen';

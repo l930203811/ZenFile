@@ -1315,8 +1315,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final primary = theme.colorScheme.primary;
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1340,79 +1338,82 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 ),
               ),
               const Divider(height: 1),
-              if (filePath != null && FileUtils.isArchive(filePath)) ...[
-                ListTile(
-                  leading: Icon(Broken.archive, color: primary, size: 22),
-                  title: Text(l10n.ui_extract),
-                  onTap: () {
+              // 每行 3 个按钮的网格布局（原为纵向列表）；分享按钮移除——
+              // 底部操作栏已有分享，重复入口造成面板臃肿。
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 3,
+                childAspectRatio: 1.05,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                children: [
+                  if (filePath != null && FileUtils.isArchive(filePath))
+                    _optionCell(Broken.archive, l10n.ui_extract, () {
+                      Navigator.pop(ctx);
+                      _extractArchive();
+                    }),
+                  _optionCell(
+                    Broken.document_copy,
+                    l10n.ui_copy,
+                    () {
+                      Navigator.pop(ctx);
+                      _copyToClipboard();
+                    },
+                  ),
+                  _optionCell(Broken.scissor, l10n.ui_cut, () {
                     Navigator.pop(ctx);
-                    _extractArchive();
-                  },
-                ),
-              ],
-              ListTile(
-                leading: Icon(Broken.document_copy, color: primary, size: 22),
-                title: Text(l10n.ui_copy),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _copyToClipboard();
-                },
-              ),
-              ListTile(
-                leading: Icon(Broken.scissor, color: primary, size: 22),
-                title: Text(l10n.ui_cut),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _cutToClipboard();
-                },
-              ),
-              if (filePath != null) ...[
-                ListTile(
-                  leading: Icon(Broken.folder_open, color: primary, size: 22),
-                  title: Text(l10n.msgcd8264f1),
-                  onTap: () {
+                    _cutToClipboard();
+                  }),
+                  if (filePath != null) ...[
+                    _optionCell(Broken.folder_open, l10n.msgcd8264f1, () {
+                      Navigator.pop(ctx);
+                      _showInLocation();
+                    }),
+                    _optionCell(Broken.edit, l10n.msgc8ce4b36, () {
+                      Navigator.pop(ctx);
+                      _renameFile();
+                    }),
+                    _optionCell(Broken.eye, l10n.msg2a4cfb07, () {
+                      Navigator.pop(ctx);
+                      _openWith();
+                    }),
+                  ],
+                  _optionCell(Broken.info_circle, l10n.ui_properties, () {
                     Navigator.pop(ctx);
-                    _showInLocation();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Broken.edit, color: primary, size: 22),
-                  title: Text(l10n.msgc8ce4b36),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _renameFile();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Broken.eye, color: primary, size: 22),
-                  title: Text(l10n.msg2a4cfb07),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _openWith();
-                  },
-                ),
-              ],
-              ListTile(
-                leading: Icon(Broken.info_circle, color: primary, size: 22),
-                title: Text(l10n.ui_properties),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showImageInfo();
-                },
+                    _showImageInfo();
+                  }),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.share_outlined, size: 22),
-                title: Text(l10n.ui_share),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _shareCurrentImage();
-                },
-              ),
-              const SizedBox(height: 8),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// 「更多」面板的单个网格按钮：图标在上、文字在下。
+  Widget _optionCell(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary, size: 22),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 

@@ -430,6 +430,29 @@ class PreferencesService {
     await _prefs?.setDouble(_keyItemPaddingMultiplier, val);
   }
 
+  // ===== 浏览页双指缩放比例（单 / 双窗口各一份，互不影响）=====
+  // 旧版「查看和排序 → 大小和间距选项」的两个滑块已移除，改为浏览页双指
+  // 捏合直接缩放；比例单独持久化，旧 icon_scale 仅作首次迁移基准（见
+  // FileManagerProvider 初始化）。
+  static const String _keySingleWindowZoom = 'single_window_zoom';
+  static const String _keyDualWindowZoom = 'dual_window_zoom';
+
+  static double getSingleWindowZoom() {
+    return _prefs?.getDouble(_keySingleWindowZoom) ?? 1.0;
+  }
+
+  static Future<void> saveSingleWindowZoom(double val) async {
+    await _prefs?.setDouble(_keySingleWindowZoom, val);
+  }
+
+  static double getDualWindowZoom() {
+    return _prefs?.getDouble(_keyDualWindowZoom) ?? 1.0;
+  }
+
+  static Future<void> saveDualWindowZoom(double val) async {
+    await _prefs?.setDouble(_keyDualWindowZoom, val);
+  }
+
   static FileSortType getSortType() {
     final index = _prefs?.getInt(_keySortType) ?? 0;
     if (index >= 0 && index < FileSortType.values.length) {

@@ -667,7 +667,7 @@
   "@msgb7c87215": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "音频文件信息",
+  "msgfc449780": "属性",
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
@@ -1302,7 +1302,7 @@
     "description": "ui\\screens\\media_category_screen.dart",
     "type": "text"
   },
-  "msgcd8264f1": "在位置中显示",
+  "msgcd8264f1": "定位",
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -6126,7 +6126,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "打开所在位置",
+  "ui_app_open_location": "定位",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },

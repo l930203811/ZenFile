@@ -25,6 +25,12 @@ class SwipeSelectPointerTracker {
 
   /// 本次接触期间是否出现过 ≥2 指；指针数归零（全部抬手）时复位。
   static bool multiTouchSeen = false;
+
+  /// 最近一次出现多指的时刻（home_screen 在按下 / 移动时刷新）。
+  /// 供 [_SwipeSelectItemWrapperState._onDragEnd] 在多指结束后 500ms 内
+  /// 继续抑制：盖住「双指捏合中一指先抬、另一指残余横移被判定为单指
+  /// 滑动多选」的泄漏窗口（2026-12-24 用户反馈）。
+  static DateTime? lastMultiTouchAt;
 }
 class SwipeSelectItemWrapper extends StatefulWidget {
   final Widget child;
@@ -73,10 +79,18 @@ class _SwipeSelectItemWrapperState extends State<SwipeSelectItemWrapper>
     final moved = _dx.abs();
     _dx = 0;
     if (widget.onSwipeSelect == null) return;
-    // 多指手势（双指切页）期间不触发滑动选择：
+    // 多指手势（双指切页 / 双指捏合缩放）期间不触发滑动选择：
     // _sawMultiPointer 盖住「起拖时已多指」，multiTouchSeen 盖住「拖动中
-    // 第二指落下、且第一指先抬手（此时 moved 已被清零但 velocity 仍很大）」。
-    if (_sawMultiPointer || SwipeSelectPointerTracker.multiTouchSeen) return;
+    // 第二指落下、且第一指先抬手（此时 moved 已被清零但 velocity 仍很大）」，
+    // lastMultiTouchAt 500ms 窗口盖住「多指刚结束、残指横移被判为单指滑动」。
+    final mta = SwipeSelectPointerTracker.lastMultiTouchAt;
+    final recentMulti = mta != null &&
+        DateTime.now().difference(mta) < const Duration(milliseconds: 500);
+    if (_sawMultiPointer ||
+        SwipeSelectPointerTracker.multiTouchSeen ||
+        recentMulti) {
+      return;
+    }
     if (moved > 24 || velocity > 250) {
       _flash.forward(from: 0);
       widget.onSwipeSelect!.call();

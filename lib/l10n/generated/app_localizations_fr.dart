@@ -616,7 +616,7 @@ class L10nFr extends L10n {
   String get msgb7c87215 => 'Effets sonores et Égaliseur';
 
   @override
-  String get msgfc449780 => 'Informations sur le fichier audio';
+  String get msgfc449780 => 'Propriétés';
 
   @override
   String get msgb4fbc92c => 'Sauvegarde et restauration';
@@ -1126,7 +1126,7 @@ class L10nFr extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Afficher l\'emplacement';
+  String get msgcd8264f1 => 'Localiser';
 
   @override
   String get msg2a4cfb07 => 'Ouvrir avec...';
@@ -6110,7 +6110,7 @@ class L10nFr extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Ouvrir l\'emplacement';
+  String get ui_app_open_location => 'Localiser';
 
   @override
   String get img_dimensions => 'Dimensions';

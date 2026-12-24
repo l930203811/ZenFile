@@ -17,6 +17,7 @@ import '../widgets/folder_grid_item.dart';
 import '../widgets/drag_drop_handler.dart';
 import '../widgets/browse_item_menu.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../widgets/pinch_zoom_scaler.dart';
 import '../widgets/split_window_toggle.dart';
 import 'app_clone_manager_screen.dart';
 import '../../services/crypt/crypt.dart';
@@ -2131,11 +2132,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     builder: (context, candidateData, rejectedData) {
                       return GestureDetector(
                         behavior: HitTestBehavior.translucent,
+                        // 双指捏合缩放（2026-12-24）：单 / 双窗口两个布局分支
+                        // 各自显式指定缩放落点（dual 参数），写入对应独立比例；
+                        // 原始 Listener 实现，不影响滚动 / 切页 / 长按拖拽。
                         child: provider.enableSplitScreen
                             // 双窗口：两个 pane 各自的滚动通知会冒泡到这里，统一驱动操作栏折叠/展开，
                             // 与单窗口行为一致。此前完全没有监听 → 双窗口滚动不改变折叠态，
                             // 切入双窗口前若是折叠态，操作栏就永远不出现（高度被压成 0）。
-                            ? NotificationListener<ScrollNotification>(
+                            ? PinchZoomScaler(
+                                dual: true,
+                                child: NotificationListener<ScrollNotification>(
                                 onNotification: (n) {
                                   if (n is ScrollUpdateNotification &&
                                       n.dragDetails != null) {
@@ -2191,8 +2197,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                             ),
                                           ],
                                         ),
+                                ),
                               )
-                            : (provider.isLoading &&
+                            : PinchZoomScaler(
+                                dual: false,
+                                child: (provider.isLoading &&
                                   provider.currentFiles.isEmpty &&
                                   !provider.isPasting)
                             ? const Center(child: CircularProgressIndicator())
@@ -3137,6 +3146,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   ),
                                 ],
                               ),
+                      // 单窗口分支 PinchZoomScaler(dual:false) 与条件分组括号闭合
+                      ),
                       );
                     },
                   ),
