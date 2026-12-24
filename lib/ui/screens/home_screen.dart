@@ -955,7 +955,14 @@ class _HomeScreenState extends State<HomeScreen>
                         );
                         final deltaX =
                             endCenter.dx - _dualFingerStartCenter!.dx;
-                        if (deltaX < -_dualFingerSwipeThreshold) {
+                        // 横向主导才判定切页（|ΔX| > |ΔY|×1.2）：纵向捏合缩放
+                        // 的中心漂移不再误触发切页（与 PinchZoomScaler 的
+                        // 「纵向主导激活」规则互斥闭环，2026-12-24）。
+                        final deltaY =
+                            endCenter.dy - _dualFingerStartCenter!.dy;
+                        if (deltaX.abs() <= deltaY.abs() * 1.2) {
+                          // 非横向主导：纵向捏合，跳过切页判定。
+                        } else if (deltaX < -_dualFingerSwipeThreshold) {
                           // 向左滑动：分类→浏览（滑动仅三态：左抽屉→分类→浏览，传输/设置
                           // 等自定义槽位不参与滑动）。浏览页再左滑不动作 —— 右侧抽屉已下线，
                           // 收藏夹改由「底部导航栏 / 浏览页底部操作栏」上滑唤起。

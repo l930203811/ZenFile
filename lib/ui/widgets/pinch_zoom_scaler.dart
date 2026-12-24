@@ -16,8 +16,9 @@ final ValueNotifier<double?> pinchZoomHud = ValueNotifier(null);
 /// —— 不会与列表滚动、长按多选、拖拽落点争抢手势，单指行为完全不受影响。
 ///
 /// 与「双指切页」（home_screen 的 Listener 计数方案）的防误触分工：
-/// * 切页看两指**中心位移**（>30px 判定）；
-/// * 本缩放要求两指**间距变化超过 8%** 才激活（纯平移的切页手势不会激活）；
+/// * 切页看两指**中心位移**且要求**横向主导**（|ΔX| > |ΔY|×1.2）；
+/// * 本缩放要求两指**间距变化纵向主导**（纵向变化 > 横向×1.2 且超过 8%）
+///   才激活；横向间距波动占主导则判为切页手势，本次接触不再激活缩放；
 /// * 激活后置位 [interacting]，home_screen 在其后 400ms 内抑制双指切页，
 ///   避免捏合的中心漂移误触发切页。
 ///
@@ -59,10 +60,15 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
   static const double _activateRatioDelta = 0.08;
 
   final Map<int, Offset> _pointers = {};
+  Offset? _startSep;
   double? _startDistance;
   double? _startZoom;
   double? _lastApplied;
   bool _engaged = false;
+
+  /// 本次接触已被判定为「非纵向缩放手势」（如横向双指切页滑动）：
+  /// 永不再激活缩放，直到全部指针抬起复位。
+  bool _rejected = false;
 
   OverlayEntry? _hudEntry;
   Timer? _hudHideTimer;
@@ -129,14 +135,18 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
   void _onPointerDown(PointerDownEvent event) {
     _pointers[event.pointer] = event.position;
     if (_pointers.length == 2) {
-      final d = _distance();
+      final p = _pointers.values.toList();
+      final sep = p[0] - p[1];
+      final d = sep.distance;
       // 起始间距过小（两指并拢误触）不建立基准，避免比例被无限放大。
       if (d > 10) {
+        _startSep = sep;
         _startDistance = d;
         _startZoom = widget.dual
             ? context.read<FileManagerProvider>().dualWindowZoom
             : context.read<FileManagerProvider>().singleWindowZoom;
         _lastApplied = _startZoom;
+        _rejected = false;
       } else {
         _startDistance = null;
         _startZoom = null;
@@ -159,13 +169,29 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
     if (d <= 0) return;
     final ratio = d / startDistance;
 
-    // 未激活：等间距变化越过阈值才认定捏合缩放，纯平移（切页）不进入。
+    // 未激活：要求两指间距变化「纵向主导」才认定是捏合缩放。
+    // * 横向双指切页滑动（两指同向平移）的间距波动以横向为主 → 判为切页，
+    //   本次接触标记 _rejected，永不再激活（从源头解决缩放误触切页）；
+    // * 常规捏合（拇指-食指纵向张开/收拢）纵向变化量显著大于横向 → 激活。
     if (!_engaged) {
-      if ((ratio - 1).abs() < _activateRatioDelta) return;
-      _engaged = true;
-      PinchZoomScaler.interacting = true;
-      HapticFeedback.selectionClick();
-      _showHud();
+      if (_rejected) return;
+      final sepDelta = (_pointers.values.toList()[0] -
+              _pointers.values.toList()[1]) -
+          _startSep!;
+      final dvy = sepDelta.dy.abs();
+      final dvx = sepDelta.dx.abs();
+      if (dvy > dvx * 1.2 && dvy > startDistance * _activateRatioDelta) {
+        _engaged = true;
+        PinchZoomScaler.interacting = true;
+        HapticFeedback.selectionClick();
+        _showHud();
+      } else if (dvx > dvy * 1.2 && dvx > startDistance * 0.05) {
+        // 横向间距变化显著占主导：双指切页类手势，放弃本次缩放。
+        _rejected = true;
+        return;
+      } else {
+        return;
+      }
     }
 
     final zoom = (startZoom * ratio).clamp(0.7, 1.5);
@@ -189,6 +215,8 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
         _scheduleHideHud();
         _engaged = false;
       }
+      _rejected = false;
+      _startSep = null;
       _startDistance = null;
       _startZoom = null;
     }
