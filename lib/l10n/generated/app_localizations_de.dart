@@ -1115,7 +1115,7 @@ class L10nDe extends L10n {
   String get msgea9ecb93 => 'Gesamtgröße';
 
   @override
-  String get msg5556baa3 => 'Lange drücken zum Öffnen mit...';
+  String get msg5556baa3 => 'Lange drücken zum Öffnen mit';
 
   @override
   String get msg631cd220 => 'Löschung bestätigen';
@@ -1129,7 +1129,7 @@ class L10nDe extends L10n {
   String get msgcd8264f1 => 'Lokalisieren';
 
   @override
-  String get msg2a4cfb07 => 'Öffnen mit...';
+  String get msg2a4cfb07 => 'Öffnen mit';
 
   @override
   String get msg8bf52387 =>

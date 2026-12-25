@@ -1251,7 +1251,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "Long press to open with...",
+  "msg5556baa3": "Long press to open with",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1267,7 +1267,7 @@
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "Open with...",
+  "msg2a4cfb07": "Open with",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },

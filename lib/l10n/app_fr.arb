@@ -1248,7 +1248,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "Appui long pour ouvrir avec...",
+  "msg5556baa3": "Appui long pour ouvrir avec",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1264,7 +1264,7 @@
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "Ouvrir avec...",
+  "msg2a4cfb07": "Ouvrir avec",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },

@@ -1054,7 +1054,7 @@ class L10nZh extends L10n {
   String get msgea9ecb93 => '总大小';
 
   @override
-  String get msg5556baa3 => '长按打开方式...';
+  String get msg5556baa3 => '长按打开方式';
 
   @override
   String get msg631cd220 => '确认删除';
@@ -1068,7 +1068,7 @@ class L10nZh extends L10n {
   String get msgcd8264f1 => '定位';
 
   @override
-  String get msg2a4cfb07 => '打开方式...';
+  String get msg2a4cfb07 => '打开方式';
 
   @override
   String get msg8bf52387 => '文件未找到或不可分享。';
@@ -10121,7 +10121,7 @@ class L10nZhTw extends L10nZh {
   String get msgea9ecb93 => '總大小';
 
   @override
-  String get msg5556baa3 => '長按開啟方式...';
+  String get msg5556baa3 => '長按開啟方式';
 
   @override
   String get msg631cd220 => '確認刪除';
@@ -10135,7 +10135,7 @@ class L10nZhTw extends L10nZh {
   String get msgcd8264f1 => '定位';
 
   @override
-  String get msg2a4cfb07 => '開啟方式...';
+  String get msg2a4cfb07 => '開啟方式';
 
   @override
   String get msg8bf52387 => '檔案未找到或不可分享。';

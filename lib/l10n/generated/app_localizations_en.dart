@@ -1099,7 +1099,7 @@ class L10nEn extends L10n {
   String get msgea9ecb93 => 'Total Size';
 
   @override
-  String get msg5556baa3 => 'Long press to open with...';
+  String get msg5556baa3 => 'Long press to open with';
 
   @override
   String get msg631cd220 => 'Confirm Delete';
@@ -1113,7 +1113,7 @@ class L10nEn extends L10n {
   String get msgcd8264f1 => 'Locate';
 
   @override
-  String get msg2a4cfb07 => 'Open with...';
+  String get msg2a4cfb07 => 'Open with';
 
   @override
   String get msg8bf52387 => 'File not found or cannot be shared.';

@@ -1094,7 +1094,7 @@ class L10nAr extends L10n {
   String get msgea9ecb93 => 'الحجم الإجمالي';
 
   @override
-  String get msg5556baa3 => 'اضغط مطولاً للفتح باستخدام...';
+  String get msg5556baa3 => 'اضغط مطولاً للفتح باستخدام';
 
   @override
   String get msg631cd220 => 'تأكيد الحذف';
@@ -1108,7 +1108,7 @@ class L10nAr extends L10n {
   String get msgcd8264f1 => 'تحديد الموقع';
 
   @override
-  String get msg2a4cfb07 => 'فتح باستخدام...';
+  String get msg2a4cfb07 => 'فتح باستخدام';
 
   @override
   String get msg8bf52387 => 'الملف غير موجود أو لا يمكن مشاركته.';

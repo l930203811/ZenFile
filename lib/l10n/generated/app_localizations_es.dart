@@ -1118,7 +1118,7 @@ class L10nEs extends L10n {
   String get msgea9ecb93 => 'Tamaño Total';
 
   @override
-  String get msg5556baa3 => 'Mantén presionado para abrir con...';
+  String get msg5556baa3 => 'Mantén presionado para abrir con';
 
   @override
   String get msg631cd220 => 'Confirmar Eliminación';
@@ -1132,7 +1132,7 @@ class L10nEs extends L10n {
   String get msgcd8264f1 => 'Localizar';
 
   @override
-  String get msg2a4cfb07 => 'Abrir con...';
+  String get msg2a4cfb07 => 'Abrir con';
 
   @override
   String get msg8bf52387 => 'Archivo no encontrado o no se puede compartir.';

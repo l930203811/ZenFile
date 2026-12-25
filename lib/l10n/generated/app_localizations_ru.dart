@@ -1113,7 +1113,7 @@ class L10nRu extends L10n {
   String get msgea9ecb93 => 'Общий Размер';
 
   @override
-  String get msg5556baa3 => 'Долгое нажатие для открытия с помощью...';
+  String get msg5556baa3 => 'Долгое нажатие для открытия с помощью';
 
   @override
   String get msg631cd220 => 'Подтвердить Удаление';
@@ -1127,7 +1127,7 @@ class L10nRu extends L10n {
   String get msgcd8264f1 => 'Показать в папке';
 
   @override
-  String get msg2a4cfb07 => 'Открыть с помощью...';
+  String get msg2a4cfb07 => 'Открыть с помощью';
 
   @override
   String get msg8bf52387 =>

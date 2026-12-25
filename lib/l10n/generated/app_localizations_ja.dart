@@ -1056,7 +1056,7 @@ class L10nJa extends L10n {
   String get msgea9ecb93 => '合計サイズ';
 
   @override
-  String get msg5556baa3 => '長押しで開く方法...';
+  String get msg5556baa3 => '長押しで開く方法';
 
   @override
   String get msg631cd220 => '削除の確認';
@@ -1070,7 +1070,7 @@ class L10nJa extends L10n {
   String get msgcd8264f1 => '場所を表示';
 
   @override
-  String get msg2a4cfb07 => '開く方法...';
+  String get msg2a4cfb07 => '開く方法';
 
   @override
   String get msg8bf52387 => 'ファイルが見つからないか、共有できません。';

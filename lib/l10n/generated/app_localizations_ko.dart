@@ -1056,7 +1056,7 @@ class L10nKo extends L10n {
   String get msgea9ecb93 => '총 크기';
 
   @override
-  String get msg5556baa3 => '길게 눌러 다른 앱으로 열기...';
+  String get msg5556baa3 => '길게 눌러 다른 앱으로 열기';
 
   @override
   String get msg631cd220 => '삭제 확인';
@@ -1070,7 +1070,7 @@ class L10nKo extends L10n {
   String get msgcd8264f1 => '위치 표시';
 
   @override
-  String get msg2a4cfb07 => '다른 앱으로 열기...';
+  String get msg2a4cfb07 => '다른 앱으로 열기';
 
   @override
   String get msg8bf52387 => '파일을 찾을 수 없거나 공유할 수 없습니다.';

@@ -1115,7 +1115,7 @@ class L10nFr extends L10n {
   String get msgea9ecb93 => 'Taille totale';
 
   @override
-  String get msg5556baa3 => 'Appui long pour ouvrir avec...';
+  String get msg5556baa3 => 'Appui long pour ouvrir avec';
 
   @override
   String get msg631cd220 => 'Confirmer la suppression';
@@ -1129,7 +1129,7 @@ class L10nFr extends L10n {
   String get msgcd8264f1 => 'Localiser';
 
   @override
-  String get msg2a4cfb07 => 'Ouvrir avec...';
+  String get msg2a4cfb07 => 'Ouvrir avec';
 
   @override
   String get msg8bf52387 => 'Fichier introuvable ou ne peut pas être partagé.';

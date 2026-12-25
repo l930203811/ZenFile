@@ -1252,7 +1252,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "長押しで開く方法...",
+  "msg5556baa3": "長押しで開く方法",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1268,7 +1268,7 @@
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "開く方法...",
+  "msg2a4cfb07": "開く方法",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },

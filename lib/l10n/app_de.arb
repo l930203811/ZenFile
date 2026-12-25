@@ -1245,7 +1245,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "Lange drücken zum Öffnen mit...",
+  "msg5556baa3": "Lange drücken zum Öffnen mit",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1261,7 +1261,7 @@
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "Öffnen mit...",
+  "msg2a4cfb07": "Öffnen mit",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },

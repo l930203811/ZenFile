@@ -2080,7 +2080,7 @@ abstract class L10n {
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'长按打开方式...'**
+  /// **'长按打开方式'**
   String get msg5556baa3;
 
   /// ui\screens\media_category_screen.dart
@@ -2104,7 +2104,7 @@ abstract class L10n {
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'打开方式...'**
+  /// **'打开方式'**
   String get msg2a4cfb07;
 
   /// ui\screens\media_category_screen.dart

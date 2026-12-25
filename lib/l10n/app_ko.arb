@@ -1248,7 +1248,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "길게 눌러 다른 앱으로 열기...",
+  "msg5556baa3": "길게 눌러 다른 앱으로 열기",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1264,7 +1264,7 @@
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "다른 앱으로 열기...",
+  "msg2a4cfb07": "다른 앱으로 열기",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
