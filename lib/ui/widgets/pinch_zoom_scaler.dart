@@ -59,11 +59,19 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
   /// 纯平移（双指切页）永远到不了这个阈值，从源头防误触。
   static const double _activateRatioDelta = 0.08;
 
+  /// 通知节流：缩放值变化小于 2% 或距上次通知不足 32ms 不触发整页重建。
+  /// 浏览页整页包在 Consumer<FileManagerProvider> 中，捏合期间高频
+  /// notifyListeners 会让整个文件列表反复 build，叠加 SharedPreferences 写盘
+  /// 可能造成输入分发超时（issue #127 Android 16 ANR）。
+  static const double _notifyDelta = 0.02;
+  static const Duration _notifyInterval = Duration(milliseconds: 32);
+
   final Map<int, Offset> _pointers = {};
   Offset? _startSep;
   double? _startDistance;
   double? _startZoom;
   double? _lastApplied;
+  DateTime? _lastNotifyAt;
   bool _engaged = false;
 
   /// 本次接触已被判定为「非纵向缩放手势」（如横向双指切页滑动）：
@@ -195,21 +203,38 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
     }
 
     final zoom = (startZoom * ratio).clamp(0.7, 1.5);
-    // 节流：变化量 < 0.01 不写入，避免捏合过程每帧 notifyListeners 触发
-    // 整个文件列表重建。
+    // 双层节流（值变化 + 时间间隔）：浏览页整页包在 Consumer 中，
+    // 捏合期间高频 notifyListeners 会反复重建整个文件列表，是 ANR 隐患。
+    // 被节流跳过的中间值先缓存在 _lastApplied，抬手时由 _onPointerEnd 兜底写入。
+    final now = DateTime.now();
+    final lastNotify = _lastNotifyAt;
     final last = _lastApplied;
-    if (last != null && (zoom - last).abs() < 0.01) return;
     _lastApplied = zoom;
+    pinchZoomHud.value = zoom;
+    if (last != null && (zoom - last).abs() < _notifyDelta) return;
+    if (lastNotify != null && now.difference(lastNotify) < _notifyInterval) {
+      return;
+    }
+    _lastNotifyAt = now;
     context
         .read<FileManagerProvider>()
         .setZoomForCurrentMode(zoom, dual: widget.dual);
-    pinchZoomHud.value = zoom;
   }
 
   void _onPointerEnd(PointerEvent event) {
     _pointers.remove(event.pointer);
     if (_pointers.length < 2) {
       if (_engaged) {
+        // 兜底：把节流期间缓存的最终值写入，并一次性持久化（避免手势中
+        // 每次通知都写 SharedPreferences，见 issue #127 ANR）。
+        if (mounted) {
+          final provider = context.read<FileManagerProvider>();
+          final finalZoom = _lastApplied;
+          if (finalZoom != null) {
+            provider.setZoomForCurrentMode(finalZoom, dual: widget.dual);
+          }
+          provider.persistCurrentZoom(dual: widget.dual);
+        }
         PinchZoomScaler.interacting = false;
         PinchZoomScaler._lastEndAt = DateTime.now();
         _scheduleHideHud();
@@ -219,6 +244,8 @@ class _PinchZoomScalerState extends State<PinchZoomScaler> {
       _startSep = null;
       _startDistance = null;
       _startZoom = null;
+      _lastApplied = null;
+      _lastNotifyAt = null;
     }
   }
 

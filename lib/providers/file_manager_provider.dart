@@ -1204,19 +1204,32 @@ class FileManagerProvider extends ChangeNotifier {
   /// 写入当前模式的缩放比例（缩放手势运行时调用，节流由调用方负责）。
   /// [dual] 由手势包装器按所在布局分支显式传入；为 null 时按
   /// [isDualPaneActive] 运行时推断（兼容旧调用）。
+  ///
+  /// 注意：本方法**只更新内存并通知 UI**，不做磁盘持久化 —— 捏合期间
+  /// 高频调用若每次都写 SharedPreferences 会排队大量写事务、叠加整页重建
+  /// 造成主线程卡顿（见 issue #127 ANR）。持久化由 [persistCurrentZoom] 在
+  /// 手势结束时一次性完成。
   void setZoomForCurrentMode(double zoom, {bool? dual}) {
     final clamped = zoom.clamp(0.7, 1.5);
     final useDual = dual ?? isDualPaneActive;
     if (useDual) {
       if (_dualWindowZoom == clamped) return;
       _dualWindowZoom = clamped;
-      PreferencesService.saveDualWindowZoom(_dualWindowZoom);
     } else {
       if (_singleWindowZoom == clamped) return;
       _singleWindowZoom = clamped;
-      PreferencesService.saveSingleWindowZoom(_singleWindowZoom);
     }
     notifyListeners();
+  }
+
+  /// 捏合手势结束时一次性持久化当前模式的缩放比例（避免手势中高频写盘）。
+  void persistCurrentZoom({bool? dual}) {
+    final useDual = dual ?? isDualPaneActive;
+    if (useDual) {
+      PreferencesService.saveDualWindowZoom(_dualWindowZoom);
+    } else {
+      PreferencesService.saveSingleWindowZoom(_singleWindowZoom);
+    }
   }
 
   /// 图标缩放：旧滑块字段已删除，现由当前模式的捏合缩放比例直接充当。
