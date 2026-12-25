@@ -2216,12 +2216,22 @@ class _MediaDefaultOpsGroupScreenState
       // 绝不动诊断数据与用户数据（Backups / crash / Receive / webdav_debug.log）。
       // 此前这里是逐行重复的第二份拷贝，两处一旦不同步就会把崩溃现场删掉
       // （2026-09-25 事故根因，详见 CacheCleanService 的类注释）。
-      await CacheCleanService.wipe();
+      //
+      // 2026-12-25 起远程缩略图 / zip 缩略图 / 临时下载已迁到应用私有 cache，
+      // 这里同步把应用私有 cache 路径传进去一并清理。
+      String? appCachePath;
+      try {
+        final appCacheDir = await getApplicationCacheDirectory();
+        appCachePath = appCacheDir.path;
+      } catch (_) {}
+      await CacheCleanService.wipe(appCachePath: appCachePath);
 
       // 同时清理旧版残留的缓存位置
       final oldCacheDirs = [
         '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_cache',
         '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_thumbnails',
+        '/storage/emulated/0/ZenFile/.nomedia',
+        '/storage/emulated/0/ZenFile/cache/temp',
       ];
       for (final dir in oldCacheDirs) {
         final d = Directory(dir);
@@ -2248,6 +2258,79 @@ class _MediaDefaultOpsGroupScreenState
         );
       }
     }
+  }
+
+  /// 「查看缓存目录」点击：弹出对话框展示当前缓存位置说明 + 立即清理按钮。
+  ///
+  /// 2026-12-25 起远程缩略图 / zip 缩略图 / 临时下载已迁到应用私有 cache 目录
+  /// （`/Android/data/<包名>/cache/`），用户用普通文件管理器**看不到**这些目录。
+  /// 因此原「跳到 /ZenFile 浏览」的行为已失效，改为展示路径说明 + 提供「立即清理」
+  /// 入口（与「自动清理缓存」共用 [_clearRemoteCache] 实现）。
+  void _showCacheDirDialog() async {
+    String appCachePath = '';
+    try {
+      final appCacheDir = await getApplicationCacheDirectory();
+      appCachePath = appCacheDir.path;
+    } catch (_) {}
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return AlertDialog(
+          title: Text(L10n.of(ctx).ui_view_cache_dir),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                L10n.of(ctx).msgac7687d9,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 12),
+              // 应用私有 cache 路径（远程缩略图 / zip 缩略图 / 临时下载）
+              _CachePathRow(
+                label: L10n.of(ctx).msg_remote_thumb_cache,
+                path: '$appCachePath/thumbnails/remote/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_zip_thumb_cache,
+                path: '$appCachePath/thumbnails/zip/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_temp_download_cache,
+                path: '$appCachePath/temp/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_public_cache_dir,
+                path: CacheCleanService.basePath,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                L10n.of(ctx).msg_cache_dir_private_hint,
+                style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(L10n.of(ctx).ui_cancel),
+            ),
+            FilledButton.tonal(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await _clearRemoteCache();
+              },
+              child: Text(L10n.of(ctx).msg5472ef41),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _showAutoCleanPicker() {
@@ -2695,17 +2778,7 @@ class _MediaDefaultOpsGroupScreenState
                   Icons.chevron_right_rounded,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                 ),
-                onTap: () {
-                  final provider = context.read<FileManagerProvider>();
-                  // 设置待导航路径，让 HomeScreen 切页后加载目录
-                  provider.setPendingBrowseNavigation(
-                    '/storage/emulated/0/ZenFile',
-                    [],
-                  );
-                  provider.setNavigateToBrowseTab(true);
-                  // 关闭所有设置页面回到首页
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                },
+                onTap: _showCacheDirDialog,
               ),
               SettingsTile(
                 icon: Broken.clock,
@@ -2721,6 +2794,40 @@ class _MediaDefaultOpsGroupScreenState
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 「查看缓存目录」对话框中的单行缓存路径展示。
+class _CachePathRow extends StatelessWidget {
+  final String label;
+  final String path;
+  const _CachePathRow({required this.label, required this.path});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          path,
+          style: TextStyle(
+            fontSize: 11,
+            fontFamily: 'monospace',
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+          ),
+        ),
+      ],
     );
   }
 }

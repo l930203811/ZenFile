@@ -1454,6 +1454,23 @@ class L10nDe extends L10n {
   String get msgac7687d9 => 'Remoteserver-Cache-Dateiverzeichnis durchsuchen';
 
   @override
+  String get msg_remote_thumb_cache => 'Remote-Medien-Thumbnails';
+
+  @override
+  String get msg_zip_thumb_cache => 'Archiv-Eintrag-Thumbnails';
+
+  @override
+  String get msg_temp_download_cache => 'Temporäre Downloads';
+
+  @override
+  String get msg_public_cache_dir =>
+      'Diagnoseverzeichnis im öffentlichen Speicher';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
+
+  @override
   String get msg225f6249 =>
       'Miniaturvorschaubilder für Bilder und Videos auf Netzwerkservern anzeigen';
 

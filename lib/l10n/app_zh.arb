@@ -1695,6 +1695,26 @@
   "@msgac7687d9": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
+  "msg_remote_thumb_cache": "远程媒体缩略图",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "压缩包内缩略图",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "临时下载文件",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "公共存储诊断目录",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "应用私有缓存由系统在存储不足时自动回收，无需手动清理；点击「立即清除」可清空全部缓存并重新生成。",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "msg225f6249": "为网络服务器上的图片和视频显示缩略图预览",
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"

@@ -1423,6 +1423,22 @@ class L10nAr extends L10n {
       'تصفح دليل ملفات ذاكرة التخزين المؤقت للخادم البعيد';
 
   @override
+  String get msg_remote_thumb_cache => 'مصغرات الوسائط البعيدة';
+
+  @override
+  String get msg_zip_thumb_cache => 'مصغرات عناصر الأرشيف';
+
+  @override
+  String get msg_temp_download_cache => 'تنزيلات مؤقتة';
+
+  @override
+  String get msg_public_cache_dir => 'دليل تشخيص التخزين العام';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'يتم استرداد ذاكرة التخزين المؤقت الخاصة بالتطبيق تلقائيًا بواسطة النظام عند انخفاض مساحة التخزين. انقر «مسح الآن» لمسح جميع ذاكرات التخزين المؤقت وإعادة إنشائها.';
+
+  @override
   String get msg225f6249 =>
       'إظهار معاينات الصور المصغرة للصور والفيديو على الخوادم الشبكية';
 

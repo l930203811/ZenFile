@@ -1458,6 +1458,23 @@ class L10nRu extends L10n {
       'Просмотр каталога кэшированных файлов удалённого сервера';
 
   @override
+  String get msg_remote_thumb_cache => 'Миниатюры удалённых медиа';
+
+  @override
+  String get msg_zip_thumb_cache => 'Миниатюры элементов архива';
+
+  @override
+  String get msg_temp_download_cache => 'Временные загрузки';
+
+  @override
+  String get msg_public_cache_dir =>
+      'Диагностический каталог во внешнем хранилище';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'Приватный кэш приложения автоматически очищается системой при нехватке места. Нажмите «Очистить сейчас», чтобы удалить весь кэш и создать его заново.';
+
+  @override
   String get msg225f6249 =>
       'Показывать предпросмотр миниатюр для изображений и видео на сетевых серверах';
 

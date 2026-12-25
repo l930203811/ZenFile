@@ -1649,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "Просмотр каталога кэшированных файлов удалённого сервера",
+  "msg_remote_thumb_cache": "Миниатюры удалённых медиа",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "Миниатюры элементов архива",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "Временные загрузки",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "Диагностический каталог во внешнем хранилище",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "Приватный кэш приложения автоматически очищается системой при нехватке места. Нажмите «Очистить сейчас», чтобы удалить весь кэш и создать его заново.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

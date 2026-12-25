@@ -1649,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "Navegar el directorio de archivos en caché del servidor remoto",
+  "msg_remote_thumb_cache": "Miniaturas de medios remotos",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "Miniaturas de entradas de archivo",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "Descargas temporales",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "Directorio de diagnóstico del almacenamiento público",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "El caché privado de la aplicación es recuperado automáticamente por el sistema cuando el almacenamiento es bajo. Toque \"Limpiar ahora\" para borrar todos los cachés y regenerarlos.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

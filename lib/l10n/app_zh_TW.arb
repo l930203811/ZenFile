@@ -1678,6 +1678,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "瀏覽遠端伺服器快取檔案所在目錄",
+  "msg_remote_thumb_cache": "遠端媒體縮圖",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "壓縮檔內縮圖",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "暫時下載檔案",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "公共儲存診斷目錄",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msgac7687d9": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

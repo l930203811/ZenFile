@@ -146,7 +146,7 @@ class MediaThumbnailService {
   /// 远程缩略图任务队列（FIFO）。任务按加入顺序出队，但最多同时执行
   /// [_remoteMaxConcurrent] 个（而不是严格串行）：小缩略图不会被前面一个大
   /// 文件堵死；总带宽仍受全局令牌桶限制（约 5MB/s），不会打满网络。
-  static final _remoteTaskQueue = <Future<void> Function()>[];
+  static final _remoteTaskQueue = <_QueuedTask>[];
   static int _remoteActiveCount = 0;
   static const int _remoteMaxConcurrent = 3;
 
@@ -176,20 +176,37 @@ class MediaThumbnailService {
   /// [bytes]：本任务预计下载的字节数（用于带宽限速，约 5MB/s）。传入 >0 时，
   /// 任务开始前先从全局带宽令牌桶取令牌，令牌不足则等待，从而把「同时下载」
   /// 变成「小并发 + 全局限速」。
+  ///
+  /// [token]：取消令牌。widget 滚出可视区域 dispose 时调用 [CancelToken.cancel]，
+  /// 队列里未执行的任务直接摘掉不占并发槽；已在执行的任务在下载完成后
+  /// 检查点退出，不再写缓存 / setState。这是「从上到下依次显示」的关键：
+  /// 快速滚动时上面不可见的项立即取消，带宽全部让给当前可见项。
   static Future<T> withRemoteThrottle<T>(
     Future<T> Function() task, {
     int bytes = 0,
+    CancelToken? token,
   }) {
     final completer = Completer<T>();
-    _remoteTaskQueue.add(() async {
-      try {
-        if (bytes > 0) await _acquireBandwidth(bytes);
-        final result = await task();
-        completer.complete(result);
-      } catch (e, st) {
-        completer.completeError(e, st);
-      }
-    });
+    final taskToken = token ?? CancelToken();
+    final queued = _QueuedTask(
+      token: taskToken,
+      run: () async {
+        try {
+          // 等待带宽令牌期间可能已被取消：在取令牌前先检查一次。
+          taskToken.check();
+          if (bytes > 0) await _acquireBandwidth(bytes);
+          taskToken.check();
+          final result = await task();
+          completer.complete(result);
+        } on _CancelledException {
+          // 任务被取消：以 null 完成（调用方判空保持占位图标），不抛错。
+          completer.complete(null as T);
+        } catch (e, st) {
+          completer.completeError(e, st);
+        }
+      },
+    );
+    _remoteTaskQueue.add(queued);
     _drainRemoteQueue();
     return completer.future;
   }
@@ -198,11 +215,15 @@ class MediaThumbnailService {
     while (!_playbackActive &&
         _remoteActiveCount < _remoteMaxConcurrent &&
         _remoteTaskQueue.isNotEmpty) {
+      // 出队前先摘掉已取消的任务：不占并发槽、不浪费带宽。
       final next = _remoteTaskQueue.removeAt(0);
+      if (next.token.isCancelled) {
+        continue;
+      }
       _remoteActiveCount++;
       unawaited(() async {
         try {
-          await next();
+          await next.run();
         } catch (_) {
           // 错误已通过 completer 转发给调用方，这里只是防止 worker 中断
         }
@@ -267,6 +288,9 @@ class MediaThumbnailService {
     /// 提取不到首帧，列表回退占位图标，正是「同格式视频随机不显示缩略图」
     /// 的根因。现改为完全尊重调用方的显式请求。
     int rangeBytes = 1024 * 1024,
+    /// 取消令牌：widget 滚出可视区域时由调用方 cancel，队列里未执行的任务
+    /// 直接摘掉；已在下载的任务在下载完成后检查点退出，不写缓存 / setState。
+    CancelToken? token,
   }) async {
     if (client is SmartFallbackRemoteClient &&
         client.conn.blockVideoThumbOnTunnel &&
@@ -278,6 +302,7 @@ class MediaThumbnailService {
         'size=$fileSize range=${useRange ? effectiveRange : 0}');
     try {
       await withRemoteThrottle(() async {
+        token?.check();
         if (useRange) {
           try {
             await client.downloadRange(remotePath, localPath, 0, effectiveRange);
@@ -310,7 +335,10 @@ class MediaThumbnailService {
           }
           await client.downloadFile(remotePath, localPath, (_) {});
         }
-      }, bytes: useRange ? math.min(fileSize, effectiveRange) : fileSize);
+        token?.check();
+      }, bytes: useRange ? math.min(fileSize, effectiveRange) : fileSize, token: token);
+    } on _CancelledException {
+      // widget 已滚出可视区域：静默退出，不记日志不抛错。
     } catch (e) {
       WebdavDebugLog.log('[远程缩略图] 下载失败 path=$remotePath: $e');
       rethrow;
@@ -339,6 +367,9 @@ class MediaThumbnailService {
     /// 绝不能复用浏览页传入的活跃 client（反代回收会 disconnect 它，直接
     /// 断开浏览页正在用的 SMB/FTP/SFTP 会话）。传了它就能重建独立连接。
     NetworkConnectionModel? connection,
+    /// 取消令牌：widget 滚出可视区域时由调用方 cancel，下载完成后 / mpv
+    /// 兜底前检查点退出，不再写缓存 / setState。
+    CancelToken? token,
   }) async {
     // 本会话已确认失败的文件（RMVB / moov 在尾部等）直接跳过：
     // 不再重复下载 8MB 头部做注定失败的提取，把并发槽与带宽让给其它文件。
@@ -368,7 +399,10 @@ class MediaThumbnailService {
         fileSize: fileSize,
         useRange: true,
         rangeBytes: kVideoHeaderBytes,
+        token: token,
       );
+      // 下载完成后可能已被取消：不再走提取 / mpv 兜底，直接退出。
+      token?.check();
       var bytes = await generateVideoThumbnail(headerPath);
       if (bytes != null && bytes.length > 20) {
         WebdavDebugLog.log('[远程缩略图] 视频首帧提取成功 path=$remotePath');
@@ -380,6 +414,9 @@ class MediaThumbnailService {
       // 经按需 Range 反代打开临时流式会话，libmpv/ffmpeg 解码首帧（与实际
       // 播放同一套解码器，反代会按需拉「尾部 moov + 首帧」少量字节）。
       // 播放中跳过兜底（带宽让给播放流），且不记负缓存——下次进目录重试。
+      // 进入兜底前先检查取消：widget 已滚出可视区域就不要再拉起 mpv 实例
+      // （每个 mpv 解码器 + 渲染上下文约 50~100MB 内存）。
+      token?.check();
       Uint8List? mpvBytes;
       final playbackActive = _playbackRefCount > 0;
       if (!playbackActive) {
@@ -401,11 +438,20 @@ class MediaThumbnailService {
           }
         }
         // 无连接模型时退回复用（仅影响该次兜底，不主动断开活跃会话）。
-        final fallbackClient = mpvClient ?? client;
+        // ⚠️ 但绝不复用**已被外层 disconnect 回收**的独立连接（分类页缩略图
+        // 在 finally 里先 disconnect 了 remoteClient，mpv 兜底才异步发起）：
+        // 复用死掉的会话会让 startStreaming 起不来、帧请求永远超时。无模型
+        // 时只能放弃这次兜底（由负缓存兜底下一轮重试），保证下不为例。
+        final fallbackClient = mpvClient ??
+            (connection != null ? client : null);
+        if (fallbackClient == null) {
+          WebdavDebugLog.log(
+              '[远程缩略图] 无连接模型且不能复用外层会话，跳过 mpv 兜底 path=$remotePath');
+        }
         // fileSize 未知时先补齐：块缓存反代对未知大小只能回 chunked 200
         // （不可 seek），mpv 探测 mp4 时读不到尾部 moov，非 faststart 视频
         // 必然截帧失败——这是「有的 mp4 出缩略图有的不出」的确定性根因之一。
-        if (fileSize <= 0) {
+        if (fallbackClient != null && fileSize <= 0) {
           try {
             final s = await fallbackClient
                 .getFileSize(remotePath)
@@ -413,17 +459,19 @@ class MediaThumbnailService {
             if (s > 0) fileSize = s;
           } catch (_) {}
         }
-        try {
-          mpvBytes = await generateRemoteVideoThumbnailViaMpv(
-            client: fallbackClient,
-            remotePath: remotePath,
-            fileSize: fileSize,
-          );
-        } finally {
-          if (ownsClient && mpvClient != null) {
-            try {
-              await mpvClient.disconnect();
-            } catch (_) {}
+        if (fallbackClient != null) {
+          try {
+            mpvBytes = await generateRemoteVideoThumbnailViaMpv(
+              client: fallbackClient,
+              remotePath: remotePath,
+              fileSize: fileSize,
+            );
+          } finally {
+            if (ownsClient && mpvClient != null) {
+              try {
+                await mpvClient.disconnect();
+              } catch (_) {}
+            }
           }
         }
         if (mpvBytes != null && mpvBytes.length > 20) {
@@ -437,6 +485,9 @@ class MediaThumbnailService {
       // 触发全量下载。）
       _videoThumbFailedKeys.add(failKey);
       WebdavDebugLog.log('[远程缩略图] 视频首帧提取失败（已记本会话负缓存）path=$remotePath');
+      return null;
+    } on _CancelledException {
+      // widget 已滚出可视区域：静默退出，不记负缓存（下次滚回时重试）。
       return null;
     } catch (e) {
       // 下载/提取抛异常（瞬时网络问题）：只记日志不加负缓存，下次仍会重试。
@@ -642,55 +693,113 @@ class MediaThumbnailService {
     return Uint8List.fromList(img.encodeJpg(resized, quality: 85));
   }
 
-  /// 远程缩略图缓存基目录。
-  /// 以 `.nomedia` 开头（且内含 `.nomedia` 标记文件），双重保险：
-  /// 避免被 MediaStore 媒体库及其他文件管理器索引到缓存的远程缩略图。
-  static const String _remoteThumbBasePath = '/storage/emulated/0/ZenFile/.nomedia';
-
-  /// Get the thumbnail cache directory.
+  /// 远程缩略图缓存旧路径（公共存储）。
   ///
-  /// 目录已迁移至 [_remoteThumbBasePath]/thumbnails/remote，并在基目录写入
-  /// `.nomedia` 标记文件，确保其他应用不会扫描或索引这些缩略图。
+  /// 历史遗留：早期版本把远程缩略图持久缓存在公共存储
+  /// `/storage/emulated/0/ZenFile/.nomedia/thumbnails/remote`，靠 `.nomedia`
+  /// 标记防 MediaStore 索引。但公共存储目录：
+  ///  · 会被用户用其它文件管理器看到/误删；
+  ///  · 占用公共存储空间，无法被系统在存储不足时自动回收；
+  ///  · 卸载应用后残留（用户数据目录会被系统清理，缓存不会）。
+  ///
+  /// 2026-12-25 起迁到应用私有 cache 目录（[getThumbDir]），系统可在存储
+  /// 紧张时自动回收，且天然不会被 MediaStore 索引。这里保留旧路径常量
+  /// 仅用于「一次性迁移」老用户已生成的缩略图，避免全部重新下载。
+  static const String _legacyRemoteThumbBasePath =
+      '/storage/emulated/0/ZenFile/.nomedia';
+  static const String _legacyRemoteThumbDirPath =
+      '$_legacyRemoteThumbBasePath/thumbnails/remote';
+
+  /// 老缓存一次性迁移锁：避免并发首次进入时多个任务同时搬目录。
+  static Future<void>? _legacyMigrationFuture;
+
+  /// 远程缩略图缓存目录（应用私有 cache）。
+  ///
+  /// 目录为 `<应用私有 cache>/thumbnails/remote`：
+  ///  · 应用私有目录天然不会被 MediaStore 索引，无需 `.nomedia` 标记；
+  ///  · 系统可在存储不足时自动回收（Android 官方推荐做法）；
+  ///  · 卸载应用时系统一并清理，无残留。
   static Future<Directory> getThumbDir() async {
-    try {
-      final dir = Directory('$_remoteThumbBasePath/thumbnails/remote');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      _ensureNoMediaMarker();
-      return dir;
-    } catch (_) {
-      final appDir = await getApplicationDocumentsDirectory();
-      final base = p.join(appDir.path, 'ZenFile', '.nomedia');
-      final dir = Directory(p.join(base, 'thumbnails', 'remote'));
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      _ensureNoMediaMarker(base: base);
-      return dir;
-    }
+    final appCache = await getApplicationCacheDirectory();
+    final dir = Directory(p.join(appCache.path, 'thumbnails', 'remote'));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    // 首次调用时尝试把老公共存储缓存一次性搬到新目录（幂等）。
+    await _migrateLegacyThumbDir(dir);
+    return dir;
   }
 
-  /// 在基目录写入 `.nomedia` 标记文件（空文件即可）。
+  /// 一次性把老公共存储缩略图缓存迁到应用私有 cache（幂等）。
   ///
-  /// 这是 Android 官方阻止 MediaStore 扫描的标准做法：标记文件所在目录及其
-  /// 所有子目录都不会被媒体库索引。Android 也会跳过以点（.）开头的目录，
-  /// 这里 `.nomedia` 目录名 + 标记文件双重保险。
-  static void _ensureNoMediaMarker({String? base}) {
-    try {
-      final marker = File(p.join(base ?? _remoteThumbBasePath, '.nomedia'));
-      if (!marker.existsSync()) marker.createSync();
-    } catch (_) {}
+  /// 只搬「还没在新目录出现」的文件，已存在的不重复覆盖；搬完后删除老
+  /// 空目录与 `.nomedia` 标记文件。任何异常都不外抛——迁移失败就当
+  /// 老缓存不存在，新目录从零开始，不影响功能。
+  static Future<void> _migrateLegacyThumbDir(Directory newDir) async {
+    // 并发入口串行化：多个 widget 首次 build 同时调 getThumbDir 时，
+    // 只跑一次迁移。
+    final mig = _legacyMigrationFuture;
+    if (mig != null) {
+      try {
+        await mig;
+      } catch (_) {}
+      return;
+    }
+    final completer = Completer<void>();
+    _legacyMigrationFuture = completer.future;
+    // 不 await：调用方继续往下走，迁移在后台慢慢搬，不阻塞首次 build。
+    unawaited(() async {
+      try {
+        final legacy = Directory(_legacyRemoteThumbDirPath);
+        if (!legacy.existsSync()) return;
+        final entries = legacy.listSync();
+        var moved = 0;
+        for (final e in entries) {
+          if (e is! File) continue;
+          final name = p.basename(e.path);
+          final target = File(p.join(newDir.path, name));
+          if (target.existsSync()) continue; // 新目录已有同名，跳过
+          try {
+            e.copySync(target.path);
+            moved++;
+          } catch (_) {}
+        }
+        if (moved > 0) {
+          WebdavDebugLog.log(
+              '[远程缩略图] 老缓存迁移到应用私有 cache: $moved 个文件');
+        }
+        // 搬完后清空老目录（含 .nomedia 标记），不残留公共存储。
+        try {
+          for (final e in legacy.listSync()) {
+            try {
+              e.deleteSync(recursive: true);
+            } catch (_) {}
+          }
+          legacy.deleteSync();
+        } catch (_) {}
+        try {
+          final marker = File('$_legacyRemoteThumbBasePath/.nomedia');
+          if (marker.existsSync()) marker.deleteSync();
+        } catch (_) {}
+        try {
+          Directory(_legacyRemoteThumbBasePath).deleteSync();
+        } catch (_) {}
+      } catch (_) {
+        // 迁移失败静默：新目录已可用，下次启动再试。
+      } finally {
+        completer.complete();
+      }
+    }());
   }
 
-  /// Get the temp download directory.
+  /// 远程临时下载目录（应用私有 cache/temp）。
+  ///
+  /// 用于「下载 8MB 头部 → 提取首帧 → 删除」的临时文件。公共存储的
+  /// `/ZenFile/cache/temp` 旧路径已废弃（系统可自动回收应用私有目录，
+  /// 且不会被用户在文件管理器里看到一堆临时文件）。
   static Future<Directory> getTempDir() async {
-    try {
-      final dir = Directory('/storage/emulated/0/ZenFile/cache/temp');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      return dir;
-    } catch (_) {
-      final appDir = await getApplicationDocumentsDirectory();
-      final dir = Directory(p.join(appDir.path, 'ZenFile', 'cache', 'temp'));
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      return dir;
-    }
+    final appCache = await getApplicationCacheDirectory();
+    final dir = Directory(p.join(appCache.path, 'temp'));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return dir;
   }
 
   /// Get the cache path for a remote file's thumbnail.
@@ -733,3 +842,33 @@ class MediaThumbnailService {
     return 'remote_temp_${DateTime.now().millisecondsSinceEpoch}_$seq$ext';
   }
 }
+
+/// 队列任务包装：携带取消令牌，widget 滚出可视区域 dispose 时可取消。
+///
+/// 「从上到下依次显示」的关键：列表一次性给所有可见项发请求时，队列里会
+/// 堆满整屏任务；用户快速向下滚动时，上面的项早已不可见但仍在队列里占着
+/// 并发槽。有了取消令牌，widget dispose 时把对应任务从队列摘掉，队列里
+/// 只保留当前可见项——天然实现「可见的先显示、滚出的取消」。
+class _QueuedTask {
+  final Future<void> Function() run;
+  final CancelToken token;
+  _QueuedTask({required this.run, required this.token});
+}
+
+/// 取消令牌：任务入队时创建，widget dispose 时调用 [cancel]。
+/// 已在执行的任务会在下次检查点（下载完成后 / setState 前）退出。
+///
+/// 放在顶层（Dart 不允许类内嵌套类）。调用方通过 `MediaThumbnailService.CancelToken`
+/// 引用（见文件底部 typedef）。
+class CancelToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+  /// 在异步断点处调用：若已取消则抛出 [_CancelledException]。
+  void check() {
+    if (_cancelled) throw _CancelledException();
+  }
+}
+
+/// 任务被取消时抛出的内部异常（不外抛给调用方）。
+class _CancelledException implements Exception {}

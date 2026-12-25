@@ -1019,8 +1019,11 @@ class ThumbnailCache {
       // 与浏览页列表/网格/紧凑三视图一致：无内嵌封面、moov 在尾部的
       // 视频也能拿到首帧；不再只靠 2MB 头部 + 原生提取（那样只能显示
       // 带内嵌封面的视频，其余全部占位图标）。
-      // 这里创建的 remoteClient 本身就是独立连接（非浏览页活跃会话），
-      // 不传 connection，让 mpv 兜底复用这条独立连接，避免再多开一条。
+      // ⚠️ 必须传 connection：此前不传时 mpv 兜底会复用「下方 finally 里
+      // 即将被 disconnect 的 remoteClient」——反代起在已断开的会话上，
+      // mpv 截帧永远超时失败，正是分类页远程视频缩略图「时有时无」的
+      // 根因。传了 connection 后兜底会另建一条独立会话，本 finally 的
+      // disconnect 只回收头部探测那条，不影响兜底取流。
       final remoteClient = FileManagerProvider.createRemoteClient(conn);
       Uint8List? thumbnailBytes;
       try {
@@ -1038,6 +1041,7 @@ class ThumbnailCache {
           remotePath: remoteFilePath,
           fileSize: fileSize ?? 0,
           ext: ext,
+          connection: conn,
         );
       } catch (e) {
         debugPrint('[ThumbnailCache] 远程视频缩略图生成失败: $e');

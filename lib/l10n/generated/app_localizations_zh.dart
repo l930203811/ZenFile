@@ -1357,6 +1357,22 @@ class L10nZh extends L10n {
   String get msgac7687d9 => '浏览远程服务器缓存文件所在目录';
 
   @override
+  String get msg_remote_thumb_cache => '远程媒体缩略图';
+
+  @override
+  String get msg_zip_thumb_cache => '压缩包内缩略图';
+
+  @override
+  String get msg_temp_download_cache => '临时下载文件';
+
+  @override
+  String get msg_public_cache_dir => '公共存储诊断目录';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      '应用私有缓存由系统在存储不足时自动回收，无需手动清理；点击「立即清除」可清空全部缓存并重新生成。';
+
+  @override
   String get msg225f6249 => '为网络服务器上的图片和视频显示缩略图预览';
 
   @override
@@ -10422,6 +10438,22 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get msgac7687d9 => '瀏覽遠端伺服器快取檔案所在目錄';
+
+  @override
+  String get msg_remote_thumb_cache => '遠端媒體縮圖';
+
+  @override
+  String get msg_zip_thumb_cache => '壓縮檔內縮圖';
+
+  @override
+  String get msg_temp_download_cache => '暫時下載檔案';
+
+  @override
+  String get msg_public_cache_dir => '公共儲存診斷目錄';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
 
   @override
   String get msg225f6249 => '為網路伺服器上的圖片和影片顯示縮圖預覽';

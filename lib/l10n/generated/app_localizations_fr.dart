@@ -1460,6 +1460,23 @@ class L10nFr extends L10n {
       'Parcourir le répertoire de fichiers cache du serveur distant';
 
   @override
+  String get msg_remote_thumb_cache => 'Vignettes de médias distants';
+
+  @override
+  String get msg_zip_thumb_cache => 'Vignettes des entrées d\'archive';
+
+  @override
+  String get msg_temp_download_cache => 'Téléchargements temporaires';
+
+  @override
+  String get msg_public_cache_dir =>
+      'Répertoire de diagnostic du stockage public';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'Le cache privé de l\'application est automatiquement récupéré par le système lorsque l\'espace de stockage est faible. Touchez « Effacer maintenant » pour vider tous les caches et les régénérer.';
+
+  @override
   String get msg225f6249 =>
       'Afficher les aperçus miniatures pour les images et vidéos sur les serveurs réseau';
 

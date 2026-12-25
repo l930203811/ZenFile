@@ -1360,6 +1360,22 @@ class L10nJa extends L10n {
   String get msgac7687d9 => 'リモートサーバーのキャッシュファイルがあるディレクトリを表示';
 
   @override
+  String get msg_remote_thumb_cache => 'リモートメディアのサムネイル';
+
+  @override
+  String get msg_zip_thumb_cache => 'アーカイブ内のサムネイル';
+
+  @override
+  String get msg_temp_download_cache => '一時ダウンロードファイル';
+
+  @override
+  String get msg_public_cache_dir => '共有ストレージ診断ディレクトリ';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
+
+  @override
   String get msg225f6249 => 'ネットワークサーバー上の画像と動画のサムネイルプレビューを表示';
 
   @override

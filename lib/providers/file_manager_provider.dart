@@ -16670,7 +16670,14 @@ class FileManagerProvider extends ChangeNotifier {
       await PreferencesService.saveDefaultOpenAction(ext, 'external:$pkg');
     }
     if (isRemotePath && remoteServerPath != null && remoteConn != null) {
-      final isMedia = mime.startsWith('video/') || mime.startsWith('audio/');
+      // ⚠️ 不能只看 lookupMimeType：rmvb/rm/asf/f4v 嗅探常为空或
+      // application/*，漏判会让这些远程文件跌出流式分支走「未知格式」
+      // 下载兜底（issue #114）。FileUtils.isVideo 已与分类页后缀表对齐，
+      // 取并集兜底。
+      final isMedia = mime.startsWith('video/') ||
+          mime.startsWith('audio/') ||
+          FileUtils.isVideo(extSource) ||
+          FileUtils.isAudio(extSource);
       if (isMedia) {
         // 远程媒体三点菜单「打开方式」→ 外部流式播放，不下载（用户要求：
         // 点击打开=播放）。复用 openFile 媒体分支同一套流式链路：WebDAV 直连
@@ -18604,9 +18611,14 @@ class FileManagerProvider extends ChangeNotifier {
     // 位置：openAction 初算（上方）之后、remote:// 与 activeTab 两条媒体分支之前。
     // 只对**远程媒体**生效：本地文件 / 非媒体远程文件各有自己的弹窗链路，不受影响。
     // 决策结果覆盖 openAction / defaultExternalPkg，下面两处媒体分支直接复用。
+    // ⚠️ 判据不能只看 lookupMimeType：rmvb/rm/asf/f4v 等 MIME 嗅探常返回空或
+    // application/*，漏判会导致这些格式既不弹闸门也不走下方媒体分支（issue #114
+    // 同类）。必须与 FileUtils.isVideo 取并集——它已与分类页后缀表对齐。
     final _mediaCheckMime = lookupMimeType(checkExt) ?? '';
     final isRemoteMediaCandidate = _mediaCheckMime.startsWith('video/') ||
-        _mediaCheckMime.startsWith('audio/');
+        _mediaCheckMime.startsWith('audio/') ||
+        FileUtils.isVideo(checkPath) ||
+        FileUtils.isAudio(checkPath);
     final isRemoteContextForMedia = path.startsWith('remote://') ||
         (!isRemoteStream &&
             activeTab.isRemote &&
@@ -18636,8 +18648,13 @@ class FileManagerProvider extends ChangeNotifier {
         final fileName = p.basename(remotePath);
         final fileExt = FileUtils.effectiveExtensionWithDot(fileName);
         final fileMime = lookupMimeType(fileExt) ?? '';
-        final isVideoFile = fileMime.startsWith('video/');
-        final isAudioFile = fileMime.startsWith('audio/');
+        // ⚠️ 不能只看 lookupMimeType：rmvb/rm/asf/f4v 嗅探常为空或
+        // application/*，漏判会让这些远程文件跌出媒体分支（issue #114）。
+        // FileUtils.isVideo 已与分类页后缀表对齐，取并集兜底。
+        final isVideoFile =
+            fileMime.startsWith('video/') || FileUtils.isVideo(remotePath);
+        final isAudioFile =
+            fileMime.startsWith('audio/') || FileUtils.isAudio(remotePath);
 
         final connections = NetworkConnectionsService.getConnections();
         final conn = connections.where((c) => c.id == connectionId).firstOrNull;
@@ -18810,8 +18827,14 @@ class FileManagerProvider extends ChangeNotifier {
     if (!isLocalFile && activeTab.isRemote && activeTab.remoteClient != null) {
       try {
         final fileMime = lookupMimeType(ext) ?? '';
-        final isVideoFile = fileMime.startsWith('video/');
-        final isAudioFile = fileMime.startsWith('audio/');
+        // ⚠️ 不能只看 lookupMimeType：rmvb/rm/asf/f4v 嗅探常为空或
+        // application/*，漏判会让这些远程文件跌出媒体分支走「未知格式」
+        // 下载兜底（issue #114）。FileUtils.isVideo 已与分类页后缀表对齐，
+        // 取并集兜底。
+        final isVideoFile =
+            fileMime.startsWith('video/') || FileUtils.isVideo(path);
+        final isAudioFile =
+            fileMime.startsWith('audio/') || FileUtils.isAudio(path);
         final remoteClient = activeTab.remoteClient!;
 
         // 媒体文件：无论选择"打开"还是"打开方式..."都采用流式播放

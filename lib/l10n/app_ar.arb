@@ -1649,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "تصفح دليل ملفات ذاكرة التخزين المؤقت للخادم البعيد",
+  "msg_remote_thumb_cache": "مصغرات الوسائط البعيدة",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "مصغرات عناصر الأرشيف",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "تنزيلات مؤقتة",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "دليل تشخيص التخزين العام",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "يتم استرداد ذاكرة التخزين المؤقت الخاصة بالتطبيق تلقائيًا بواسطة النظام عند انخفاض مساحة التخزين. انقر «مسح الآن» لمسح جميع ذاكرات التخزين المؤقت وإعادة إنشائها.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

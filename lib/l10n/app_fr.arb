@@ -1649,6 +1649,27 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "Parcourir le répertoire de fichiers cache du serveur distant",
+  "msg_remote_thumb_cache": "Vignettes de médias distants",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "Vignettes des entrées d'archive",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "Téléchargements temporaires",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "Répertoire de diagnostic du stockage public",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "Le cache privé de l'application est automatiquement récupéré par le système lorsque l'espace de stockage est faible. Touchez « Effacer maintenant » pour vider tous les caches et les régénérer.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },

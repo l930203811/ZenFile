@@ -1360,6 +1360,22 @@ class L10nKo extends L10n {
   String get msgac7687d9 => '원격 서버 캐시 파일 디렉토리 탐색';
 
   @override
+  String get msg_remote_thumb_cache => '원격 미디어 썸네일';
+
+  @override
+  String get msg_zip_thumb_cache => '압축 파일 내 썸네일';
+
+  @override
+  String get msg_temp_download_cache => '임시 다운로드 파일';
+
+  @override
+  String get msg_public_cache_dir => '공용 저장소 진단 디렉터리';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
+
+  @override
   String get msg225f6249 => '네트워크 서버의 이미지 및 비디오 썸네일 미리보기 표시';
 
   @override

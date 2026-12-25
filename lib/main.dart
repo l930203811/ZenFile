@@ -32,6 +32,7 @@ import 'services/ui_stall_watchdog.dart';
 import 'services/input_trace_messenger.dart';
 import 'services/mpv_audio_output_service.dart';
 import 'services/cache_clean_service.dart';
+import 'package:path_provider/path_provider.dart';
 import 'services/bugly_report_service.dart';
 import 'services/crash_forensics_service.dart';
 import 'ui/widgets/crash_report_dialog.dart';
@@ -2576,7 +2577,8 @@ void _cancelAutoCleanTimer() {
 ///
 /// 行为：清空 [CacheCleanService.basePath] 下**除诊断数据与用户数据外**的内容
 /// —— 保留清单见 [CacheCleanService.preservedNames]（`Backups` / `crash` /
-/// `Receive` / `webdav_debug.log`）。
+/// `Receive` / `webdav_debug.log`）。同时清空应用私有 cache 目录（远程缩略图 /
+/// zip 缩略图 / 临时下载文件），与公共存储清理一并触发。
 ///
 /// ⚠️ 曾经的实现是「除 `Backups` 外全删」，把崩溃报告目录与诊断日志一起删了，
 /// 直接造成「崩溃后拿不到报告 + 每次启动都重复提示异常退出」的事故（2026-09-25，
@@ -2585,7 +2587,7 @@ void _cancelAutoCleanTimer() {
 ///
 /// 间隔（默认 0 = 不自动清理）只控制「多久触发一次全量清理」，触发后一律整目录
 /// 清空（而非按 mtime 筛选），因此与间隔设定无关、必然生效。
-void _autoCleanRemoteCache() {
+void _autoCleanRemoteCache() async {
   try {
     final autoCleanMinutes =
         PreferencesService.getRemoteCacheAutoCleanMinutes();
@@ -2594,12 +2596,20 @@ void _autoCleanRemoteCache() {
     final baseDir = Directory(CacheCleanService.basePath);
     if (!baseDir.existsSync()) return;
 
+    // 取应用私有 cache 路径（远程缩略图 / 临时下载都在这里）。
+    // 失败时降级为只清公共存储，不影响主流程。
+    String? appCachePath;
+    try {
+      final appCacheDir = await getApplicationCacheDirectory();
+      appCachePath = appCacheDir.path;
+    } catch (_) {}
+
     // 清理交给唯一实现；只传 String 进 isolate，避免跨 isolate 序列化失败
     // （历史上在闭包里捕获 Directory 导致清理静默失败）。
     // 结果落一行诊断日志：这次到底删了多少条，事后只有这里有据可查 ——
     // 2026-09-25 的「报告凭空消失」正是因为清理**一声不响**地删掉了 crash/。
     unawaited(
-      CacheCleanService.wipe().then(
+      CacheCleanService.wipe(appCachePath: appCachePath).then(
         (n) => WebdavDebugLog.log('[cache] auto clean removed=$n entries'),
       ),
     );

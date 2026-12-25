@@ -2507,7 +2507,19 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
   Uint8List? _remoteThumb;
   Uint8List? _zipThumb; // zip:// 条目缩略图（图片字节；视频走 _videoThumb）
 
+  /// 远程缩略图取消令牌：widget 滚出可视区域 dispose 时 cancel，队列里
+  /// 未执行的任务直接摘掉、已在下载的任务在检查点退出。
+  CancelToken? _remoteThumbToken;
+
   String get _displayPath => widget.file.displayPath;
+
+  @override
+  void dispose() {
+    // widget 滚出可视区域被销毁时取消进行中的远程缩略图下载，
+    // 让带宽全部让给当前可见项（「从上到下依次显示」的关键）。
+    _remoteThumbToken?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -2576,11 +2588,15 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
     if (!mounted) return;
     final client = widget.remoteClient;
     if (client == null) return;
+    // 新建取消令牌：widget dispose 时 cancel；本次调用期间所有下载 / 提取
+    // 断点都会检查这个令牌。
+    final token = CancelToken();
+    _remoteThumbToken = token;
     // 远程加密条目 [path] 是密文虚拟路径（cryptremote://…），远程客户端只认后端密文全路径，
     // 故下载必须用 [remoteSource.path]（与 provider 里 download/copy 的统一写法保持一致）。
     final dlPath = widget.file.remoteSource?.path ?? widget.file.path;
     try {
-      // 缩略图缓存目录（已迁移至 .nomedia 下，避免被媒体库索引）
+      // 缩略图缓存目录（应用私有 cache/thumbnails/remote）
       final thumbDir = await MediaThumbnailService.getThumbDir();
       // 缓存文件名加入 connection 标识 + modified + size：
       // ① connection 标识区分不同远程连接（路径/修改时间/大小相同也会串图）；
@@ -2609,16 +2625,8 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         return;
       }
 
-      // 下载到临时目录（异步创建）
-      Directory tempDir;
-      try {
-        tempDir = Directory('/storage/emulated/0/ZenFile/cache/temp');
-        if (!await tempDir.exists()) await tempDir.create(recursive: true);
-      } catch (_) {
-        final appDir = await getApplicationDocumentsDirectory();
-        tempDir = Directory(p.join(appDir.path, 'ZenFile', 'cache', 'temp'));
-        if (!await tempDir.exists()) await tempDir.create(recursive: true);
-      }
+      // 下载到临时目录（应用私有 cache/temp，由 MediaThumbnailService 统一管理）
+      Directory tempDir = await MediaThumbnailService.getTempDir();
 
       final ext = FileUtils.effectiveExtensionWithDot(widget.file.name);
       final tempPath = p.join(
@@ -2639,7 +2647,10 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
           fileSize: widget.file.size,
           ext: ext,
           connection: widget.connection,
+          token: token,
         );
+        // 提取完成后可能已被取消：不写缓存、不 setState，保持占位图标。
+        if (token.isCancelled) return;
         if (vBytes != null && vBytes.length > 20) {
           await thumbFile.writeAsBytes(vBytes);
           if (mounted) setState(() => _videoThumb = vBytes);
@@ -2654,7 +2665,9 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         localPath: tempPath,
         fileSize: widget.file.size,
         useRange: isAudio,
+        token: token,
       );
+      if (token.isCancelled) return;
 
       // 生成缩略图
       Uint8List? thumbBytes;

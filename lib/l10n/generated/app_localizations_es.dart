@@ -1464,6 +1464,23 @@ class L10nEs extends L10n {
       'Navegar el directorio de archivos en caché del servidor remoto';
 
   @override
+  String get msg_remote_thumb_cache => 'Miniaturas de medios remotos';
+
+  @override
+  String get msg_zip_thumb_cache => 'Miniaturas de entradas de archivo';
+
+  @override
+  String get msg_temp_download_cache => 'Descargas temporales';
+
+  @override
+  String get msg_public_cache_dir =>
+      'Directorio de diagnóstico del almacenamiento público';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'El caché privado de la aplicación es recuperado automáticamente por el sistema cuando el almacenamiento es bajo. Toque \"Limpiar ahora\" para borrar todos los cachés y regenerarlos.';
+
+  @override
   String get msg225f6249 =>
       'Mostrar vistas previas de miniaturas para imágenes y videos en servidores de red';
 

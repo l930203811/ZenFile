@@ -412,6 +412,12 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
   Uint8List? _remoteThumb; // 远程文件缩略图
   Uint8List? _zipThumb; // zip:// 条目缩略图（图片/SVG 原始字节；视频走 _videoThumb）
 
+  /// 远程缩略图取消令牌：widget 滚出可视区域 dispose 时 cancel，队列里
+  /// 未执行的任务直接摘掉、已在下载的任务在检查点退出。这是「从上到下
+  /// 依次显示」的关键——快速滚动时上面不可见的项立即取消，带宽全部让给
+  /// 当前可见项。每次 [_loadRemoteThumbnail] 前新建一个，dispose 时统一 cancel。
+  CancelToken? _remoteThumbToken;
+
   /// 用于图标/类型判断的显示路径（远程加密时用解密后的真实文件名）。
   String get _displayPath => widget.file.displayPath;
 
@@ -487,11 +493,25 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
     }
   }
 
+  @override
+  void dispose() {
+    // widget 滚出可视区域被销毁时取消进行中的远程缩略图下载：
+    // 队列里未执行的任务直接摘掉、已在下载的任务在检查点退出。
+    // 这是「从上到下依次显示」的关键——快速滚动时上面不可见的项立即取消，
+    // 带宽全部让给当前可见项。
+    _remoteThumbToken?.cancel();
+    super.dispose();
+  }
+
   /// 加载远程文件缩略图
   Future<void> _loadRemoteThumbnail() async {
     if (!mounted) return;
     // 尊重「远程媒体缩略图」开关：关闭后不再发起任何远程缩略图下载
     if (!PreferencesService.getRemoteMediaThumbnailPreview()) return;
+    // 新建取消令牌：widget dispose 时 cancel；本次调用期间所有下载 / 提取
+    // 断点都会检查这个令牌。
+    final token = CancelToken();
+    _remoteThumbToken = token;
     try {
       final remoteSource = widget.file.remoteSource;
       if (remoteSource == null) return;
@@ -536,16 +556,8 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         return;
       }
 
-      // 下载到临时目录
-      Directory tempDir;
-      try {
-        tempDir = Directory('/storage/emulated/0/ZenFile/cache/temp');
-        if (!tempDir.existsSync()) tempDir.createSync(recursive: true);
-      } catch (_) {
-        final appDir = await getApplicationDocumentsDirectory();
-        tempDir = Directory(p.join(appDir.path, 'ZenFile', 'cache', 'temp'));
-        if (!tempDir.existsSync()) tempDir.createSync(recursive: true);
-      }
+      // 下载到临时目录（应用私有 cache/temp，由 MediaThumbnailService 统一管理）
+      Directory tempDir = await MediaThumbnailService.getTempDir();
 
       final ext = FileUtils.effectiveExtensionWithDot(widget.file.name);
       final tempPath = p.join(
@@ -567,7 +579,10 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
                 fileSize: widget.file.size,
                 ext: ext,
                 connection: widget.connection,
+                token: token,
               );
+          // 提取完成后可能已被取消：不写缓存、不 setState，保持占位图标。
+          if (token.isCancelled) return;
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);
             if (mounted) setState(() => _videoThumb = thumbBytes);
@@ -582,7 +597,9 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
           localPath: tempPath,
           fileSize: widget.file.size,
           useRange: isAudio,
+          token: token,
         );
+        if (token.isCancelled) return;
 
         // SVG 文件：读取字节内容用于 SvgPicture.memory 渲染
         if (ext == '.svg') {
