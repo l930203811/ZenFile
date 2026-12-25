@@ -123,8 +123,11 @@ class FileItem extends StatelessWidget {
                         child: Stack(
                           children: [
                             Container(
+                              // 与分类页列表缩略图统一 4:3 比例（48×36），
+                              // 避免正方形裁掉画面两侧。
                               width: 48 * iconScale,
-                              height: 48 * iconScale,
+                              height: 36 * iconScale,
+                              alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? theme.colorScheme.primary
@@ -563,6 +566,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
                 remotePath: dlPath,
                 fileSize: widget.file.size,
                 ext: ext,
+                connection: widget.connection,
               );
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);

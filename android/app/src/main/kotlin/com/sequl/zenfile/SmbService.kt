@@ -1244,16 +1244,26 @@ class SmbService {
      */
     fun createDirectory(sessionId: String, path: String): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
-        val (shareName, pathInShare) = resolveShareAndPath(path)
-        if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
-
-        return try {
-            val share = getShare(entry, shareName)
-            share.mkdir(pathInShare)
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to create directory '$path': ${e.message}", e)
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                val (shareName, pathInShare) = resolveShareAndPath(path)
+                if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
+                val share = getShare(entry, shareName)
+                share.mkdir(pathInShare)
+                return true
+            } catch (e: Exception) {
+                lastErr = e
+                // 协议级错误（如目录已存在 STATUS_OBJECT_NAME_COLLISION）不重试，
+                // 保持原有「已存在视为成功」的上层判定语义。
+                if (!isTransportFailure(e)) {
+                    throw Exception("Failed to create directory '$path': ${e.message}", e)
+                }
+                Log.w("SmbService", "SMB createDirectory transport failure (attempt $attempt): ${e.message}")
+                reconnectSession(sessionId, force = true)
+            }
         }
+        throw Exception("Failed to create directory '$path': ${lastErr?.message}", lastErr)
     }
 
     /**
@@ -1302,21 +1312,33 @@ class SmbService {
      */
     fun delete(sessionId: String, path: String, isDir: Boolean): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
-        val (shareName, pathInShare) = resolveShareAndPath(path)
-        if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
-
-        return try {
-            val share = getShare(entry, shareName)
-            val shareAccess = allShareAccess()
-            if (isDir) {
-                deleteDirectoryRecursive(share, pathInShare, shareAccess)
-            } else {
-                deleteFileReliable(share, pathInShare, shareAccess)
+        // 与 uploadFile / downloadFile 对称：轻 NAS / 路由器 SMB 固件在连续大文件
+        // 操作后偶发对单条请求停止响应（smbj Promise.retrieve 抛
+        // SMBRuntimeException: TimeoutException: Timeout expired），此时 TCP 往往
+        // 仍 ESTABLISHED，必须强制重连后重试，否则一次停滞就直接把删除报给用户。
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                val (shareName, pathInShare) = resolveShareAndPath(path)
+                if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
+                val share = getShare(entry, shareName)
+                val shareAccess = allShareAccess()
+                if (isDir) {
+                    deleteDirectoryRecursive(share, pathInShare, shareAccess)
+                } else {
+                    deleteFileReliable(share, pathInShare, shareAccess)
+                }
+                return true
+            } catch (e: Exception) {
+                lastErr = e
+                if (!isTransportFailure(e)) {
+                    throw Exception("Failed to delete '$path': ${e.message}", e)
+                }
+                Log.w("SmbService", "SMB delete transport failure (attempt $attempt): ${e.message}")
+                reconnectSession(sessionId, force = true)
             }
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to delete '$path': ${e.message}", e)
         }
+        throw Exception("Failed to delete '$path': ${lastErr?.message}", lastErr)
     }
 
     /**
@@ -1345,7 +1367,10 @@ class SmbService {
             }
             return
         } catch (e: Exception) {
-            // 策略 1 失败，尝试策略 2
+            // 传输层停滞/超时（Timeout expired、断线等）交给外层 delete 的
+            // 强制重连重试，不要在策略 2 上再白等一个 60s SO 超时。
+            if (isTransportFailure(e)) throw e
+            // 策略 1 失败（多为协议级权限/掩码问题），尝试策略 2
         }
 
         // 策略 2：使用 GENERIC_WRITE + deleteOnClose()

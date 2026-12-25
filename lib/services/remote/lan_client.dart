@@ -843,11 +843,14 @@ class LanClient extends RemoteClient {
     Exception? lastError;
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       try {
+        // 超时需大于原生 smbj 单次 SO 超时（60s）：旧版 30s 总先于原生炸断，
+        // 导致原生侧重连重试（见 SmbService.delete）根本没机会跑完。原生现已有
+        // 3 次传输失败强制重连，这里放宽到 75s 仅作最终兜底。
         await _channel.invokeMethod<bool>('delete', {
           'sessionId': session,
           'path': _normalizePath(path),
           'isDir': isDir,
-        }).timeout(const Duration(seconds: 30));
+        }).timeout(const Duration(seconds: 75));
         return; // 成功则直接返回
       } on PlatformException catch (e) {
         // 连接/会话类失效：会话假死时每次内部重试都要白耗满 30s 超时，

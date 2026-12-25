@@ -16,6 +16,7 @@ import 'package:zenfile/services/remote_streaming_service.dart';
 import 'package:zenfile/services/webdav_debug_log.dart';
 import 'package:zenfile/services/network_connections_service.dart';
 import 'package:zenfile/services/subtitle_parser.dart';
+import 'package:zenfile/services/remote_media_text_service.dart';
 import 'package:zenfile/services/audio_background_handler.dart';
 import 'package:zenfile/services/background_play_permission.dart';
 import 'package:zenfile/services/audio_equalizer_service.dart';
@@ -598,6 +599,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _currentStreamUrl = resolved;
       player.open(Media(resolved), play: false);
       if (mounted) setState(() => _isBuffering = false);
+      // 远程视频同样尝试自动加载同目录/已映射的外挂字幕（下载到本地缓存后
+      // 走既有 _applySubtitle 流程），此前 remote:// 分支直接 return 跳过。
+      _autoMatchSubtitle();
       return;
     }
 
@@ -848,6 +852,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     if (widget.videoPath.startsWith('remote://')) {
+      await _autoMatchRemoteSubtitle();
       return;
     }
     try {
@@ -903,6 +908,81 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
     } catch (e) {
       debugPrint('自动匹配字幕失败: $e');
+    }
+  }
+
+  /// 远程视频（remote://）自动匹配外挂字幕。
+  /// 优先恢复用户手动映射（可指向 remote:// 或本地文件），否则在远程同目录按
+  /// 扩展名优先级查找与视频同名的字幕文件；下载到本地缓存后复用 [_applySubtitle]。
+  Future<void> _autoMatchRemoteSubtitle() async {
+    try {
+      final videoUri = widget.videoPath;
+      final parsed = RemoteMediaTextService.parse(videoUri);
+      if (parsed == null) return;
+      final videoBase = p.posix
+          .basenameWithoutExtension(parsed.remoteFilePath)
+          .toLowerCase();
+
+      // 1) 用户手动映射优先（持久化的是远程字幕虚拟路径或本地路径）
+      final saved = PreferencesService.getSubtitleMapping(videoUri);
+      if (saved != null) {
+        String? localPath;
+        if (saved.startsWith('remote://')) {
+          localPath = await RemoteMediaTextService.downloadSubtitlePairToCache(
+            saved,
+          );
+        } else if (await File(saved).exists()) {
+          localPath = saved;
+        }
+        if (localPath != null && mounted) {
+          setState(() {
+            _subtitlePath = localPath;
+            _subtitleEnabled = true;
+          });
+          await Future.delayed(const Duration(milliseconds: 500));
+          if (mounted) _applySubtitle(localPath);
+          return;
+        }
+      }
+
+      // 2) 同目录同名自动匹配（.srt/.ass/.ssa/.vtt 优先，位图 .sub/.idx 兜底）
+      const subtitleExtensions = [
+        '.srt',
+        '.ass',
+        '.ssa',
+        '.vtt',
+        '.sub',
+        '.idx',
+      ];
+      final siblings = await RemoteMediaTextService.listSiblingFiles(
+        videoUri,
+        extensions: subtitleExtensions.toSet(),
+      );
+      String? matchedUri;
+      for (final ext in subtitleExtensions) {
+        for (final s in siblings) {
+          if (p.posix.extension(s.name).toLowerCase() == ext &&
+              p.posix.basenameWithoutExtension(s.name).toLowerCase() ==
+                  videoBase) {
+            matchedUri = s.remoteUri;
+            break;
+          }
+        }
+        if (matchedUri != null) break;
+      }
+      if (matchedUri == null) return;
+      final localPath = await RemoteMediaTextService.downloadSubtitlePairToCache(
+        matchedUri,
+      );
+      if (localPath == null || !mounted) return;
+      setState(() {
+        _subtitlePath = localPath;
+        _subtitleEnabled = true;
+      });
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted) _applySubtitle(localPath);
+    } catch (e) {
+      debugPrint('自动匹配远程字幕失败: $e');
     }
   }
 
@@ -1243,6 +1323,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _addSubtitle() async {
+    if (widget.videoPath.startsWith('remote://')) {
+      await _showRemoteSubtitlePicker();
+      return;
+    }
+    await _addLocalSubtitle();
+  }
+
+  Future<void> _addLocalSubtitle() async {
     try {
       final provider = context.read<FileManagerProvider>();
       final pickedPaths = await InternalFilePickerScreen.show(
@@ -1267,8 +1355,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         });
         // 持久化该视频手动指定的字幕路径，退出重播后自动恢复。
         if (!widget.videoPath.startsWith('http://') &&
-            !widget.videoPath.startsWith('https://') &&
-            !widget.videoPath.startsWith('remote://')) {
+            !widget.videoPath.startsWith('https://')) {
           await PreferencesService.saveSubtitleMapping(
             widget.videoPath,
             subtitlePath,
@@ -1279,6 +1366,129 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } catch (e) {
       debugPrint('选择字幕文件失败: $e');
     }
+  }
+
+  /// 远程视频的「添加字幕」面板：列出远程同目录的字幕文件供选择，
+  /// 另提供「本地」入口沿用原有本地文件选择器。
+  Future<void> _showRemoteSubtitlePicker() async {
+    const subtitleExtensions = {
+      '.srt',
+      '.ass',
+      '.ssa',
+      '.vtt',
+      '.sub',
+      '.idx',
+    };
+    final siblings = await RemoteMediaTextService.listSiblingFiles(
+      widget.videoPath,
+      extensions: subtitleExtensions,
+    );
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final l10n = L10n.of(ctx);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.subtitles_rounded, color: Colors.orange),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.msg_add_subtitle,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_open, color: Colors.white70),
+                title: Text(
+                  l10n.ui_local,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _addLocalSubtitle();
+                },
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.ui_remote,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ),
+              if (siblings.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: Text(
+                    l10n.msg_no_subtitle,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: siblings.length,
+                    itemBuilder: (_, i) {
+                      final s = siblings[i];
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.subtitles_rounded,
+                          color: Colors.orange,
+                        ),
+                        title: Text(
+                          s.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          final local =
+                              await RemoteMediaTextService
+                                  .downloadSubtitlePairToCache(
+                                    s.remoteUri,
+                                    expectedSize: s.size > 0 ? s.size : null,
+                                  );
+                          if (local == null || !mounted) return;
+                          setState(() {
+                            _subtitlePath = local;
+                            _subtitleEnabled = true;
+                          });
+                          await PreferencesService.saveSubtitleMapping(
+                            widget.videoPath,
+                            s.remoteUri,
+                          );
+                          _applySubtitle(local);
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _showSubtitleSettings() {

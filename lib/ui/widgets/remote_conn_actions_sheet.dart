@@ -77,6 +77,11 @@ Future<void> showRemoteConnectionActionsSheet(
               // 编辑页可见密码，远程保护开启且未解锁时先验证 PIN
               if (!await RemoteGuardService.guard(context)) return;
               if (!context.mounted) return;
+              // 记录编辑前的顺序，保存返回后校正：即使底层任何路径把编辑项
+              // 追加到末尾，也能强制放回原槽位。
+              final beforeIds = NetworkConnectionsService.getConnections()
+                  .map((c) => c.id)
+                  .toList();
               await Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -84,6 +89,7 @@ Future<void> showRemoteConnectionActionsSheet(
                       NetworkConnectionWizardScreen(existingConnection: conn),
                 ),
               );
+              await _restoreConnectionOrder(beforeIds, conn.id);
               onChanged?.call();
             },
           ),
@@ -133,4 +139,53 @@ Future<void> showRemoteConnectionActionsSheet(
       ),
     ),
   );
+}
+
+/// 编辑连接返回后的顺序校正。
+///
+/// 正常路径下 [NetworkConnectionsService.saveConnection] 已按原 id 原地替换，
+/// 顺序不会变化；若因历史残留写路径或 id 变化导致编辑后的连接被追加到末尾，
+/// 这里按编辑前的 id 顺序把编辑项放回原槽位。
+Future<void> _restoreConnectionOrder(
+  List<String> beforeIds,
+  String editedId,
+) async {
+  if (beforeIds.isEmpty) return;
+  final after = NetworkConnectionsService.getConnections();
+  // 保存前后条目数不一致（期间有增删）时不做校正，避免误写。
+  if (after.length != beforeIds.length) return;
+  final afterIds = after.map((c) => c.id).toList();
+  var orderChanged = false;
+  for (var i = 0; i < beforeIds.length; i++) {
+    if (beforeIds[i] != afterIds[i]) {
+      orderChanged = true;
+      break;
+    }
+  }
+  if (!orderChanged) return;
+
+  final beforeSet = beforeIds.toSet();
+  // 编辑项优先取「新出现的 id」（编辑时 id 被重新生成的情况），否则取原 id。
+  NetworkConnectionModel? edited;
+  for (final c in after) {
+    if (!beforeSet.contains(c.id)) {
+      edited = c;
+      break;
+    }
+  }
+  edited ??= after.where((c) => c.id == editedId).firstOrNull;
+  if (edited == null) return;
+
+  final byId = {for (final c in after) c.id: c};
+  final restored = <NetworkConnectionModel>[];
+  for (final id in beforeIds) {
+    if (id == editedId) {
+      restored.add(edited);
+    } else {
+      final item = byId[id];
+      if (item != null) restored.add(item);
+    }
+  }
+  if (restored.length != beforeIds.length) return;
+  await NetworkConnectionsService.reorderConnections(restored);
 }

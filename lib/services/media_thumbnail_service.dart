@@ -1,3 +1,5 @@
+import '../models/network_connection_model.dart';
+import 'network_connections_service.dart';
 import 'remote/smart_fallback_client.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -333,6 +335,10 @@ class MediaThumbnailService {
     required String remotePath,
     required int fileSize,
     required String ext,
+    /// 连接模型：mpv 兜底需要一条**独立**远程会话经 Range 反代按需取块，
+    /// 绝不能复用浏览页传入的活跃 client（反代回收会 disconnect 它，直接
+    /// 断开浏览页正在用的 SMB/FTP/SFTP 会话）。传了它就能重建独立连接。
+    NetworkConnectionModel? connection,
   }) async {
     // 本会话已确认失败的文件（RMVB / moov 在尾部等）直接跳过：
     // 不再重复下载 8MB 头部做注定失败的提取，把并发槽与带宽让给其它文件。
@@ -377,11 +383,49 @@ class MediaThumbnailService {
       Uint8List? mpvBytes;
       final playbackActive = _playbackRefCount > 0;
       if (!playbackActive) {
-        mpvBytes = await generateRemoteVideoThumbnailViaMpv(
-          client: client,
-          remotePath: remotePath,
-          fileSize: fileSize,
-        );
+        // 独立连接：绝不把浏览页活跃 client 交给 Range 反代（其 stop 会
+        // disconnect 会话，导致浏览页连接被缩略图任务悄悄断开）。
+        RemoteClient? mpvClient;
+        var ownsClient = false;
+        if (connection != null) {
+          try {
+            mpvClient = NetworkConnectionsService.buildRemoteClient(connection);
+            await mpvClient.connect();
+            ownsClient = true;
+          } catch (e) {
+            WebdavDebugLog.log('[远程缩略图] mpv 独立连接建立失败 path=$remotePath: $e');
+            try {
+              await mpvClient?.disconnect();
+            } catch (_) {}
+            mpvClient = null;
+          }
+        }
+        // 无连接模型时退回复用（仅影响该次兜底，不主动断开活跃会话）。
+        final fallbackClient = mpvClient ?? client;
+        // fileSize 未知时先补齐：块缓存反代对未知大小只能回 chunked 200
+        // （不可 seek），mpv 探测 mp4 时读不到尾部 moov，非 faststart 视频
+        // 必然截帧失败——这是「有的 mp4 出缩略图有的不出」的确定性根因之一。
+        if (fileSize <= 0) {
+          try {
+            final s = await fallbackClient
+                .getFileSize(remotePath)
+                .timeout(const Duration(seconds: 5));
+            if (s > 0) fileSize = s;
+          } catch (_) {}
+        }
+        try {
+          mpvBytes = await generateRemoteVideoThumbnailViaMpv(
+            client: fallbackClient,
+            remotePath: remotePath,
+            fileSize: fileSize,
+          );
+        } finally {
+          if (ownsClient && mpvClient != null) {
+            try {
+              await mpvClient.disconnect();
+            } catch (_) {}
+          }
+        }
         if (mpvBytes != null && mpvBytes.length > 20) {
           WebdavDebugLog.log('[远程缩略图] mpv 截帧兜底成功 path=$remotePath');
           return mpvBytes;
@@ -412,12 +456,9 @@ class MediaThumbnailService {
   /// 解码器 + 渲染上下文约占 50~100MB，串行把峰值内存钉住）。
   static Future<void>? _mpvThumbTail;
 
-  /// mpv 打开流并解析出元数据的等待上限（moov 在尾部时反代要先按需拉
-  /// 尾部块，给足时间）。
-  static const Duration _mpvOpenTimeout = Duration(seconds: 20);
-
-  /// 等待视频帧解码就绪的等待上限。
-  static const Duration _mpvFrameTimeout = Duration(seconds: 8);
+  /// 等待视频首帧解码就绪的等待上限（含 demuxer 拉尾部 moov + 解码首帧的
+  /// 全程；moov 在尾部时反代要先按需拉尾部块再取首帧关键帧，给足时间）。
+  static const Duration _mpvFrameTimeout = Duration(seconds: 20);
 
   /// 经流式反代 + libmpv 截取远程视频首帧（重量级兜底）。
   ///
@@ -488,39 +529,44 @@ class MediaThumbnailService {
       // play:false 时 mpv 不解码任何帧、video-params 永不下发，width/height
       // 恒为 null、截帧必然失败。静音起播拿到首帧后立即暂停，带宽消耗极小。
       await player.open(Media(proxyUrl), play: true);
-      final opened = await _waitUntil(
-        // state.duration 非空类型（未加载时为 Duration.zero）
-        () => player.state.duration > Duration.zero,
-        _mpvOpenTimeout,
-      );
-      if (!opened) {
-        WebdavDebugLog.log('[远程缩略图] mpv 截帧超时（未加载出元数据）path=$remotePath');
-        return null;
-      }
-      // 跳过片头黑帧：与原生 decodeVideoFrame 的 1s 起点策略一致
-      try {
-        await player.seek(const Duration(seconds: 1));
-      } catch (_) {}
+      // 先等首帧真正出到 VO（width/height 就绪），再决定是否 seek：
+      // 旧实现先 seek(1s) 再等 width/height，对 moov 在尾部的非 faststart
+      // 视频，seek 会触发反代按需拉「尾部 moov + 中段关键帧」两次大范围请求，
+      // 在 8s 窗口内经常出不来帧而整体失败——正好解释「96~127MB 手机录像
+      // 全部占位，只有小体积带封面视频有缩略图」。先拿起播首帧可大幅提升成功率。
       final frameReady = await _waitUntil(
-        () => player.state.width != null && player.state.height != null,
+        () =>
+            player.state.width != null &&
+            player.state.height != null &&
+            player.state.position > Duration.zero,
         _mpvFrameTimeout,
       );
       if (!frameReady) {
         WebdavDebugLog.log(
             '[远程缩略图] mpv 截帧超时（等待首帧解码）path=$remotePath '
-            'w=${player.state.width} h=${player.state.height}');
+            'w=${player.state.width} h=${player.state.height} '
+            'pos=${player.state.position}');
         return null;
       }
-      // 暂停停止取流（保留 VO 上已显示的帧），随后截帧
+      // 起播首帧拿到后暂停取流再截图（避免持续下载占带宽）。
       try {
         await player.pause();
       } catch (_) {}
-      // seek 后 VO 重绘目标帧可能有几十~几百毫秒延迟，给一点沉降时间
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future.delayed(const Duration(milliseconds: 200));
       var shot = await player.screenshot(format: 'image/jpeg');
-      if (shot == null || shot.length < 100) {
-        // VO 出帧偶发滞后：再等一次重截
-        await Future.delayed(const Duration(milliseconds: 500));
+      // width/height 就绪 ≠ 首帧已解码：pause 若抢在解码器吐出首帧之前，
+      // VO 上永远没有帧，暂停状态下也不会再解码，此后截图恒为空——表现为
+      // 「同样的 mp4 有的出缩略图有的不出」（解码快慢随分辨率/码率/服务器
+      // 速度浮动）。为空时短暂恢复播放让解码器前进，再暂停重截（最多 2 轮）。
+      for (var retry = 0; (shot == null || shot.length < 100) && retry < 2; retry++) {
+        try {
+          await player.play();
+        } catch (_) {}
+        await Future.delayed(const Duration(milliseconds: 400));
+        try {
+          await player.pause();
+        } catch (_) {}
+        await Future.delayed(const Duration(milliseconds: 200));
         shot = await player.screenshot(format: 'image/jpeg');
       }
       if (shot == null || shot.length < 100) {

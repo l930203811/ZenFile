@@ -14593,7 +14593,13 @@ class FileManagerProvider extends ChangeNotifier {
         s.contains('301') ||
         s.contains('already exist') ||
         s.contains('exists') ||
-        s.contains('550');
+        s.contains('550') ||
+        // SMB/smbj 目标已存在：STATUS_OBJECT_NAME_COLLISION (0xc0000035)。
+        // 备份到共享根（如 /sda2）时 _ensureRemoteDir 逐段 mkdir 会在第一段
+        // 就撞上已存在的共享目录，旧判断漏掉这个状态码导致「备份失败」。
+        s.contains('status_object_name_collision') ||
+        s.contains('0xc0000035') ||
+        s.contains('name collision');
   }
 
   /// 幂等地创建远程目录（逐段创建，已存在的段忽略）。
@@ -14715,55 +14721,35 @@ class FileManagerProvider extends ChangeNotifier {
         continue;
       }
       final dirCache = <String, List<RemoteFileItem>>{};
-      final client = FileManagerProvider.createRemoteClient(conn);
-      try {
-        await client.connect();
-
-        if (direction == SyncDirection.localToRemote ||
-            direction == SyncDirection.bidirectional) {
-          onStatus?.call('同步本地 → 远程');
-          for (final localFile in localFiles) {
-            if (_isOperationCancelled) throw Exception('Cancelled');
-            final name = _localBasename(localFile);
-            final rel = _localRelative(localFile, localDir);
-            final remoteFilePath = _joinRemote(parsed.remotePath, rel);
-            final localSize = _localFileSize(localFile);
-            final remoteSize = await _remoteFileSize(
-              client,
-              remoteFilePath,
-              dirCache,
-            );
-            final rec = recordByLocal[localFile];
-            // 远程副本已被删除 -> 撤销旧记录，重新上传（不再跳过）。
-            // 原逻辑「远程副本被删就丢弃记录且不重传」导致远程目录删文件后
-            // 部分类别提示失败、部分提示成功但实际未备份。
-            if (rec != null && remoteSize == null) {
-              onStatus?.call('远程副本已删除，重新备份: $name');
-              dropRecord(localFile);
-              // fall-through to upload
-            }
-            if (remoteSize != null &&
-                localSize >= 0 &&
-                remoteSize == localSize) {
-              // 已存在且一致 -> 保持云徽，跳过传输。
-              upsertRecord(
-                CategorySyncRecord(
-                  category: categoryLabel,
-                  localPath: localFile,
-                  remotePath: '${pair.remoteTargetPath}/$rel',
-                  size: localSize,
-                  toRemote: true,
-                ),
-              );
-              syncedLocalPaths.add(localFile);
-              continue;
-            }
-            await _ensureRemoteDir(client, _remoteDirname(remoteFilePath));
-            onStatus?.call('上传 $name');
-            onProgress?.call(name, localSize, 0.0);
-            await client.uploadFile(localFile, remoteFilePath, (prog) {
-              onProgress?.call(name, localSize, prog);
-            });
+      RemoteClient client = FileManagerProvider.createRemoteClient(conn);
+      // 备份过程可能连续上传多个大文件，轻 SMB 服务端（路由器 USB 共享等）
+      // 中途偶发对单条请求停止响应（smbj Timeout expired）。把「单文件上传」
+      // 抽成可重试单元：遇到连接/超时类错误时重建整个 client 再试一次，
+      // 避免一个文件超时就中断整批、后续文件全部没备份（issue 备份一半报错）。
+      Future<void> uploadOne(String localFile) async {
+        final name = _localBasename(localFile);
+        final rel = _localRelative(localFile, localDir);
+        final remoteFilePath = _joinRemote(parsed.remotePath, rel);
+        final localSize = _localFileSize(localFile);
+        Future<void> attempt() async {
+          final remoteSize = await _remoteFileSize(
+            client,
+            remoteFilePath,
+            dirCache,
+          );
+          final rec = recordByLocal[localFile];
+          // 远程副本已被删除 -> 撤销旧记录，重新上传（不再跳过）。
+          // 原逻辑「远程副本被删就丢弃记录且不重传」导致远程目录删文件后
+          // 部分类别提示失败、部分提示成功但实际未备份。
+          if (rec != null && remoteSize == null) {
+            onStatus?.call('远程副本已删除，重新备份: $name');
+            dropRecord(localFile);
+            // fall-through to upload
+          }
+          if (remoteSize != null &&
+              localSize >= 0 &&
+              remoteSize == localSize) {
+            // 已存在且一致 -> 保持云徽，跳过传输。
             upsertRecord(
               CategorySyncRecord(
                 category: categoryLabel,
@@ -14774,6 +14760,51 @@ class FileManagerProvider extends ChangeNotifier {
               ),
             );
             syncedLocalPaths.add(localFile);
+            return;
+          }
+          await _ensureRemoteDir(client, _remoteDirname(remoteFilePath));
+          onStatus?.call('上传 $name');
+          onProgress?.call(name, localSize, 0.0);
+          await client.uploadFile(localFile, remoteFilePath, (prog) {
+            onProgress?.call(name, localSize, prog);
+          });
+          upsertRecord(
+            CategorySyncRecord(
+              category: categoryLabel,
+              localPath: localFile,
+              remotePath: '${pair.remoteTargetPath}/$rel',
+              size: localSize,
+              toRemote: true,
+            ),
+          );
+          syncedLocalPaths.add(localFile);
+        }
+
+        try {
+          await attempt();
+        } catch (e) {
+          if (_isOperationCancelled || !isRemoteConnectionLostError(e)) {
+            rethrow;
+          }
+          onStatus?.call('连接超时，重连后重试: $name');
+          try {
+            await client.disconnect();
+          } catch (_) {}
+          client = FileManagerProvider.createRemoteClient(conn);
+          await client.connect();
+          await attempt();
+        }
+      }
+
+      try {
+        await client.connect();
+
+        if (direction == SyncDirection.localToRemote ||
+            direction == SyncDirection.bidirectional) {
+          onStatus?.call('同步本地 → 远程');
+          for (final localFile in localFiles) {
+            if (_isOperationCancelled) throw Exception('Cancelled');
+            await uploadOne(localFile);
           }
         }
 

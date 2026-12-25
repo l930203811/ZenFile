@@ -1261,12 +1261,12 @@ class _NetworkConnectionWizardScreenState
       multiThreadTransfer: _multiThreadTransfer,
     );
 
-    if (widget.existingConnection != null) {
-      await NetworkConnectionsService.deleteConnection(
-        widget.existingConnection!.id,
-      );
-    }
-    await NetworkConnectionsService.saveConnection(connection);
+    // 编辑已有连接时显式传原 id 锚定槽位，确保原地覆盖、保持原排序。
+    // 此前「先 deleteConnection 再 saveConnection」会把编辑后的连接追加到末尾。
+    await NetworkConnectionsService.saveConnection(
+      connection,
+      originalId: widget.existingConnection?.id,
+    );
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1491,8 +1491,11 @@ class _NetworkConnectionWizardScreenState
       concurrentTransfer: existing.concurrentTransfer,
       multiThreadTransfer: existing.multiThreadTransfer,
     );
-    await NetworkConnectionsService.deleteConnection(existing.id);
-    await NetworkConnectionsService.saveConnection(connection);
+    // 原地覆盖保存，显式传原 id 锚定槽位，保持原排序。
+    await NetworkConnectionsService.saveConnection(
+      connection,
+      originalId: existing.id,
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

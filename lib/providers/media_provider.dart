@@ -1,5 +1,3 @@
-import '../services/remote/smart_fallback_client.dart';
-import '../services/webdav_debug_log.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -1017,50 +1015,37 @@ class ThumbnailCache {
         return null;
       }
 
+      // 统一走远程视频缩略图入口（8MB 头部探测 + mpv 截帧兜底），
+      // 与浏览页列表/网格/紧凑三视图一致：无内嵌封面、moov 在尾部的
+      // 视频也能拿到首帧；不再只靠 2MB 头部 + 原生提取（那样只能显示
+      // 带内嵌封面的视频，其余全部占位图标）。
+      // 这里创建的 remoteClient 本身就是独立连接（非浏览页活跃会话），
+      // 不传 connection，让 mpv 兜底复用这条独立连接，避免再多开一条。
       final remoteClient = FileManagerProvider.createRemoteClient(conn);
-      await remoteClient.connect();
-
-      // 下载视频文件头部 2MB 到临时文件（足够 MediaMetadataRetriever 提取帧）
-      // 避免下载完整大文件消耗流量与内存
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File(p.join(tempDir.path, 'zenfile_thumb_$key'));
-      if (remoteClient is SmartFallbackRemoteClient &&
-              remoteClient.conn.blockVideoThumbOnTunnel &&
-              DualHostRouteTracker.notifierFor(remoteClient.conn.id).value ==
-                  DualHostRouteState.tunnelFallback) {
-        await remoteClient.disconnect();
-        completer.complete(null);
-        return null;
-      }
-      try {
-        await remoteClient.downloadRange(
-          remoteFilePath,
-          tempFile.path,
-          0,
-          1024 * 1024,
-        );
-      } catch (e) {
-        WebdavDebugLog.log('[OP] MediaProvider thumb skipped: $remoteFilePath (err=$e)');
-        await remoteClient.disconnect();
-        completer.complete(null);
-        return null;
-      }
-      await remoteClient.disconnect();
-
-      // 通过原生 MediaMetadataRetriever 生成远程视频缩略图
       Uint8List? thumbnailBytes;
       try {
-        thumbnailBytes = await MediaThumbnailService.generateVideoThumbnail(
-          tempFile.path,
+        await remoteClient.connect();
+        int? fileSize;
+        try {
+          final size = await remoteClient
+              .getFileSize(remoteFilePath)
+              .timeout(const Duration(seconds: 5));
+          if (size > 0) fileSize = size;
+        } catch (_) {}
+        final ext = p.extension(remoteFilePath).toLowerCase();
+        thumbnailBytes = await MediaThumbnailService.generateRemoteVideoThumbnail(
+          client: remoteClient,
+          remotePath: remoteFilePath,
+          fileSize: fileSize ?? 0,
+          ext: ext,
         );
       } catch (e) {
         debugPrint('[ThumbnailCache] 远程视频缩略图生成失败: $e');
+      } finally {
+        try {
+          await remoteClient.disconnect();
+        } catch (_) {}
       }
-
-      // 清理临时文件
-      try {
-        await tempFile.delete();
-      } catch (_) {}
 
       if (thumbnailBytes != null && thumbnailBytes.isNotEmpty) {
         _cache[key] = thumbnailBytes;
@@ -1382,6 +1367,11 @@ class MediaProvider extends ChangeNotifier {
   /// key = remote://{connectionId}|{remotePath}
   final Map<String, int> _remoteFileSizes = {};
   final Map<String, DateTime> _remoteFileModified = {};
+
+  /// 本轮自定义分类扫描中连接/列举失败的远程路径（remote://{connId}|{path}）。
+  /// 用于区分「扫描成功但结果为空（远程文件已被删除）」与「服务器暂不可达」：
+  /// 前者必须按差集清掉已删除的幽灵条目，后者才保留旧条目避免断网时列表闪空。
+  final Set<String> _failedRemoteScanPaths = {};
 
   /// isolate 扫描阶段累计的各分类字节数原始值（key 与分类名一致）。
   /// 主线程 [_recalcCategorySizes] 从该值 + 自定义路径补充重建缓存，避免对
@@ -4905,29 +4895,46 @@ class MediaProvider extends ChangeNotifier {
     _recalcCategorySizes();
   }
 
+  /// 本轮扫描中，[paths] 涉及的所有远程路径是否都列举成功。
+  /// 无远程路径时恒为 true；有任一远程路径连接/列举失败时为 false（保留旧条目）。
+  bool _remoteScanSucceededFor(List<String> paths) {
+    for (final dir in paths) {
+      if (dir.startsWith('remote://') && _failedRemoteScanPaths.contains(dir)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<void> _scanCustomCategories() async {
+    _failedRemoteScanPaths.clear();
     // ⚠️ kind 供 isolate 版使用（闭包不能跨 isolate 传递）：
     // 0=图片（SVG+图片） / 1=视频 / 2=音频。语义与下面的 filter 完全一致。
     final imagePaths = _customCategoryPaths['图片'] ?? [];
-    _customImages = await _scanCustomPaths(
+    final scannedImages = await _scanCustomPaths(
       imagePaths,
       (p) => FileUtils.isSvg(p) || FileUtils.isImage(p),
       kind: 0,
     );
+    if (_remoteScanSucceededFor(imagePaths)) _customImages = scannedImages;
 
     final videoPaths = _customCategoryPaths['视频'] ?? [];
-    _customVideos = await _scanCustomPaths(
+    final scannedVideos = await _scanCustomPaths(
       videoPaths,
       FileUtils.isVideo,
       kind: 1,
     );
+    if (_remoteScanSucceededFor(videoPaths)) _customVideos = scannedVideos;
 
     final screenshotPaths = _customCategoryPaths['截图'] ?? [];
-    _customScreenshots = await _scanCustomPaths(
+    final scannedScreenshots = await _scanCustomPaths(
       screenshotPaths,
       (p) => FileUtils.isSvg(p) || FileUtils.isImage(p),
       kind: 0,
     );
+    if (_remoteScanSucceededFor(screenshotPaths)) {
+      _customScreenshots = scannedScreenshots;
+    }
 
     final audioPaths = _customCategoryPaths['音频'] ?? [];
     final customAudFiles = await _scanCustomPaths(
@@ -4935,15 +4942,18 @@ class MediaProvider extends ChangeNotifier {
       FileUtils.isAudio,
       kind: 2,
     );
-    // 仅当本次自定义路径扫描确实有产出（或本就无自定义路径配置）时，才按
-    // 差集剥离旧合成条目（900000+，清掉已删除文件的幽灵）。远程服务器未
-    // 连接 / 本地路径瞬时不可读时 _scanCustomPaths 返回空，旧逻辑「先剥后扫」
-    // 会把磁盘缓存恢复的自定义音频全部清掉——「启动先显示 700+ 随后全部
-    // 消失」的根因之一。扫描为空时保留旧条目，待下次扫描成功再清理幽灵。
+    // 关键区分：「扫描成功但结果为空（远程文件已删除）」vs「远程服务器暂不可达」。
+    // 旧逻辑以 customAudFiles.isNotEmpty 作为清理门槛，导致远程音频被删光或
+    // 扫描到空时旧合成条目永远留着（手动刷新也不消失）。现改为按本轮远程扫描
+    // 成败判定：只要涉及的远程路径都列举成功，即使结果为空也按差集清掉幽灵；
+    // 只有连接/列举失败时才保留旧条目，避免断网瞬间列表闪空。
     final customAudioPathSet = customAudFiles.map((f) => f.path).toSet();
-    if (audioPaths.isEmpty || customAudFiles.isNotEmpty) {
+    if (audioPaths.isEmpty || _remoteScanSucceededFor(audioPaths)) {
       _audios.removeWhere(
-        (song) => song.id >= 900000 && !customAudioPathSet.contains(song.data),
+        (song) =>
+            (song.id >= 900000 ||
+                audioPaths.any((dir) => _isPathWithin(dir, song.data))) &&
+            !customAudioPathSet.contains(song.data),
       );
     }
     final existingAudioPaths = _audios.map((s) => s.data).toSet();
@@ -5004,12 +5014,14 @@ class MediaProvider extends ChangeNotifier {
       kind: 3,
     );
     final customDocPaths = customDocs.map((f) => f.path).toSet();
-    _documents.removeWhere((entity) {
-      final isInCustomPath = docPaths.any(
-        (dir) => _isPathWithin(dir, entity.path),
-      );
-      return isInCustomPath && !customDocPaths.contains(entity.path);
-    });
+    if (_remoteScanSucceededFor(docPaths)) {
+      _documents.removeWhere((entity) {
+        final isInCustomPath = docPaths.any(
+          (dir) => _isPathWithin(dir, entity.path),
+        );
+        return isInCustomPath && !customDocPaths.contains(entity.path);
+      });
+    }
     final docPathsSeen = _documents.map((d) => d.path).toSet();
     for (final doc in customDocs) {
       if (docPathsSeen.add(doc.path)) {
@@ -5025,12 +5037,14 @@ class MediaProvider extends ChangeNotifier {
       kind: 4,
     );
     final customArchPaths = customArch.map((f) => f.path).toSet();
-    _archives.removeWhere((entity) {
-      final isInCustomPath = archPaths.any(
-        (dir) => _isPathWithin(dir, entity.path),
-      );
-      return isInCustomPath && !customArchPaths.contains(entity.path);
-    });
+    if (_remoteScanSucceededFor(archPaths)) {
+      _archives.removeWhere((entity) {
+        final isInCustomPath = archPaths.any(
+          (dir) => _isPathWithin(dir, entity.path),
+        );
+        return isInCustomPath && !customArchPaths.contains(entity.path);
+      });
+    }
     final archPathsSeen = _archives.map((a) => a.path).toSet();
     for (final arc in customArch) {
       if (archPathsSeen.add(arc.path)) {
@@ -5046,12 +5060,14 @@ class MediaProvider extends ChangeNotifier {
       kind: 5,
     );
     final customApkPaths = customApks.map((f) => f.path).toSet();
-    _apks.removeWhere((entity) {
-      final isInCustomPath = apkPaths.any(
-        (dir) => _isPathWithin(dir, entity.path),
-      );
-      return isInCustomPath && !customApkPaths.contains(entity.path);
-    });
+    if (_remoteScanSucceededFor(apkPaths)) {
+      _apks.removeWhere((entity) {
+        final isInCustomPath = apkPaths.any(
+          (dir) => _isPathWithin(dir, entity.path),
+        );
+        return isInCustomPath && !customApkPaths.contains(entity.path);
+      });
+    }
     final apkPathsSeen = _apks.map((a) => a.path).toSet();
     for (final apk in customApks) {
       if (apkPathsSeen.add(apk.path)) {
@@ -5069,6 +5085,7 @@ class MediaProvider extends ChangeNotifier {
           final remoteFiles = await _scanRemotePath(dirPath, (_) => true);
           customDls.addAll(remoteFiles);
         } catch (e) {
+          _failedRemoteScanPaths.add(dirPath);
           debugPrint('[ZenFile] Remote downloads scan error: $e');
         }
       } else {
@@ -5085,12 +5102,14 @@ class MediaProvider extends ChangeNotifier {
       }
     }
     final customDlPathSet = customDls.map((f) => f.path).toSet();
-    _downloads.removeWhere((entity) {
-      final isInCustomPath = customDlPaths.any(
-        (dir) => _isPathWithin(dir, entity.path),
-      );
-      return isInCustomPath && !customDlPathSet.contains(entity.path);
-    });
+    if (_remoteScanSucceededFor(customDlPaths)) {
+      _downloads.removeWhere((entity) {
+        final isInCustomPath = customDlPaths.any(
+          (dir) => _isPathWithin(dir, entity.path),
+        );
+        return isInCustomPath && !customDlPathSet.contains(entity.path);
+      });
+    }
     final dlPathsSeen = _downloads.map((d) => d.path).toSet();
     for (final dl in customDls) {
       if (dlPathsSeen.add(dl.path)) {
@@ -5234,7 +5253,11 @@ class MediaProvider extends ChangeNotifier {
       } finally {
         await client.disconnect();
       }
+      // 完整列举成功：即使结果为空也是「远程文件确已删除」，允许差集清理幽灵。
+      _failedRemoteScanPaths.remove(remotePathStr);
     } catch (e) {
+      // 连接/列举失败：本轮结果不可信，保留旧条目避免断网瞬间列表闪空。
+      _failedRemoteScanPaths.add(remotePathStr);
       debugPrint('[ZenFile] Remote scan error: $e');
     }
     return files;
@@ -5252,7 +5275,9 @@ class MediaProvider extends ChangeNotifier {
   }) async {
     if (depth > 5) return; // 限制递归深度防止过深扫描
     try {
-      final items = await client.listDirectory(path);
+      // forceRefresh: true —— 绕过客户端/原生侧的目录列表缓存（如 SMB 共享
+      // 枚举 60s 缓存），保证「手动刷新」拿到服务端最新列表，删除的文件立即消失。
+      final items = await client.listDirectory(path, forceRefresh: true);
       for (final item in items) {
         if (item.isDirectory) {
           await _scanRemoteDirectoryRecursively(
@@ -5276,6 +5301,10 @@ class MediaProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('[ZenFile] Remote dir scan error at $path: $e');
+      // 根路径列举失败 ⇒ 整条远程路径结果不可信，向上抛由 _scanRemotePath
+      // 登记失败，避免把全部旧条目误删；子目录（权限拒绝等）则容忍，继续用
+      // 已成功列举的结果做差集清理。
+      if (depth == 0) rethrow;
     }
   }
 
@@ -5961,6 +5990,9 @@ class MediaProvider extends ChangeNotifier {
     try {
       // 图片/视频/截图/非媒体四类：路径均来自本应用可见的文件系统枚举，
       // existsSync 不可达即已删除，直接裁剪。
+      // remote:// 虚拟路径无法被本地 dart:io stat，必须跳过（否则_existsSync
+      // 恒 false，会把远程文档/压缩包/下载/安装包全部当成已删除裁掉）；
+      // 远程条目的存在性由 _scanCustomCategories 的远程列举 + 差集清理负责。
       final all = <String>{
         ..._images.map((e) => e.path),
         ..._videos.map((e) => e.path),
@@ -5969,7 +6001,7 @@ class MediaProvider extends ChangeNotifier {
         ..._archives.map((e) => e.path),
         ..._downloads.map((e) => e.path),
         ..._apks.map((e) => e.path),
-      };
+      }.where((p) => !p.startsWith('remote://')).toList();
       if (all.isNotEmpty) {
         // 一次 stat 同时判定「已不存在」「0 字节占位」「真实字节数」
         // （见 _pruneNonMediaInIsolate），避免对同一批路径做多轮 isolate 遍历。
@@ -5999,7 +6031,7 @@ class MediaProvider extends ChangeNotifier {
       // 见 _pruneAudiosInIsolate），误判风险与其它分类一致。
       final audioPaths = <String>{
         for (final s in _audios)
-          if (s.data.isNotEmpty) s.data,
+          if (s.data.isNotEmpty && !s.data.startsWith('remote://')) s.data,
       };
       if (audioPaths.isNotEmpty) {
         final audioRes = await compute(

@@ -24,6 +24,7 @@ import '../../../services/embedded_lyrics_service.dart';
 import '../../../services/lyric_parser.dart';
 import '../../../services/lyric_search_service.dart';
 import '../../../services/remote_streaming_service.dart';
+import '../../../services/remote_media_text_service.dart';
 import '../../../services/network_connections_service.dart';
 import '../../../services/audio_equalizer_service.dart';
 import '../../../services/mpv_audio_output_service.dart';
@@ -1308,6 +1309,58 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
+  /// 远程音频（remote://）的同名 .lrc / 已映射歌词文件加载。
+  /// 远程文件无法被 dart:io 直接读取，先下载到临时缓存再交给 LyricParser。
+  Future<List<LyricLine>?> _loadRemoteLrc(String remoteAudioUri) async {
+    try {
+      final parsed = RemoteMediaTextService.parse(remoteAudioUri);
+      if (parsed == null) return null;
+      final base = p.posix
+          .basenameWithoutExtension(parsed.remoteFilePath)
+          .toLowerCase();
+
+      // 用户手动映射优先（可指向 remote:// 或本地文件）
+      final saved = PreferencesService.getLyricMapping(remoteAudioUri);
+      if (saved != null) {
+        String? localPath;
+        if (saved.startsWith('remote://')) {
+          localPath = await RemoteMediaTextService.downloadToCache(saved);
+        } else if (await File(saved).exists()) {
+          localPath = saved;
+        }
+        if (localPath != null) {
+          final lyrics = LyricParser.loadFromFile(localPath);
+          if (lyrics != null && lyrics.isNotEmpty) return lyrics;
+        }
+      }
+
+      // 同目录同名 .lrc / .lrcx 自动匹配
+      const lrcExtensions = {'.lrc', '.lrcx'};
+      final siblings = await RemoteMediaTextService.listSiblingFiles(
+        remoteAudioUri,
+        extensions: lrcExtensions,
+      );
+      for (final ext in const ['.lrc', '.lrcx']) {
+        for (final s in siblings) {
+          if (p.posix.extension(s.name).toLowerCase() != ext) continue;
+          if (p.posix.basenameWithoutExtension(s.name).toLowerCase() != base) {
+            continue;
+          }
+          final local = await RemoteMediaTextService.downloadToCache(
+            s.remoteUri,
+            expectedSize: s.size > 0 ? s.size : null,
+          );
+          if (local == null) continue;
+          final lyrics = LyricParser.loadFromFile(local);
+          if (lyrics != null && lyrics.isNotEmpty) return lyrics;
+        }
+      }
+    } catch (e) {
+      debugPrint('[ZenFile] 远程歌词加载失败: $e');
+    }
+    return null;
+  }
+
   /// 内嵌歌词的 isolate 提取入口。必须经由静态方法转发：在 async 闭包里
   /// 直接写 `Isolate.run(() => ...extractSync(path))` 时，闭包的 context
   /// 父链会连到外层 async 闭包捕获的 State（State 持有 Timer 等
@@ -1403,6 +1456,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
       // 同名 .lrc / 已保存的映射。
       Future<bool> tryLocal() async {
+        if (isRemoteVirtual) {
+          final lyrics = await _loadRemoteLrc(audioPath);
+          if (generation != _lyricsLoadGeneration) return true;
+          if (lyrics == null || lyrics.isEmpty) return false;
+          return applyLyrics(lyrics);
+        }
         final loaded = LyricParser.loadLyricForAudio(audioPath);
         if (generation != _lyricsLoadGeneration) return true;
         if (loaded == null) return false;
@@ -1522,8 +1581,169 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
-  /// 手动选择歌词文件
+  /// 手动选择歌词文件：远程音频额外提供同目录远程歌词列表。
   Future<void> _selectLyricFile() async {
+    if (_currentPath.startsWith('remote://')) {
+      await _showRemoteLyricPicker();
+      return;
+    }
+    await _selectLocalLyricFile();
+  }
+
+  /// 远程音频的「导入歌词」面板：列出远程同目录的 .lrc/.lrcx 供选择，
+  /// 另提供「导入本地歌词」入口沿用原有本地选择器。
+  Future<void> _showRemoteLyricPicker() async {
+    final siblings = await RemoteMediaTextService.listSiblingFiles(
+      _currentPath,
+      extensions: const {'.lrc', '.lrcx'},
+    );
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final l10n = L10n.of(ctx);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.subtitles_rounded, color: Colors.deepPurpleAccent),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.ui_lyrics_menu,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_open, color: Colors.white70),
+                title: Text(
+                  l10n.ui_select_lyrics_file,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _selectLocalLyricFile();
+                },
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.ui_remote,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ),
+              if (siblings.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: Text(
+                    l10n.ui_no_lyrics_found,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: siblings.length,
+                    itemBuilder: (_, i) {
+                      final s = siblings[i];
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.subtitles_rounded,
+                          color: Colors.deepPurpleAccent,
+                        ),
+                        title: Text(
+                          s.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          final local =
+                              await RemoteMediaTextService.downloadToCache(
+                                s.remoteUri,
+                                expectedSize: s.size > 0 ? s.size : null,
+                              );
+                          final lyrics = local == null
+                              ? null
+                              : LyricParser.loadFromFile(local);
+                          if (!mounted) return;
+                          if (lyrics != null) {
+                            await PreferencesService.saveLyricMapping(
+                              _currentPath,
+                              s.remoteUri,
+                            );
+                            setState(() {
+                              _lyrics = lyrics;
+                              _lyricsDisplayMode = 2;
+                            });
+                            PreferencesService.saveLyricsDisplayMode(2);
+                            if (_desktopLyricEnabled) {
+                              DesktopLyricController.instance.setLyrics(lyrics);
+                            }
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  L10n.of(context).ui_lyrics_loaded,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                backgroundColor: Colors.deepPurpleAccent,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  L10n.of(context).ui_lyrics_load_failed,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                                backgroundColor: Colors.redAccent,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// 手动选择本地歌词文件
+  Future<void> _selectLocalLyricFile() async {
     try {
       final fileManager = context.read<FileManagerProvider>();
       final rootPath = fileManager.rootPath;

@@ -2638,6 +2638,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
           remotePath: dlPath,
           fileSize: widget.file.size,
           ext: ext,
+          connection: widget.connection,
         );
         if (vBytes != null && vBytes.length > 20) {
           await thumbFile.writeAsBytes(vBytes);

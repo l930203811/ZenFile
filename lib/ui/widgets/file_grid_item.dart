@@ -609,6 +609,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
                 remotePath: dlPath,
                 fileSize: widget.file.size,
                 ext: ext,
+                connection: widget.connection,
               );
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);

@@ -4334,6 +4334,10 @@ class MainActivity : AudioServiceFragmentActivity() {
             candidates.add(durationUs / 4)
             candidates.add(durationUs / 2)
         }
+        // 最后兜底取 0s 首帧：远程视频缩略图只下载前 8MB 头部，高码率
+        // faststart 视频的头部可能只覆盖 0.x 秒，1s 起点会全部取不到帧而
+        // 退回占位图标。0s 放在最后，不影响本地完整视频的非黑帧采样策略。
+        candidates.add(0L)
 
         var firstValid: Bitmap? = null
         for (timeUs in candidates) {

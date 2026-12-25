@@ -309,11 +309,26 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
   }
 
+  /// 等待媒体索引完成当前重扫。类别设置页添加远程目录会触发
+  /// `MediaProvider.addCustomCategoryPath` → `loadMedia(forceRefresh: true)`，
+  /// 若用户紧接着返回点「立即备份」，此时 `_collectCategoryFiles()` 读到的
+  /// 本地媒体列表可能尚在重建 → `pairs` 为空 → 误报「未添加自定义远程路径」。
+  /// 最多等待 15s，避免极端情况下无限挂起。
+  Future<void> _waitForMediaReady(MediaProvider provider) async {
+    if (!provider.isLoading) return;
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (provider.isLoading && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+    }
+  }
+
   /// 打开类别界面时自动执行一次本地→远程备份（无需手动点击）。
   /// 若未开启自动备份，则仅在首次进入时记录文件数量基线。
   Future<void> _maybeAutoSync() async {
     if (!mounted) return;
     final provider = Provider.of<MediaProvider>(context, listen: false);
+    await _waitForMediaReady(provider);
     final customPaths = provider.customCategoryPaths[_categoryLabel] ?? [];
     final remotePaths = customPaths
         .where((p) => p.startsWith('remote://'))
@@ -327,6 +342,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 手动「立即备份」：执行一次本地→远程备份。未添加远程路径时提示用户。
   Future<void> _runSyncNow() async {
     final provider = Provider.of<MediaProvider>(context, listen: false);
+    await _waitForMediaReady(provider);
     final customPaths = provider.customCategoryPaths[_categoryLabel] ?? [];
     final remotePaths = customPaths
         .where((p) => p.startsWith('remote://'))
@@ -341,9 +357,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     final pairs = await _buildSyncPairs(remotePaths);
     if (pairs.isEmpty) {
+      // 远程路径已配置但本地无该类别文件：不再误报「未添加自定义远程路径」。
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).ui_no_remote_path)),
+          SnackBar(content: Text(L10n.of(context).ui_no_matching_files)),
         );
       }
       return;

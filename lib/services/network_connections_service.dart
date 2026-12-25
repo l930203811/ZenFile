@@ -277,11 +277,33 @@ class NetworkConnectionsService {
     );
   }
 
-  static Future<void> saveConnection(NetworkConnectionModel conn) async {
+  /// 保存连接。编辑已有连接时传 [originalId]（编辑前的原始 id），
+  /// 即使编辑过程中 id 发生变化也能锚定回原槽位，不会追加到列表末尾。
+  static Future<void> saveConnection(
+    NetworkConnectionModel conn, {
+    String? originalId,
+  }) async {
     await init();
     await _storeCredentials(conn);
     final current = getConnections();
-    final index = current.indexWhere((c) => c.id == conn.id);
+    var index = -1;
+    // ① 优先按编辑前原 id 定位（编辑时 id 意外变化也能保住原位置）
+    if (originalId != null) {
+      index = current.indexWhere((c) => c.id == originalId);
+    }
+    // ② 再按新对象 id 定位
+    if (index < 0) index = current.indexWhere((c) => c.id == conn.id);
+    // ③ 兜底按「协议 + 主机 + 端口 + 用户名」匹配历史条目，
+    //    避免任何情况下把一条已存在的连接误判为新增而 append 到末尾。
+    if (index < 0) {
+      index = current.indexWhere(
+        (c) =>
+            c.type == conn.type &&
+            c.host == conn.host &&
+            c.port == conn.port &&
+            c.username == conn.username,
+      );
+    }
     if (index >= 0) {
       current[index] = conn;
     } else {
