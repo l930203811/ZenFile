@@ -795,6 +795,55 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 跨分组拖动：把 [fav] 移到 [targetGroupKey] 分组的第
+  /// [insertIndexInGroup] 个位置，并同步更新其 `group` 字段。
+  ///
+  /// [_favorites] 是所有分组混在一张表里的单一有序列表，UI 按 `group`
+  /// 过滤后展示；因此「组内顺序」= 该组条目在全局表中的相对顺序。做法是
+  /// 先移除该收藏、更新 group，再在目标组的所有槽位中选择插入点写回，
+  /// 其他分组的条目相对顺序一个都不动。
+  ///
+  /// [targetGroupKey] 为规范化分组名，默认分组传空串（与 UI 归类规则一致）。
+  /// [insertIndexInGroup] 为目标组内从 0 起算的插入序号，超出则插到组末尾。
+  void moveFavoriteToGroup(
+    Map<String, dynamic> fav, {
+    required String targetGroupKey,
+    required int insertIndexInGroup,
+  }) {
+    final id = fav['id'] as String?;
+    var oldIndex = id != null
+        ? _favorites.indexWhere((e) => e['id'] == id)
+        : -1;
+    if (oldIndex < 0) {
+      oldIndex = _favorites.indexWhere(
+        (e) =>
+            e['path'] == fav['path'] &&
+            (e['isRemote'] ?? false) == (fav['isRemote'] ?? false),
+      );
+    }
+    if (oldIndex < 0) return;
+
+    final moved = Map<String, dynamic>.from(_favorites.removeAt(oldIndex));
+    final g = targetGroupKey.trim();
+    moved['group'] = g.isNotEmpty ? g : null;
+
+    final slots = <int>[];
+    for (var i = 0; i < _favorites.length; i++) {
+      final sg = (_favorites[i]['group'] as String?)?.trim() ?? '';
+      if (sg == g) slots.add(i);
+    }
+    final insertAt = insertIndexInGroup.clamp(0, slots.length);
+    if (slots.isEmpty) {
+      _favorites.add(moved);
+    } else if (insertAt == slots.length) {
+      _favorites.insert(slots.last + 1, moved);
+    } else {
+      _favorites.insert(slots[insertAt], moved);
+    }
+    PreferencesService.saveFavorites(_favorites);
+    notifyListeners();
+  }
+
   void addPinnedFolderShortcut(String path, String label) {
     if (_pinnedFolderShortcuts.any((e) => e.path == path)) return;
     final shortcut = CustomShortcutModel(

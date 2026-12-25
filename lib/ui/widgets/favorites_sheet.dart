@@ -217,7 +217,7 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                         ),
                       )
                     else
-                      ..._buildGroupedFavorites(context),
+                      _buildGroupedFavorites(context),
 
                     // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
                     SizedBox(
@@ -361,7 +361,6 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     final isRemote = fav['isRemote'] == true;
     final theme = Theme.of(context);
     return Padding(
-      key: _favoriteItemKey(fav),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Material(
         color: Colors.transparent,
@@ -512,9 +511,25 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     widget.onNavigateToBrowse?.call();
   }
 
-  /// 按分组渲染收藏列表。
-  /// 无 group 字段的收藏会归入「默认分组」。
-  List<Widget> _buildGroupedFavorites(BuildContext context) {
+  /// 扁平化列表条目：分组标题（不可拖动）或收藏项（可拖动）。
+  /// 整张收藏表用**一个** ReorderableListView 承载，标题作为分隔项占位，
+  /// 从而实现「长按拖动到任意分组」（旧版每组一个 ReorderableListView，
+  /// 只能组内排序）。
+  ({String groupKey, String? name, Map<String, dynamic>? fav}) _headerEntry(
+    String groupKey,
+    String name,
+  ) =>
+      (groupKey: groupKey, name: name, fav: null);
+
+  ({String groupKey, String? name, Map<String, dynamic>? fav}) _favEntry(
+    String groupKey,
+    Map<String, dynamic> fav,
+  ) =>
+      (groupKey: groupKey, name: null, fav: fav);
+
+  /// 按分组渲染收藏列表（统一可拖动列表）。
+  /// 无 group 字段的收藏归入「默认分组」；折叠分组只渲染标题，不渲染其收藏项。
+  Widget _buildGroupedFavorites(BuildContext context) {
     final l10n = L10n.of(context);
     final favorites = widget.provider.favorites;
 
@@ -532,32 +547,129 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         return a.compareTo(b);
       });
 
-    return [
-      for (final key in sortedKeys)
-        _buildGroupSection(
-          context,
-          key,
-          key.isEmpty ? l10n.ui_default_group : key,
-          groups[key]!,
-        ),
-    ];
+    // 扁平化：分组标题 + 未折叠分组的收藏项
+    final entries = <({String groupKey, String? name, Map<String, dynamic>? fav})>[];
+    for (final key in sortedKeys) {
+      entries.add(_headerEntry(key, key.isEmpty ? l10n.ui_default_group : key));
+      if (!_collapsedGroups.contains(key)) {
+        for (final fav in groups[key]!) {
+          entries.add(_favEntry(key, fav));
+        }
+      }
+    }
+
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      primary: false,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      // 关闭默认拖动手柄：只给收藏项挂 ReorderableDelayedDragStartListener，
+      // 分组标题不可拖动（仍可点击折叠 / 长按菜单）。
+      buildDefaultDragHandles: false,
+      itemCount: entries.length,
+      // onReorderItem（而非已废弃的 onReorder）：回调给的 newIndex 已按「先移除
+      // 再插入」换算好，这里基于扁平列表反推目标分组与组内序号。
+      onReorderItem: (oldIndex, newIndex) =>
+          _onFavoriteReorder(entries, oldIndex, newIndex),
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final fav = entry.fav;
+        if (fav == null) {
+          return _buildGroupHeader(
+            context,
+            entry.groupKey,
+            entry.name ?? entry.groupKey,
+            groups[entry.groupKey]!.length,
+          );
+        }
+        return ReorderableDelayedDragStartListener(
+          // 长按 500ms 才起拖：点击打开 / 三点菜单不受影响。
+          key: _favoriteItemKey(fav),
+          index: index,
+          child: _buildFavoriteItem(
+            context,
+            fav: fav,
+            onTap: () {
+              Navigator.pop(context);
+              _openFavorite(fav, context);
+            },
+          ),
+        );
+      },
+    );
   }
 
-  /// 单个收藏分组的折叠区块：标题靠左，支持折叠/展开，状态持久化。
-  Widget _buildGroupSection(
+  /// 拖动结束：把扁平列表的 [oldIndex] 移到 [newIndex]，反推目标分组及组内序号。
+  void _onFavoriteReorder(
+    List<({String groupKey, String? name, Map<String, dynamic>? fav})> entries,
+    int oldIndex,
+    int newIndex,
+  ) {
+    if (oldIndex == newIndex) return;
+    if (oldIndex < 0 || oldIndex >= entries.length) return;
+    final movedFav = entries[oldIndex].fav;
+    if (movedFav == null) return; // 标题不可拖，防御性判断
+
+    // 模拟「先移除再插入」后的扁平顺序，据此确定落点分组。
+    final after = <({String groupKey, String? name, Map<String, dynamic>? fav})>[
+      ...entries,
+    ]..removeAt(oldIndex);
+    final insertAt = newIndex.clamp(0, after.length);
+
+    // 目标分组判定（分组标题是占位项，不承载收藏）：
+    // * 落点是收藏项 → 归该项所在分组；
+    // * 落点是分组标题 → 插在标题「上方」，再看它前一个元素：
+    //   - 前一个也是标题（说明中间夹着一个折叠分组）→ 归该折叠分组；
+    //   - 前一个是收藏项 → 归到上一组末尾（即标题上方的那个分组）；
+    // * 落点在末尾 → 归最后一个条目的分组。
+    String targetGroup;
+    if (insertAt >= after.length) {
+      targetGroup = after.isNotEmpty
+          ? after.last.groupKey
+          : entries[oldIndex].groupKey;
+    } else if (after[insertAt].fav != null) {
+      targetGroup = after[insertAt].groupKey;
+    } else if (insertAt > 0 && after[insertAt - 1].fav == null) {
+      targetGroup = after[insertAt - 1].groupKey;
+    } else {
+      var prevGroup = entries[oldIndex].groupKey;
+      for (var i = insertAt - 1; i >= 0; i--) {
+        if (after[i].fav != null) {
+          prevGroup = after[i].groupKey;
+          break;
+        }
+      }
+      targetGroup = prevGroup;
+    }
+
+    // 目标组内序号 = 插入位置之前、同属目标分组的收藏项个数。
+    var indexInGroup = 0;
+    for (var i = 0; i < insertAt; i++) {
+      if (after[i].fav != null && after[i].groupKey == targetGroup) {
+        indexInGroup++;
+      }
+    }
+    widget.provider.moveFavoriteToGroup(
+      movedFav,
+      targetGroupKey: targetGroup,
+      insertIndexInGroup: indexInGroup,
+    );
+  }
+
+  /// 分组标题行：点击折叠 / 展开（状态持久化），长按非空分组弹重命名/删除菜单。
+  Widget _buildGroupHeader(
     BuildContext context,
     String key,
     String groupName,
-    List<Map<String, dynamic>> favs,
+    int count,
   ) {
     final theme = Theme.of(context);
     final collapsed = _collapsedGroups.contains(key);
-    return ExpansionTile(
+    return GestureDetector(
       key: ValueKey('fav_group_$key'),
-      initiallyExpanded: !collapsed,
-      onExpansionChanged: (expanded) {
+      onTap: () {
         setState(() {
-          if (expanded) {
+          if (collapsed) {
             _collapsedGroups.remove(key);
           } else {
             _collapsedGroups.add(key);
@@ -565,13 +677,19 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         });
         PreferencesService.saveFavoritesGroupCollapsed(_collapsedGroups);
       },
-      tilePadding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-      title: GestureDetector(
-        onLongPress: key.isEmpty
-            ? null
-            : () => _showGroupMenu(context, key, groupName),
+      onLongPress: key.isEmpty
+          ? null
+          : () => _showGroupMenu(context, key, groupName),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Row(
           children: [
+            Icon(
+              collapsed ? Broken.arrow_right_1 : Broken.arrow_down_1,
+              size: 14,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 4),
             Expanded(
               child: Text(
                 groupName,
@@ -584,7 +702,7 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
               ),
             ),
             Text(
-              '${favs.length}',
+              '$count',
               style: TextStyle(
                 fontSize: 11,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -593,61 +711,6 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
           ],
         ),
       ),
-      childrenPadding: const EdgeInsets.only(bottom: 4),
-      children: [
-        // 只有一项时拖动没有意义，直接渲染，省掉一层 reorder view。
-        if (favs.length < 2)
-          for (final fav in favs)
-            _buildFavoriteItem(
-              context,
-              fav: fav,
-              onTap: () {
-                Navigator.pop(context);
-                _openFavorite(fav, context);
-              },
-            )
-        else
-          _buildReorderableGroup(context, key, favs),
-      ],
-    );
-  }
-
-  /// 分组内的可拖动收藏列表。
-  ///
-  /// ⚠️ 在「底部面板 → SingleChildScrollView → ExpansionTile」这条链路里，
-  /// 以下三处必须照写，否则不是崩就是滚不动：
-  ///   1. `shrinkWrap + NeverScrollableScrollPhysics`：本列表不自滚、高度按内容
-  ///      撑开，滚动统一交给外层 ScrollView（否则两层都能滚，手势互相抢）；
-  ///   2. `primary: false`：shrinkWrap 的滚动视图不显式关 primary 会去绑定主滚动
-  ///      控制器，和外层冲突；
-  ///   3. item key 必须稳定且跟随条目（见 [_favoriteItemKey]），否则重排动画
-  ///      会把行认错。
-  Widget _buildReorderableGroup(
-    BuildContext context,
-    String groupKey,
-    List<Map<String, dynamic>> favs,
-  ) {
-    return ReorderableListView.builder(
-      shrinkWrap: true,
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      itemCount: favs.length,
-      // onReorderItem（而非已废弃的 onReorder）：回调给的 newIndex 已按「先移除
-      // 再插入」换算好，原样交给 provider，不要在 UI 侧再补 -1。
-      onReorderItem: (oldIndex, newIndex) =>
-          widget.provider.reorderFavoriteInGroup(groupKey, oldIndex, newIndex),
-      itemBuilder: (context, index) {
-        final fav = favs[index];
-        return _buildFavoriteItem(
-          context,
-          fav: fav,
-          onTap: () {
-            Navigator.pop(context);
-            _openFavorite(fav, context);
-          },
-        );
-      },
     );
   }
 
