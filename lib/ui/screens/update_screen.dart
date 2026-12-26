@@ -1099,12 +1099,34 @@ class _UpdateScreenState extends State<UpdateScreen> {
     date: '2026-12-26',
     zh: [
       _ChangeSection('✨ 新增 / 优化', [
-        '快传全面升级（参考 LocalSend）：新增「局域网」模式，与「WiFi 直连」并列，支持同一 WiFi 下自动发现附近设备，无需扫码即可点按连接；支持 6 位配对码与二维码配对（生成 / 扫描 / 输入）、收藏常用设备、自动保存接收文件、选文件后自动发送与对端断连实时提示；WiFi 直连同样支持 6 位配对码输入配对，面对面与同网传输都更省心',
+        '快传全面升级（参考 LocalSend）：新增「局域网」模式，与「WiFi 直连」并列，支持同一 WiFi 下自动发现附近设备、点按直连；支持二维码与 6 位配对码配对（生成 / 扫描 / 输入）、收藏常用设备、自动保存接收文件、选文件后自动发送与对端断连实时提示；WiFi 直连同样支持 6 位配对码输入配对，面对面与同网传输都更省心',
+        '浏览页双指捏合缩放：单 / 双窗口各自独立记忆缩放比例，纵向捏合调整图标大小、横向双指切页，两种手势互不干扰，并大幅缓解大量文件下的卡顿（#127）；原「大小和间距选项」滑块随之移除',
+        '收藏夹长按拖动到任意分组：收藏项可长按拖入其他分组，折叠分组与列表边界均正确处理',
+        '远程视频缩略图与播放增强：远程缩略图缓存迁至应用私有目录并顺序加载（滑出可视区自动取消下载），修复 mpv 截帧竞态导致的「同格式视频随机不显示缩略图」，修复 RMVB / RM / ASF / F4V 等格式的远程流式播放，并新增远程字幕（.srt / .ass / .vtt 等）与歌词（.lrc / .lrcx）加载',
+        '菜单与设置精简：「在位置中显示」统一命名为「定位」，图片查看器更多菜单改为 3 列网格并移除重复的「分享」，分类页设置重排，播放器「属性」移除路径副标题',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复编辑远程连接后列表顺序被打乱的问题：按原位置锚定，返回后保持原有排序',
+        '修复 SMB 传输 / 删除超时偏短的问题：加固重连重试并放宽删除超时',
+      ]),
+      _ChangeSection('📦 其他', [
+        'APK 体积进一步减小：启用 so 压缩打包，下载体积约 70MB → 42MB（安装后占用与运行性能不变）',
       ]),
     ],
     en: [
       _ChangeSection('✨ New / Improvements', [
         'Quick Share overhaul (inspired by LocalSend): added a "LAN" mode alongside "Wi-Fi Direct" — nearby devices on the same Wi-Fi are discovered automatically for one-tap connection without scanning, plus 6-digit PIN / QR pairing (show, scan or enter a code), favorite devices, auto-save incoming files, automatic sending once files are selected, and real-time disconnect detection. Wi-Fi Direct also gains 6-digit PIN entry pairing, making both face-to-face and same-network transfers effortless',
+        'Two-finger pinch-to-zoom in the browse page: single- and dual-pane keep independent remembered zoom levels; vertical pinch resizes icons while horizontal two-finger swipes switch pages, with the two gestures no longer interfering and much less lag on large folders (#127). The old "Size & spacing" slider is removed',
+        'Drag favorites into any group: long-press a favorite to move it into another group, with collapsed groups and list boundaries handled correctly',
+        'Remote video thumbnails & playback enhanced: thumbnail cache moved to the app-private directory and loaded sequentially (in-flight downloads cancel when scrolled off-screen), fixing randomly missing thumbnails for videos of the same format caused by an mpv frame-capture race; fixed remote streaming playback for RMVB / RM / ASF / F4V and other formats, and added remote subtitle (.srt / .ass / .vtt, etc.) and lyric (.lrc / .lrcx) loading',
+        'Menu & settings cleanup: "Show in location" is consistently named "Locate", the image viewer\'s More menu becomes a 3-column grid with the duplicate "Share" removed, category settings are reordered, and the player\'s Properties no longer shows a path subtitle',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed remote connection list order being scrambled after editing a connection: entries are now anchored to their original position',
+        'Fixed overly short SMB transfer / delete timeouts: strengthened reconnect retries and raised the delete timeout',
+      ]),
+      _ChangeSection('📦 Other', [
+        'Smaller APK: enabled compressed native libraries, cutting the download from ~70 MB to ~42 MB (installed footprint and runtime performance unchanged)',
       ]),
     ],
   );
