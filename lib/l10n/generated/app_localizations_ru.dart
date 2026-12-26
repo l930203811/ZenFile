@@ -9744,4 +9744,108 @@ class L10nRu extends L10n {
   @override
   String get qt_pair_code_expires_hint =>
       'Действителен 5 минут, обновляется автоматически';
+
+  @override
+  String get audioSourceTitle => 'Аудиоисточники';
+
+  @override
+  String get audioSourceSubtitle =>
+      'Импорт JS-источников: поиск, воспроизведение и загрузка';
+
+  @override
+  String get audioSourceTabSources => 'Источники';
+
+  @override
+  String get audioSourceTabSearch => 'Поиск песен онлайн';
+
+  @override
+  String get audioSourceImportFile => 'Импорт .js';
+
+  @override
+  String get audioSourceImportPaste => 'Вставить скрипт';
+
+  @override
+  String get audioSourceLoadExample => 'Загрузить пример';
+
+  @override
+  String get audioSourceGuide => 'Спецификация';
+
+  @override
+  String get audioSourceGuideBody =>
+      'Импорт JS-скриптов по модели событий пользовательских источников LX Music: имя через @name, источники через lx.send(EVENT_NAMES.inited, sources), обработка search / musicUrl / lyric / pic через lx.on(EVENT_NAMES.request, ...), HTTP через lx.request. ZenFile не содержит онлайн-каталогов — законность и точность источников на вашей ответственности.';
+
+  @override
+  String get audioSourceNoScripts =>
+      'Скрипты ещё не импортированы. Импортируйте .js или загрузите пример';
+
+  @override
+  String get audioSourceSelectSource => 'Выбрать источник';
+
+  @override
+  String get audioSourceSearchHint => 'Введите ключевые слова';
+
+  @override
+  String get audioSourceSearchButton => 'Найти';
+
+  @override
+  String get audioSourceNoResults => 'Нет результатов';
+
+  @override
+  String get audioSourceDownload => 'Скачать';
+
+  @override
+  String get audioSourceDownloading => 'Загрузка';
+
+  @override
+  String get audioSourceDownloadDone => 'Сохранено в';
+
+  @override
+  String get audioSourcePasteTitle => 'Вставить скрипт источника';
+
+  @override
+  String get audioSourcePasteHint => 'Вставьте полный JS-скрипт';
+
+  @override
+  String get audioSourceImportUrl => 'Импорт по ссылке';
+
+  @override
+  String get audioSourceImportUrlTitle => 'Импорт источника по ссылке';
+
+  @override
+  String get audioSourceImportUrlHint =>
+      'Введите http(s)-ссылку на скрипт источника';
+
+  @override
+  String get audioSourceNeedSource =>
+      'Оставьте выбранным хотя бы один источник';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      'Выбранные источники не поддерживают поиск (только ссылка на воспроизведение). Выберите источники с поддержкой поиска.';
+
+  @override
+  String get audioSourceChipSearchTip =>
+      'Поддерживает поиск и ссылку на воспроизведение';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => 'Только ссылка на воспроизведение';
+
+  @override
+  String get audioSourcePreview => 'Прослушать онлайн';
+
+  @override
+  String get audioSourceDownloadDir => 'Папка загрузок';
+
+  @override
+  String get audioSourceDownloadDirPick => 'Выбрать каталог загрузок';
+
+  @override
+  String get audioSourceDownloadDirReset => 'Сбросить по умолчанию';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      'Плагин источников ещё не добавлен. Сначала добавьте источники на странице плагина.';
+
+  @override
+  String get audioSourceGoAdd => 'Добавить источник';
 }

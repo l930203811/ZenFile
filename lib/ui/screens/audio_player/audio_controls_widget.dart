@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/icon_fonts/broken_icons.dart';
 import 'package:zenfile/core/utils.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
-import 'audio_volume_button.dart';
 
 class AudioControlsWidget extends StatelessWidget {
   final bool isPlaying;
@@ -14,6 +13,8 @@ class AudioControlsWidget extends StatelessWidget {
   final VoidCallback onShowSleepTimer;
   final VoidCallback onShowEqualizer;
   final VoidCallback onShowQueue;
+  /// 在线搜索（音源插件）：底部弹窗搜索在线歌曲（原音量按钮位置）。
+  final VoidCallback onShowOnlineSearch;
   // 0=sequential, 1=list loop, 2=single loop, 3=shuffle
   final int playbackMode;
 
@@ -39,6 +40,7 @@ class AudioControlsWidget extends StatelessWidget {
     required this.onShowSleepTimer,
     required this.onShowEqualizer,
     required this.onShowQueue,
+    required this.onShowOnlineSearch,
     required this.playbackMode,
     required this.onPlaybackModeSelected,
     required this.accentColor,
@@ -235,11 +237,16 @@ class AudioControlsWidget extends StatelessWidget {
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
                       onPressed: onShowQueue,
                     ),
-                    // 音量：点按静音/恢复；按住横向拖动调节；与系统媒体音量同步
-                    AudioVolumeButton(
+                    // 在线搜索（音源插件）：底部弹窗搜索在线歌曲，
+                    // 替换原音量按钮位置（2026-12-27 移除喇叭按钮）。
+                    IconButton(
+                      icon: const Icon(Icons.manage_search_rounded),
                       iconSize: utilIconSize,
                       constraints: utilConstraints,
-                      accentColor: accentColor,
+                      padding: EdgeInsets.zero,
+                      tooltip: L10n.of(context).audioSourceTabSearch,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                      onPressed: onShowOnlineSearch,
                     ),
             ],
           ),

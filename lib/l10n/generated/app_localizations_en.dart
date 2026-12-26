@@ -9648,4 +9648,106 @@ class L10nEn extends L10n {
   @override
   String get qt_pair_code_expires_hint =>
       'Valid for 5 minutes, auto-refreshed on expiry';
+
+  @override
+  String get audioSourceTitle => 'Audio Sources';
+
+  @override
+  String get audioSourceSubtitle =>
+      'Import JS audio sources to search, play and download';
+
+  @override
+  String get audioSourceTabSources => 'Sources';
+
+  @override
+  String get audioSourceTabSearch => 'Search songs online';
+
+  @override
+  String get audioSourceImportFile => 'Import .js';
+
+  @override
+  String get audioSourceImportPaste => 'Paste script';
+
+  @override
+  String get audioSourceLoadExample => 'Load example';
+
+  @override
+  String get audioSourceGuide => 'Script guide';
+
+  @override
+  String get audioSourceGuideBody =>
+      'Import JS scripts following the LX Music custom-source event model: declare a name with an @name comment, register sources via lx.send(EVENT_NAMES.inited, sources), and handle search, musicUrl, lyric and pic with lx.on(EVENT_NAMES.request, ...); use lx.request for HTTP. ZenFile ships no online catalog — sources are user-provided and you are responsible for their legality and accuracy.';
+
+  @override
+  String get audioSourceNoScripts =>
+      'No source scripts yet. Import a .js file or load the example';
+
+  @override
+  String get audioSourceSelectSource => 'Select source';
+
+  @override
+  String get audioSourceSearchHint => 'Enter keywords to search audio';
+
+  @override
+  String get audioSourceSearchButton => 'Search';
+
+  @override
+  String get audioSourceNoResults => 'No results';
+
+  @override
+  String get audioSourceDownload => 'Download';
+
+  @override
+  String get audioSourceDownloading => 'Downloading';
+
+  @override
+  String get audioSourceDownloadDone => 'Saved to';
+
+  @override
+  String get audioSourcePasteTitle => 'Paste source script';
+
+  @override
+  String get audioSourcePasteHint => 'Paste the full JS source script';
+
+  @override
+  String get audioSourceImportUrl => 'Import from URL';
+
+  @override
+  String get audioSourceImportUrlTitle => 'Import audio source from URL';
+
+  @override
+  String get audioSourceImportUrlHint =>
+      'Enter the http(s) URL of the source script';
+
+  @override
+  String get audioSourceNeedSource => 'Keep at least one source selected';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      'Selected sources do not support search (playback URL only). Select sources that support search.';
+
+  @override
+  String get audioSourceChipSearchTip => 'Supports search and playback URL';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => 'Playback URL only';
+
+  @override
+  String get audioSourcePreview => 'Preview online';
+
+  @override
+  String get audioSourceDownloadDir => 'Download location';
+
+  @override
+  String get audioSourceDownloadDirPick => 'Choose download directory';
+
+  @override
+  String get audioSourceDownloadDirReset => 'Reset to default';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      'No audio source plugin added yet. Add sources on the plugin page first.';
+
+  @override
+  String get audioSourceGoAdd => 'Add a source';
 }

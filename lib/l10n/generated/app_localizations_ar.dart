@@ -9621,4 +9621,104 @@ class L10nAr extends L10n {
   @override
   String get qt_pair_code_expires_hint =>
       'صالح لمدة 5 دقائق، ويتم تحديثه تلقائيًا عند انتهاء الصلاحية';
+
+  @override
+  String get audioSourceTitle => 'مصادر الصوت';
+
+  @override
+  String get audioSourceSubtitle => 'استيراد مصادر JS للبحث والتشغيل والتنزيل';
+
+  @override
+  String get audioSourceTabSources => 'المصادر';
+
+  @override
+  String get audioSourceTabSearch => 'البحث عن الأغاني عبر الإنترنت';
+
+  @override
+  String get audioSourceImportFile => 'استيراد .js';
+
+  @override
+  String get audioSourceImportPaste => 'لصق السكربت';
+
+  @override
+  String get audioSourceLoadExample => 'تحميل المثال';
+
+  @override
+  String get audioSourceGuide => 'دليل السكربت';
+
+  @override
+  String get audioSourceGuideBody =>
+      'استيراد سكربتات JS وفق نموذج أحداث المصادر المخصصة في LX Music: الاسم عبر @name، المصادر عبر lx.send(EVENT_NAMES.inited, sources)، ومعالجة search / musicUrl / lyric / pic عبر lx.on(EVENT_NAMES.request, ...) والطلبات عبر lx.request. لا يتضمن ZenFile أي كتالوج عبر الإنترنت — تقع مسؤولية قانونية ودقة المصادر على عاتقك.';
+
+  @override
+  String get audioSourceNoScripts =>
+      'لا توجد سكربتات بعد. استورد ملف .js أو حمّل المثال';
+
+  @override
+  String get audioSourceSelectSource => 'اختر مصدرًا';
+
+  @override
+  String get audioSourceSearchHint => 'أدخل كلمات البحث';
+
+  @override
+  String get audioSourceSearchButton => 'بحث';
+
+  @override
+  String get audioSourceNoResults => 'لا توجد نتائج';
+
+  @override
+  String get audioSourceDownload => 'تنزيل';
+
+  @override
+  String get audioSourceDownloading => 'جارٍ التنزيل';
+
+  @override
+  String get audioSourceDownloadDone => 'تم الحفظ في';
+
+  @override
+  String get audioSourcePasteTitle => 'لصق سكربت المصدر';
+
+  @override
+  String get audioSourcePasteHint => 'الصق نص سكربت JS الكامل';
+
+  @override
+  String get audioSourceImportUrl => 'استيراد من رابط';
+
+  @override
+  String get audioSourceImportUrlTitle => 'استيراد مصدر من رابط';
+
+  @override
+  String get audioSourceImportUrlHint => 'أدخل رابط http(s) لسكربت المصدر';
+
+  @override
+  String get audioSourceNeedSource => 'الإبقاء على مصدر واحد على الأقل محدداً';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      'المصادر المحددة لا تدعم البحث (رابط التشغيل فقط). حدد مصادر تدعم البحث.';
+
+  @override
+  String get audioSourceChipSearchTip => 'يدعم البحث ورابط التشغيل';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => 'رابط التشغيل فقط';
+
+  @override
+  String get audioSourcePreview => 'استماع عبر الإنترنت';
+
+  @override
+  String get audioSourceDownloadDir => 'مكان حفظ التنزيلات';
+
+  @override
+  String get audioSourceDownloadDirPick => 'اختيار مجلد التنزيل';
+
+  @override
+  String get audioSourceDownloadDirReset => 'استعادة الافتراضي';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      'لم تتم إضافة أي إضافة مصادر صوتية بعد. أضف المصادر أولاً من صفحة الإضافة.';
+
+  @override
+  String get audioSourceGoAdd => 'إضافة مصدر';
 }

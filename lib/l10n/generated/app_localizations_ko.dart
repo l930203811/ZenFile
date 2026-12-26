@@ -9352,4 +9352,103 @@ class L10nKo extends L10n {
 
   @override
   String get qt_pair_code_expires_hint => '5분간 유효, 만료 시 자동 갱신';
+
+  @override
+  String get audioSourceTitle => '음원 플러그인';
+
+  @override
+  String get audioSourceSubtitle => 'JS 음원 스크립트로 검색·재생·다운로드';
+
+  @override
+  String get audioSourceTabSources => '음원 관리';
+
+  @override
+  String get audioSourceTabSearch => '온라인 노래 검색';
+
+  @override
+  String get audioSourceImportFile => '.js 가져오기';
+
+  @override
+  String get audioSourceImportPaste => '스크립트 붙여넣기';
+
+  @override
+  String get audioSourceLoadExample => '예제 불러오기';
+
+  @override
+  String get audioSourceGuide => '스크립트 규격';
+
+  @override
+  String get audioSourceGuideBody =>
+      'LX Music 사용자 지정 소스 이벤트 모델을 따르는 JS 스크립트를 가져올 수 있습니다: @name 주석으로 이름을 선언하고 lx.send(EVENT_NAMES.inited, sources)로 소스를 등록하며 lx.on(EVENT_NAMES.request, ...)로 search / musicUrl / lyric / pic을 처리하고 lx.request로 HTTP 요청을 보냅니다. ZenFile은 온라인 카탈로그를 내장하지 않으며 소스의 합법성과 정확성은 사용자 본인의 책임입니다.';
+
+  @override
+  String get audioSourceNoScripts => '가져온 음원 스크립트가 없습니다. .js文件或 예제를 불러오세요';
+
+  @override
+  String get audioSourceSelectSource => '음원 선택';
+
+  @override
+  String get audioSourceSearchHint => '검색어를 입력하세요';
+
+  @override
+  String get audioSourceSearchButton => '검색';
+
+  @override
+  String get audioSourceNoResults => '검색 결과가 없습니다';
+
+  @override
+  String get audioSourceDownload => '다운로드';
+
+  @override
+  String get audioSourceDownloading => '다운로드 중';
+
+  @override
+  String get audioSourceDownloadDone => '저장됨';
+
+  @override
+  String get audioSourcePasteTitle => '음원 스크립트 붙여넣기';
+
+  @override
+  String get audioSourcePasteHint => '전체 JS 음원 스크립트를 붙여넣으세요';
+
+  @override
+  String get audioSourceImportUrl => 'URL로 가져오기';
+
+  @override
+  String get audioSourceImportUrlTitle => 'URL로 음원 가져오기';
+
+  @override
+  String get audioSourceImportUrlHint => '음원 스크립트의 http(s) 주소 입력';
+
+  @override
+  String get audioSourceNeedSource => '음원을 하나 이상 선택해 주세요';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      '선택한 음원은 검색을 지원하지 않습니다(재생 주소만 지원). 검색을 지원하는 음원을 선택하세요';
+
+  @override
+  String get audioSourceChipSearchTip => '검색 및 재생 주소 지원';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '재생 주소만 지원';
+
+  @override
+  String get audioSourcePreview => '온라인 미리듣기';
+
+  @override
+  String get audioSourceDownloadDir => '다운로드 저장 위치';
+
+  @override
+  String get audioSourceDownloadDirPick => '다운로드 디렉터리 선택';
+
+  @override
+  String get audioSourceDownloadDirReset => '기본값으로 초기화';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      '음원 플러그인이 아직 추가되지 않았습니다. 먼저 음원 플러그인 페이지에서 추가해 주세요';
+
+  @override
+  String get audioSourceGoAdd => '음원 추가하러 가기';
 }

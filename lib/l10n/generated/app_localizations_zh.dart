@@ -9136,6 +9136,103 @@ class L10nZh extends L10n {
 
   @override
   String get qt_pair_code_expires_hint => '5 分钟有效，超时自动刷新';
+
+  @override
+  String get audioSourceTitle => '音源插件';
+
+  @override
+  String get audioSourceSubtitle => '导入 JS 音源脚本，搜索、播放与下载音频';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '在线搜索歌曲';
+
+  @override
+  String get audioSourceImportFile => '导入 .js 文件';
+
+  @override
+  String get audioSourceImportPaste => '粘贴脚本';
+
+  @override
+  String get audioSourceLoadExample => '加载示例脚本';
+
+  @override
+  String get audioSourceGuide => '脚本规范';
+
+  @override
+  String get audioSourceGuideBody =>
+      '支持导入遵循洛雪音乐自定义源事件模型的 JS 脚本：用 @name 注释声明名称，通过 lx.send(EVENT_NAMES.inited, sources) 声明源，用 lx.on(EVENT_NAMES.request, ...) 响应 search（搜索）、musicUrl（播放地址）、lyric（歌词）、pic（封面），lx.request 发 HTTP 请求。ZenFile 不内置任何在线曲库，音源由您自行导入并负责其合法性与内容准确性。';
+
+  @override
+  String get audioSourceNoScripts => '尚未导入音源脚本，可导入 .js 文件或加载示例脚本';
+
+  @override
+  String get audioSourceSelectSource => '选择音源';
+
+  @override
+  String get audioSourceSearchHint => '输入关键词搜索音频';
+
+  @override
+  String get audioSourceSearchButton => '搜索';
+
+  @override
+  String get audioSourceNoResults => '暂无搜索结果';
+
+  @override
+  String get audioSourceDownload => '下载';
+
+  @override
+  String get audioSourceDownloading => '下载中';
+
+  @override
+  String get audioSourceDownloadDone => '已保存';
+
+  @override
+  String get audioSourcePasteTitle => '粘贴音源脚本';
+
+  @override
+  String get audioSourcePasteHint => '粘贴完整的 JS 音源脚本文本';
+
+  @override
+  String get audioSourceImportUrl => '在线导入';
+
+  @override
+  String get audioSourceImportUrlTitle => '在线导入音源';
+
+  @override
+  String get audioSourceImportUrlHint => '输入音源脚本的 http(s) 链接';
+
+  @override
+  String get audioSourceNeedSource => '至少保留一个音源';
+
+  @override
+  String get audioSourceNoSearchSupport => '所选音源暂不支持搜索（仅支持播放取链），请勾选支持搜索的音源';
+
+  @override
+  String get audioSourceChipSearchTip => '支持搜索与播放取链';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '仅支持播放取链';
+
+  @override
+  String get audioSourcePreview => '在线试听';
+
+  @override
+  String get audioSourceDownloadDir => '下载保存位置';
+
+  @override
+  String get audioSourceDownloadDirPick => '选择下载保存目录';
+
+  @override
+  String get audioSourceDownloadDirReset => '恢复默认';
+
+  @override
+  String get audioSourceSearchEmpty => '尚未添加音源插件，请先到音源插件页面添加音源';
+
+  @override
+  String get audioSourceGoAdd => '去添加音源';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18241,4 +18338,101 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get qt_pair_code_expires_hint => '5 分鐘有效，超時自動重新整理';
+
+  @override
+  String get audioSourceTitle => '音源外掛';
+
+  @override
+  String get audioSourceSubtitle => '匯入 JS 音源腳本，搜尋、播放與下載音訊';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '線上搜尋歌曲';
+
+  @override
+  String get audioSourceImportFile => '匯入 .js 檔案';
+
+  @override
+  String get audioSourceImportPaste => '貼上腳本';
+
+  @override
+  String get audioSourceLoadExample => '載入範例腳本';
+
+  @override
+  String get audioSourceGuide => '腳本規範';
+
+  @override
+  String get audioSourceGuideBody =>
+      '支援匯入遵循洛雪音樂自訂源事件模型的 JS 腳本：以 @name 註解宣告名稱，透過 lx.send(EVENT_NAMES.inited, sources) 宣告源，用 lx.on(EVENT_NAMES.request, ...) 回應 search、musicUrl、lyric、pic，並以 lx.request 發送 HTTP 請求。ZenFile 不內建任何線上曲庫，音源由您自行匯入並負責其合法性與內容準確性。';
+
+  @override
+  String get audioSourceNoScripts => '尚未匯入音源腳本，可匯入 .js 檔案或載入範例';
+
+  @override
+  String get audioSourceSelectSource => '選擇音源';
+
+  @override
+  String get audioSourceSearchHint => '輸入關鍵字搜尋音訊';
+
+  @override
+  String get audioSourceSearchButton => '搜尋';
+
+  @override
+  String get audioSourceNoResults => '暫無搜尋結果';
+
+  @override
+  String get audioSourceDownload => '下載';
+
+  @override
+  String get audioSourceDownloading => '下載中';
+
+  @override
+  String get audioSourceDownloadDone => '已儲存';
+
+  @override
+  String get audioSourcePasteTitle => '貼上音源腳本';
+
+  @override
+  String get audioSourcePasteHint => '貼上完整的 JS 音源腳本';
+
+  @override
+  String get audioSourceImportUrl => '線上匯入';
+
+  @override
+  String get audioSourceImportUrlTitle => '線上匯入音源';
+
+  @override
+  String get audioSourceImportUrlHint => '輸入音源腳本的 http(s) 連結';
+
+  @override
+  String get audioSourceNeedSource => '至少保留一個音源';
+
+  @override
+  String get audioSourceNoSearchSupport => '所選音源暫不支援搜尋（僅支援播放取鏈），請勾選支援搜尋的音源';
+
+  @override
+  String get audioSourceChipSearchTip => '支援搜尋與播放取鏈';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '僅支援播放取鏈';
+
+  @override
+  String get audioSourcePreview => '線上試聽';
+
+  @override
+  String get audioSourceDownloadDir => '下載儲存位置';
+
+  @override
+  String get audioSourceDownloadDirPick => '選擇下載儲存目錄';
+
+  @override
+  String get audioSourceDownloadDirReset => '恢復預設';
+
+  @override
+  String get audioSourceSearchEmpty => '尚未新增音源外掛，請先到音源外掛頁面新增音源';
+
+  @override
+  String get audioSourceGoAdd => '去新增音源';
 }

@@ -2878,4 +2878,82 @@ class PreferencesService {
   static Future<void> clearSearchHistory() async {
     await _prefs?.remove(_keySearchHistory);
   }
+
+  // --- 音源插件索引（脚本正文单独存 .js 文件，这里只存元信息索引） ---
+  static const String _keyAudioSourceScripts = 'audio_source_scripts';
+  static const String _keyAudioSourceActiveSpec = 'audio_source_active_spec';
+  static const String _keyAudioSourceActiveSpecs = 'audio_source_active_specs';
+  static const String _keyAudioSourceDownloadDir = 'audio_source_download_dir';
+
+  /// 音源下载默认保存目录。
+  static const String kDefaultAudioSourceDownloadDir =
+      '/storage/emulated/0/Music';
+
+  /// 音源插件在线搜索下载的保存目录（持久化，默认 Music）。
+  static String getAudioSourceDownloadDir() =>
+      _prefs?.getString(_keyAudioSourceDownloadDir) ??
+      kDefaultAudioSourceDownloadDir;
+
+  static Future<void> saveAudioSourceDownloadDir(String? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceDownloadDir);
+    } else {
+      await _prefs?.setString(_keyAudioSourceDownloadDir, value);
+    }
+  }
+
+  static List<Map<String, dynamic>> getAudioSourceScripts() {
+    final str = _prefs?.getString(_keyAudioSourceScripts);
+    if (str == null || str.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(str) as List<dynamic>;
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveAudioSourceScripts(
+      List<Map<String, dynamic>> list) async {
+    await _prefs?.setString(_keyAudioSourceScripts, jsonEncode(list));
+  }
+
+  /// 当前选中的「脚本 id + 源 key」，用于记住上次使用的音源。
+  static String? getAudioSourceActiveSpec() =>
+      _prefs?.getString(_keyAudioSourceActiveSpec);
+
+  static Future<void> saveAudioSourceActiveSpec(String? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceActiveSpec);
+    } else {
+      await _prefs?.setString(_keyAudioSourceActiveSpec, value);
+    }
+  }
+
+  /// 多选的「脚本 id + 源 key」列表；兼容旧的单值键。
+  static List<String> getAudioSourceActiveSpecs() {
+    final str = _prefs?.getString(_keyAudioSourceActiveSpecs);
+    if (str != null && str.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(str);
+        if (decoded is List) {
+          return decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+      return const [];
+    }
+    final legacy = getAudioSourceActiveSpec();
+    return legacy == null || legacy.isEmpty ? const [] : [legacy];
+  }
+
+  static Future<void> saveAudioSourceActiveSpecs(List<String>? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceActiveSpecs);
+    } else {
+      await _prefs?.setString(_keyAudioSourceActiveSpecs, jsonEncode(value));
+    }
+  }
 }

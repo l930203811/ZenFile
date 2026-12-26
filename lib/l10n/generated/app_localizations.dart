@@ -17094,6 +17094,198 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'5 分钟有效，超时自动刷新'**
   String get qt_pair_code_expires_hint;
+
+  /// No description provided for @audioSourceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'音源插件'**
+  String get audioSourceTitle;
+
+  /// No description provided for @audioSourceSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 JS 音源脚本，搜索、播放与下载音频'**
+  String get audioSourceSubtitle;
+
+  /// No description provided for @audioSourceTabSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'音源管理'**
+  String get audioSourceTabSources;
+
+  /// No description provided for @audioSourceTabSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线搜索歌曲'**
+  String get audioSourceTabSearch;
+
+  /// No description provided for @audioSourceImportFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 .js 文件'**
+  String get audioSourceImportFile;
+
+  /// No description provided for @audioSourceImportPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴脚本'**
+  String get audioSourceImportPaste;
+
+  /// No description provided for @audioSourceLoadExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载示例脚本'**
+  String get audioSourceLoadExample;
+
+  /// No description provided for @audioSourceGuide.
+  ///
+  /// In zh, this message translates to:
+  /// **'脚本规范'**
+  String get audioSourceGuide;
+
+  /// No description provided for @audioSourceGuideBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持导入遵循洛雪音乐自定义源事件模型的 JS 脚本：用 @name 注释声明名称，通过 lx.send(EVENT_NAMES.inited, sources) 声明源，用 lx.on(EVENT_NAMES.request, ...) 响应 search（搜索）、musicUrl（播放地址）、lyric（歌词）、pic（封面），lx.request 发 HTTP 请求。ZenFile 不内置任何在线曲库，音源由您自行导入并负责其合法性与内容准确性。'**
+  String get audioSourceGuideBody;
+
+  /// No description provided for @audioSourceNoScripts.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未导入音源脚本，可导入 .js 文件或加载示例脚本'**
+  String get audioSourceNoScripts;
+
+  /// No description provided for @audioSourceSelectSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择音源'**
+  String get audioSourceSelectSource;
+
+  /// No description provided for @audioSourceSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入关键词搜索音频'**
+  String get audioSourceSearchHint;
+
+  /// No description provided for @audioSourceSearchButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索'**
+  String get audioSourceSearchButton;
+
+  /// No description provided for @audioSourceNoResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无搜索结果'**
+  String get audioSourceNoResults;
+
+  /// No description provided for @audioSourceDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载'**
+  String get audioSourceDownload;
+
+  /// No description provided for @audioSourceDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载中'**
+  String get audioSourceDownloading;
+
+  /// No description provided for @audioSourceDownloadDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存'**
+  String get audioSourceDownloadDone;
+
+  /// No description provided for @audioSourcePasteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴音源脚本'**
+  String get audioSourcePasteTitle;
+
+  /// No description provided for @audioSourcePasteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴完整的 JS 音源脚本文本'**
+  String get audioSourcePasteHint;
+
+  /// No description provided for @audioSourceImportUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线导入'**
+  String get audioSourceImportUrl;
+
+  /// No description provided for @audioSourceImportUrlTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线导入音源'**
+  String get audioSourceImportUrlTitle;
+
+  /// No description provided for @audioSourceImportUrlHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入音源脚本的 http(s) 链接'**
+  String get audioSourceImportUrlHint;
+
+  /// No description provided for @audioSourceNeedSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少保留一个音源'**
+  String get audioSourceNeedSource;
+
+  /// No description provided for @audioSourceNoSearchSupport.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选音源暂不支持搜索（仅支持播放取链），请勾选支持搜索的音源'**
+  String get audioSourceNoSearchSupport;
+
+  /// No description provided for @audioSourceChipSearchTip.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持搜索与播放取链'**
+  String get audioSourceChipSearchTip;
+
+  /// No description provided for @audioSourceChipUrlOnlyTip.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅支持播放取链'**
+  String get audioSourceChipUrlOnlyTip;
+
+  /// No description provided for @audioSourcePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线试听'**
+  String get audioSourcePreview;
+
+  /// No description provided for @audioSourceDownloadDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载保存位置'**
+  String get audioSourceDownloadDir;
+
+  /// No description provided for @audioSourceDownloadDirPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择下载保存目录'**
+  String get audioSourceDownloadDirPick;
+
+  /// No description provided for @audioSourceDownloadDirReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get audioSourceDownloadDirReset;
+
+  /// No description provided for @audioSourceSearchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加音源插件，请先到音源插件页面添加音源'**
+  String get audioSourceSearchEmpty;
+
+  /// No description provided for @audioSourceGoAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'去添加音源'**
+  String get audioSourceGoAdd;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -9339,4 +9339,102 @@ class L10nJa extends L10n {
 
   @override
   String get qt_pair_code_expires_hint => '5 分間有効、期限切れで自動更新';
+
+  @override
+  String get audioSourceTitle => '音源プラグイン';
+
+  @override
+  String get audioSourceSubtitle => 'JS 音源スクリプトを読み込み、検索・再生・ダウンロード';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '楽曲をオンライン検索';
+
+  @override
+  String get audioSourceImportFile => '.js を読み込む';
+
+  @override
+  String get audioSourceImportPaste => 'スクリプトを貼り付け';
+
+  @override
+  String get audioSourceLoadExample => 'サンプルを読み込む';
+
+  @override
+  String get audioSourceGuide => 'スクリプト仕様';
+
+  @override
+  String get audioSourceGuideBody =>
+      'LX Music のカスタムソース仕様に準拠した JS スクリプトを読み込めます：@name コメントで名前を宣言し、lx.send(EVENT_NAMES.inited, sources) でソースを登録、lx.on(EVENT_NAMES.request, ...) で search / musicUrl / lyric / pic を処理し、lx.request で HTTP 要求を行います。ZenFile はオンライン曲庫を内蔵せず、ソースの合法性・正確性は利用者自身の責任です。';
+
+  @override
+  String get audioSourceNoScripts => '音源スクリプトがありません。.js を読み込むかサンプルを読み込んでください';
+
+  @override
+  String get audioSourceSelectSource => '音源を選択';
+
+  @override
+  String get audioSourceSearchHint => 'キーワードを入力して検索';
+
+  @override
+  String get audioSourceSearchButton => '検索';
+
+  @override
+  String get audioSourceNoResults => '検索結果がありません';
+
+  @override
+  String get audioSourceDownload => 'ダウンロード';
+
+  @override
+  String get audioSourceDownloading => 'ダウンロード中';
+
+  @override
+  String get audioSourceDownloadDone => '保存しました';
+
+  @override
+  String get audioSourcePasteTitle => '音源スクリプトを貼り付け';
+
+  @override
+  String get audioSourcePasteHint => 'JS 音源スクリプト全体を貼り付け';
+
+  @override
+  String get audioSourceImportUrl => 'URL から読み込む';
+
+  @override
+  String get audioSourceImportUrlTitle => 'URL から音源を読み込む';
+
+  @override
+  String get audioSourceImportUrlHint => '音源スクリプトの http(s) URL を入力';
+
+  @override
+  String get audioSourceNeedSource => '少なくとも1つの音源を選択してください';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      '選択した音源は検索非対応（再生URL取得のみ）です。検索対応の音源を選択してください';
+
+  @override
+  String get audioSourceChipSearchTip => '検索と再生URL取得に対応';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '再生URL取得のみ';
+
+  @override
+  String get audioSourcePreview => 'オンライン試聴';
+
+  @override
+  String get audioSourceDownloadDir => 'ダウンロード保存先';
+
+  @override
+  String get audioSourceDownloadDirPick => 'ダウンロード先ディレクトリを選択';
+
+  @override
+  String get audioSourceDownloadDirReset => 'デフォルトに戻す';
+
+  @override
+  String get audioSourceSearchEmpty => '音源プラグインが未追加です。先に音源プラグインページで追加してください';
+
+  @override
+  String get audioSourceGoAdd => '音源を追加';
 }
