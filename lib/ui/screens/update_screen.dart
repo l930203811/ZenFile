@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.9';
+  static const String _latestChangelogVersion = 'v3.9.10';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v3910,
     _v399,
     _v398,
     _v397,
@@ -1092,7 +1093,23 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.9 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.10 ──────────────────────────────────────────────
+  static const _Changelog _v3910 = _Changelog(
+    version: 'v3.9.10',
+    date: '2026-12-26',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '快传全面升级（参考 LocalSend）：新增「局域网」模式，与「WiFi 直连」并列，支持同一 WiFi 下自动发现附近设备，无需扫码即可点按连接；支持 6 位配对码与二维码配对（生成 / 扫描 / 输入）、收藏常用设备、自动保存接收文件、选文件后自动发送与对端断连实时提示；WiFi 直连同样支持 6 位配对码输入配对，面对面与同网传输都更省心',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Quick Share overhaul (inspired by LocalSend): added a "LAN" mode alongside "Wi-Fi Direct" — nearby devices on the same Wi-Fi are discovered automatically for one-tap connection without scanning, plus 6-digit PIN / QR pairing (show, scan or enter a code), favorite devices, auto-save incoming files, automatic sending once files are selected, and real-time disconnect detection. Wi-Fi Direct also gains 6-digit PIN entry pairing, making both face-to-face and same-network transfers effortless',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.9 ──────────────────────────────────────────────────
   static const _Changelog _v399 = _Changelog(
     version: 'v3.9.9',
     date: '2026-12-24',
