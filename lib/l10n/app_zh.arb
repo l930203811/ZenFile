@@ -9690,5 +9690,22 @@
   },
   "@editor_toc_empty": {
     "description": "ui\\screens\\text_editor_screen.dart - no chapters"
-  }
+  },
+  "qt_mode_p2p": "WiFi 直连",
+  "qt_mode_lan": "局域网",
+  "qt_lan_discovered_devices": "发现设备",
+  "qt_scan_p2p_hint": "检测到 WiFi 直连配对码：已切换到 WiFi 直连页，请重新扫码",
+  "qt_lan_manual_connect": "手动连接",
+  "qt_lan_manual_hint": "输入对端 IP，可带端口（默认 8989）",
+  "qt_lan_favorites": "收藏设备",
+  "qt_lan_scanning_hint": "同一 WiFi 下的设备会自动出现；跨网段请扫二维码或手动输入 IP 直连",
+  "qt_auto_save": "自动保存",
+  "qt_auto_save_desc": "开启后接收文件无需手动确认",
+  "qt_lan_favorite_hint": "长按可删除收藏",
+  "qt_lan_connect_failed": "连接失败，请检查 IP 与网络可达性",
+  "qt_pair_code_title": "我的配对码",
+  "qt_pair_code_input_hint": "输入对方 6 位配对码",
+  "qt_pair_code_connect": "配对连接",
+  "qt_pair_code_not_found": "未找到匹配设备：请确认对方在快传「局域网」页，且双方处于同一网络",
+  "qt_pair_code_expires_hint": "5 分钟有效，超时自动刷新"
 }

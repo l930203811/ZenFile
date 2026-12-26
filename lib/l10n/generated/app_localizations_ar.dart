@@ -9564,4 +9564,61 @@ class L10nAr extends L10n {
 
   @override
   String get editor_next_match => 'التطابق التالي';
+
+  @override
+  String get qt_mode_p2p => 'اتصال Wi-Fi المباشر';
+
+  @override
+  String get qt_mode_lan => 'شبكة محلية';
+
+  @override
+  String get qt_lan_discovered_devices => 'الأجهزة المكتشفة';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'تم اكتشاف رمز اقتران Wi-Fi المباشر: تم التبديل إلى صفحة Wi-Fi المباشر، يرجى المسح مرة أخرى';
+
+  @override
+  String get qt_lan_manual_connect => 'اتصال يدوي';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'أدخل IP الجهاز، مع المنفذ اختياريًا (8989 افتراضيًا)';
+
+  @override
+  String get qt_lan_favorites => 'المفضلة';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'تظهر الأجهزة في شبكة Wi-Fi نفسها تلقائيًا؛ للشبكات الأخرى امسح رمز QR أو أدخل IP للاتصال';
+
+  @override
+  String get qt_auto_save => 'حفظ تلقائي';
+
+  @override
+  String get qt_auto_save_desc => 'استلام الملفات دون تأكيد يدوي';
+
+  @override
+  String get qt_lan_favorite_hint => 'اضغط مطولاً لإزالة من المفضلة';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'فشل الاتصال. تحقق من IP وإمكانية الوصول للشبكة';
+
+  @override
+  String get qt_pair_code_title => 'رمز الاقتران الخاص بي';
+
+  @override
+  String get qt_pair_code_input_hint => 'أدخل رمز الاقتران المكون من 6 أرقام';
+
+  @override
+  String get qt_pair_code_connect => 'اقتران واتصال';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'لم يتم العثور على جهاز مطابق. تأكد من أن الطرف الآخر في علامة تبويب الشبكة المحلية وأنكما على نفس الشبكة';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'صالح لمدة 5 دقائق، ويتم تحديثه تلقائيًا عند انتهاء الصلاحية';
 }

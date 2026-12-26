@@ -43,6 +43,9 @@ object QuickTransferP2pPlugin {
     private var peersSink: EventChannel.EventSink? = null
     private var connectionSink: EventChannel.EventSink? = null
 
+    /// 快传局域网模式 UDP 发现用的组播锁（广播包接收）。
+    private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+
     private val peers = mutableMapOf<String, WifiP2pDevice>()
 
     private var lastGroupOwnerAddress: String? = null
@@ -132,6 +135,30 @@ object QuickTransferP2pPlugin {
                 "awaitP2pDeviceAddress" -> awaitValue(result, 3000L) { getP2pDeviceAddress() }
                 "awaitGroupOwnerAddress" -> awaitGroupOwnerAddress(result)
                 "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                // 快传局域网模式：UDP 广播发现需要 MulticastLock 才能稳定收到
+                // 广播/组播包（WifiManager 默认过滤）。持锁/放锁幂等，失败不抛。
+                "acquireMulticastLock" -> {
+                    val wifi = activity?.applicationContext
+                        ?.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                    if (wifi != null) {
+                        if (multicastLock?.isHeld != true) {
+                            multicastLock = wifi.createMulticastLock("zenfile_quick_transfer").apply {
+                                setReferenceCounted(false)
+                                acquire()
+                            }
+                        }
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "releaseMulticastLock" -> {
+                    try {
+                        multicastLock?.takeIf { it.isHeld }?.release()
+                    } catch (_: Exception) {
+                    }
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }

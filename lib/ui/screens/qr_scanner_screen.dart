@@ -99,7 +99,24 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   Future<void> _handle(String value) async {
-    // 快传配对码：直接把载荷交给快传页，解析/连接在那里完成。
+    // 快传「局域网直连码」（统一配对界面的二维码）：returnPairPayload 时
+    // 把载荷交回快传页解析连接；否则直接进快传页自动直连。
+    final lanPair = QuickLanPair.tryParse(value);
+    if (lanPair != null) {
+      if (widget.returnPairPayload) {
+        Navigator.of(context).pop(value);
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) =>
+                QuickTransferScreen(initialLanPair: lanPair),
+          ),
+        );
+      }
+      return;
+    }
+    // 快传配对码（WiFi 直连版 zenfile://quick-transfer）：交给快传页，
+    // 落在 WiFi 直连页完成 P2P 配对。
     if (QuickTransferPair.tryParse(value) != null) {
       if (widget.returnPairPayload) {
         Navigator.of(context).pop(value);

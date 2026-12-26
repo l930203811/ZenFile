@@ -9342,5 +9342,22 @@
   "editor_toc": "章節目錄",
   "editor_toc_empty": "未識別到章節",
   "editor_prev_match": "上一個匹配",
-  "editor_next_match": "下一個匹配"
+  "editor_next_match": "下一個匹配",
+  "qt_mode_p2p": "Wi-Fi 直連",
+  "qt_mode_lan": "區域網路",
+  "qt_lan_discovered_devices": "發現裝置",
+  "qt_scan_p2p_hint": "偵測到 WiFi 直連配對碼：已切換到 WiFi 直連頁，請重新掃碼",
+  "qt_lan_manual_connect": "手動連線",
+  "qt_lan_manual_hint": "輸入對端 IP，可帶連接埠（預設 8989）",
+  "qt_lan_favorites": "收藏裝置",
+  "qt_lan_scanning_hint": "同一 Wi-Fi 下的裝置會自動出現；跨網段請掃描 QR 碼或手動輸入 IP 直連",
+  "qt_auto_save": "自動儲存",
+  "qt_auto_save_desc": "開啟後接收檔案無需手動確認",
+  "qt_lan_favorite_hint": "長按可刪除收藏",
+  "qt_lan_connect_failed": "連線失敗，請檢查 IP 與網路可達性",
+  "qt_pair_code_title": "我的配對碼",
+  "qt_pair_code_input_hint": "輸入對方 6 位配對碼",
+  "qt_pair_code_connect": "配對連線",
+  "qt_pair_code_not_found": "未找到匹配裝置：請確認對方在快傳「區域網路」頁，且雙方處於同一網路",
+  "qt_pair_code_expires_hint": "5 分鐘有效，超時自動重新整理"
 }

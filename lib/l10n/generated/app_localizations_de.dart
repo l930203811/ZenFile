@@ -9698,4 +9698,61 @@ class L10nDe extends L10n {
 
   @override
   String get editor_next_match => 'Nächster Treffer';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => 'Entdeckte Geräte';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi-Direct-Kopplungscode erkannt: Zur Wi-Fi-Direct-Seite gewechselt, bitte erneut scannen';
+
+  @override
+  String get qt_lan_manual_connect => 'Manuell verbinden';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'IP des Geräts eingeben, optional mit Port (Standard 8989)';
+
+  @override
+  String get qt_lan_favorites => 'Favoriten';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Geräte im selben WLAN erscheinen automatisch; für andere Netzwerke QR-Code scannen oder IP eingeben';
+
+  @override
+  String get qt_auto_save => 'Automatisch speichern';
+
+  @override
+  String get qt_auto_save_desc => 'Dateien ohne manuelle Bestätigung empfangen';
+
+  @override
+  String get qt_lan_favorite_hint => 'Lange drücken, um Favorit zu entfernen';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Verbindung fehlgeschlagen. IP und Erreichbarkeit prüfen';
+
+  @override
+  String get qt_pair_code_title => 'Mein Kopplungscode';
+
+  @override
+  String get qt_pair_code_input_hint => '6-stelligen Kopplungscode eingeben';
+
+  @override
+  String get qt_pair_code_connect => 'Koppeln & verbinden';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'Kein passendes Gerät gefunden. Stelle sicher, dass das andere Gerät im LAN-Tab und im selben Netzwerk ist';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      '5 Minuten gültig, wird automatisch aktualisiert';
 }

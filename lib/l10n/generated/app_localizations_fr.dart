@@ -9744,4 +9744,63 @@ class L10nFr extends L10n {
 
   @override
   String get editor_next_match => 'Correspondance suivante';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'Réseau local';
+
+  @override
+  String get qt_lan_discovered_devices => 'Appareils détectés';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Code d\'appairage Wi-Fi Direct détecté : passage à la page Wi-Fi Direct, veuillez scanner à nouveau';
+
+  @override
+  String get qt_lan_manual_connect => 'Connexion manuelle';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Saisissez l\'IP de l\'appareil, avec port en option (8989 par défaut)';
+
+  @override
+  String get qt_lan_favorites => 'Favoris';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Les appareils sur le même Wi-Fi apparaissent automatiquement ; pour les autres réseaux, scannez le QR code ou saisissez l\'IP';
+
+  @override
+  String get qt_auto_save => 'Enregistrement auto';
+
+  @override
+  String get qt_auto_save_desc =>
+      'Recevoir les fichiers sans confirmation manuelle';
+
+  @override
+  String get qt_lan_favorite_hint => 'Appui long pour supprimer un favori';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Échec de connexion. Vérifiez l\'IP et l\'accessibilité du réseau';
+
+  @override
+  String get qt_pair_code_title => 'Mon code d\'appairage';
+
+  @override
+  String get qt_pair_code_input_hint =>
+      'Saisissez le code d\'appairage à 6 chiffres';
+
+  @override
+  String get qt_pair_code_connect => 'Appairer et connecter';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'Aucun appareil correspondant trouvé. Vérifiez que l\'autre appareil est sur l\'onglet Réseau local et sur le même réseau';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Valable 5 minutes, actualisé automatiquement à l\'expiration';
 }

@@ -9687,4 +9687,61 @@ class L10nRu extends L10n {
 
   @override
   String get editor_next_match => 'Следующее совпадение';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'Локальная сеть';
+
+  @override
+  String get qt_lan_discovered_devices => 'Обнаруженные устройства';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Обнаружен код сопряжения Wi-Fi Direct: выполнен переход на страницу Wi-Fi Direct, отсканируйте снова';
+
+  @override
+  String get qt_lan_manual_connect => 'Подключить вручную';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Введите IP устройства, при необходимости с портом (по умолчанию 8989)';
+
+  @override
+  String get qt_lan_favorites => 'Избранное';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Устройства в той же сети Wi-Fi появляются автоматически; для других сетей отсканируйте QR-код или введите IP';
+
+  @override
+  String get qt_auto_save => 'Автосохранение';
+
+  @override
+  String get qt_auto_save_desc => 'Принимать файлы без подтверждения';
+
+  @override
+  String get qt_lan_favorite_hint => 'Долгое нажатие — удалить из избранного';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Не удалось подключиться. Проверьте IP и доступность сети';
+
+  @override
+  String get qt_pair_code_title => 'Мой код сопряжения';
+
+  @override
+  String get qt_pair_code_input_hint => 'Введите 6-значный код сопряжения';
+
+  @override
+  String get qt_pair_code_connect => 'Сопряжение и подключение';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'Устройство не найдено. Убедитесь, что у собеседника открыта вкладка «Локальная сеть» и вы в одной сети';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Действителен 5 минут, обновляется автоматически';
 }

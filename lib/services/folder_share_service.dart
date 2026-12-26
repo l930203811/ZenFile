@@ -67,8 +67,9 @@ class FolderShareService {
     if (!context.mounted) return;
 
     if (mode == 'quick') {
-      // 快传只传原文件：把选中的原始路径交给快传页，进页自动生成配对码，
-      // 对端扫码连上后自动推送文件清单（接收端仍弹确认框）。
+      // 快传只传原文件：把选中的原始路径交给快传页（落在 WiFi 直连页，
+      // 面对面分享不依赖同一网段），对端扫码连上后自动推送文件清单
+      //（接收端仍弹确认框）。
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => QuickTransferScreen(

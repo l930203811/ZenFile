@@ -9725,4 +9725,62 @@ class L10nEs extends L10n {
 
   @override
   String get editor_next_match => 'Coincidencia siguiente';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'Red local';
+
+  @override
+  String get qt_lan_discovered_devices => 'Dispositivos detectados';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Código de emparejamiento Wi-Fi Direct detectado: se cambió a la página de Wi-Fi Direct, escanee de nuevo';
+
+  @override
+  String get qt_lan_manual_connect => 'Conectar manualmente';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Introduce la IP del dispositivo, con puerto opcional (8989 por defecto)';
+
+  @override
+  String get qt_lan_favorites => 'Favoritos';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Los dispositivos de la misma red Wi-Fi aparecen automáticamente; para otras redes escanea el código QR o introduce la IP';
+
+  @override
+  String get qt_auto_save => 'Autoguardado';
+
+  @override
+  String get qt_auto_save_desc => 'Recibir archivos sin confirmación manual';
+
+  @override
+  String get qt_lan_favorite_hint => 'Mantén pulsado para eliminar un favorito';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Error de conexión. Comprueba la IP y la accesibilidad de la red';
+
+  @override
+  String get qt_pair_code_title => 'Mi código de emparejamiento';
+
+  @override
+  String get qt_pair_code_input_hint =>
+      'Introduce el código de emparejamiento de 6 dígitos';
+
+  @override
+  String get qt_pair_code_connect => 'Emparejar y conectar';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'No se encontró ningún dispositivo coincidente. Asegúrate de que el otro dispositivo esté en la pestaña Red local y en la misma red';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Válido durante 5 minutos, se actualiza automáticamente';
 }

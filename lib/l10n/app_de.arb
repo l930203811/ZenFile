@@ -9195,5 +9195,22 @@
   "editor_toc": "Kapitelverzeichnis",
   "editor_toc_empty": "Keine Kapitel erkannt",
   "editor_prev_match": "Vorheriger Treffer",
-  "editor_next_match": "Nächster Treffer"
+  "editor_next_match": "Nächster Treffer",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "LAN",
+  "qt_lan_discovered_devices": "Entdeckte Geräte",
+  "qt_scan_p2p_hint": "Wi-Fi-Direct-Kopplungscode erkannt: Zur Wi-Fi-Direct-Seite gewechselt, bitte erneut scannen",
+  "qt_lan_manual_connect": "Manuell verbinden",
+  "qt_lan_manual_hint": "IP des Geräts eingeben, optional mit Port (Standard 8989)",
+  "qt_lan_favorites": "Favoriten",
+  "qt_lan_scanning_hint": "Geräte im selben WLAN erscheinen automatisch; für andere Netzwerke QR-Code scannen oder IP eingeben",
+  "qt_auto_save": "Automatisch speichern",
+  "qt_auto_save_desc": "Dateien ohne manuelle Bestätigung empfangen",
+  "qt_lan_favorite_hint": "Lange drücken, um Favorit zu entfernen",
+  "qt_lan_connect_failed": "Verbindung fehlgeschlagen. IP und Erreichbarkeit prüfen",
+  "qt_pair_code_title": "Mein Kopplungscode",
+  "qt_pair_code_input_hint": "6-stelligen Kopplungscode eingeben",
+  "qt_pair_code_connect": "Koppeln & verbinden",
+  "qt_pair_code_not_found": "Kein passendes Gerät gefunden. Stelle sicher, dass das andere Gerät im LAN-Tab und im selben Netzwerk ist",
+  "qt_pair_code_expires_hint": "5 Minuten gültig, wird automatisch aktualisiert"
 }

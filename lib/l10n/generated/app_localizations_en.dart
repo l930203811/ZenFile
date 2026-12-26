@@ -9591,4 +9591,61 @@ class L10nEn extends L10n {
 
   @override
   String get editor_next_match => 'Next match';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => 'Discovered devices';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi Direct pair code detected: switched to the Wi-Fi Direct page, please scan again';
+
+  @override
+  String get qt_lan_manual_connect => 'Connect manually';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Enter peer IP, optionally with port (default 8989)';
+
+  @override
+  String get qt_lan_favorites => 'Favorites';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Devices on the same Wi-Fi appear automatically; for other networks scan the QR code or connect by IP';
+
+  @override
+  String get qt_auto_save => 'Auto-save';
+
+  @override
+  String get qt_auto_save_desc => 'Receive files without manual confirmation';
+
+  @override
+  String get qt_lan_favorite_hint => 'Long-press to remove a favorite';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Connection failed. Check the IP and network reachability';
+
+  @override
+  String get qt_pair_code_title => 'My pairing code';
+
+  @override
+  String get qt_pair_code_input_hint => 'Enter the 6-digit pairing code';
+
+  @override
+  String get qt_pair_code_connect => 'Pair & connect';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'No matching device found. Make sure the peer is on the LAN tab and both devices are on the same network';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Valid for 5 minutes, auto-refreshed on expiry';
 }

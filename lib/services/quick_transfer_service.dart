@@ -254,41 +254,45 @@ class QuickTransferService {
   Future<SocketReader> doPeerReadyHandshake({
     required Socket socket,
     required Future<bool> Function() shouldCancel,
+    SocketReader? existingReader,
+
+    /// 本端随 peer_ready 发送的附加信息（如是否有待发文件、发送权决胜值）。
+    Map<String, dynamic>? readyInfo,
+    /// 收到对端 peer_ready 时回调其附加信息（用于协商谁先自动发送）。
+    void Function(Map<String, dynamic> peerInfo)? onPeerReady,
   }) async {
-    final reader = SocketReader(socket);
-    // 先发自己 ready
+    // 入站连接可能已由意图帧读取创建了 reader（单订阅流只能 listen 一次），
+    // 复用之；否则新建。
+    final reader = existingReader ?? SocketReader(socket);
+    // 先发自己 ready（可携带发送权协商信息）
     await _writeJson(socket, {
       'type': 'peer_ready',
+      ...?readyInfo,
     });
-    // 等对方 ready（最长 60s、1s 轮询；socket EOF 立即失败；循环 yield 防 ANR）
-    final timeoutAt =
-        DateTime.now().millisecondsSinceEpoch + const Duration(seconds: 60).inMilliseconds;
-    while (DateTime.now().millisecondsSinceEpoch < timeoutAt) {
-      if (await shouldCancel()) {
-        reader.close();
-        throw Exception('连接已取消');
-      }
-      final resp = await reader.readJson().timeout(
-        const Duration(seconds: 1),
+    // 单次等待对方 ready（整体 60s 超时保护）：
+    // readJson 内部 readExact 会挂起一个 _ReadCompleter 到 SocketReader._waiters，
+    // 直到收到完整帧或 socket EOF 才 resolve——这是纯异步挂起，不阻塞事件循环。
+    // 绝不能做 1s 短超时轮询：每次超时都会在 _waiters 里遗留一个未完成的
+    // waiter，下一个真正到达的帧只会被队首旧 waiter 吃掉，新 waiter 永远等不到，
+    // 从而误报「连接已断开」（无论哪种配对方式都会中招）。
+    Map<String, dynamic>? resp;
+    try {
+      resp = await reader.readJson().timeout(
+        const Duration(seconds: 60),
         onTimeout: () => null,
       );
-      if (resp != null) {
-        if (resp['type'] == 'peer_ready') {
-          // 握手成功：reader 不 close，交给 TransferSession 继续复用
-          return reader;
-        }
-      } else {
-        // resp == null：readExact 在 socket EOF / broken pipe 时返回 null。
-        // 立即中止，不再空转 60s——否则每 1s 一轮读 null 不 yield 会阻塞主
-        // isolate 事件循环，造成 UI 冻住 60s 后系统 ANR 闪退。
-        reader.close();
-        throw Exception('连接已断开');
-      }
-      // 让事件循环跑一圈，避免 CPU 空转导致 UI 卡顿
-      await Future.delayed(Duration.zero);
+    } catch (_) {
+      reader.close();
+      throw Exception('连接已断开');
     }
-    reader.close();
-    throw Exception('等待对方点击连接超时');
+    if (resp == null || resp['type'] != 'peer_ready') {
+      // resp == null：socket EOF / broken pipe / 60s 超时；非 peer_ready：协议错。
+      reader.close();
+      throw Exception(resp == null ? '连接已断开' : '等待对方点击连接超时');
+    }
+    onPeerReady?.call(resp);
+    // 握手成功：reader 不 close，交给 TransferSession 继续复用
+    return reader;
   }
 
   // ======================= 发送方 =======================
@@ -576,6 +580,10 @@ class TransferSession {
   final void Function(dynamic error) onError;
   final Future<void> Function(bool success) onReceiveFinished;
 
+  /// 对端断开（接收循环读到 EOF/异常而结束）时回调，用于通知页面复位连接态。
+  /// 本端主动 [dispose] 不触发，避免误报断连。
+  final VoidCallback? onDisconnected;
+
   TransferSession({
     required this.socket,
     required this.reader,
@@ -587,9 +595,11 @@ class TransferSession {
     required this.shouldCancel,
     required this.onError,
     required this.onReceiveFinished,
+    this.onDisconnected,
   });
 
   bool _active = true;
+  bool _disposed = false;
   bool _transferring = false;
   Completer<Map<String, dynamic>?>? _pending;
 
@@ -615,6 +625,7 @@ class TransferSession {
       _active = false;
       _pending?.complete(null);
       _pending = null;
+      if (!_disposed) onDisconnected?.call();
     }
   }
 
@@ -854,6 +865,7 @@ class TransferSession {
   }
 
   void dispose() {
+    _disposed = true;
     _active = false;
     try {
       socket.close();

@@ -9198,5 +9198,22 @@
   "editor_toc": "الفهرس",
   "editor_toc_empty": "لم يتم العثور على فصول",
   "editor_prev_match": "التطابق السابق",
-  "editor_next_match": "التطابق التالي"
+  "editor_next_match": "التطابق التالي",
+  "qt_mode_p2p": "اتصال Wi-Fi المباشر",
+  "qt_mode_lan": "شبكة محلية",
+  "qt_lan_discovered_devices": "الأجهزة المكتشفة",
+  "qt_scan_p2p_hint": "تم اكتشاف رمز اقتران Wi-Fi المباشر: تم التبديل إلى صفحة Wi-Fi المباشر، يرجى المسح مرة أخرى",
+  "qt_lan_manual_connect": "اتصال يدوي",
+  "qt_lan_manual_hint": "أدخل IP الجهاز، مع المنفذ اختياريًا (8989 افتراضيًا)",
+  "qt_lan_favorites": "المفضلة",
+  "qt_lan_scanning_hint": "تظهر الأجهزة في شبكة Wi-Fi نفسها تلقائيًا؛ للشبكات الأخرى امسح رمز QR أو أدخل IP للاتصال",
+  "qt_auto_save": "حفظ تلقائي",
+  "qt_auto_save_desc": "استلام الملفات دون تأكيد يدوي",
+  "qt_lan_favorite_hint": "اضغط مطولاً لإزالة من المفضلة",
+  "qt_lan_connect_failed": "فشل الاتصال. تحقق من IP وإمكانية الوصول للشبكة",
+  "qt_pair_code_title": "رمز الاقتران الخاص بي",
+  "qt_pair_code_input_hint": "أدخل رمز الاقتران المكون من 6 أرقام",
+  "qt_pair_code_connect": "اقتران واتصال",
+  "qt_pair_code_not_found": "لم يتم العثور على جهاز مطابق. تأكد من أن الطرف الآخر في علامة تبويب الشبكة المحلية وأنكما على نفس الشبكة",
+  "qt_pair_code_expires_hint": "صالح لمدة 5 دقائق، ويتم تحديثه تلقائيًا عند انتهاء الصلاحية"
 }

@@ -1784,6 +1784,55 @@ class PreferencesService {
   static const String _keyQuickTransferKnownPeers =
       'quick_transfer_known_peers';
 
+  // --- 快传「自动保存」开关 ---
+  static const String _keyQuickTransferAutoSave = 'quick_transfer_auto_save';
+
+  /// 快传自动保存：开启后接收方无需手动点「接收」，收到文件清单直接自动接受落盘。
+  static bool getQuickTransferAutoSave() {
+    return _prefs?.getBool(_keyQuickTransferAutoSave) ?? false;
+  }
+
+  static Future<void> saveQuickTransferAutoSave(bool val) async {
+    await _prefs?.setBool(_keyQuickTransferAutoSave, val);
+  }
+
+  // --- 快传局域网模式收藏设备（参考 LocalSend Favorite devices） ---
+  static const String _keyQuickTransferLanFavorites =
+      'quick_transfer_lan_favorites';
+
+  /// 局域网模式收藏设备列表（JSON 数组：[{name, host, port}]）。
+  /// 收藏的设备跨网段可达（VPN / 路由可达）即可直连——跨局域网传输入口。
+  static List<Map<String, dynamic>> getQuickTransferLanFavorites() {
+    final raw = _prefs?.getString(_keyQuickTransferLanFavorites);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return list
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveQuickTransferLanFavorites(
+      List<Map<String, dynamic>> favorites) async {
+    await _prefs?.setString(
+        _keyQuickTransferLanFavorites, jsonEncode(favorites));
+  }
+
+  // --- 快传局域网模式设备指纹（UDP 报文去重） ---
+  static const String _keyQuickTransferLanFingerprint =
+      'quick_transfer_lan_fingerprint';
+
+  static String getQuickTransferLanFingerprint() {
+    return _prefs?.getString(_keyQuickTransferLanFingerprint) ?? '';
+  }
+
+  static Future<void> saveQuickTransferLanFingerprint(String val) async {
+    await _prefs?.setString(_keyQuickTransferLanFingerprint, val);
+  }
+
   static const String _keyHasSelectedLanguage = 'has_selected_language';
 
   /// 已同意的《隐私政策》版本（0 = 从未同意）。

@@ -9199,5 +9199,22 @@
   "editor_toc": "Sommaire",
   "editor_toc_empty": "Aucun chapitre détecté",
   "editor_prev_match": "Correspondance précédente",
-  "editor_next_match": "Correspondance suivante"
+  "editor_next_match": "Correspondance suivante",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "Réseau local",
+  "qt_lan_discovered_devices": "Appareils détectés",
+  "qt_scan_p2p_hint": "Code d'appairage Wi-Fi Direct détecté : passage à la page Wi-Fi Direct, veuillez scanner à nouveau",
+  "qt_lan_manual_connect": "Connexion manuelle",
+  "qt_lan_manual_hint": "Saisissez l'IP de l'appareil, avec port en option (8989 par défaut)",
+  "qt_lan_favorites": "Favoris",
+  "qt_lan_scanning_hint": "Les appareils sur le même Wi-Fi apparaissent automatiquement ; pour les autres réseaux, scannez le QR code ou saisissez l'IP",
+  "qt_auto_save": "Enregistrement auto",
+  "qt_auto_save_desc": "Recevoir les fichiers sans confirmation manuelle",
+  "qt_lan_favorite_hint": "Appui long pour supprimer un favori",
+  "qt_lan_connect_failed": "Échec de connexion. Vérifiez l'IP et l'accessibilité du réseau",
+  "qt_pair_code_title": "Mon code d'appairage",
+  "qt_pair_code_input_hint": "Saisissez le code d'appairage à 6 chiffres",
+  "qt_pair_code_connect": "Appairer et connecter",
+  "qt_pair_code_not_found": "Aucun appareil correspondant trouvé. Vérifiez que l'autre appareil est sur l'onglet Réseau local et sur le même réseau",
+  "qt_pair_code_expires_hint": "Valable 5 minutes, actualisé automatiquement à l'expiration"
 }

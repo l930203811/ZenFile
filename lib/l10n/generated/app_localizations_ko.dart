@@ -9298,4 +9298,58 @@ class L10nKo extends L10n {
 
   @override
   String get editor_next_match => '다음 일치';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => '검색된 기기';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi 다이렉트 페어링 코드가 감지되었습니다: Wi-Fi 다이렉트 페이지로 전환되었습니다. 다시 스캔해 주세요';
+
+  @override
+  String get qt_lan_manual_connect => '수동 연결';
+
+  @override
+  String get qt_lan_manual_hint => '상대 IP 입력(포트 선택, 기본값 8989)';
+
+  @override
+  String get qt_lan_favorites => '즐겨찾기';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      '같은 Wi-Fi 기기는 자동으로 나타납니다. 다른 네트워크는 QR 코드 스캔 또는 IP 입력으로 연결하세요';
+
+  @override
+  String get qt_auto_save => '자동 저장';
+
+  @override
+  String get qt_auto_save_desc => '사용 시 수신 확인 없이 자동 수신합니다';
+
+  @override
+  String get qt_lan_favorite_hint => '길게 눌러 즐겨찾기를 삭제할 수 있습니다';
+
+  @override
+  String get qt_lan_connect_failed => '연결 실패. IP와 네트워크 연결을 확인하세요';
+
+  @override
+  String get qt_pair_code_title => '내 페어링 코드';
+
+  @override
+  String get qt_pair_code_input_hint => '상대의 6자리 페어링 코드 입력';
+
+  @override
+  String get qt_pair_code_connect => '페어링 연결';
+
+  @override
+  String get qt_pair_code_not_found =>
+      '일치하는 기기를 찾지 못했습니다. 상대가 LAN 탭에 있고 같은 네트워크인지 확인하세요';
+
+  @override
+  String get qt_pair_code_expires_hint => '5분간 유효, 만료 시 자동 갱신';
 }

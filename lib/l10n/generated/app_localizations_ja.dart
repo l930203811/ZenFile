@@ -9285,4 +9285,58 @@ class L10nJa extends L10n {
 
   @override
   String get editor_next_match => '次の一致';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi ダイレクト';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => '検出されたデバイス';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi ダイレクトのペアリングコードを検出：Wi-Fi ダイレクトページに切り替えました。もう一度スキャンしてください';
+
+  @override
+  String get qt_lan_manual_connect => '手動接続';
+
+  @override
+  String get qt_lan_manual_hint => '相手の IP を入力（ポート任意、既定 8989）';
+
+  @override
+  String get qt_lan_favorites => 'お気に入り';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      '同じ Wi-Fi のデバイスは自動的に表示されます。別セグメントは QR コードのスキャンまたは IP 入力で接続してください';
+
+  @override
+  String get qt_auto_save => '自動保存';
+
+  @override
+  String get qt_auto_save_desc => '有効にすると受信確認なしで自動受信します';
+
+  @override
+  String get qt_lan_favorite_hint => '長押しでお気に入りを削除できます';
+
+  @override
+  String get qt_lan_connect_failed => '接続に失敗しました。IP とネットワーク到達性を確認してください';
+
+  @override
+  String get qt_pair_code_title => 'マイペアリングコード';
+
+  @override
+  String get qt_pair_code_input_hint => '相手の 6 桁ペアリングコードを入力';
+
+  @override
+  String get qt_pair_code_connect => 'ペアリング接続';
+
+  @override
+  String get qt_pair_code_not_found =>
+      '一致するデバイスが見つかりません。相手が LAN タブにいることと同じネットワークにいることを確認してください';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分間有効、期限切れで自動更新';
 }

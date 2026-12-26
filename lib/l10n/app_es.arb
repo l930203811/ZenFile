@@ -9198,5 +9198,22 @@
   "editor_toc": "Índice de capítulos",
   "editor_toc_empty": "No se detectaron capítulos",
   "editor_prev_match": "Coincidencia anterior",
-  "editor_next_match": "Coincidencia siguiente"
+  "editor_next_match": "Coincidencia siguiente",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "Red local",
+  "qt_lan_discovered_devices": "Dispositivos detectados",
+  "qt_scan_p2p_hint": "Código de emparejamiento Wi-Fi Direct detectado: se cambió a la página de Wi-Fi Direct, escanee de nuevo",
+  "qt_lan_manual_connect": "Conectar manualmente",
+  "qt_lan_manual_hint": "Introduce la IP del dispositivo, con puerto opcional (8989 por defecto)",
+  "qt_lan_favorites": "Favoritos",
+  "qt_lan_scanning_hint": "Los dispositivos de la misma red Wi-Fi aparecen automáticamente; para otras redes escanea el código QR o introduce la IP",
+  "qt_auto_save": "Autoguardado",
+  "qt_auto_save_desc": "Recibir archivos sin confirmación manual",
+  "qt_lan_favorite_hint": "Mantén pulsado para eliminar un favorito",
+  "qt_lan_connect_failed": "Error de conexión. Comprueba la IP y la accesibilidad de la red",
+  "qt_pair_code_title": "Mi código de emparejamiento",
+  "qt_pair_code_input_hint": "Introduce el código de emparejamiento de 6 dígitos",
+  "qt_pair_code_connect": "Emparejar y conectar",
+  "qt_pair_code_not_found": "No se encontró ningún dispositivo coincidente. Asegúrate de que el otro dispositivo esté en la pestaña Red local y en la misma red",
+  "qt_pair_code_expires_hint": "Válido durante 5 minutos, se actualiza automáticamente"
 }

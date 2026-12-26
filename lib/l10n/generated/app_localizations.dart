@@ -84,8 +84,7 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -93,9 +92,7 @@ abstract class L10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -16995,6 +16992,108 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'下一个匹配'**
   String get editor_next_match;
+
+  /// No description provided for @qt_mode_p2p.
+  ///
+  /// In zh, this message translates to:
+  /// **'WiFi 直连'**
+  String get qt_mode_p2p;
+
+  /// No description provided for @qt_mode_lan.
+  ///
+  /// In zh, this message translates to:
+  /// **'局域网'**
+  String get qt_mode_lan;
+
+  /// No description provided for @qt_lan_discovered_devices.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现设备'**
+  String get qt_lan_discovered_devices;
+
+  /// No description provided for @qt_scan_p2p_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 WiFi 直连配对码：已切换到 WiFi 直连页，请重新扫码'**
+  String get qt_scan_p2p_hint;
+
+  /// No description provided for @qt_lan_manual_connect.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动连接'**
+  String get qt_lan_manual_connect;
+
+  /// No description provided for @qt_lan_manual_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入对端 IP，可带端口（默认 8989）'**
+  String get qt_lan_manual_hint;
+
+  /// No description provided for @qt_lan_favorites.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏设备'**
+  String get qt_lan_favorites;
+
+  /// No description provided for @qt_lan_scanning_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一 WiFi 下的设备会自动出现；跨网段请扫二维码或手动输入 IP 直连'**
+  String get qt_lan_scanning_hint;
+
+  /// No description provided for @qt_auto_save.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存'**
+  String get qt_auto_save;
+
+  /// No description provided for @qt_auto_save_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后接收文件无需手动确认'**
+  String get qt_auto_save_desc;
+
+  /// No description provided for @qt_lan_favorite_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按可删除收藏'**
+  String get qt_lan_favorite_hint;
+
+  /// No description provided for @qt_lan_connect_failed.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接失败，请检查 IP 与网络可达性'**
+  String get qt_lan_connect_failed;
+
+  /// No description provided for @qt_pair_code_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的配对码'**
+  String get qt_pair_code_title;
+
+  /// No description provided for @qt_pair_code_input_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入对方 6 位配对码'**
+  String get qt_pair_code_input_hint;
+
+  /// No description provided for @qt_pair_code_connect.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对连接'**
+  String get qt_pair_code_connect;
+
+  /// No description provided for @qt_pair_code_not_found.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到匹配设备：请确认对方在快传「局域网」页，且双方处于同一网络'**
+  String get qt_pair_code_not_found;
+
+  /// No description provided for @qt_pair_code_expires_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'5 分钟有效，超时自动刷新'**
+  String get qt_pair_code_expires_hint;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -9085,6 +9085,57 @@ class L10nZh extends L10n {
 
   @override
   String get editor_next_match => '下一个匹配';
+
+  @override
+  String get qt_mode_p2p => 'WiFi 直连';
+
+  @override
+  String get qt_mode_lan => '局域网';
+
+  @override
+  String get qt_lan_discovered_devices => '发现设备';
+
+  @override
+  String get qt_scan_p2p_hint => '检测到 WiFi 直连配对码：已切换到 WiFi 直连页，请重新扫码';
+
+  @override
+  String get qt_lan_manual_connect => '手动连接';
+
+  @override
+  String get qt_lan_manual_hint => '输入对端 IP，可带端口（默认 8989）';
+
+  @override
+  String get qt_lan_favorites => '收藏设备';
+
+  @override
+  String get qt_lan_scanning_hint => '同一 WiFi 下的设备会自动出现；跨网段请扫二维码或手动输入 IP 直连';
+
+  @override
+  String get qt_auto_save => '自动保存';
+
+  @override
+  String get qt_auto_save_desc => '开启后接收文件无需手动确认';
+
+  @override
+  String get qt_lan_favorite_hint => '长按可删除收藏';
+
+  @override
+  String get qt_lan_connect_failed => '连接失败，请检查 IP 与网络可达性';
+
+  @override
+  String get qt_pair_code_title => '我的配对码';
+
+  @override
+  String get qt_pair_code_input_hint => '输入对方 6 位配对码';
+
+  @override
+  String get qt_pair_code_connect => '配对连接';
+
+  @override
+  String get qt_pair_code_not_found => '未找到匹配设备：请确认对方在快传「局域网」页，且双方处于同一网络';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分钟有效，超时自动刷新';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18138,4 +18189,56 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get editor_next_match => '下一個匹配';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi 直連';
+
+  @override
+  String get qt_mode_lan => '區域網路';
+
+  @override
+  String get qt_lan_discovered_devices => '發現裝置';
+
+  @override
+  String get qt_scan_p2p_hint => '偵測到 WiFi 直連配對碼：已切換到 WiFi 直連頁，請重新掃碼';
+
+  @override
+  String get qt_lan_manual_connect => '手動連線';
+
+  @override
+  String get qt_lan_manual_hint => '輸入對端 IP，可帶連接埠（預設 8989）';
+
+  @override
+  String get qt_lan_favorites => '收藏裝置';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      '同一 Wi-Fi 下的裝置會自動出現；跨網段請掃描 QR 碼或手動輸入 IP 直連';
+
+  @override
+  String get qt_auto_save => '自動儲存';
+
+  @override
+  String get qt_auto_save_desc => '開啟後接收檔案無需手動確認';
+
+  @override
+  String get qt_lan_favorite_hint => '長按可刪除收藏';
+
+  @override
+  String get qt_lan_connect_failed => '連線失敗，請檢查 IP 與網路可達性';
+
+  @override
+  String get qt_pair_code_title => '我的配對碼';
+
+  @override
+  String get qt_pair_code_input_hint => '輸入對方 6 位配對碼';
+
+  @override
+  String get qt_pair_code_connect => '配對連線';
+
+  @override
+  String get qt_pair_code_not_found => '未找到匹配裝置：請確認對方在快傳「區域網路」頁，且雙方處於同一網路';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分鐘有效，超時自動重新整理';
 }

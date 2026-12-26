@@ -5,7 +5,7 @@
 /// 不需要再从系统相机里抄一串文本手动对接。
 ///
 /// 格式：
-///   zenfile://quick-transfer?p=1&n=<设备名>&d=<P2P设备地址>&a=<GO IP>&t=<毫秒>&s=<随机串>
+///   zenfile://quick-transfer?p=1&n=<设备名>&d=<P2P设备地址>&a=<GO IP>&t=<毫秒>&s=<随机串>&c=<6位PIN>
 ///
 /// 注意：这里的 `d` 是原生 P2P 设备地址（MAC），用于触发系统 connect；
 /// `a` 是对端 GO 的 IP，仅作展示/兜底，真正建 Socket 用的是连接事件里
@@ -23,12 +23,16 @@ class QuickTransferPair {
   final int createdAt;
   final String nonce;
 
+  /// 6 位数字配对码（与局域网页一致：二维码上方展示、支持输码配对）。
+  final String? code;
+
   const QuickTransferPair({
     required this.name,
     required this.deviceAddress,
     required this.groupOwnerAddress,
     required this.createdAt,
     required this.nonce,
+    this.code,
   });
 
   String toUriString() => Uri(
@@ -41,6 +45,7 @@ class QuickTransferPair {
           'a': groupOwnerAddress,
           't': createdAt.toString(),
           's': nonce,
+          if (code != null && code!.isNotEmpty) 'c': code!,
         },
       ).toString();
 
@@ -59,10 +64,74 @@ class QuickTransferPair {
       groupOwnerAddress: uri.queryParameters['a'] ?? '',
       createdAt: int.tryParse(uri.queryParameters['t'] ?? '') ?? 0,
       nonce: uri.queryParameters['s'] ?? '',
+      code: uri.queryParameters['c'],
     );
   }
 
   /// 配对码有效期：10 分钟。超时后 GO 组与 IP 都可能已失效。
+  bool get isExpired {
+    if (createdAt <= 0) return false;
+    final age = DateTime.now().millisecondsSinceEpoch - createdAt;
+    return age > const Duration(minutes: 10).inMilliseconds;
+  }
+}
+
+/// 快传「局域网直连」二维码协议（统一配对界面）。
+///
+/// 格式：
+///   zenfile://quick-lan?n=<设备名>&h=<本机 IP>&p=<端口>&c=<6位配对码>&t=<毫秒>
+///
+/// 与 P2P 版 [QuickTransferPair] 的区别：`h` 是真实可达的 TCP IP，扫码端
+/// 不经过 WiFi Direct 组网，直接 socket 直连（同一 WiFi 为主，路由可达
+/// 的跨网段也能用）；`h` 为空时（本机无 IPv4 可用）扫码端退化为按
+/// `c` 配对码走 UDP 广播发现。
+class QuickLanPair {
+  static const String scheme = 'zenfile';
+  static const String host = 'quick-lan';
+
+  final String name;
+  final String lanHost;
+  final int port;
+  final String code;
+  final int createdAt;
+
+  const QuickLanPair({
+    required this.name,
+    required this.lanHost,
+    required this.port,
+    required this.code,
+    required this.createdAt,
+  });
+
+  String toUriString() => Uri(
+        scheme: scheme,
+        host: host,
+        queryParameters: <String, String>{
+          'n': name,
+          if (lanHost.isNotEmpty) 'h': lanHost,
+          'p': port.toString(),
+          'c': code,
+          't': createdAt.toString(),
+        },
+      ).toString();
+
+  /// 解析局域网直连码；非本协议一律返回 null。
+  static QuickLanPair? tryParse(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || !uri.isScheme(scheme) || uri.host != host) return null;
+    final code = uri.queryParameters['c'] ?? '';
+    final port = int.tryParse(uri.queryParameters['p'] ?? '') ?? 0;
+    if (code.isEmpty && (uri.queryParameters['h'] ?? '').isEmpty) return null;
+    return QuickLanPair(
+      name: uri.queryParameters['n'] ?? '',
+      lanHost: uri.queryParameters['h'] ?? '',
+      port: port,
+      code: code,
+      createdAt: int.tryParse(uri.queryParameters['t'] ?? '') ?? 0,
+    );
+  }
+
+  /// 二维码 10 分钟有效（IP 可能变化），过期后扫码端仅退化用配对码发现。
   bool get isExpired {
     if (createdAt <= 0) return false;
     final age = DateTime.now().millisecondsSinceEpoch - createdAt;
