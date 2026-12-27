@@ -2335,8 +2335,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // issue #110：播放页退到后台（切 App / 锁屏）时恢复桌面歌词悬浮窗——
     // 播放页已不可见，悬浮窗与内联歌词不再重复。仅在用户开关开着且处于
     // 挂起态时生效（Controller 内部判断），不影响主动关闭的用户。
+    //
+    // issue #129：不要包含 AppLifecycleState.inactive —— 下拉通知栏/控制中心
+    // 拖动进度条时 Android 会触发 inactive（此时播放页依然可见），若据此恢复
+    // 悬浮窗，桌面歌词会与播放页内联歌词同时出现、突然弹出。只在真正退到后台
+    // （paused / detached）时恢复。
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       DesktopLyricController.instance.resumeDisplay();
       return;

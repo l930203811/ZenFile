@@ -17286,6 +17286,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'去添加音源'**
   String get audioSourceGoAdd;
+
+  /// No description provided for @sevenz_size_warning.
+  ///
+  /// In zh, this message translates to:
+  /// **'7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。'**
+  String get sevenz_size_warning;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

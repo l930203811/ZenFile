@@ -9750,4 +9750,8 @@ class L10nEn extends L10n {
 
   @override
   String get audioSourceGoAdd => 'Add a source';
+
+  @override
+  String get sevenz_size_warning =>
+      'Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files.';
 }

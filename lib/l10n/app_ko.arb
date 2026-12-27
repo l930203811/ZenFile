@@ -9247,5 +9247,6 @@
   "audioSourceDownloadDirPick": "다운로드 디렉터리 선택",
   "audioSourceDownloadDirReset": "기본값으로 초기화",
   "audioSourceSearchEmpty": "음원 플러그인이 아직 추가되지 않았습니다. 먼저 음원 플러그인 페이지에서 추가해 주세요",
-  "audioSourceGoAdd": "음원 추가하러 가기"
+  "audioSourceGoAdd": "음원 추가하러 가기",
+  "sevenz_size_warning": "7Z 형식은 압축 데이터를 메모리에 버퍼링하므로 메모리 사용량이 높아 600MB 미만 파일에 최적화되어 있습니다. 더 큰 파일은 ZIP 또는 TAR 형식을 사용하세요."
 }

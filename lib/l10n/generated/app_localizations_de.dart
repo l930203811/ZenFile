@@ -9858,4 +9858,8 @@ class L10nDe extends L10n {
 
   @override
   String get audioSourceGoAdd => 'Quelle hinzufügen';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z-Archive puffern komprimierte Daten im Speicher und benötigen viel RAM; optimiert für Dateien unter 600 MB. Für größere Dateien ZIP oder TAR verwenden.';
 }

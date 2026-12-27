@@ -9721,4 +9721,8 @@ class L10nAr extends L10n {
 
   @override
   String get audioSourceGoAdd => 'إضافة مصدر';
+
+  @override
+  String get sevenz_size_warning =>
+      'يتطلب إنشاء أرشيفات 7z تخزين البيانات المضغوطة في الذاكرة واستهلاكًا عاليًا للرام، وهو محسّن للملفات الأقل من 600 ميجابايت. استخدم ZIP أو TAR للملفات الأكبر.';
 }

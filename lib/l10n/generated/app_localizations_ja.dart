@@ -9437,4 +9437,8 @@ class L10nJa extends L10n {
 
   @override
   String get audioSourceGoAdd => '音源を追加';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。';
 }

@@ -9233,6 +9233,10 @@ class L10nZh extends L10n {
 
   @override
   String get audioSourceGoAdd => '去添加音源';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18435,4 +18439,8 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get audioSourceGoAdd => '去新增音源';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 格式壓縮時需要將壓縮資料暫存在記憶體中，記憶體佔用較高，僅針對 600MB 以下的檔案做了最佳化。更大的檔案請改用 ZIP 或 TAR 格式。';
 }

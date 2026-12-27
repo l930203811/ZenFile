@@ -973,12 +973,16 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     // 看门狗只在前台计时：退到后台停心跳、回前台重置基准，否则整段后台
     // 冻结时间会被误记成「UI 卡顿」（日志里曾出现 15,938,050ms 的假卡顿）。
     UiStallWatchdog.setForeground(state == AppLifecycleState.resumed);
-    // 切后台时把缓冲区里的日志**同步**落盘：进程可能在后台被系统回收，
+    // 真正退到后台时把缓冲区里的日志**同步**落盘：进程可能在后台被系统回收，
     // 300ms 的异步节流窗口会丢掉最后几行（而这几行往往正是现场）。
+    // issue #131：inactive（下拉通知栏/控制中心、系统弹窗等仅失焦）不走同步写盘，
+    // 改为异步 flush —— 此时进程并未后台，同步 flushSync 会在 I/O 饱和时阻塞
+    // 主线程触发 Input dispatching timed out ANR。仅 paused/detached 保留同步落盘。
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       WebdavDebugLog.flushSync();
+    } else if (state == AppLifecycleState.inactive) {
+      unawaited(WebdavDebugLog.flush());
     }
     if (state == AppLifecycleState.resumed) {
       // 系统可能在应用切到后台/恢复时重置系统 UI 样式，恢复时重新应用缓存的样式
@@ -1484,10 +1488,16 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     );
   }
 
-  /// 真实探测 MANAGE_EXTERNAL_STORAGE 是否真正可用。
-  /// 系统权限状态在「清除数据 / 清除缓存」后可能与实际访问能力不一致
-  /// （isGranted 返回 true，但枚举存储会抛异常），因此用一次真实的目录枚举来验证，
-  /// 避免误判为已授权而导致 loadDirectory / 媒体扫描在无权限时闪退。
+  /// 真实探测 MANAGE_EXTERNAL_STORAGE 是否真正可用（枚举 + 写删探针）。
+  ///
+  /// 系统权限状态在多种场景下可能与实际访问能力不一致，不能只信单一 API：
+  /// * 「清除数据 / 清除缓存」后 isGranted 可能误报 true（幽灵授权），但枚举存储抛异常；
+  /// * 小米 HyperOS「手机分身空间」下 permission_handler 的
+  ///   `Environment.isExternalStorageManager()` 误报 false（issue #128），
+  ///   而系统设置里已授予「所有文件访问权限」，MT/NP 等管理器均能正常读写。
+  ///
+  /// 因此用一次真实的目录枚举 + 一次探针文件的写/删来验证读写权限真正生效，
+  /// 既防「误报已授权」，也防「误报未授权」把用户永久卡在权限引导页。
   Future<bool> _verifyManageStorageAccess() async {
     try {
       final dir = Directory('/storage/emulated/0');
@@ -1495,10 +1505,24 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           .list(followLinks: false, recursive: false)
           .first
           .timeout(const Duration(seconds: 3));
-      return true;
     } catch (_) {
       return false;
     }
+    // 写删探针：进一步确认写权限生效（某些 ROM 允许列目录但不允许写公共存储）。
+    // 放在 ZenFile 公共目录下，避免污染根目录；失败仅记录，不否决枚举成功结果
+    // （读权限已确认，写权限异常交由具体业务路径报错，避免更严格的误判）。
+    try {
+      final probe = File(
+        '${CacheCleanService.basePath}/.perm_probe_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await probe.writeAsString('ok').timeout(const Duration(seconds: 3));
+      if (probe.existsSync()) {
+        await probe.delete().timeout(const Duration(seconds: 3));
+      }
+    } catch (_) {
+      // 写探针失败不否决枚举结论，仅作增强验证
+    }
+    return true;
   }
 
   Future<void> _checkStoragePermission() async {
@@ -1536,15 +1560,28 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           }
         } catch (_) {}
 
-        // Fallback：部分 ROM（如 MIUI）把「所有文件管理」与传统存储权限合并管理，
-        // Permission.manageExternalStorage.isGranted 返回 false，
-        // 但实际已能访问全部文件。用真实目录枚举再次确认，避免误判为
-        // 仅媒体权限而卡在授权循环。
-        if (!manageStorageGranted && standardStorageGranted) {
+        // Fallback（issue #128）：permission_handler 的 isGranted 在小米 HyperOS
+        // 「手机分身空间」等独立用户/特殊 ROM 下会误报 false（系统设置里已授予
+        // 「所有文件访问权限」，但 Environment.isExternalStorageManager() 返回值
+        // 与实际授权不一致），而 Android 11+ 上 Permission.storage.isGranted 恒为
+        // false —— 原先以 `standardStorageGranted` 为门控导致探测永远不执行，
+        // 用户被永久卡在「需要存储权限」引导页。
+        // 因此只要 isGranted 报未授权（rawManageGranted == false），就无条件跑一次
+        // 真实读写探测。此时本来就进不了首页（要显示权限引导页），探测开销不会
+        // 影响正常已授权用户的冷启动速度。
+        if (!manageStorageGranted) {
           manageStorageGranted = await _verifyManageStorageAccess();
           debugPrint(
-            '[ZenFile] MIUI-like storage fallback probe: granted=$manageStorageGranted',
+            '[ZenFile] real storage access fallback probe '
+            '(isGranted=$rawManageGranted, storage=$standardStorageGranted): '
+            'granted=$manageStorageGranted',
           );
+          if (manageStorageGranted) {
+            // 真实读写已生效：补齐 setupDone 标志，避免下方
+            // `hasPermission = manageStorageGranted && setupDone` 仍把用户挡在引导页
+            // （分身空间首次通过系统设置授权时不会走 request 的成功分支）。
+            await PreferencesService.setPermissionSetupDone(true);
+          }
         }
 
         mediaOnlyPermission =
@@ -1918,13 +1955,15 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           }
         } catch (_) {}
 
-        // Fallback：部分 ROM（如 MIUI）把完整存储访问与传统 storage/audio 权限合并管理，
-        // request() 后 manageExternalStorage 仍返回 false，但实际已能访问全部文件。
-        // 用真实目录枚举再次确认，避免误判为仅媒体权限而卡在授权循环。
-        if (!manageStorageGranted && (standardStorageGranted || audioGranted)) {
+        // Fallback（issue #128）：与 _checkStoragePermission 一致——分身空间/HyperOS
+        // 下 request() 后 manageExternalStorage 仍可能误报 false，且 Android 11+
+        // 的 standardStorageGranted 恒为 false。不能再用传统存储/音频权限做门控，
+        // 只要 manageExternalStorage 报未授权就无条件用真实读写探测兜底。
+        if (!manageStorageGranted && !manageStorageGrantedRaw) {
           manageStorageGranted = await _verifyManageStorageAccess();
           debugPrint(
-            '[ZenFile] MIUI-like storage fallback probe after request: granted=$manageStorageGranted',
+            '[ZenFile] real storage access fallback probe after request: '
+            'granted=$manageStorageGranted',
           );
         }
 

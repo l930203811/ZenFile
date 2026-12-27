@@ -9848,4 +9848,8 @@ class L10nRu extends L10n {
 
   @override
   String get audioSourceGoAdd => 'Добавить источник';
+
+  @override
+  String get sevenz_size_warning =>
+      'Создание архивов 7z буферизует сжатые данные в памяти и требует много ОЗУ; оптимизировано для файлов до 600 МБ. Для больших файлов используйте ZIP или TAR.';
 }

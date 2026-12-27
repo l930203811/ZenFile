@@ -9251,5 +9251,6 @@
   "audioSourceDownloadDirPick": "ダウンロード先ディレクトリを選択",
   "audioSourceDownloadDirReset": "デフォルトに戻す",
   "audioSourceSearchEmpty": "音源プラグインが未追加です。先に音源プラグインページで追加してください",
-  "audioSourceGoAdd": "音源を追加"
+  "audioSourceGoAdd": "音源を追加",
+  "sevenz_size_warning": "7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。"
 }

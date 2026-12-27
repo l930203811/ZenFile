@@ -9908,4 +9908,8 @@ class L10nFr extends L10n {
 
   @override
   String get audioSourceGoAdd => 'Ajouter une source';
+
+  @override
+  String get sevenz_size_warning =>
+      'La création d\'archives 7z met en mémoire les données compressées et consomme beaucoup de RAM ; optimisé pour les fichiers de moins de 600 Mo. Utilisez ZIP ou TAR pour les fichiers plus volumineux.';
 }

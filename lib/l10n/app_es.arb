@@ -9247,5 +9247,6 @@
   "audioSourceDownloadDirPick": "Elegir directorio de descarga",
   "audioSourceDownloadDirReset": "Restablecer por defecto",
   "audioSourceSearchEmpty": "Aún no se ha añadido ningún plugin de fuentes. Añade fuentes primero en la página de plugins.",
-  "audioSourceGoAdd": "Añadir fuente"
+  "audioSourceGoAdd": "Añadir fuente",
+  "sevenz_size_warning": "Crear archivos 7z almacena los datos comprimidos en memoria y consume mucha RAM; optimizado para archivos menores de 600 MB. Usa ZIP o TAR para archivos más grandes."
 }

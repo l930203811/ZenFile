@@ -1265,6 +1265,32 @@ static void _compressIsolateTask(Map<String, dynamic> args) async {
         try { enc.closeSync(); } catch (_) {}
         rethrow;
       }
+    } else if (format == '7z') {
+      // 7z：koni_archive SevenZWriteFormat（LZMA2 / Copy，可选 AES-256 密码）。
+      // 逐条目上报真实进度；SevenZWriter 缓冲压缩输出到 close，收尾阶段提示 Finalizing/Encrypting。
+      final pw = (password != null && password.isNotEmpty) ? password : null;
+      final sevenZFiles =
+          plan.files.map((e) => MapEntry(e.fullPath, e.relPath)).toList();
+      await ArchiveService.createSevenZArchive(
+        files: sevenZFiles,
+        emptyDirs: plan.emptyDirs,
+        destinationPath: destinationPath,
+        level: level,
+        password: pw,
+        onProgress: (entryPath, done, total, index, count) {
+          final prog =
+              (0.10 + (total <= 0 ? 0.0 : (done / total)) * 0.80).clamp(0.0, 0.90);
+          t.send(prog, entryPath,
+              bytesProcessed: done,
+              totalBytes: total,
+              currentIndex: index,
+              totalFiles: count);
+        },
+      );
+      t.send(0.95, pw != null ? 'Encrypting…' : 'Finalizing…',
+          force: true,
+          bytesProcessed: totalBytes,
+          totalBytes: totalBytes);
     } else if (format == 'tar') {
       // TarEncoder.add → TarFile.write → output.writeInputStream(InputStreamBase) 是真流式，
       // 不会整包 toUint8List，可以继续用。

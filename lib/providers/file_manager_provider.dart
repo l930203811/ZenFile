@@ -7639,6 +7639,7 @@ class FileManagerProvider extends ChangeNotifier {
     'com.sequl.zenfile/storage',
   );
   bool _storageListenerRegistered = false;
+  Timer? _storageVolumesDebounce;
 
   /// 注册存储卷热插拔监听
   void _registerStorageListener() {
@@ -7647,7 +7648,15 @@ class FileManagerProvider extends ChangeNotifier {
     _storageChannel.setMethodCallHandler((call) async {
       if (call.method == 'onStorageVolumesChanged') {
         debugPrint('[ZenFile] Storage volumes changed, refreshing...');
-        await refreshStorageVolumes();
+        // issue #131：MEDIA_MOUNTED / UNMOUNTED 等广播在插拔存储或系统扫描时会
+        // 连续多次触发，而 refreshStorageVolumes 内部 _detectStorageVolumes 有
+        // 多处同步 listSync/existsSync + /proc/mounts 读取，I/O 饱和时在主 isolate
+        // 反复全量扫描会拖住主线程引发 Input dispatching timed out ANR（崩溃报告
+        // 的 Debug Store 正记录到 MEDIA_MOUNTED 广播）。加 600ms 防抖合并突发广播。
+        _storageVolumesDebounce?.cancel();
+        _storageVolumesDebounce = Timer(const Duration(milliseconds: 600), () {
+          unawaited(refreshStorageVolumes());
+        });
       }
     });
   }
@@ -15954,15 +15963,17 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    // Check size limit for TAR.LZ4 and TAR.ZSTD
-    if (format == 'tar.lz4' || format == 'tar.zst') {
+    // Check size limit for TAR.LZ4 / TAR.ZSTD / 7Z（均需较大内存缓冲）
+    if (format == 'tar.lz4' || format == 'tar.zst' || format == '7z') {
       final totalSize = await _calculateTotalSize(paths);
       if (totalSize > 600 * 1024 * 1024) {
         if (context != null && context.mounted) {
           await FileActionDialogs.showWarningDialog(
             context,
             title: L10n.of(context).msg3df5ef6c,
-            content: L10n.of(context).tar_zstd_size_warning,
+            content: format == '7z'
+                ? L10n.of(context).sevenz_size_warning
+                : L10n.of(context).tar_zstd_size_warning,
           );
         }
         selectedPaths.clear();
@@ -16140,9 +16151,9 @@ class FileManagerProvider extends ChangeNotifier {
     if (path.startsWith('zip://')) return;
     // 默认解压到压缩包所在位置（ExtractArchiveDialog 会根据 archivePath 自动取 dirname，此处兜底传入压缩包目录）
     final archiveDir = p.dirname(path);
-    // 预检：ZIP 是否加密。加密包必须在拿到密码后才开始解压——否则 archive 包会
-    // 「不报错地」解出一堆 0 字节文件，用户误以为是压缩包损坏（真机反馈）。
-    var needsPassword = await ArchiveService.zipNeedsPasswordAsync(path);
+    // 预检：ZIP / 7z / RAR 是否加密。加密包必须在拿到密码后才开始解压——
+    // 否则 ZIP 会「不报错地」解出一堆 0 字节文件，7z 会停在 0% 才报加密异常（真机反馈）。
+    var needsPassword = await ArchiveService.archiveNeedsPasswordAsync(path);
     String? password;
     var passwordRejected = false;
     while (context.mounted) {
@@ -19764,6 +19775,7 @@ class FileManagerProvider extends ChangeNotifier {
   @override
   void dispose() {
     _persistTabsDebounce?.cancel();
+    _storageVolumesDebounce?.cancel();
     _remoteSourceChangedController.close();
     _navigateToBrowseTabNotifier.dispose();
     _settingsSearchRequestNotifier.dispose();

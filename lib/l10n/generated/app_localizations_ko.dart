@@ -9451,4 +9451,8 @@ class L10nKo extends L10n {
 
   @override
   String get audioSourceGoAdd => '음원 추가하러 가기';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 형식은 압축 데이터를 메모리에 버퍼링하므로 메모리 사용량이 높아 600MB 미만 파일에 최적화되어 있습니다. 더 큰 파일은 ZIP 또는 TAR 형식을 사용하세요.';
 }

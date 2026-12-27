@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -240,21 +241,91 @@ class ArchiveService {
     String? password,
     int? splitSizeMB,
   ) async {
-    return compute(_encodeArchiveTask, {
+    final args = {
       'sourcePaths': sourcePaths,
       'destinationPath': destinationPath,
       'format': format,
       'level': level,
       'password': password,
       'splitSizeMB': splitSizeMB,
+    };
+    // 7z 写入走 koni_archive 的异步 Stream API，故用 Isolate.run 支持 async 回调；
+    // 其余格式仍在同一 isolate 内同步执行（_encodeArchiveTask 主体不变）。
+    await Isolate.run(() => _encodeArchiveTask(args));
+  }
+
+  /// 用 koni_archive 的 SevenZWriteFormat 写出 7z 归档（LZMA2 / Copy，可选 AES-256 密码）。
+  /// 供后台压缩（带进度）与 compute 兜底路径复用；内部逐条目流式喂入，
+  /// 但 SevenZWriter 会把压缩输出缓冲在内存直到 close（7z 尾部头的格式要求），
+  /// 因此调用方需对超大输入做体积限制。
+  /// [files] 为 (完整源路径 -> 归档内相对路径)，[emptyDirs] 为相对目录路径。
+  static Future<void> createSevenZArchive({
+    required List<MapEntry<String, String>> files,
+    required List<String> emptyDirs,
+    required String destinationPath,
+    required int level,
+    String? password,
+    void Function(String entryPath, int processedBytes, int totalBytes,
+            int currentIndex, int totalFiles)?
+        onProgress,
+  }) async {
+    final pw = (password != null && password.isNotEmpty) ? password : null;
+    final totalBytes = files.fold<int>(0, (sum, e) {
+      final f = File(e.key);
+      return sum + (f.existsSync() ? f.lengthSync() : 0);
     });
+    final sink = await koni.FileByteSink.create(destinationPath);
+    final writer = koni.Archive.create(
+      sink,
+      format: const koni.SevenZWriteFormat(),
+      options: koni.ArchiveWriteOptions(
+        // level 0 用 Copy（仅打包不压缩），其余用 LZMA2（7z 默认）。
+        compression: level == 0
+            ? koni.ArchiveCompression.stored
+            : koni.ArchiveCompression.lzma2,
+        password: pw,
+      ),
+    );
+    var processed = 0;
+    try {
+      for (var i = 0; i < files.length; i++) {
+        final entry = files[i];
+        final src = File(entry.key);
+        if (!src.existsSync()) continue;
+        final st = src.statSync();
+        await writer.addStream(
+          koni.ArchiveEntrySpec(
+            path: entry.value,
+            modified: st.modified.toUtc(),
+            posixMode: st.mode,
+          ),
+          src.openRead().cast<Uint8List>(),
+          size: st.size,
+        );
+        processed += st.size;
+        onProgress?.call(entry.value, processed, totalBytes, i + 1, files.length);
+      }
+      for (final d in emptyDirs) {
+        final normalized = d.endsWith('/') ? d : '$d/';
+        await writer.addEntry(koni.ArchiveEntrySpec(
+          path: normalized,
+          type: koni.ArchiveEntryType.directory,
+        ));
+      }
+      await writer.close();
+    } catch (_) {
+      try {
+        await sink.close();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   /// 流式压缩任务：在 compute Isolate 中同步执行。
   /// ZIP：把所有文件读进 Archive 对象 → ZipEncoder().encode() 一次性编码 → 写盘。
   /// 和 NFile 参考实现同方案，archive 包内部处理 ZIP 格式细节（Local Header / Central Dir / EOCD），
   /// 绝对不会出现手写流式时 deflate stream 损坏的问题。
-  static void _encodeArchiveTask(Map<String, dynamic> args) {
+  static Future<void> _encodeArchiveTask(Map<String, dynamic> args) async {
     final sourcePaths = args['sourcePaths'] as List<String>;
     final destinationPath = args['destinationPath'] as String;
     final format = args['format'] as String;
@@ -298,6 +369,15 @@ class ArchiveService {
       }
       final outFile = File(destinationPath)..createSync(recursive: true);
       outFile.writeAsBytesSync(encodedBytes);
+    } else if (format == '7z') {
+      // 7z：koni_archive SevenZWriteFormat（LZMA2 / Copy，可选 AES-256 密码）
+      await createSevenZArchive(
+        files: files,
+        emptyDirs: emptyDirs,
+        destinationPath: destinationPath,
+        level: level,
+        password: args['password'] as String?,
+      );
     } else if (format == 'tar') {
       // 直接用 TarEncoder + OutputFileStream（比 TarFileEncoder 更灵活支持空目录）
       final output = OutputFileStream(destinationPath);
@@ -658,6 +738,43 @@ class ArchiveService {
     return compute(_zipNeedsPasswordTask, archivePath);
   }
 
+  /// 加密预检：支持 ZIP 与 koni 格式（.7z / .rar）。
+  /// 7z/rar 的头里记录了每个条目的 isEncrypted 标记（加密头时 open 直接抛
+  /// EncryptedArchiveException），无需解压内容即可判断是否要密码。
+  static Future<bool> archiveNeedsPasswordAsync(String archivePath) {
+    final lower = archivePath.toLowerCase();
+    if (lower.endsWith('.zip') || lower.contains('.zip.')) {
+      return zipNeedsPasswordAsync(archivePath);
+    }
+    if (isKoniArchivePath(lower)) {
+      return compute(_koniNeedsPasswordTask, archivePath);
+    }
+    return Future<bool>.value(false);
+  }
+
+  static Future<bool> _koniNeedsPasswordTask(String archivePath) =>
+      _koniArchiveHasEncryptedEntries(archivePath);
+
+  /// 轻量探测 koni 归档是否含加密条目/加密头（只解析头，不解压内容）。
+  static Future<bool> _koniArchiveHasEncryptedEntries(String archivePath) async {
+    try {
+      final src = await koni.openArchiveFile(
+        archivePath,
+        options: const koni.ArchiveReadOptions(),
+      );
+      try {
+        return src.entries.any((e) => e.isEncrypted);
+      } finally {
+        await src.close();
+      }
+    } on koni.EncryptedArchiveException {
+      // 头本身加密（7z -mhe），无密码时 open 即抛此异常
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static bool _zipNeedsPasswordTask(String archivePath) =>
       zipNeedsPassword(archivePath);
 
@@ -724,6 +841,35 @@ class ArchiveService {
             int currentIndex, int totalFiles)? onProgress,
   }) async {
     final pw = (password != null && password.isNotEmpty) ? password : null;
+    try {
+      return await _extractKoniArchiveInner(
+        archivePath: archivePath,
+        destinationDir: destinationDir,
+        pw: pw,
+        wrapInSubfolder: wrapInSubfolder,
+        onProgress: onProgress,
+      );
+    } on koni.CorruptArchiveException catch (e) {
+      // 7z AES-256-CBC 无认证码：错误密码解出的是随机字节，LZMA 解码器会报
+      // "bad compressed data: invalid LZMA properties byte" 等 CorruptArchiveException，
+      // 而非 InvalidPasswordException。若归档确含加密条目且用户输入了密码，则归类为
+      // 「密码错误」交由上层重新弹密码框，而不是弹「解压失败」并退出解压界面。
+      if (pw != null && await _koniArchiveHasEncryptedEntries(archivePath)) {
+        throw ArchivePasswordInvalidException(e.toString());
+      }
+      rethrow;
+    }
+  }
+
+  static Future<String> _extractKoniArchiveInner({
+    required String archivePath,
+    required String destinationDir,
+    required String? pw,
+    required bool wrapInSubfolder,
+    void Function(String currentFile, int bytesProcessed, int totalBytes,
+            int currentFileBytes, int currentFileTotal, double progress,
+            int currentIndex, int totalFiles)? onProgress,
+  }) async {
     final archive = await koni.openArchiveFile(
       archivePath,
       options: koni.ArchiveReadOptions(password: pw),

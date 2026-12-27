@@ -9244,5 +9244,6 @@
   "audioSourceDownloadDirPick": "Download-Verzeichnis wählen",
   "audioSourceDownloadDirReset": "Standard wiederherstellen",
   "audioSourceSearchEmpty": "Noch kein Audioquellen-Plugin hinzugefügt. Bitte zuerst auf der Plugin-Seite hinzufügen.",
-  "audioSourceGoAdd": "Quelle hinzufügen"
+  "audioSourceGoAdd": "Quelle hinzufügen",
+  "sevenz_size_warning": "7Z-Archive puffern komprimierte Daten im Speicher und benötigen viel RAM; optimiert für Dateien unter 600 MB. Für größere Dateien ZIP oder TAR verwenden."
 }

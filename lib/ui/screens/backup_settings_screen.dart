@@ -275,53 +275,133 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
 
-    // 确认弹窗内直接放密码框（选填）：留空 = 不加密备份（v1 扁平格式，
-    // 不含敏感信息）；输入口令 = 加密敏感信息。不再需要「加密备份」勾选框
-    // 加二次口令弹窗的两步流程。
-    final controller = TextEditingController();
+    // 勾选「加密此备份」后才展示双行口令输入（口令 + 确认口令），
+    // 确保用户不会因输错口令导致备份无法恢复；未勾选则不加密。
+    final passphraseController = TextEditingController();
+    final confirmController = TextEditingController();
+    final confirmFocus = FocusNode();
+    bool encrypt = false;
+    String? passphraseError;
+    String? confirmError;
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        title: Text(l10n.ui_backup_confirm_title, style: TextStyle(color: theme.colorScheme.onSurface)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.ui_backup_confirm_message(_backupDirPath),
-              style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.8)),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: l10n.ui_backup_passphrase_title,
-                hintText: l10n.ui_backup_passphrase_optional_hint,
+      // showDialog 内部已按 viewInsets 上移弹窗；不再额外加 AnimatedPadding，
+      // 否则键盘高度叠加两次会把 content 压扁。content 用 SingleChildScrollView
+      // 保证两行口令框在键盘弹出时仍可滚动点到。
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: theme.scaffoldBackgroundColor,
+            title: Text(l10n.ui_backup_confirm_title, style: TextStyle(color: theme.colorScheme.onSurface)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.ui_backup_confirm_message(_backupDirPath),
+                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.8)),
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    value: encrypt,
+                    title: Text(
+                      l10n.ui_backup_encrypt_option,
+                      style: TextStyle(color: theme.colorScheme.onSurface),
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    onChanged: (val) {
+                      setDialogState(() {
+                        encrypt = val ?? false;
+                        passphraseError = null;
+                        confirmError = null;
+                        if (!encrypt) {
+                          passphraseController.clear();
+                          confirmController.clear();
+                        }
+                      });
+                    },
+                  ),
+                  if (encrypt) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: passphraseController,
+                      obscureText: true,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => FocusScope.of(ctx).requestFocus(confirmFocus),
+                      onChanged: (_) {
+                        if (passphraseError != null || confirmError != null) {
+                          setDialogState(() {
+                            passphraseError = null;
+                            confirmError = null;
+                          });
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: l10n.ui_backup_passphrase_title,
+                        errorText: passphraseError,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmController,
+                      focusNode: confirmFocus,
+                      obscureText: true,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => FocusScope.of(ctx).unfocus(),
+                      onChanged: (_) {
+                        if (passphraseError != null || confirmError != null) {
+                          setDialogState(() {
+                            passphraseError = null;
+                            confirmError = null;
+                          });
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: l10n.vault_confirm_password,
+                        errorText: confirmError,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l10n.ui_cancel, style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (encrypt) {
+                    final pass = passphraseController.text;
+                    if (pass.trim().isEmpty) {
+                      setDialogState(() => passphraseError = l10n.ui_backup_passphrase_empty);
+                      return;
+                    }
+                    if (pass != confirmController.text) {
+                      setDialogState(() => confirmError = l10n.vault_pins_mismatch);
+                      return;
+                    }
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: Text(l10n.ui_confirm),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.ui_cancel, style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.ui_confirm),
-          ),
-        ],
-      ),
     );
 
-    final text = controller.text;
-    controller.dispose();
+    final text = passphraseController.text;
+    passphraseController.dispose();
+    confirmController.dispose();
+    confirmFocus.dispose();
     if (confirmed != true) return;
 
-    // 口令选填：留空（纯空白）= 生成不加密备份，备份文件不含密码。
-    final passphrase = text.trim().isEmpty ? null : text;
+    // 未勾选加密 = 生成不加密备份，备份文件不含口令。
+    final passphrase = encrypt && text.trim().isNotEmpty ? text : null;
 
     final success = await SettingsBackupService.backupSettings(
       context,
