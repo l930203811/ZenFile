@@ -9455,4 +9455,30 @@ class L10nKo extends L10n {
   @override
   String get sevenz_size_warning =>
       '7Z 형식은 압축 데이터를 메모리에 버퍼링하므로 메모리 사용량이 높아 600MB 미만 파일에 최적화되어 있습니다. 더 큰 파일은 ZIP 또는 TAR 형식을 사용하세요.';
+
+  @override
+  String get ui_queue_local => '로컬 음악';
+
+  @override
+  String get ui_queue_online => '온라인 미리듣기';
+
+  @override
+  String get ui_queue_new => '새 재생목록';
+
+  @override
+  String get ui_queue_delete => '재생목록 삭제';
+
+  @override
+  String get ui_queue_rename => '재생목록 이름 변경';
+
+  @override
+  String get ui_queue_empty => '재생목록이 비어 있습니다';
+
+  @override
+  String get ui_queue_name_hint => '재생목록 이름 입력';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '「$name」재생목록을 삭제할까요?';
+  }
 }

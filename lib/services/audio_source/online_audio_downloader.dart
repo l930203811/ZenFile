@@ -79,6 +79,16 @@ class OnlineAudioDownloader {
     }
   }
 
+  /// 下载目录中是否已有对应曲目的完整落盘文件（用于队列面板标记「已保存」）。
+  static File? existingFile(String targetDir, OnlineAudioTrack track) {
+    final file = File('$targetDir/${_safeFileName(track)}');
+    try {
+      return file.existsSync() && file.lengthSync() > 0 ? file : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String _safeFileName(OnlineAudioTrack track) {
     String stem = '${track.artist} - ${track.title}';
     if (track.artist.trim().isEmpty) stem = track.title;

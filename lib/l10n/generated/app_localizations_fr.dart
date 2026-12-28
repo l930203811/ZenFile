@@ -9912,4 +9912,30 @@ class L10nFr extends L10n {
   @override
   String get sevenz_size_warning =>
       'La création d\'archives 7z met en mémoire les données compressées et consomme beaucoup de RAM ; optimisé pour les fichiers de moins de 600 Mo. Utilisez ZIP ou TAR pour les fichiers plus volumineux.';
+
+  @override
+  String get ui_queue_local => 'Musique locale';
+
+  @override
+  String get ui_queue_online => 'Aperçu en ligne';
+
+  @override
+  String get ui_queue_new => 'Nouvelle file';
+
+  @override
+  String get ui_queue_delete => 'Supprimer la file';
+
+  @override
+  String get ui_queue_rename => 'Renommer la file';
+
+  @override
+  String get ui_queue_empty => 'File vide';
+
+  @override
+  String get ui_queue_name_hint => 'Nom de la file';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Supprimer la file « $name » ?';
+  }
 }

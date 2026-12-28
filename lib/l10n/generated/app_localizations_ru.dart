@@ -9852,4 +9852,30 @@ class L10nRu extends L10n {
   @override
   String get sevenz_size_warning =>
       'Создание архивов 7z буферизует сжатые данные в памяти и требует много ОЗУ; оптимизировано для файлов до 600 МБ. Для больших файлов используйте ZIP или TAR.';
+
+  @override
+  String get ui_queue_local => 'Локальная музыка';
+
+  @override
+  String get ui_queue_online => 'Онлайн-прослушивание';
+
+  @override
+  String get ui_queue_new => 'Новый список';
+
+  @override
+  String get ui_queue_delete => 'Удалить список';
+
+  @override
+  String get ui_queue_rename => 'Переименовать список';
+
+  @override
+  String get ui_queue_empty => 'Список пуст';
+
+  @override
+  String get ui_queue_name_hint => 'Название списка';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Удалить список «$name»?';
+  }
 }

@@ -9441,4 +9441,30 @@ class L10nJa extends L10n {
   @override
   String get sevenz_size_warning =>
       '7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。';
+
+  @override
+  String get ui_queue_local => 'ローカル音楽';
+
+  @override
+  String get ui_queue_online => 'オンライン試聴';
+
+  @override
+  String get ui_queue_new => '新しいキュー';
+
+  @override
+  String get ui_queue_delete => 'キューを削除';
+
+  @override
+  String get ui_queue_rename => 'キュー名を変更';
+
+  @override
+  String get ui_queue_empty => 'キューは空です';
+
+  @override
+  String get ui_queue_name_hint => 'キュー名を入力';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '「$name」キューを削除しますか？';
+  }
 }

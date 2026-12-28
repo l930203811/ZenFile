@@ -9237,6 +9237,32 @@ class L10nZh extends L10n {
   @override
   String get sevenz_size_warning =>
       '7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。';
+
+  @override
+  String get ui_queue_local => '本地音乐';
+
+  @override
+  String get ui_queue_online => '在线试听';
+
+  @override
+  String get ui_queue_new => '新建队列';
+
+  @override
+  String get ui_queue_delete => '删除队列';
+
+  @override
+  String get ui_queue_rename => '重命名队列';
+
+  @override
+  String get ui_queue_empty => '队列为空';
+
+  @override
+  String get ui_queue_name_hint => '输入队列名称';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '确定删除队列「$name」吗？';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18443,4 +18469,30 @@ class L10nZhTw extends L10nZh {
   @override
   String get sevenz_size_warning =>
       '7Z 格式壓縮時需要將壓縮資料暫存在記憶體中，記憶體佔用較高，僅針對 600MB 以下的檔案做了最佳化。更大的檔案請改用 ZIP 或 TAR 格式。';
+
+  @override
+  String get ui_queue_local => '本地音樂';
+
+  @override
+  String get ui_queue_online => '線上試聽';
+
+  @override
+  String get ui_queue_new => '新建佇列';
+
+  @override
+  String get ui_queue_delete => '刪除佇列';
+
+  @override
+  String get ui_queue_rename => '重新命名佇列';
+
+  @override
+  String get ui_queue_empty => '佇列為空';
+
+  @override
+  String get ui_queue_name_hint => '輸入佇列名稱';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '確定刪除佇列「$name」嗎？';
+  }
 }

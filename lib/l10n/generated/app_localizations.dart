@@ -17292,6 +17292,54 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。'**
   String get sevenz_size_warning;
+
+  /// No description provided for @ui_queue_local.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地音乐'**
+  String get ui_queue_local;
+
+  /// No description provided for @ui_queue_online.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线试听'**
+  String get ui_queue_online;
+
+  /// No description provided for @ui_queue_new.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建队列'**
+  String get ui_queue_new;
+
+  /// No description provided for @ui_queue_delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除队列'**
+  String get ui_queue_delete;
+
+  /// No description provided for @ui_queue_rename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名队列'**
+  String get ui_queue_rename;
+
+  /// No description provided for @ui_queue_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'队列为空'**
+  String get ui_queue_empty;
+
+  /// No description provided for @ui_queue_name_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入队列名称'**
+  String get ui_queue_name_hint;
+
+  /// No description provided for @ui_queue_delete_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除队列「{name}」吗？'**
+  String ui_queue_delete_confirm(Object name);
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

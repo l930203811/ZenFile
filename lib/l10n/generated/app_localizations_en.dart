@@ -9754,4 +9754,30 @@ class L10nEn extends L10n {
   @override
   String get sevenz_size_warning =>
       'Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files.';
+
+  @override
+  String get ui_queue_local => 'Local music';
+
+  @override
+  String get ui_queue_online => 'Online preview';
+
+  @override
+  String get ui_queue_new => 'New queue';
+
+  @override
+  String get ui_queue_delete => 'Delete queue';
+
+  @override
+  String get ui_queue_rename => 'Rename queue';
+
+  @override
+  String get ui_queue_empty => 'Queue is empty';
+
+  @override
+  String get ui_queue_name_hint => 'Enter queue name';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Delete queue \"$name\"?';
+  }
 }

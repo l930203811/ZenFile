@@ -9725,4 +9725,30 @@ class L10nAr extends L10n {
   @override
   String get sevenz_size_warning =>
       'يتطلب إنشاء أرشيفات 7z تخزين البيانات المضغوطة في الذاكرة واستهلاكًا عاليًا للرام، وهو محسّن للملفات الأقل من 600 ميجابايت. استخدم ZIP أو TAR للملفات الأكبر.';
+
+  @override
+  String get ui_queue_local => 'موسيقى محلية';
+
+  @override
+  String get ui_queue_online => 'معاينة عبر الإنترنت';
+
+  @override
+  String get ui_queue_new => 'قائمة جديدة';
+
+  @override
+  String get ui_queue_delete => 'حذف القائمة';
+
+  @override
+  String get ui_queue_rename => 'إعادة تسمية القائمة';
+
+  @override
+  String get ui_queue_empty => 'القائمة فارغة';
+
+  @override
+  String get ui_queue_name_hint => 'اسم القائمة';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'حذف القائمة «$name»؟';
+  }
 }

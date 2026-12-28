@@ -367,8 +367,11 @@ class _LyricSearchSheetState extends State<LyricSearchSheet> {
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         itemCount: _results.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(color: Colors.white12, height: 1),
+                        separatorBuilder: (_, __) => Divider(
+                            color: isDark
+                                ? Colors.white12
+                                : cs.outlineVariant.withValues(alpha: 0.55),
+                            height: 1),
                         itemBuilder: (_, i) {
                           final song = _results[i];
                           final subParts = <String>[
@@ -412,8 +415,10 @@ class _LyricSearchSheetState extends State<LyricSearchSheet> {
                             subtitle: subParts.isNotEmpty
                                 ? Text(
                                     subParts.join(' · '),
-                                    style: const TextStyle(
-                                      color: Colors.white54,
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.white70
+                                          : cs.onSurface.withValues(alpha: 0.6),
                                       fontSize: 12,
                                     ),
                                     maxLines: 1,
@@ -427,9 +432,11 @@ class _LyricSearchSheetState extends State<LyricSearchSheet> {
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.chevron_right,
-                                    color: Colors.white38,
+                                    color: isDark
+                                        ? Colors.white38
+                                        : cs.onSurface.withValues(alpha: 0.35),
                                   ),
                             onTap: _searching ? null : () => _pickSong(song),
                           );
@@ -452,7 +459,13 @@ class LyricTypeTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = enhanced ? Colors.deepPurpleAccent : Colors.white38;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final color = enhanced
+        ? (isDark ? Colors.deepPurpleAccent.shade200 : Colors.deepPurpleAccent)
+        : (isDark
+            ? Colors.white54
+            : theme.colorScheme.onSurface.withValues(alpha: 0.5));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
@@ -480,16 +493,25 @@ class LyricSourceTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white24, width: 1),
+        border: Border.all(
+          color: isDark
+              ? Colors.white24
+              : theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
+          width: 1,
+        ),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: Colors.white54,
+        style: TextStyle(
+          color: isDark
+              ? Colors.white70
+              : theme.colorScheme.onSurface.withValues(alpha: 0.65),
           fontSize: 10,
           fontWeight: FontWeight.w600,
           height: 1.2,

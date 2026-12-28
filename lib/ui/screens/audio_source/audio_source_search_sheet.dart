@@ -6,6 +6,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../services/audio_source/audio_source_engine.dart';
 import '../../../services/audio_source/audio_source_plugin.dart';
 import '../../../services/audio_source/audio_source_repository.dart';
+import '../../../services/audio_play_queue_service.dart';
 import '../../../services/audio_source/builtin_search_service.dart';
 import '../../../services/audio_source/online_audio_downloader.dart';
 import '../../../services/preferences_service.dart';
@@ -281,6 +282,16 @@ class _AudioSourceSearchSheetState extends State<AudioSourceSearchSheet> {
             title: track.title,
             artist: track.artist,
             isRemote: true,
+            // 在线试听独立入「在线试听」队列，不与本地播放队列冲突。
+            initialQueueItem: PlayQueueItem(
+              path: url,
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              online: true,
+              sourceName: track.sourceName.isNotEmpty ? track.sourceName : null,
+              qualityTag: track.qualityTag.isNotEmpty ? track.qualityTag : null,
+            ),
           ),
         ),
       ));

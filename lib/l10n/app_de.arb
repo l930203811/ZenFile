@@ -9245,5 +9245,13 @@
   "audioSourceDownloadDirReset": "Standard wiederherstellen",
   "audioSourceSearchEmpty": "Noch kein Audioquellen-Plugin hinzugefügt. Bitte zuerst auf der Plugin-Seite hinzufügen.",
   "audioSourceGoAdd": "Quelle hinzufügen",
-  "sevenz_size_warning": "7Z-Archive puffern komprimierte Daten im Speicher und benötigen viel RAM; optimiert für Dateien unter 600 MB. Für größere Dateien ZIP oder TAR verwenden."
+  "sevenz_size_warning": "7Z-Archive puffern komprimierte Daten im Speicher und benötigen viel RAM; optimiert für Dateien unter 600 MB. Für größere Dateien ZIP oder TAR verwenden.",
+  "ui_queue_local": "Lokale Musik",
+  "ui_queue_online": "Online-Vorschau",
+  "ui_queue_new": "Neue Warteschlange",
+  "ui_queue_delete": "Warteschlange löschen",
+  "ui_queue_rename": "Warteschlange umbenennen",
+  "ui_queue_empty": "Warteschlange leer",
+  "ui_queue_name_hint": "Name der Warteschlange",
+  "ui_queue_delete_confirm": "Warteschlange \"{name}\" löschen?"
 }

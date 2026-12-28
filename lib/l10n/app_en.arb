@@ -9310,5 +9310,13 @@
   "audioSourceDownloadDirReset": "Reset to default",
   "audioSourceSearchEmpty": "No audio source plugin added yet. Add sources on the plugin page first.",
   "audioSourceGoAdd": "Add a source",
-  "sevenz_size_warning": "Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files."
+  "sevenz_size_warning": "Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files.",
+  "ui_queue_local": "Local music",
+  "ui_queue_online": "Online preview",
+  "ui_queue_new": "New queue",
+  "ui_queue_delete": "Delete queue",
+  "ui_queue_rename": "Rename queue",
+  "ui_queue_empty": "Queue is empty",
+  "ui_queue_name_hint": "Enter queue name",
+  "ui_queue_delete_confirm": "Delete queue \"{name}\"?"
 }

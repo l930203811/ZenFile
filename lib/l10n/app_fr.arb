@@ -9249,5 +9249,13 @@
   "audioSourceDownloadDirReset": "Rétablir la valeur par défaut",
   "audioSourceSearchEmpty": "Aucun plugin de source audio ajouté. Ajoutez d'abord des sources sur la page du plugin.",
   "audioSourceGoAdd": "Ajouter une source",
-  "sevenz_size_warning": "La création d'archives 7z met en mémoire les données compressées et consomme beaucoup de RAM ; optimisé pour les fichiers de moins de 600 Mo. Utilisez ZIP ou TAR pour les fichiers plus volumineux."
+  "sevenz_size_warning": "La création d'archives 7z met en mémoire les données compressées et consomme beaucoup de RAM ; optimisé pour les fichiers de moins de 600 Mo. Utilisez ZIP ou TAR pour les fichiers plus volumineux.",
+  "ui_queue_local": "Musique locale",
+  "ui_queue_online": "Aperçu en ligne",
+  "ui_queue_new": "Nouvelle file",
+  "ui_queue_delete": "Supprimer la file",
+  "ui_queue_rename": "Renommer la file",
+  "ui_queue_empty": "File vide",
+  "ui_queue_name_hint": "Nom de la file",
+  "ui_queue_delete_confirm": "Supprimer la file « {name} » ?"
 }

@@ -15,6 +15,9 @@ import 'package:path/path.dart' as p;
 import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../core/utils.dart';
 import '../../../services/audio_background_handler.dart';
+import '../../../services/audio_play_queue_service.dart';
+import '../../../services/audio_source/audio_source_plugin.dart';
+import '../../../services/audio_source/online_audio_downloader.dart';
 import '../../../services/background_play_permission.dart';
 import '../../../services/desktop_lyric_service.dart';
 import '../../../services/desktop_lyric_controller.dart';
@@ -64,6 +67,9 @@ class AudioPlayerScreen extends StatefulWidget {
   /// 分类页「继续播放」卡片用它打开**暂停**的播放页（停在记忆进度，不自动出声）。
   final bool startPaused;
 
+  /// 在线试听入队项：自动加入「在线试听」队列，与本地音乐队列互不覆盖。
+  final PlayQueueItem? initialQueueItem;
+
   const AudioPlayerScreen({
     super.key,
     required this.audioPath,
@@ -74,10 +80,20 @@ class AudioPlayerScreen extends StatefulWidget {
     this.isRemote = false,
     this.existingPlayer,
     this.startPaused = false,
+    this.initialQueueItem,
   });
 
   @override
   State<AudioPlayerScreen> createState() => _AudioPlayerScreenState();
+}
+
+/// 队列面板的 UI 快照（队列列表 + 当前播放队列 + 当前曲目路径）。
+class _QueueUiState {
+  final List<PlayQueue> queues;
+  final String activeQueueId;
+  final String currentPath;
+
+  const _QueueUiState(this.queues, this.activeQueueId, this.currentPath);
 }
 
 class _AudioPlayerScreenState extends State<AudioPlayerScreen>
@@ -97,7 +113,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   int? _sleepTimerMinutes;
   DateTime? _sleepTimerEndTime;
 
-  late int _currentIndex;
+  int _currentIndex = 0;
+
+  /// 多队列持久化：按文件夹的本地队列 / 在线试听 / 自定义队列。
+  String _activeQueueId = '';
+  bool _downloadingOnlineItem = false;
+  final ValueNotifier<_QueueUiState> _queueUi = ValueNotifier(
+    const _QueueUiState([], '', ''),
+  );
 
   /// 本页实际使用的播放队列。
   ///
@@ -106,7 +129,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 那个队列（从通知栏进来只给得到「当前这一首」；类别页「继续播放」给的却是
   /// 「全盘音频列表」），不校正就会出现「下一首跳到播放列表之外」+
   /// 「最大化后发现播放列表变了」（用户反馈 issue #34）。
-  late List<SongModel> _songs;
+  List<SongModel> _songs = const [];
   List<SongModel> get _allSongs => _songs;
   SongModel? get _currentSong =>
       _allSongs.isEmpty ? null : _allSongs[_currentIndex];
@@ -313,11 +336,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // 与视频播放器 / 图片查看器的 childImmersive 语义一致。
     ShellNavigator.setChildImmersive(true);
     WidgetsBinding.instance.addObserver(this);
-    final q = _sameSourceQueue(
-      widget.allSongs ?? const <SongModel>[],
-      widget.initialIndex,
-      widget.isRemote || _isRemoteLike(widget.audioPath),
-    );
+    final q = _initPlayQueues();
     _songs = q.songs;
     _currentIndex = q.index;
     _isBackgroundMode = PreferencesService.getAudioBackgroundPlay();
@@ -396,16 +415,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // 后台播放中从通知栏返回：复用 handler 的 player，避免新建导致 UI 与播放状态脱节
       player = getAudioHandler().currentPlayer!;
       if (switchToRequested) {
-        // 用户点的是另一首：队列以调用方传入的为准（未传则单曲页），
-        // 让 _currentSong/_currentPath 指向新歌 —— 不能沿用后台旧队列，
-        // 否则 _openTrack 解析到的仍是旧歌。
-        final q = _sameSourceQueue(
-          widget.allSongs ?? const <SongModel>[],
-          widget.initialIndex,
-          widget.isRemote || _isRemoteLike(widget.audioPath),
-        );
-        _songs = q.songs;
-        _currentIndex = q.index;
+        // 用户点的是另一首：优先保留 _initPlayQueues() 已定好的持久化队列
+        //（在线试听入队 / 保留用户编辑过的本地队列），仅当它未指向本次点击曲目时
+        // 才回退到调用方传入的列表，避免把队列覆盖丢掉。
+        final initializedMatches = _allSongs.isNotEmpty &&
+            _allSongs[_safeIndex(_currentIndex, _allSongs.length)].data ==
+                requestedPath;
+        if (!initializedMatches) {
+          final q = _sameSourceQueue(
+            widget.allSongs ?? const <SongModel>[],
+            widget.initialIndex,
+            widget.isRemote || _isRemoteLike(widget.audioPath),
+          );
+          _songs = q.songs;
+          _currentIndex = q.index;
+        }
       } else {
         // ⚠️ 从通知栏进来时调用方**不传 allSongs**，必须用 handler 的快照补齐队列，
         // 否则播放列表是空的，切歌/下一首全乱（issue #34）。同样要早于随机序生成。
@@ -574,6 +598,349 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final same = _sameSourceQueue(q, idx, _isRemoteLike(curId));
     _songs = same.songs;
     _currentIndex = same.index;
+    // 后台会话队列归属哪个持久化队列，就同步到哪个队列，
+    // 避免把本地队列写进「在线试听」或反之。
+    final svc = AudioPlayQueueService.instance;
+    final active = svc.queueOf(_activeQueueId);
+    final belongsToActive =
+        active != null && active.items.any((e) => e.path == curId);
+    if (!belongsToActive) {
+      final wantOnline = PlayQueueItem.isOnlinePath(curId);
+      final match = svc.queues.firstWhere(
+        (item) => item.items.any((e) => e.path == curId),
+        orElse: () {
+          final folder = AudioPlayQueueService.folderOf(curId);
+          final fallbackId = wantOnline || folder.isEmpty
+              ? AudioPlayQueueService.kOnlineId
+              : AudioPlayQueueService.folderQueueId(folder);
+          if (svc.queueOf(fallbackId) == null && folder.isNotEmpty) {
+            svc.ensureFolderQueue(folder);
+          }
+          return svc.queueOf(fallbackId) ?? svc.queues.first;
+        },
+      );
+      _activeQueueId = match.id;
+    }
+    unawaited(_persistActiveQueue());
+  }
+
+  /// 初始化多队列并决定本页的当前队列与当前下标。
+  ///
+  /// 本地曲目按所在文件夹拆分为独立队列（队列标题显示文件夹名），在线试听进入
+  /// 「在线试听」队列，二者互不覆盖。若对应文件夹队列已持久化且包含本次点击曲目，
+  /// 则保留用户编辑后的队列（含删除/排序）。
+  ({List<SongModel> songs, int index}) _initPlayQueues() {
+    final svc = AudioPlayQueueService.instance;
+    svc.load();
+
+    final onlineEntry = widget.initialQueueItem ??
+        (widget.isRemote && PlayQueueItem.isOnlinePath(widget.audioPath)
+            ? PlayQueueItem(
+                path: widget.audioPath,
+                title: widget.title,
+                artist: widget.artist,
+                online: true,
+              )
+            : null);
+    if (onlineEntry != null) {
+      return _activateOnlineEntry(svc, onlineEntry);
+    }
+
+    final incoming = widget.allSongs ?? const <SongModel>[];
+    final currentPath = widget.audioPath.isNotEmpty
+        ? widget.audioPath
+        : (incoming.isNotEmpty
+            ? incoming[_safeIndex(widget.initialIndex, incoming.length)].data
+            : '');
+    final folder = AudioPlayQueueService.folderOf(currentPath);
+    if (folder.isEmpty) {
+      // 远程 / 流式路径：归入「在线试听」队列，避免混入本地文件夹队列。
+      return _activateOnlineEntry(
+        svc,
+        PlayQueueItem(
+          path: currentPath,
+          title: widget.title,
+          artist: widget.artist,
+          online: true,
+        ),
+      );
+    }
+
+    _activeQueueId = AudioPlayQueueService.folderQueueId(folder);
+    final folderQueue = svc.ensureFolderQueue(folder);
+    List<PlayQueueItem> items;
+    int index;
+    if (folderQueue.items.isNotEmpty &&
+        folderQueue.items.any((e) => e.path == currentPath)) {
+      // 已存在且包含当前曲目：保留用户编辑后的队列（含删除/排序）
+      items = folderQueue.items;
+      index = items.indexWhere((e) => e.path == currentPath);
+    } else {
+      // 只取同文件夹的曲目入队，避免调用方的跨目录列表混入其它文件夹队列
+      final sameFolder = incoming
+          .where((s) => AudioPlayQueueService.folderOf(s.data) == folder)
+          .toList();
+      if (sameFolder.isEmpty) {
+        final start = incoming.isNotEmpty
+            ? incoming[_safeIndex(widget.initialIndex, incoming.length)]
+            : null;
+        items = [
+          PlayQueueItem.fromSongModel(
+            start ??
+                SongModel({
+                  '_id': 0,
+                  '_data': currentPath,
+                  'title': widget.title,
+                  'artist': widget.artist,
+                }),
+          ),
+        ];
+      } else {
+        items = sameFolder.map((s) => PlayQueueItem.fromSongModel(s)).toList();
+      }
+      index = items.indexWhere((e) => e.path == currentPath);
+      if (index < 0) index = 0;
+      unawaited(svc.replaceQueueItems(_activeQueueId, items));
+    }
+    final songs = items.map((e) => e.toSongModel()).toList();
+    final same = _sameSourceQueue(songs, index, false);
+    final playingPath = songs.isNotEmpty
+        ? songs[_safeIndex(same.index, songs.length)].data
+        : null;
+    unawaited(svc.setActiveQueue(_activeQueueId));
+    unawaited(svc.setCurrentPath(playingPath));
+    _refreshQueueUi(playingPath);
+    return same;
+  }
+
+  ({List<SongModel> songs, int index}) _activateOnlineEntry(
+    AudioPlayQueueService svc,
+    PlayQueueItem entry,
+  ) {
+    _activeQueueId = AudioPlayQueueService.kOnlineId;
+    final idx = svc.enqueueOnlineItem(entry);
+    final q = svc.queueOf(_activeQueueId);
+    final songs = (q?.items ?? [entry]).map((e) => e.toSongModel()).toList();
+    final same = _sameSourceQueue(songs, idx, true);
+    final currentPath = songs.isNotEmpty
+        ? songs[_safeIndex(same.index, songs.length)].data
+        : null;
+    unawaited(svc.setActiveQueue(_activeQueueId));
+    unawaited(svc.setCurrentPath(currentPath));
+    _refreshQueueUi(currentPath);
+    return same;
+  }
+
+  /// 刷新队列面板快照。传入 [currentPath] 时避免依赖本页 `_songs`（initState 期间尚未赋值）。
+  void _refreshQueueUi([String? currentPath]) {
+    if (!mounted) return;
+    _queueUi.value = _QueueUiState(
+      AudioPlayQueueService.instance.queues,
+      _activeQueueId,
+      currentPath ?? _currentPath,
+    );
+  }
+
+  /// 将当前播放队列内容与当前曲目写盘持久化。
+  Future<void> _persistActiveQueue() async {
+    final svc = AudioPlayQueueService.instance;
+    final items = _allSongs
+        .map((s) => PlayQueueItem.fromSongModel(
+              s,
+              online: PlayQueueItem.isOnlinePath(s.data) ||
+                  _activeQueueId == AudioPlayQueueService.kOnlineId,
+            ))
+        .toList();
+    await svc.replaceQueueItems(_activeQueueId, items);
+    await svc.setActiveQueue(_activeQueueId);
+    await svc.setCurrentPath(_allSongs.isNotEmpty
+        ? _allSongs[_safeIndex(_currentIndex, _allSongs.length)].data
+        : null);
+    _refreshQueueUi();
+  }
+
+  /// 删除当前播放队列后切换到另一个队列继续播放（队列面板的左右滑不调用本方法）。
+  Future<void> _switchPlayQueue(String id) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(id);
+    if (q == null || q.items.isEmpty || id == _activeQueueId) return;
+    _activeQueueId = id;
+    final songs = q.items.map((e) => e.toSongModel()).toList();
+    final savedPath = svc.currentPath;
+    var idx = savedPath != null ? songs.indexWhere((s) => s.data == savedPath) : -1;
+    if (idx < 0) idx = 0;
+    setState(() {
+      _songs = songs;
+      _currentIndex = idx;
+      position = Duration.zero;
+      duration = Duration.zero;
+    });
+    _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+    _shufflePos = 0;
+    await _persistActiveQueue();
+    _openTrack();
+    if (_isBackgroundMode) _startBackgroundMode();
+  }
+
+  Future<void> _handleSelectSong(String queueId, int index) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return;
+    if (queueId != _activeQueueId) {
+      _activeQueueId = queueId;
+      _songs = q.items.map((e) => e.toSongModel()).toList();
+      _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+      await svc.setActiveQueue(queueId);
+    }
+    _currentIndex = index;
+    setState(() {
+      position = Duration.zero;
+      duration = Duration.zero;
+    });
+    await _persistActiveQueue();
+    _openTrack();
+    if (_isBackgroundMode) _startBackgroundMode();
+  }
+
+  Future<void> _handleRemoveSong(String queueId, int index) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return;
+    final removedCurrent = queueId == _activeQueueId && index == _currentIndex;
+    final items = [...q.items]..removeAt(index);
+    await svc.replaceQueueItems(queueId, items);
+    if (queueId != _activeQueueId) {
+      _refreshQueueUi();
+      return;
+    }
+    final songs = items.map((e) => e.toSongModel()).toList();
+    var newIndex = _currentIndex;
+    if (songs.isEmpty) {
+      newIndex = 0;
+    } else if (index < _currentIndex) {
+      newIndex = _currentIndex - 1;
+    } else if (index == _currentIndex) {
+      newIndex = index >= songs.length ? songs.length - 1 : index;
+    }
+    setState(() {
+      _songs = songs;
+      _currentIndex = newIndex;
+      if (removedCurrent) {
+        position = Duration.zero;
+        duration = Duration.zero;
+      }
+    });
+    _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+    await _persistActiveQueue();
+    if (songs.isEmpty) {
+      // 当前播放队列被清空：立即停止播放并清除后台通知
+      _stopPlaybackForEmptyQueue();
+      return;
+    }
+    if (removedCurrent && _allSongs.isNotEmpty) {
+      _openTrack();
+      if (_isBackgroundMode) _startBackgroundMode();
+    } else if (_isBackgroundMode) {
+      _startBackgroundMode();
+    }
+  }
+
+  /// 当前播放队列被清空时立即停止播放（保留前台 player 实例，仅清后台通知）。
+  void _stopPlaybackForEmptyQueue() {
+    unawaited(player.stop());
+    if (_isBackgroundMode) {
+      getAudioHandler().stopNotification();
+    }
+  }
+
+  Future<void> _handleCreateQueue(String name) async {
+    await AudioPlayQueueService.instance.createQueue(name);
+    _refreshQueueUi();
+  }
+
+  Future<void> _handleRenameQueue(String id, String name) async {
+    await AudioPlayQueueService.instance.renameQueue(id, name);
+    _refreshQueueUi();
+  }
+
+  Future<void> _handleDeleteQueue(String id) async {
+    final svc = AudioPlayQueueService.instance;
+    await svc.deleteQueue(id);
+    if (id == _activeQueueId) {
+      final visible = svc.queues;
+      final next = visible.isNotEmpty
+          ? visible.firstWhere(
+              (q) => q.items.isNotEmpty,
+              orElse: () => visible.first,
+            )
+          : const PlayQueue(id: AudioPlayQueueService.kOnlineId, builtIn: true);
+      if (next.items.isNotEmpty) {
+        await _switchPlayQueue(next.id);
+      } else {
+        _activeQueueId = next.id;
+        setState(() {
+          _songs = [];
+          _currentIndex = 0;
+        });
+        await _persistActiveQueue();
+        _stopPlaybackForEmptyQueue();
+      }
+    }
+    _refreshQueueUi();
+  }
+
+  /// 在线试听队列曲目下载：按当前播放地址流式写盘到「下载保存位置」。
+  ///
+  /// mpv 在线试听只使用内存缓冲（cache-secs=10），不在应用私有目录落盘音频文件，
+  /// 因此保存时重新请求同一 URL 写入下载目录，而非从私有目录移动。
+  Future<bool> _handleDownloadOnlineSong(String queueId, int index) async {
+    if (_downloadingOnlineItem) return false;
+    final q = AudioPlayQueueService.instance.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return false;
+    final item = q.items[index];
+    if (!item.online) return false;
+    final l10n = L10n.of(context);
+    final dir = PreferencesService.getAudioSourceDownloadDir();
+    final track = OnlineAudioTrack(
+      id: item.path,
+      title: item.title,
+      artist: item.artist,
+      album: item.album,
+      sourceKey: '',
+      sourceName: item.sourceName ?? '',
+      qualityTag: item.qualityTag ?? '',
+    );
+    _downloadingOnlineItem = true;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.audioSourceDownloading),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+    try {
+      final file = await OnlineAudioDownloader.instance.download(
+        item.path,
+        dir,
+        track: track,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${l10n.audioSourceDownloadDone}: ${file.path}')),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+      return false;
+    } finally {
+      _downloadingOnlineItem = false;
+    }
   }
 
   void _initListeners() {
@@ -992,6 +1359,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // 与 _playNext/_playPrevious 对齐：后台会话下必须同步通知栏与 handler 的队列下标，
     // 否则从队列面板点歌后，通知栏显示的还是上一首，后台切歌也从旧位置算起。
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _playNext() {
@@ -1008,6 +1376,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _playPrevious() {
@@ -1025,6 +1394,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   @override
@@ -1048,6 +1418,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     _cacheCheckTimer?.cancel();
     _sleepTimer?.cancel();
     _immersiveChromeTimer?.cancel();
+    _queueUi.dispose();
     _fadeController.dispose();
     // 清理桌面歌词悬浮窗
     _desktopLyricClickSub?.cancel();
@@ -1161,30 +1532,27 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   void _showQueueSheet(Color accentColor) {
+    _refreshQueueUi();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      // 内层 DraggableScrollableSheet 已负责拖拽；外层模态拖拽会和队列列表
-      // 滚动抢手势，下拉到顶时可能直接关闭面板。
+      // 队列内部 PageView + ListView 已有横向/纵向手势，关闭外层模态拖拽避免抢手势。
       enableDrag: false,
-      // 点击队列面板外的遮罩区域可关闭（报告者反馈点空白处无响应）。
       isDismissible: true,
       backgroundColor: Colors.transparent,
-      // ⚠️ DraggableScrollableSheet 默认 expand:true 会占满整个 modal（含上方遮罩区），
-      // 点击面板外「空白」其实点在了 sheet 的透明区上，barrier 永远收不到点击。
-      // expand:false 让 sheet 仅占 initialChildSize~maxChildSize 高度（贴底），
-      // 上方露出的才是真正的 barrier，点击即可关闭队列面板。
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.65,
-        maxChildSize: 0.9,
-        minChildSize: 0.4,
-        builder: (_, controller) => AudioQueueSheet(
-          songs: _allSongs,
-          currentIndex: _currentIndex,
-          onSelectSong: _selectTrack,
+      builder: (context) => ValueListenableBuilder<_QueueUiState>(
+        valueListenable: _queueUi,
+        builder: (_, ui, __) => AudioQueueSheet(
+          queues: ui.queues,
+          activeQueueId: ui.activeQueueId,
+          currentPath: ui.currentPath,
           accentColor: accentColor,
-          scrollController: controller,
+          onSelectSong: _handleSelectSong,
+          onRemoveSong: _handleRemoveSong,
+          onCreateQueue: _handleCreateQueue,
+          onDeleteQueue: _handleDeleteQueue,
+          onRenameQueue: _handleRenameQueue,
+          onDownloadSong: _handleDownloadOnlineSong,
         ),
       ),
     );
@@ -2960,68 +3328,118 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  /// 显示自定义分钟数输入对话框。
+  /// 显示自定义分钟数输入底部面板。
   Future<void> _showCustomSleepTimerInput() async {
     final controller = TextEditingController();
-    final minutes = await showDialog<int>(
+    final minutes = await showModalBottomSheet<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(Broken.timer, color: Colors.deepPurpleAccent),
-            const SizedBox(width: 10),
-            Text(
-              L10n.of(context).msg47cab5ae,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-          ],
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: L10n.of(context).ui_enter_minutes,
-            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.05),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              L10n.of(context).ui_cancel,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = int.tryParse(controller.text.trim());
-              if (value != null && value > 0) {
-                Navigator.pop(context, value);
-              }
-            },
-            child: Text(
-              L10n.of(context).ui_confirm,
-              style: const TextStyle(
-                color: Colors.deepPurpleAccent,
-                fontWeight: FontWeight.bold,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+                child: Row(
+                  children: [
+                    Icon(Broken.timer, color: Colors.deepPurpleAccent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        L10n.of(ctx).msg47cab5ae,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (text) {
+                    final value = int.tryParse(text.trim());
+                    if (value != null && value > 0) {
+                      Navigator.pop(ctx, value);
+                    }
+                  },
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: L10n.of(ctx).ui_enter_minutes,
+                    hintStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.05),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(
+                          L10n.of(ctx).ui_cancel,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () {
+                          final value = int.tryParse(controller.text.trim());
+                          if (value != null && value > 0) {
+                            Navigator.pop(ctx, value);
+                          }
+                        },
+                        child: Text(
+                          L10n.of(ctx).ui_confirm,
+                          style: const TextStyle(
+                            color: Colors.deepPurpleAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
     controller.dispose();
@@ -3046,31 +3464,52 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  void _showSleepTimerDialog() {
+  void _showSleepTimerSheet() {
     final l10n = L10n.of(context);
     final isTimerActive = _sleepTimer != null && _sleepTimer!.isActive;
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(Broken.timer, color: Colors.deepPurpleAccent),
-            const SizedBox(width: 10),
-            Text(
-              l10n.msg47cab5ae,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ],
-        ),
-        content: Column(
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+              child: Row(
+                children: [
+                  Icon(Broken.timer, color: Colors.deepPurpleAccent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.msg47cab5ae,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+            ),
             ...[15, 30, 45, 60].map(
               (mins) => ListTile(
                 title: Text(
@@ -3087,7 +3526,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   color: Colors.white54,
                 ),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   _setSleepTimer(mins);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -3108,9 +3547,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 },
               ),
             ),
-            const Divider(color: Colors.white24, height: 1),
             ListTile(
-              leading: const Icon(Icons.edit_outlined, color: Colors.white70),
               title: Text(
                 l10n.msgf1d4ff50,
                 style: const TextStyle(
@@ -3123,7 +3560,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 color: Colors.white54,
               ),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(ctx);
                 _showCustomSleepTimerInput();
               },
             ),
@@ -3141,10 +3578,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   ),
                 ),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   _cancelSleepTimer();
                 },
               ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -3683,6 +4121,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _handleBackgroundToggle(BuildContext ctx, [VoidCallback? onSheetState]) {
@@ -4008,7 +4447,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         : null,
                     onTap: () {
                       Navigator.pop(ctx);
-                      _showSleepTimerDialog();
+                      _showSleepTimerSheet();
                     },
                   ),
                   ListTile(
@@ -4441,7 +4880,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                     : null,
                                 onNext: _allSongs.length > 1 ? _playNext : null,
                                 onShowLyrics: _showLyricModeMenu,
-                                onShowSleepTimer: _showSleepTimerDialog,
+                                onShowSleepTimer: _showSleepTimerSheet,
                                 onShowEqualizer: _showEqualizerSheet,
                                 onShowQueue: () => _showQueueSheet(accent),
                                 onShowOnlineSearch: _showOnlineSearchSheet,
@@ -4689,7 +5128,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               : null,
                                           onShowLyrics: _showLyricModeMenu,
                                           onShowSleepTimer:
-                                              _showSleepTimerDialog,
+                                              _showSleepTimerSheet,
                                           onShowEqualizer: _showEqualizerSheet,
                                           onShowQueue: () =>
                                               _showQueueSheet(accent),

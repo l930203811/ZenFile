@@ -9740,5 +9740,13 @@
   "audioSourceDownloadDirReset": "恢复默认",
   "audioSourceSearchEmpty": "尚未添加音源插件，请先到音源插件页面添加音源",
   "audioSourceGoAdd": "去添加音源",
-  "sevenz_size_warning": "7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。"
+  "sevenz_size_warning": "7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。",
+  "ui_queue_local": "本地音乐",
+  "ui_queue_online": "在线试听",
+  "ui_queue_new": "新建队列",
+  "ui_queue_delete": "删除队列",
+  "ui_queue_rename": "重命名队列",
+  "ui_queue_empty": "队列为空",
+  "ui_queue_name_hint": "输入队列名称",
+  "ui_queue_delete_confirm": "确定删除队列「{name}」吗？"
 }

@@ -2956,4 +2956,51 @@ class PreferencesService {
       await _prefs?.setString(_keyAudioSourceActiveSpecs, jsonEncode(value));
     }
   }
+
+  // --- 音频多队列持久化（本地 / 在线试听 / 自定义队列） ---
+  static const String _keyAudioPlayQueues = 'audio_play_queues';
+  static const String _keyAudioPlayQueueActiveId = 'audio_play_queue_active_id';
+  static const String _keyAudioPlayQueueCurrentPath =
+      'audio_play_queue_current_path';
+
+  static List<Map<String, dynamic>> getAudioPlayQueues() {
+    final str = _prefs?.getString(_keyAudioPlayQueues);
+    if (str == null || str.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(str) as List<dynamic>;
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveAudioPlayQueues(
+      List<Map<String, dynamic>> queues) async {
+    await _prefs?.setString(_keyAudioPlayQueues, jsonEncode(queues));
+  }
+
+  static String? getAudioPlayQueueActiveId() =>
+      _prefs?.getString(_keyAudioPlayQueueActiveId);
+
+  static Future<void> saveAudioPlayQueueActiveId(String? id) async {
+    if (id == null || id.isEmpty) {
+      await _prefs?.remove(_keyAudioPlayQueueActiveId);
+    } else {
+      await _prefs?.setString(_keyAudioPlayQueueActiveId, id);
+    }
+  }
+
+  static String? getAudioPlayQueueCurrentPath() =>
+      _prefs?.getString(_keyAudioPlayQueueCurrentPath);
+
+  static Future<void> saveAudioPlayQueueCurrentPath(String? path) async {
+    if (path == null || path.isEmpty) {
+      await _prefs?.remove(_keyAudioPlayQueueCurrentPath);
+    } else {
+      await _prefs?.setString(_keyAudioPlayQueueCurrentPath, path);
+    }
+  }
 }

@@ -9252,5 +9252,13 @@
   "audioSourceDownloadDirReset": "デフォルトに戻す",
   "audioSourceSearchEmpty": "音源プラグインが未追加です。先に音源プラグインページで追加してください",
   "audioSourceGoAdd": "音源を追加",
-  "sevenz_size_warning": "7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。"
+  "sevenz_size_warning": "7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。",
+  "ui_queue_local": "ローカル音楽",
+  "ui_queue_online": "オンライン試聴",
+  "ui_queue_new": "新しいキュー",
+  "ui_queue_delete": "キューを削除",
+  "ui_queue_rename": "キュー名を変更",
+  "ui_queue_empty": "キューは空です",
+  "ui_queue_name_hint": "キュー名を入力",
+  "ui_queue_delete_confirm": "「{name}」キューを削除しますか？"
 }

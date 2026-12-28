@@ -9862,4 +9862,30 @@ class L10nDe extends L10n {
   @override
   String get sevenz_size_warning =>
       '7Z-Archive puffern komprimierte Daten im Speicher und benötigen viel RAM; optimiert für Dateien unter 600 MB. Für größere Dateien ZIP oder TAR verwenden.';
+
+  @override
+  String get ui_queue_local => 'Lokale Musik';
+
+  @override
+  String get ui_queue_online => 'Online-Vorschau';
+
+  @override
+  String get ui_queue_new => 'Neue Warteschlange';
+
+  @override
+  String get ui_queue_delete => 'Warteschlange löschen';
+
+  @override
+  String get ui_queue_rename => 'Warteschlange umbenennen';
+
+  @override
+  String get ui_queue_empty => 'Warteschlange leer';
+
+  @override
+  String get ui_queue_name_hint => 'Name der Warteschlange';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Warteschlange \"$name\" löschen?';
+  }
 }

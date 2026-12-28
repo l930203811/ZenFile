@@ -9392,5 +9392,13 @@
   "audioSourceDownloadDirReset": "恢復預設",
   "audioSourceSearchEmpty": "尚未新增音源外掛，請先到音源外掛頁面新增音源",
   "audioSourceGoAdd": "去新增音源",
-  "sevenz_size_warning": "7Z 格式壓縮時需要將壓縮資料暫存在記憶體中，記憶體佔用較高，僅針對 600MB 以下的檔案做了最佳化。更大的檔案請改用 ZIP 或 TAR 格式。"
+  "sevenz_size_warning": "7Z 格式壓縮時需要將壓縮資料暫存在記憶體中，記憶體佔用較高，僅針對 600MB 以下的檔案做了最佳化。更大的檔案請改用 ZIP 或 TAR 格式。",
+  "ui_queue_local": "本地音樂",
+  "ui_queue_online": "線上試聽",
+  "ui_queue_new": "新建佇列",
+  "ui_queue_delete": "刪除佇列",
+  "ui_queue_rename": "重新命名佇列",
+  "ui_queue_empty": "佇列為空",
+  "ui_queue_name_hint": "輸入佇列名稱",
+  "ui_queue_delete_confirm": "確定刪除佇列「{name}」嗎？"
 }

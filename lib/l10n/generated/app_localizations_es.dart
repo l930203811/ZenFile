@@ -9889,4 +9889,30 @@ class L10nEs extends L10n {
   @override
   String get sevenz_size_warning =>
       'Crear archivos 7z almacena los datos comprimidos en memoria y consume mucha RAM; optimizado para archivos menores de 600 MB. Usa ZIP o TAR para archivos más grandes.';
+
+  @override
+  String get ui_queue_local => 'Música local';
+
+  @override
+  String get ui_queue_online => 'Vista previa en línea';
+
+  @override
+  String get ui_queue_new => 'Nueva cola';
+
+  @override
+  String get ui_queue_delete => 'Eliminar cola';
+
+  @override
+  String get ui_queue_rename => 'Renombrar cola';
+
+  @override
+  String get ui_queue_empty => 'Cola vacía';
+
+  @override
+  String get ui_queue_name_hint => 'Nombre de la cola';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '¿Eliminar la cola «$name»?';
+  }
 }
