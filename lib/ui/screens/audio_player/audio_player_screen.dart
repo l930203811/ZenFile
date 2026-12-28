@@ -3371,7 +3371,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           player,
           mode: _resolveAudioAoMode(),
           tag: tag,
-        ),
+        ).then((_) {
+          // 频谱可视化：复用后台 player 时 _initListeners() 里的 _syncAudioVisualizer
+          // 可能早于 AO 热应用执行。AO 应用完成后再同步一次，用 sessionIdOf 的会话号
+          // 补挂/确认 Visualizer（applyToRunningPlayer 已改为复用旧会话号，故此处读到
+          // 的必然是真正出声的会话；viz.start 幂等，已挂对则早退，零副作用）。
+          if (mounted && _spectrumEnabled && player.state.playing) {
+            _syncAudioVisualizer(true);
+          }
+        }).catchError((_) {}),
       );
     } catch (_) {
       // 忽略：档位应用失败不应影响播放

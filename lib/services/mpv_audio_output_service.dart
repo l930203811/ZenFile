@@ -335,7 +335,19 @@ class MpvAudioOutputService {
     if (platform is! NativePlayer) return;
 
     final before = await _tryGetProperty(player, 'current-ao');
-    final sessionId = mode.usesSessionId ? await _generateAudioSessionId() : null;
+    // ⚠️ 复用已有 player（existingPlayer / 后台 player）时**绝不能**重新申请会话号：
+    // 正在出声的 AudioTrack 绑定在旧会话上，重新申请只改 mpv 选项、不会让已存在的
+    // AudioTrack 迁到新会话，导致 _sessionIdOf[player] 与真正出声会话脱节 —— Visualizer
+    // 挂在记录的「新会话」上取不到 FFT，频谱消失，直到切歌重建 AudioTrack 才恢复
+    // （真机反馈：后台播放退出后，从文件/类别列表点击同一首进入不显示，切歌恢复）。
+    // 复用旧会话号保证音频链路与可视化始终指向同一会话；仅当该 player 从未固定过
+    // 会话号（如此前是 opensles 档位）才新申请。
+    final existingSid = _sessionIdOf[player];
+    final sessionId = mode.usesSessionId
+        ? ((existingSid != null && existingSid > 0)
+            ? existingSid
+            : await _generateAudioSessionId())
+        : null;
 
     await applyAudioOutputConfig(
       setProperty: platform.setProperty,
@@ -394,17 +406,13 @@ class MpvAudioOutputService {
       'sessionId=${sessionId ?? "-"}',
     );
 
-    // ① AO 候选链。
-    await setAndVerify(
-      setProperty: setProperty,
-      getProperty: getProperty,
-      key: 'ao',
-      value: mode.aoChain,
-      tag: tag,
-    );
-
-    // ② 固定音频会话：0 与 null 都表示「没有可用会话号」，跳过即可
-    //    （设 0 等于让系统另分配，与不设无异）。
+    // ① 固定音频会话 + 档位附加选项：**必须在写 `ao` 之前**。
+    //    mpv 的 `ao_audiotrack` 只在 AudioTrack 初始化时读取 `audiotrack-session-id`
+    //    与 `audiotrack-pcm-float` 等全局选项；而写 `ao` 会触发 AudioTrack 重建。
+    //    若先写 `ao` 再写这些选项，重建出的 AudioTrack 绑的是**旧会话/旧位深**，
+    //    新值只躺在选项里不生效 ⇒ `_sessionIdOf[player]` 与真正出声会话脱节，
+    //    Visualizer 挂错会话、频谱消失（切歌重建 AudioTrack 才恢复）。
+    //    0 与 null 都表示「没有可用会话号」，跳过即可（设 0 等于让系统另分配）。
     if (sessionId != null && sessionId != 0) {
       await setAndVerify(
         setProperty: setProperty,
@@ -414,8 +422,7 @@ class MpvAudioOutputService {
         tag: tag,
       );
     }
-
-    // ③ 档位附加选项（如 16-bit PCM）。同样必须回读校验，见 [setAndVerify]。
+    // 档位附加选项（如 16-bit PCM）。同样必须回读校验，见 [setAndVerify]。
     for (final option in mode.extraOptions) {
       await setAndVerify(
         setProperty: setProperty,
@@ -425,6 +432,16 @@ class MpvAudioOutputService {
         tag: tag,
       );
     }
+
+    // ② AO 候选链放最后：此时所有 audiotrack-* 选项已就位，重建的 AudioTrack
+    //    一次性读到最新会话号与位深。
+    await setAndVerify(
+      setProperty: setProperty,
+      getProperty: getProperty,
+      key: 'ao',
+      value: mode.aoChain,
+      tag: tag,
+    );
   }
 
   /// 写一个 mpv 选项，**并回读校验**——本项目排查 AO 问题时最重要的一条纪律。
