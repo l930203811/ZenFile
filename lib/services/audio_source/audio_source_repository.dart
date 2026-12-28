@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,10 +29,30 @@ class AudioSourceRepository {
   }
 
   List<AudioSourceScript> loadScripts() {
-    return PreferencesService.getAudioSourceScripts()
+    final scripts = PreferencesService.getAudioSourceScripts()
         .map(AudioSourceScript.fromJson)
         .toList()
       ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
+    // 沙箱引擎一次只加载一个脚本，列表勾选框为单选语义。
+    // 历史数据中可能多个脚本同时 enabled，收敛为仅保留当前激活的脚本。
+    final enabled = scripts.where((s) => s.enabled).toList();
+    if (enabled.length > 1) {
+      final active = getActiveSpecs();
+      final activeId = active.isEmpty
+          ? null
+          : active.first.split(activeSpecDelimiter).first;
+      final kept = enabled.any((s) => s.id == activeId)
+          ? activeId
+          : enabled.first.id;
+      for (var i = 0; i < scripts.length; i++) {
+        final s = scripts[i];
+        if (s.enabled && s.id != kept) {
+          scripts[i] = s.copyWith(enabled: false);
+        }
+      }
+      unawaited(_saveIndex(scripts));
+    }
+    return scripts;
   }
 
   Future<void> _saveIndex(List<AudioSourceScript> scripts) async {
@@ -94,7 +115,9 @@ class AudioSourceRepository {
     final safeName = '$id.js';
     await File('${dir.path}/$safeName').writeAsString(trimmed);
 
-    final scripts = loadScripts();
+    final scripts = loadScripts()
+        .map((s) => s.copyWith(enabled: false))
+        .toList();
     final entry = AudioSourceScript(
       id: id,
       fileName: safeName,
@@ -131,6 +154,14 @@ class AudioSourceRepository {
   Future<void> setEnabled(String id, bool enabled) async {
     final scripts = loadScripts()
         .map((s) => s.id == id ? s.copyWith(enabled: enabled) : s)
+        .toList();
+    await _saveIndex(scripts);
+  }
+
+  /// 勾选唯一生效的脚本（其余脚本取消勾选）。
+  Future<void> selectOnly(String id) async {
+    final scripts = loadScripts()
+        .map((s) => s.copyWith(enabled: s.id == id))
         .toList();
     await _saveIndex(scripts);
   }

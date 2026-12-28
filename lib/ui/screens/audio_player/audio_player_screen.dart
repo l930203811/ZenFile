@@ -1956,15 +1956,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   /// 歌词显示模式菜单（歌词按钮点击后向上弹出）：
-  /// 第一组为显示模式（关闭 / 单行 / 半屏 / 全屏），分隔线之下为动画风格。
-  /// 显示模式选中即关闭弹窗；动画风格改成下拉框，选中后留在弹窗内可连续比较。
+  /// 显示模式（关闭 / 单行 / 半屏 / 全屏）与动画风格均为下拉框，收起态只显示
+  /// 当前选中项；下方提供「在线搜索歌词」「本地导入歌词」入口（与歌词设置页同源）。
   void _showLyricModeMenu() {
     final l10n = L10n.of(context);
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      // 下拉框展开时菜单最高 380dp，加上上方 4 个显示模式条目会超过默认的
-      // 9/16 屏高 ⇒ 放开高度限制 + 内部滚动兜底（小屏 / 横屏）。
+      // 动画风格下拉框展开时最高 380dp ⇒ 放开默认高度限制 + 内部滚动兜底
+      // （小屏 / 横屏）。
       isScrollControlled: true,
       builder: (ctx) {
         final theme = Theme.of(ctx);
@@ -1973,40 +1973,43 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             ? const Color(0xFF1E1E2E)
             : theme.colorScheme.surface;
         final titleColor = isDark ? Colors.white : theme.colorScheme.onSurface;
+        const accent = Colors.deepPurpleAccent;
+        const modeValues = [0, 1, 2, 3];
 
-        Widget item({
+        IconData modeIcon(int mode) => switch (mode) {
+          0 => Icons.block_flipped,
+          1 => Icons.short_text_rounded,
+          2 => Icons.view_agenda_outlined,
+          _ => Icons.fullscreen_rounded,
+        };
+        String modeLabel(int mode) => switch (mode) {
+          0 => l10n.lyric_mode_off,
+          1 => l10n.lyric_mode_single,
+          2 => l10n.lyric_mode_half,
+          _ => l10n.lyric_mode_full,
+        };
+
+        Widget divider() => Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          color: titleColor.withValues(alpha: 0.08),
+        );
+
+        Widget action({
           required IconData icon,
           required String title,
-          required bool selected,
           required VoidCallback onTap,
-          String? desc,
         }) {
           return ListTile(
-            leading: Icon(
-              icon,
-              color: selected
-                  ? Colors.deepPurpleAccent
-                  : titleColor.withValues(alpha: 0.7),
-            ),
+            leading: Icon(icon, color: titleColor.withValues(alpha: 0.75)),
             title: Text(
               title,
               style: TextStyle(color: titleColor, fontWeight: FontWeight.w600),
             ),
-            subtitle: desc == null
-                ? null
-                : Text(
-                    desc,
-                    style: TextStyle(
-                      color: titleColor.withValues(alpha: 0.55),
-                      fontSize: 12,
-                    ),
-                  ),
-            trailing: selected
-                ? const Icon(
-                    Icons.check_circle_rounded,
-                    color: Colors.deepPurpleAccent,
-                  )
-                : null,
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: titleColor.withValues(alpha: 0.5),
+            ),
             onTap: onTap,
           );
         }
@@ -2031,7 +2034,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       children: [
                         const Icon(
                           Broken.document,
-                          color: Colors.deepPurpleAccent,
+                          color: accent,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
@@ -2046,39 +2049,99 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       ],
                     ),
                   ),
-                  item(
-                    icon: Icons.block_flipped,
-                    title: l10n.lyric_mode_off,
-                    selected: _lyricsDisplayMode == 0,
-                    onTap: () => _setLyricDisplayMode(ctx, 0),
-                  ),
-                  item(
-                    icon: Icons.short_text_rounded,
-                    title: l10n.lyric_mode_single,
-                    selected: _lyricsDisplayMode == 1,
-                    onTap: () => _setLyricDisplayMode(ctx, 1),
-                  ),
-                  item(
-                    icon: Icons.view_agenda_outlined,
-                    title: l10n.lyric_mode_half,
-                    selected: _lyricsDisplayMode == 2,
-                    onTap: () => _setLyricDisplayMode(ctx, 2),
-                  ),
-                  item(
-                    icon: Icons.fullscreen_rounded,
-                    title: l10n.lyric_mode_full,
-                    selected: _lyricsDisplayMode == 3,
-                    onTap: () => _setLyricDisplayMode(ctx, 3),
-                  ),
-                  // ── 分隔线：上方为显示模式，下方为动画风格 ────────────
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
+                  // ── 显示模式：下拉框（与下方动画风格同一套观感） ──────────
+                  // 用 PopupMenuButton 而非 DropdownButton：沉浸态下再次选
+                  // 「全屏显示」= 退出沉浸，DropdownButton 选同值不会回调。
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                    child: PopupMenuButton<int>(
+                      color: isDark ? const Color(0xFF2A2A3E) : surface,
+                      surfaceTintColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: EdgeInsets.zero,
+                      onSelected: (mode) =>
+                          _setLyricDisplayMode(ctx, mode),
+                      itemBuilder: (_) => [
+                        for (final mode in modeValues)
+                          PopupMenuItem<int>(
+                            value: mode,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  modeIcon(mode),
+                                  size: 18,
+                                  color: _lyricsDisplayMode == mode
+                                      ? accent
+                                      : titleColor.withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    modeLabel(mode),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: _lyricsDisplayMode == mode
+                                          ? accent
+                                          : titleColor,
+                                      fontWeight: _lyricsDisplayMode == mode
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (_lyricsDisplayMode == mode)
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: accent,
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2A2A3E)
+                              : const Color(0x14000000),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              modeIcon(_lyricsDisplayMode),
+                              size: 18,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                modeLabel(_lyricsDisplayMode),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: titleColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: titleColor.withValues(alpha: 0.7),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    color: titleColor.withValues(alpha: 0.08),
                   ),
+                  divider(),
                   // ── 动画风格：下拉框（收起态只显示当前选中的风格） ────────
                   // 与「音效与均衡器」页同一套观感。11 种风格平铺在任何手机上都
                   // 会溢出（新增的 5 种被挤到屏幕外、根本点不到），下拉框固定
@@ -2089,7 +2152,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       children: [
                         const Icon(
                           Icons.animation_rounded,
-                          color: Colors.deepPurpleAccent,
+                          color: accent,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -2113,6 +2176,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       onChanged: (style) =>
                           _applyLyricStyleInline(style, setSheet),
                     ),
+                  ),
+                  divider(),
+                  // ── 在线搜索歌词 / 本地导入歌词：与歌词设置页同源入口 ────
+                  action(
+                    icon: Icons.search_rounded,
+                    title: l10n.ui_search_lyrics_online,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showLyricSearchDialog();
+                    },
+                  ),
+                  action(
+                    icon: Icons.folder_open_rounded,
+                    title: l10n.ui_select_lyrics_file,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _selectLyricFile();
+                    },
                   ),
                   const SizedBox(height: 8),
                 ],

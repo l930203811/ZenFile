@@ -1559,7 +1559,7 @@ class _QuickTransferP2pPageState extends State<QuickTransferP2pPage>
         const SizedBox(height: 8),
         // 输入对方 6 位配对码 → UDP 按码发现 P2P 地址 → 原生 P2P 直连
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: TextField(
@@ -1569,6 +1569,11 @@ class _QuickTransferP2pPageState extends State<QuickTransferP2pPage>
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                   isDense: true,
+                  // 与右侧胶囊按钮等高，中心对齐后文字与下划线水平齐平
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 10,
+                  ),
                   hintText: L10n.of(context).qt_pair_code_input_hint,
                   counterText: '',
                 ),

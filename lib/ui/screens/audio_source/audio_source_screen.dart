@@ -9,13 +9,11 @@ import '../../../services/audio_source/audio_source_engine.dart';
 import '../../../services/audio_source/audio_source_plugin.dart';
 import '../../../services/audio_source/audio_source_repository.dart';
 import '../../../services/preferences_service.dart';
+import '../internal_file_picker_screen.dart';
 
-/// 音源插件管理页（脚本导入 / 启停 / 激活音源 / 下载路径设置）。
+/// 音源插件管理页（脚本导入 / 勾选生效脚本 / 激活音源 / 下载路径设置）。
 ///
 /// 在线搜索已迁移至播放器页底部弹窗（audio_source_search_sheet.dart）。
-/// 引擎的隐藏 WebView 常驻本页 widget 树；脚本由用户导入并负责合法性，
-/// ZenFile 不内置任何第三方在线曲库。
-///
 /// 引擎的隐藏 WebView 常驻本页 widget 树；脚本由用户导入并负责合法性，
 /// ZenFile 不内置任何第三方在线曲库。
 class AudioSourceScreen extends StatefulWidget {
@@ -60,8 +58,8 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
   }
 
   Future<void> _restoreActiveSource() async {
-    final active = AudioSourceRepository.instance.getActiveSpecs();
-    if (active.isEmpty) return;
+    final repo = AudioSourceRepository.instance;
+    final active = repo.getActiveSpecs();
     for (final entry in active) {
       final parts = entry.split(AudioSourceRepository.activeSpecDelimiter);
       if (parts.length != 2) continue;
@@ -69,6 +67,11 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
       if (script.isEmpty) continue;
       await _activate(script.first, preferredKeys: active, silent: true);
       return;
+    }
+    // 有勾选脚本但激活记录为空（例如历史数据收敛后）：激活勾选的脚本。
+    final checked = _scripts.where((s) => s.enabled).toList();
+    if (checked.isNotEmpty) {
+      await _activate(checked.first, preferredKeys: active, silent: true);
     }
   }
 
@@ -151,6 +154,42 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
     await _saveActiveKeys(scriptId, keys);
   }
 
+  /// 勾选 / 取消勾选脚本（单选语义：勾选即切换并激活，取消则清空当前激活）。
+  Future<void> _toggleScriptSelected(
+    AudioSourceScript script,
+    bool selected,
+  ) async {
+    if (_initializing) return;
+    final repo = AudioSourceRepository.instance;
+    if (selected) {
+      await repo.selectOnly(script.id);
+      if (mounted) {
+        setState(() => _scripts = repo.loadScripts());
+      }
+      // 切换脚本时重建引擎，保证干净的沙箱并恢复该脚本此前多选的音源。
+      _recreateEngine();
+      await _activate(script, preferredKeys: repo.getActiveSpecs());
+    } else {
+      if (script.id != _activeScriptId) return;
+      await repo.setEnabled(script.id, false);
+      final rest = repo
+          .getActiveSpecs()
+          .where((s) =>
+              !s.startsWith('${script.id}${AudioSourceRepository.activeSpecDelimiter}'))
+          .toList();
+      await repo.setActiveSpecs(rest);
+      _recreateEngine();
+      if (mounted) {
+        setState(() {
+          _scripts = repo.loadScripts();
+          _activeScriptId = null;
+          _activeSourceKeys = [];
+          _specs = [];
+        });
+      }
+    }
+  }
+
   Future<void> _importCode(String code) async {
     try {
       setState(() {
@@ -161,7 +200,12 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
       setState(() => _scripts = AudioSourceRepository.instance.loadScripts());
       await _activate(script);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(() {
+          _initializing = false;
+          _error = e.toString();
+        });
+      }
     }
   }
 
@@ -307,11 +351,15 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
     );
   }
 
-  /// 选择并持久化下载保存目录。
+  /// 选择并持久化下载保存目录（复用应用内目录选择器，不弹出系统文件选择器）。
   Future<void> _chooseDownloadDir() async {
-    final dir = await FilePicker.getDirectoryPath(
-      dialogTitle: L10n.of(context).audioSourceDownloadDirPick,
+    final picked = await InternalFilePickerScreen.show(
+      context,
+      rootPath: '/storage/emulated/0',
+      pickDirectory: true,
+      initialPath: _downloadDir,
     );
+    final dir = picked?.isNotEmpty == true ? picked!.first : null;
     if (dir == null || !mounted) return;
     setState(() => _downloadDir = dir);
     await PreferencesService.saveAudioSourceDownloadDir(dir);
@@ -341,29 +389,6 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
                     color: cs.onSurfaceVariant,
                   ),
             ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 下载保存目录设置（持久化）
-        Card(
-          elevation: 0,
-          color: cs.surfaceContainerHighest.withAlpha(90),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(l10n.audioSourceDownloadDir),
-            subtitle: Text(
-              _downloadDir,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: IconButton(
-              tooltip: l10n.audioSourceDownloadDirReset,
-              icon: const Icon(Icons.restart_alt, size: 20),
-              onPressed: _resetDownloadDir,
-            ),
-            onTap: _chooseDownloadDir,
           ),
         ),
         const SizedBox(height: 12),
@@ -408,16 +433,22 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
           )
         else
           ..._scripts.map((script) {
-            final active = script.id == _activeScriptId;
+            final checked = script.enabled;
             return Card(
               elevation: 0,
-              color: active
+              color: checked
                   ? cs.primaryContainer.withAlpha(110)
                   : cs.surfaceContainerHighest.withAlpha(70),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: ListTile(
+              child: CheckboxListTile(
+                value: checked,
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: _initializing
+                    ? null
+                    : (v) => _toggleScriptSelected(script, v ?? false),
+                contentPadding: const EdgeInsets.only(left: 8, right: 4),
                 title: Text(
                   script.meta.displayName,
                   style: const TextStyle(fontWeight: FontWeight.w600),
@@ -432,64 +463,23 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 isThreeLine: false,
-                onTap: script.enabled && !_initializing
-                    ? () => _activate(script)
-                    : null,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Switch(
-                      value: script.enabled,
-                      onChanged: (v) async {
-                        await AudioSourceRepository.instance
-                            .setEnabled(script.id, v);
-                        if (v) {
-                          // 重新启用：引擎可能已被释放，重建后重新激活
-                          //（恢复该脚本此前持久化的多选音源）。
-                          _recreateEngine();
-                          await _activate(
-                            script,
-                            preferredKeys: AudioSourceRepository.instance
-                                .getActiveSpecs(),
-                          );
-                        } else if (!v && script.id == _activeScriptId) {
-                          _recreateEngine();
-                          final rest = AudioSourceRepository.instance
-                              .getActiveSpecs()
-                              .where((s) => !s.startsWith(
-                                  '${script.id}${AudioSourceRepository.activeSpecDelimiter}'))
-                              .toList();
-                          await AudioSourceRepository.instance
-                              .setActiveSpecs(rest);
-                          setState(() {
-                            _activeScriptId = null;
-                            _activeSourceKeys = [];
-                            _specs = [];
-                          });
-                        }
-                        setState(() =>
-                            _scripts = AudioSourceRepository.instance.loadScripts());
-                      },
-                    ),
-                    IconButton(
-                      tooltip: L10n.of(context).ui_delete,
-                      icon: const Icon(Icons.delete_outline, size: 20),
-                      onPressed: () async {
-                        await AudioSourceRepository.instance
-                            .deleteScript(script.id);
-                        if (script.id == _activeScriptId) {
-                          _recreateEngine();
-                          setState(() {
-                            _activeScriptId = null;
-                            _activeSourceKeys = [];
-                            _specs = [];
-                          });
-                        }
-                        setState(() =>
-                            _scripts = AudioSourceRepository.instance.loadScripts());
-                      },
-                    ),
-                  ],
+                secondary: IconButton(
+                  tooltip: L10n.of(context).ui_delete,
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () async {
+                    await AudioSourceRepository.instance
+                        .deleteScript(script.id);
+                    if (script.id == _activeScriptId) {
+                      _recreateEngine();
+                      setState(() {
+                        _activeScriptId = null;
+                        _activeSourceKeys = [];
+                        _specs = [];
+                      });
+                    }
+                    setState(() =>
+                        _scripts = AudioSourceRepository.instance.loadScripts());
+                  },
                 ),
               ),
             );
@@ -514,6 +504,29 @@ class _AudioSourceScreenState extends State<AudioSourceScreen> {
             )).toList(),
           ),
         ],
+        const SizedBox(height: 16),
+        // 下载保存目录设置（持久化，置于页面最底部）
+        Card(
+          elevation: 0,
+          color: cs.surfaceContainerHighest.withAlpha(90),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(l10n.audioSourceDownloadDir),
+            subtitle: Text(
+              _downloadDir,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: IconButton(
+              tooltip: l10n.audioSourceDownloadDirReset,
+              icon: const Icon(Icons.restart_alt, size: 20),
+              onPressed: _resetDownloadDir,
+            ),
+            onTap: _chooseDownloadDir,
+          ),
+        ),
       ],
     );
   }

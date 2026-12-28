@@ -1359,7 +1359,7 @@ class _QuickTransferLanPageState extends State<QuickTransferLanPage> {
         const SizedBox(height: 8),
         // 输入对方 6 位配对码 → UDP 匹配 → 直连（同网段，无需知道 IP）
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: TextField(
@@ -1369,6 +1369,11 @@ class _QuickTransferLanPageState extends State<QuickTransferLanPage> {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                   isDense: true,
+                  // 与右侧胶囊按钮等高，中心对齐后文字与下划线水平齐平
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 10,
+                  ),
                   hintText: L10n.of(context).qt_pair_code_input_hint,
                   counterText: '',
                 ),
