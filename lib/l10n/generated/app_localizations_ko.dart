@@ -9481,4 +9481,18 @@ class L10nKo extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return '「$name」재생목록을 삭제할까요?';
   }
+
+  @override
+  String get ui_queue_import_songs => '기존 재생목록에서 곡 가져오기';
+
+  @override
+  String get ui_queue_add_to => '재생목록에 추가';
+
+  @override
+  String get ui_queue_added => '재생목록에 추가됨';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count곡 선택됨';
+  }
 }

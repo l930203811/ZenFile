@@ -9748,5 +9748,9 @@
   "ui_queue_rename": "重命名队列",
   "ui_queue_empty": "队列为空",
   "ui_queue_name_hint": "输入队列名称",
-  "ui_queue_delete_confirm": "确定删除队列「{name}」吗？"
+  "ui_queue_delete_confirm": "确定删除队列「{name}」吗？",
+  "ui_queue_import_songs": "从现有队列导入歌曲",
+  "ui_queue_add_to": "添加到队列",
+  "ui_queue_added": "已添加到队列",
+  "ui_queue_selected_count": "已选 {count} 首"
 }

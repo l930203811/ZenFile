@@ -9260,5 +9260,9 @@
   "ui_queue_rename": "キュー名を変更",
   "ui_queue_empty": "キューは空です",
   "ui_queue_name_hint": "キュー名を入力",
-  "ui_queue_delete_confirm": "「{name}」キューを削除しますか？"
+  "ui_queue_delete_confirm": "「{name}」キューを削除しますか？",
+  "ui_queue_import_songs": "既存のキューから曲をインポート",
+  "ui_queue_add_to": "キューに追加",
+  "ui_queue_added": "キューに追加しました",
+  "ui_queue_selected_count": "{count} 曲選択中"
 }

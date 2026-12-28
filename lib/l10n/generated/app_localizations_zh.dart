@@ -9263,6 +9263,20 @@ class L10nZh extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return '确定删除队列「$name」吗？';
   }
+
+  @override
+  String get ui_queue_import_songs => '从现有队列导入歌曲';
+
+  @override
+  String get ui_queue_add_to => '添加到队列';
+
+  @override
+  String get ui_queue_added => '已添加到队列';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '已选 $count 首';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18494,5 +18508,19 @@ class L10nZhTw extends L10nZh {
   @override
   String ui_queue_delete_confirm(Object name) {
     return '確定刪除佇列「$name」嗎？';
+  }
+
+  @override
+  String get ui_queue_import_songs => '從現有佇列匯入歌曲';
+
+  @override
+  String get ui_queue_add_to => '新增至佇列';
+
+  @override
+  String get ui_queue_added => '已新增至佇列';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '已選 $count 首';
   }
 }

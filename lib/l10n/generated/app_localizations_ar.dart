@@ -9751,4 +9751,19 @@ class L10nAr extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return 'حذف القائمة «$name»؟';
   }
+
+  @override
+  String get ui_queue_import_songs =>
+      'استيراد الأغاني من قوائم الانتظار الحالية';
+
+  @override
+  String get ui_queue_add_to => 'إضافة إلى القائمة';
+
+  @override
+  String get ui_queue_added => 'تمت الإضافة إلى القائمة';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return 'تم تحديد $count';
+  }
 }

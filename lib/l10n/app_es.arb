@@ -9256,5 +9256,9 @@
   "ui_queue_rename": "Renombrar cola",
   "ui_queue_empty": "Cola vacía",
   "ui_queue_name_hint": "Nombre de la cola",
-  "ui_queue_delete_confirm": "¿Eliminar la cola «{name}»?"
+  "ui_queue_delete_confirm": "¿Eliminar la cola «{name}»?",
+  "ui_queue_import_songs": "Importar canciones de colas existentes",
+  "ui_queue_add_to": "Añadir a la cola",
+  "ui_queue_added": "Añadido a la cola",
+  "ui_queue_selected_count": "{count} seleccionadas"
 }

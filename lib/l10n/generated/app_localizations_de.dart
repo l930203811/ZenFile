@@ -9888,4 +9888,19 @@ class L10nDe extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return 'Warteschlange \"$name\" löschen?';
   }
+
+  @override
+  String get ui_queue_import_songs =>
+      'Lieder aus bestehenden Warteschlangen importieren';
+
+  @override
+  String get ui_queue_add_to => 'Zur Warteschlange hinzufügen';
+
+  @override
+  String get ui_queue_added => 'Zur Warteschlange hinzugefügt';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count ausgewählt';
+  }
 }

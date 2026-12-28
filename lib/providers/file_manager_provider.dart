@@ -16593,18 +16593,43 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// 弹出统一「打开方式」选择弹窗（ES 文件管理器样式，见 [OpenWithAppDialog]），
   /// 返回用户的选择；关闭弹窗返回 null。
+  ///
+  /// 选「仅此一次」的外部应用时按扩展名记忆，下次弹窗默认勾选并置顶该应用、
+  /// 本应用排第二行；选「始终」由调用方按扩展名保存默认，不再走此记忆。
   Future<OpenWithAppChoice?> showOpenWithAppChoiceDialog(
     BuildContext context,
     String path, {
     String? mimeType,
-  }) {
-    return showDialog<OpenWithAppChoice>(
+  }) async {
+    var extSource = path;
+    if (extSource.startsWith('remote://')) {
+      final sep = extSource.indexOf('|');
+      if (sep >= 0) extSource = extSource.substring(sep + 1);
+    }
+    final ext = FileUtils.effectiveExtensionWithDot(extSource);
+    final preferredPackage = PreferencesService.getLastOnceOpenWithApp(ext);
+    final choice = await showDialog<OpenWithAppChoice>(
       context: context,
       builder: (_) => OpenWithAppDialog(
         // 先建好 Future：弹窗内重建不会重复查询
-        appsFuture: getExternalOpenWithApps(path, mimeType: mimeType),
+        appsFuture: getExternalOpenWithApps(
+          path,
+          mimeType: mimeType,
+          preferredPackage: preferredPackage,
+        ),
       ),
     );
+    if (choice != null && !choice.always) {
+      if (choice.isNative || choice.app == null) {
+        await PreferencesService.clearLastOnceOpenWithApp(ext);
+      } else {
+        await PreferencesService.saveLastOnceOpenWithApp(
+          ext,
+          choice.app!.packageName,
+        );
+      }
+    }
+    return choice;
   }
 
   /// 统一「打开方式」弹窗入口并执行选择结果。
@@ -17640,10 +17665,13 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// 查询可打开 [path] 的外部应用列表（第三方在前、系统应用在后，标签升序）。
-  /// 供「始终 + 外部系统选择器」的应用内选择列表使用。
+  ///
+  /// 若 [preferredPackage]（上次「仅此一次」选中的外部应用）仍可打开该文件，
+  /// 则将其排到最顶部、本应用排到第二行，方便快速再次选择；否则本应用仍排第一。
   Future<List<ExternalOpenWithApp>> getExternalOpenWithApps(
     String path, {
     String? mimeType,
+    String? preferredPackage,
   }) async {
     try {
       final mime =
@@ -17655,10 +17683,24 @@ class FileManagerProvider extends ChangeNotifier {
         {'mimeType': mime, 'path': path},
       );
       if (raw == null) return const <ExternalOpenWithApp>[];
-      return raw
+      final apps = raw
           .map((e) => ExternalOpenWithApp.fromMap(e))
           .whereType<ExternalOpenWithApp>()
           .toList();
+      final prefIdx = preferredPackage == null
+          ? -1
+          : apps.indexWhere(
+              (a) => !a.isSelf && a.packageName == preferredPackage);
+      if (prefIdx > 0) {
+        final preferred = apps.removeAt(prefIdx);
+        apps.insert(0, preferred);
+        final selfIdx = apps.indexWhere((a) => a.isSelf);
+        if (selfIdx > 1) {
+          final self = apps.removeAt(selfIdx);
+          apps.insert(1, self);
+        }
+      }
+      return apps;
     } catch (e) {
       debugPrint('[getExternalOpenWithApps] $e');
       return const <ExternalOpenWithApp>[];

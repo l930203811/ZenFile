@@ -9467,4 +9467,18 @@ class L10nJa extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return '「$name」キューを削除しますか？';
   }
+
+  @override
+  String get ui_queue_import_songs => '既存のキューから曲をインポート';
+
+  @override
+  String get ui_queue_add_to => 'キューに追加';
+
+  @override
+  String get ui_queue_added => 'キューに追加しました';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count 曲選択中';
+  }
 }

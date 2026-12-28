@@ -9878,4 +9878,18 @@ class L10nRu extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return 'Удалить список «$name»?';
   }
+
+  @override
+  String get ui_queue_import_songs => 'Импорт из существующих списков';
+
+  @override
+  String get ui_queue_add_to => 'Добавить в список';
+
+  @override
+  String get ui_queue_added => 'Добавлено в список';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return 'Выбрано: $count';
+  }
 }

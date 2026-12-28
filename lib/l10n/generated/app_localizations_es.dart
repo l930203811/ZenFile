@@ -9915,4 +9915,18 @@ class L10nEs extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return '¿Eliminar la cola «$name»?';
   }
+
+  @override
+  String get ui_queue_import_songs => 'Importar canciones de colas existentes';
+
+  @override
+  String get ui_queue_add_to => 'Añadir a la cola';
+
+  @override
+  String get ui_queue_added => 'Añadido a la cola';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count seleccionadas';
+  }
 }

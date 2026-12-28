@@ -9257,5 +9257,9 @@
   "ui_queue_rename": "Renommer la file",
   "ui_queue_empty": "File vide",
   "ui_queue_name_hint": "Nom de la file",
-  "ui_queue_delete_confirm": "Supprimer la file « {name} » ?"
+  "ui_queue_delete_confirm": "Supprimer la file « {name} » ?",
+  "ui_queue_import_songs": "Importer depuis les files existantes",
+  "ui_queue_add_to": "Ajouter à la file",
+  "ui_queue_added": "Ajouté à la file",
+  "ui_queue_selected_count": "{count} sélectionnée(s)"
 }

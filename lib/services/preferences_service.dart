@@ -702,6 +702,8 @@ class PreferencesService {
   static const String _keyPreferFoldersInMedia = 'prefer_folders_in_media_';
   static const String _keyHideNavigationBar = 'hide_navigation_bar';
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
+  /// 「打开方式」选「仅此一次」的外部应用按扩展名记忆，用于下次弹窗默认勾选并置顶。
+  static const String _keyLastOnceOpenWithPrefix = 'last_once_open_with_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
   static bool getPreferFoldersInMedia(
@@ -788,10 +790,30 @@ class PreferencesService {
     await _prefs?.setBool('pdf_reset_done_v1', true);
   }
 
+  static String? getLastOnceOpenWithApp(String ext) {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    return _prefs?.getString('$_keyLastOnceOpenWithPrefix$sanitizedExt');
+  }
+
+  static Future<void> saveLastOnceOpenWithApp(String ext, String packageName) async {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    await _prefs?.setString(
+      '$_keyLastOnceOpenWithPrefix$sanitizedExt',
+      packageName,
+    );
+  }
+
+  static Future<void> clearLastOnceOpenWithApp(String ext) async {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    await _prefs?.remove('$_keyLastOnceOpenWithPrefix$sanitizedExt');
+  }
+
   static Future<void> clearAllDefaultOpenActions() async {
     final keys = _prefs?.getKeys() ?? {};
     final keysToRemove = keys
-        .where((k) => k.startsWith(_keyDefaultOpenActionPrefix))
+        .where((k) =>
+            k.startsWith(_keyDefaultOpenActionPrefix) ||
+            k.startsWith(_keyLastOnceOpenWithPrefix))
         .toList();
     for (final key in keysToRemove) {
       await _prefs?.remove(key);

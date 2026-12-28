@@ -290,18 +290,47 @@ class AudioPlayQueueService {
     await _persist();
   }
 
-  Future<PlayQueue> createQueue(String name) async {
+  Future<PlayQueue> createQueue(
+    String name, {
+    List<PlayQueueItem> items = const [],
+  }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError('队列名称不能为空');
     }
+    var id = DateTime.now().microsecondsSinceEpoch.toString();
+    while (queueOf(id) != null) {
+      id = '${DateTime.now().microsecondsSinceEpoch}_${_cache.length}';
+    }
     final q = PlayQueue(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: id,
       name: trimmed,
+      items: _dedupItems(items),
     );
     _cache.add(q);
     await _persist();
     return q;
+  }
+
+  /// 把一首曲目复制进目标队列（按 path 去重），返回是否实际追加。
+  /// 用于自定义队列的单曲「添加到队列」；不影响来源队列。
+  Future<bool> addItemToQueue(String targetId, PlayQueueItem item) async {
+    final idx = _cache.indexWhere((q) => q.id == targetId);
+    if (idx < 0 || item.path.isEmpty) return false;
+    final items = _cache[idx].items;
+    if (items.any((e) => e.path == item.path)) return false;
+    await replaceQueueItems(targetId, [...items, item]);
+    return true;
+  }
+
+  static List<PlayQueueItem> _dedupItems(Iterable<PlayQueueItem> items) {
+    final seen = <String>{};
+    final out = <PlayQueueItem>[];
+    for (final item in items) {
+      if (item.path.isEmpty || !seen.add(item.path)) continue;
+      out.add(item);
+    }
+    return out;
   }
 
   Future<void> renameQueue(String id, String name) async {

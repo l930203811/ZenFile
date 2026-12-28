@@ -853,9 +853,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  Future<void> _handleCreateQueue(String name) async {
-    await AudioPlayQueueService.instance.createQueue(name);
+  Future<void> _handleCreateQueue(String name, List<PlayQueueItem> items) async {
+    await AudioPlayQueueService.instance.createQueue(name, items: items);
     _refreshQueueUi();
+  }
+
+  Future<bool> _handleAddSongToQueue(String targetId, PlayQueueItem item) async {
+    final ok = await AudioPlayQueueService.instance.addItemToQueue(targetId, item);
+    if (ok) _refreshQueueUi();
+    return ok;
   }
 
   Future<void> _handleRenameQueue(String id, String name) async {
@@ -1550,6 +1556,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           onSelectSong: _handleSelectSong,
           onRemoveSong: _handleRemoveSong,
           onCreateQueue: _handleCreateQueue,
+          onAddSongToQueue: _handleAddSongToQueue,
           onDeleteQueue: _handleDeleteQueue,
           onRenameQueue: _handleRenameQueue,
           onDownloadSong: _handleDownloadOnlineSong,
@@ -3333,13 +3340,20 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final controller = TextEditingController();
     final minutes = await showModalBottomSheet<int>(
       context: context,
+      // ⚠️ 首页 ShellMetricsStable 冻结了 viewInsets（避免键盘动画卡顿），
+      // showModalBottomSheet 默认 useRootNavigator=false 会挂在该冻结层之下，
+      // 导致 MediaQuery.viewInsets.bottom 恒为 0、输入框被软键盘遮挡。
+      // 挂到根 Navigator 才能拿到真实键盘 insets。
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1E1E2E),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+      builder: (ctx) => AnimatedPadding(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3469,6 +3483,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final isTimerActive = _sleepTimer != null && _sleepTimer!.isActive;
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       backgroundColor: const Color(0xFF1E1E2E),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

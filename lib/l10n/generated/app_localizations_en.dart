@@ -9780,4 +9780,18 @@ class L10nEn extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return 'Delete queue \"$name\"?';
   }
+
+  @override
+  String get ui_queue_import_songs => 'Import songs from existing queues';
+
+  @override
+  String get ui_queue_add_to => 'Add to queue';
+
+  @override
+  String get ui_queue_added => 'Added to queue';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count selected';
+  }
 }

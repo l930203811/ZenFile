@@ -9253,5 +9253,9 @@
   "ui_queue_rename": "Warteschlange umbenennen",
   "ui_queue_empty": "Warteschlange leer",
   "ui_queue_name_hint": "Name der Warteschlange",
-  "ui_queue_delete_confirm": "Warteschlange \"{name}\" löschen?"
+  "ui_queue_delete_confirm": "Warteschlange \"{name}\" löschen?",
+  "ui_queue_import_songs": "Lieder aus bestehenden Warteschlangen importieren",
+  "ui_queue_add_to": "Zur Warteschlange hinzufügen",
+  "ui_queue_added": "Zur Warteschlange hinzugefügt",
+  "ui_queue_selected_count": "{count} ausgewählt"
 }

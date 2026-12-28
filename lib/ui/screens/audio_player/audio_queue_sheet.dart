@@ -22,8 +22,13 @@ class AudioQueueSheet extends StatefulWidget {
   /// 删除指定队列中的指定曲目。
   final void Function(String queueId, int index) onRemoveSong;
 
-  /// 新建队列（成功后面板自动切到新队列页）。
-  final ValueChanged<String> onCreateQueue;
+  /// 新建队列并带入勾选导入的曲目（成功后面板自动切到新队列页）。
+  final Future<void> Function(String name, List<PlayQueueItem> items)
+      onCreateQueue;
+
+  /// 把单曲复制进目标自定义队列，返回是否实际追加。
+  final Future<bool> Function(String targetQueueId, PlayQueueItem item)
+      onAddSongToQueue;
 
   /// 删除整组队列。
   final ValueChanged<String> onDeleteQueue;
@@ -43,6 +48,7 @@ class AudioQueueSheet extends StatefulWidget {
     required this.onSelectSong,
     required this.onRemoveSong,
     required this.onCreateQueue,
+    required this.onAddSongToQueue,
     required this.onDeleteQueue,
     required this.onRenameQueue,
     required this.onDownloadSong,
@@ -138,6 +144,223 @@ class _AudioQueueSheetState extends State<AudioQueueSheet> {
       return l10n.ui_playback_queue;
     }
     return queue.name.isNotEmpty ? queue.name : l10n.ui_playback_queue;
+  }
+
+  /// 新建队列：输入名称，并可勾选现有队列的歌曲一次性复制进新队列（原队列不变）。
+  Future<void> _showCreateQueueDialog() async {
+    final l10n = L10n.of(context);
+    final controller = TextEditingController();
+    final sources = <({String queueLabel, PlayQueueItem item})>[];
+    for (final q in widget.queues) {
+      final label = _queueLabel(l10n, q);
+      for (final item in q.items) {
+        sources.add((queueLabel: label, item: item));
+      }
+    }
+    final selected = <int>{};
+    List<PlayQueueItem> pickedItems() {
+      final seen = <String>{};
+      final picked = <PlayQueueItem>[];
+      for (var i = 0; i < sources.length; i++) {
+        if (!selected.contains(i)) continue;
+        final item = sources[i].item;
+        if (seen.add(item.path)) picked.add(item);
+      }
+      return picked;
+    }
+    final result = await showDialog<({String name, List<PlayQueueItem> items})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: Text(l10n.ui_queue_new),
+          content: SizedBox(
+            width: double.maxFinite,
+            // ⚠️ 键盘弹出时 showDialog 内置的 AnimatedPadding 会压缩弹窗可用高度；
+            // 列表必须按「扣除软键盘后的剩余高度」受限并 Flexible 滚动，
+            // 否则 shrinkWrap 列表会撑破弹窗，与底部「取消/确定」按钮重叠。
+            child: Builder(
+              builder: (ctx) => ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (MediaQuery.sizeOf(ctx).height -
+                          MediaQuery.viewInsetsOf(ctx).bottom) *
+                      0.55,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) {
+                    final name = controller.text.trim();
+                    if (name.isEmpty) return;
+                    Navigator.pop(ctx, (name: name, items: pickedItems()));
+                  },
+                  decoration: InputDecoration(
+                    hintText: l10n.ui_queue_name_hint,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                if (sources.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.ui_queue_import_songs,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Text(
+                        l10n.ui_queue_selected_count(selected.length),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(ctx)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: ListView.builder(
+                      itemCount: sources.length,
+                      itemBuilder: (_, i) {
+                        final s = sources[i];
+                        return CheckboxListTile(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          value: selected.contains(i),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(
+                            s.item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            [
+                              s.queueLabel,
+                              if (s.item.artist.isNotEmpty &&
+                                  !FileUtils.isUnknownArtist(s.item.artist))
+                                s.item.artist,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          onChanged: (v) => setState(() {
+                            if (v == true) {
+                              selected.add(i);
+                            } else {
+                              selected.remove(i);
+                            }
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.ui_cancel),
+            ),
+            TextButton(
+              onPressed: () {
+                final name = controller.text.trim();
+                if (name.isEmpty) return;
+                Navigator.pop(ctx, (name: name, items: pickedItems()));
+              },
+              child: Text(l10n.ui_confirm),
+            ),
+          ],
+        ),
+      ),
+  );
+  controller.dispose();
+  if (result != null && mounted) {
+    await widget.onCreateQueue(result.name, result.items);
+  }
+}
+
+  /// 把单首曲目复制进某个自定义队列（原队列不变）。
+  Future<void> _showAddToQueueSheet(PlayQueueItem item) async {
+    final l10n = L10n.of(context);
+    final targets = widget.queues.where((q) => !q.builtIn).toList();
+    if (targets.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${l10n.ui_queue_new} · ${l10n.ui_queue_empty}')),
+        );
+      }
+      return;
+    }
+    final cs = Theme.of(context).colorScheme;
+    final targetId = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: cs.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: cs.onSurface.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Text(
+                l10n.ui_queue_add_to,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ),
+            ...targets.map((q) {
+              final already = q.items.any((e) => e.path == item.path);
+              return ListTile(
+                dense: true,
+                leading: Icon(Icons.playlist_play_rounded,
+                    size: 20, color: cs.primary),
+                title: Text(_queueLabel(l10n, q), maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                subtitle: Text('${q.items.length}'),
+                trailing: already
+                    ? Icon(Icons.check_rounded,
+                        size: 20, color: const Color(0xFF4CAF50))
+                    : null,
+                onTap: () => Navigator.pop(ctx, q.id),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+    if (targetId == null || !mounted) return;
+    final ok = await widget.onAddSongToQueue(targetId, item);
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.ui_queue_added)),
+      );
+    }
   }
 
   Future<void> _showNameDialog({
@@ -351,6 +574,13 @@ class _AudioQueueSheetState extends State<AudioQueueSheet> {
                     color: widget.accentColor,
                   ),
                 ),
+              IconButton(
+                tooltip: l10n.ui_queue_add_to,
+                icon: const Icon(Icons.playlist_add_check_rounded, size: 20),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                onPressed: () => _showAddToQueueSheet(item),
+              ),
               if (item.online)
                 () {
                   final saved = _downloadedPaths.contains(item.path);
@@ -437,10 +667,7 @@ class _AudioQueueSheetState extends State<AudioQueueSheet> {
                 IconButton(
                   tooltip: l10n.ui_queue_new,
                   icon: Icon(Icons.playlist_add_rounded, color: cs.primary),
-                  onPressed: () => _showNameDialog(
-                    title: l10n.ui_queue_new,
-                    onSubmit: widget.onCreateQueue,
-                  ),
+                  onPressed: _showCreateQueueDialog,
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),

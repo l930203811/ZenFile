@@ -9400,5 +9400,9 @@
   "ui_queue_rename": "重新命名佇列",
   "ui_queue_empty": "佇列為空",
   "ui_queue_name_hint": "輸入佇列名稱",
-  "ui_queue_delete_confirm": "確定刪除佇列「{name}」嗎？"
+  "ui_queue_delete_confirm": "確定刪除佇列「{name}」嗎？",
+  "ui_queue_import_songs": "從現有佇列匯入歌曲",
+  "ui_queue_add_to": "新增至佇列",
+  "ui_queue_added": "已新增至佇列",
+  "ui_queue_selected_count": "已選 {count} 首"
 }

@@ -17340,6 +17340,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'确定删除队列「{name}」吗？'**
   String ui_queue_delete_confirm(Object name);
+
+  /// No description provided for @ui_queue_import_songs.
+  ///
+  /// In zh, this message translates to:
+  /// **'从现有队列导入歌曲'**
+  String get ui_queue_import_songs;
+
+  /// No description provided for @ui_queue_add_to.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到队列'**
+  String get ui_queue_add_to;
+
+  /// No description provided for @ui_queue_added.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加到队列'**
+  String get ui_queue_added;
+
+  /// No description provided for @ui_queue_selected_count.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 首'**
+  String ui_queue_selected_count(Object count);
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -9256,5 +9256,9 @@
   "ui_queue_rename": "إعادة تسمية القائمة",
   "ui_queue_empty": "القائمة فارغة",
   "ui_queue_name_hint": "اسم القائمة",
-  "ui_queue_delete_confirm": "حذف القائمة «{name}»؟"
+  "ui_queue_delete_confirm": "حذف القائمة «{name}»؟",
+  "ui_queue_import_songs": "استيراد الأغاني من قوائم الانتظار الحالية",
+  "ui_queue_add_to": "إضافة إلى القائمة",
+  "ui_queue_added": "تمت الإضافة إلى القائمة",
+  "ui_queue_selected_count": "تم تحديد {count}"
 }

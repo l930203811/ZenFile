@@ -9256,5 +9256,9 @@
   "ui_queue_rename": "Переименовать список",
   "ui_queue_empty": "Список пуст",
   "ui_queue_name_hint": "Название списка",
-  "ui_queue_delete_confirm": "Удалить список «{name}»?"
+  "ui_queue_delete_confirm": "Удалить список «{name}»?",
+  "ui_queue_import_songs": "Импорт из существующих списков",
+  "ui_queue_add_to": "Добавить в список",
+  "ui_queue_added": "Добавлено в список",
+  "ui_queue_selected_count": "Выбрано: {count}"
 }

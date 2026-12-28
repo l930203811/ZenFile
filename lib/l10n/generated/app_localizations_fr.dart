@@ -9938,4 +9938,18 @@ class L10nFr extends L10n {
   String ui_queue_delete_confirm(Object name) {
     return 'Supprimer la file « $name » ?';
   }
+
+  @override
+  String get ui_queue_import_songs => 'Importer depuis les files existantes';
+
+  @override
+  String get ui_queue_add_to => 'Ajouter à la file';
+
+  @override
+  String get ui_queue_added => 'Ajouté à la file';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count sélectionnée(s)';
+  }
 }
