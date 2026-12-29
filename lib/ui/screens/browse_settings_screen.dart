@@ -7,6 +7,7 @@ import '../widgets/persistent_nav_bar_scope.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'more_settings_screen.dart';
 import '../widgets/circled_back_button.dart';
+import '../widgets/file_name_lines_picker.dart';
 
 // ----------------------------------------------------
 // 浏览页设置：子页面私有 + 跨页复用的顶层工具（自 more_settings_screen.dart
@@ -541,17 +542,10 @@ class BrowseSettingsScreen extends StatelessWidget {
             ),
             SettingsTile(
               icon: Broken.text,
-              title: L10n.of(context).ui_adaptive_multiline_names,
-              subtitle: L10n.of(context).msg1eda8a50,
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.adaptiveMultiLineNames,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleAdaptiveMultiLineNames(),
-                ),
-              ),
-              onTap: () => fileManager.toggleAdaptiveMultiLineNames(),
+              title: L10n.of(context).ui_file_name_lines,
+              subtitle: fileNameLinesLabel(context, fileManager.fileNameMaxLines),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+              onTap: () => showFileNameLinesPicker(context, fileManager),
             ),
             SettingsTile(
               icon: Icons.more_vert_rounded,

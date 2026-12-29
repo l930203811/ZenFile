@@ -9892,4 +9892,191 @@ class L10nRu extends L10n {
   String ui_queue_selected_count(Object count) {
     return 'Выбрано: $count';
   }
+
+  @override
+  String get ui_file_name_lines => 'Строк в имени файла';
+
+  @override
+  String get ui_file_name_lines_1 => '1 строка (компактно)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 строки';
+
+  @override
+  String get ui_file_name_lines_auto => 'Авто полностью (до 8 строк)';
+
+  @override
+  String get dup_settings_title => 'Настройки сканирования';
+
+  @override
+  String get dup_scope => 'Область';
+
+  @override
+  String get dup_scope_all => 'Всё внутреннее хранилище';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'Свои папки ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'Выбрать папки';
+
+  @override
+  String get dup_min_size => 'Минимальный размер';
+
+  @override
+  String get dup_ext_filter => 'Фильтр по типу';
+
+  @override
+  String get dup_ext_hint => 'напр. .mp4,.mkv,.jpg (пусто = все)';
+
+  @override
+  String get dup_exclude_keywords => 'Исключить по ключевым словам пути';
+
+  @override
+  String get dup_exclude_hint => 'напр. Android,DCIM/.thumb (через запятую)';
+
+  @override
+  String get dup_match_mode => 'Способ сравнения';
+
+  @override
+  String get dup_match_strict => 'Полное совпадение содержимого (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'Одинаковое имя и размер (быстро)';
+
+  @override
+  String get dup_keep_strategy => 'Оставлять по умолчанию';
+
+  @override
+  String get dup_keep_newest => 'Новейший';
+
+  @override
+  String get dup_keep_oldest => 'Старейший';
+
+  @override
+  String get dup_keep_manual => 'Только вручную';
+
+  @override
+  String get dup_settings_saved =>
+      'Настройки сохранены, повторное сканирование…';
+
+  @override
+  String get analyzer_title => 'Анализатор файлов';
+
+  @override
+  String get analyzer_desc =>
+      'Поиск и очистка крупных файлов, дубликатов, пустых файлов и лишних пакетов';
+
+  @override
+  String get analyzer_open_button => 'Начать анализ';
+
+  @override
+  String get analyzer_start_scan => 'Начать сканирование';
+
+  @override
+  String get analyzer_scope => 'Папки';
+
+  @override
+  String get analyzer_scope_all => 'Всё внутреннее хранилище';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'Свои папки ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'Выбрать папки';
+
+  @override
+  String get analyzer_scanning => 'Анализ файлов…';
+
+  @override
+  String get analyzer_empty => 'В этой категории файлов не найдено';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count элементов, всего $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'Снять выделение';
+
+  @override
+  String get analyzer_delete => 'Очистить выбранное';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'Удалить $count файлов и освободить $size? При включённой корзине можно отменить.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return 'Очищено $count элементов, освобождено $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'По размеру: по убыванию';
+
+  @override
+  String get analyzer_sort_size_asc => 'По размеру: по возрастанию';
+
+  @override
+  String get analyzer_sort_name => 'По имени';
+
+  @override
+  String get analyzer_sort_date => 'По дате изменения';
+
+  @override
+  String get analyzer_dim_large => 'Крупные файлы';
+
+  @override
+  String get analyzer_dim_large_threshold => 'Порог';
+
+  @override
+  String get analyzer_dim_duplicate => 'Дубликаты';
+
+  @override
+  String get analyzer_dim_empty_file => 'Пустые файлы';
+
+  @override
+  String get analyzer_dim_empty_folder => 'Пустые папки';
+
+  @override
+  String get analyzer_dim_apk => 'Установочные файлы';
+
+  @override
+  String get analyzer_dim_archive => 'Архивы';
+
+  @override
+  String get analyzer_dim_temp => 'Временные файлы';
+
+  @override
+  String get analyzer_dim_similar_image => 'Похожие изображения';
+
+  @override
+  String get analyzer_dim_similar_video => 'Похожие видео';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'Похожая группа ($count)';
+  }
+
+  @override
+  String get analyzer_similar_hint =>
+      'Похоже не значит одинаково — проверьте перед удалением';
+
+  @override
+  String get analyzer_rescan => 'Повторить анализ';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return 'Просканировано файлов: $count';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'Удалить $count пустых папок?';
+  }
 }

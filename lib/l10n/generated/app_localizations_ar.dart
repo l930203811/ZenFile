@@ -9766,4 +9766,189 @@ class L10nAr extends L10n {
   String ui_queue_selected_count(Object count) {
     return 'تم تحديد $count';
   }
+
+  @override
+  String get ui_file_name_lines => 'عدد أسطر اسم الملف';
+
+  @override
+  String get ui_file_name_lines_1 => 'سطر واحد (مضغوط)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 أسطر';
+
+  @override
+  String get ui_file_name_lines_auto => 'كامل تلقائيًا (حتى 8 أسطر)';
+
+  @override
+  String get dup_settings_title => 'إعدادات الفحص';
+
+  @override
+  String get dup_scope => 'نطاق الفحص';
+
+  @override
+  String get dup_scope_all => 'كامل التخزين الداخلي';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'مجلدات مخصصة ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'اختيار مجلدات الفحص';
+
+  @override
+  String get dup_min_size => 'الحد الأدنى لحجم الملف';
+
+  @override
+  String get dup_ext_filter => 'تصفية حسب النوع';
+
+  @override
+  String get dup_ext_hint => 'مثل .mp4,.mkv,.jpg (اتركه فارغًا للكل)';
+
+  @override
+  String get dup_exclude_keywords => 'استبعاد كلمات في المسار';
+
+  @override
+  String get dup_exclude_hint => 'مثل Android,DCIM/.thumb (مفصولة بفواصل)';
+
+  @override
+  String get dup_match_mode => 'طريقة المقارنة';
+
+  @override
+  String get dup_match_strict => 'تطابق المحتوى تمامًا (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'نفس الاسم والحجم (سريع)';
+
+  @override
+  String get dup_keep_strategy => 'الاحتفاظ افتراضيًا';
+
+  @override
+  String get dup_keep_newest => 'الأحدث';
+
+  @override
+  String get dup_keep_oldest => 'الأقدم';
+
+  @override
+  String get dup_keep_manual => 'تحديد يدوي فقط';
+
+  @override
+  String get dup_settings_saved => 'تم حفظ الإعدادات، جارٍ إعادة الفحص';
+
+  @override
+  String get analyzer_title => 'محلل الملفات';
+
+  @override
+  String get analyzer_desc =>
+      'فحص وتنظيف الملفات الكبيرة والمكررة والفارغة والحزم الزائدة';
+
+  @override
+  String get analyzer_open_button => 'بدء التحليل';
+
+  @override
+  String get analyzer_start_scan => 'ابدأ الفحص';
+
+  @override
+  String get analyzer_scope => 'مجلدات الفحص';
+
+  @override
+  String get analyzer_scope_all => 'كامل التخزين الداخلي';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'مجلدات مخصصة ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'اختيار المجلدات';
+
+  @override
+  String get analyzer_scanning => 'جارٍ تحليل الملفات…';
+
+  @override
+  String get analyzer_empty => 'لا توجد ملفات في هذا القسم';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count عنصر، بإجمالي $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'إلغاء تحديد الكل';
+
+  @override
+  String get analyzer_delete => 'تنظيف المحدد';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'حذف $count ملفات وتحرير $size؟ يمكن التراجع إذا كانت سلة المحذوفات مفعّلة.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return 'تم تنظيف $count عنصر وتحرير $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'الحجم: الأكبر أولًا';
+
+  @override
+  String get analyzer_sort_size_asc => 'الحجم: الأصغر أولًا';
+
+  @override
+  String get analyzer_sort_name => 'الاسم';
+
+  @override
+  String get analyzer_sort_date => 'تاريخ التعديل';
+
+  @override
+  String get analyzer_dim_large => 'ملفات كبيرة';
+
+  @override
+  String get analyzer_dim_large_threshold => 'حد الحجم الكبير';
+
+  @override
+  String get analyzer_dim_duplicate => 'ملفات مكررة';
+
+  @override
+  String get analyzer_dim_empty_file => 'ملفات فارغة';
+
+  @override
+  String get analyzer_dim_empty_folder => 'مجلدات فارغة';
+
+  @override
+  String get analyzer_dim_apk => 'ملفات التثبيت';
+
+  @override
+  String get analyzer_dim_archive => 'ملفات مضغوطة';
+
+  @override
+  String get analyzer_dim_temp => 'ملفات مؤقتة';
+
+  @override
+  String get analyzer_dim_similar_image => 'صور متشابهة';
+
+  @override
+  String get analyzer_dim_similar_video => 'فيديوهات متشابهة';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'مجموعة متشابهة ($count)';
+  }
+
+  @override
+  String get analyzer_similar_hint => 'التشابه لا يعني التطابق، راجع قبل الحذف';
+
+  @override
+  String get analyzer_rescan => 'إعادة التحليل';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return 'تم فحص $count ملف';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'حذف $count مجلدات فارغة؟';
+  }
 }

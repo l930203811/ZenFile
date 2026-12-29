@@ -9794,4 +9794,190 @@ class L10nEn extends L10n {
   String ui_queue_selected_count(Object count) {
     return '$count selected';
   }
+
+  @override
+  String get ui_file_name_lines => 'Filename display lines';
+
+  @override
+  String get ui_file_name_lines_1 => '1 line (compact)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 lines';
+
+  @override
+  String get ui_file_name_lines_auto => 'Auto full (up to 8 lines)';
+
+  @override
+  String get dup_settings_title => 'Scan settings';
+
+  @override
+  String get dup_scope => 'Scan scope';
+
+  @override
+  String get dup_scope_all => 'Entire internal storage';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'Custom folders ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'Choose scan folders';
+
+  @override
+  String get dup_min_size => 'Minimum file size';
+
+  @override
+  String get dup_ext_filter => 'File type filter';
+
+  @override
+  String get dup_ext_hint => 'e.g. .mp4,.mkv,.jpg (empty = all)';
+
+  @override
+  String get dup_exclude_keywords => 'Exclude path keywords';
+
+  @override
+  String get dup_exclude_hint => 'e.g. Android,DCIM/.thumb (comma separated)';
+
+  @override
+  String get dup_match_mode => 'Match method';
+
+  @override
+  String get dup_match_strict => 'Exact content (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'Same name and size (fast)';
+
+  @override
+  String get dup_keep_strategy => 'Keep by default';
+
+  @override
+  String get dup_keep_newest => 'Newest';
+
+  @override
+  String get dup_keep_oldest => 'Oldest';
+
+  @override
+  String get dup_keep_manual => 'Manual selection only';
+
+  @override
+  String get dup_settings_saved => 'Settings saved, rescanning';
+
+  @override
+  String get analyzer_title => 'File analyzer';
+
+  @override
+  String get analyzer_desc =>
+      'Scan and clean large files, duplicates, empty files and redundant packages by dimension';
+
+  @override
+  String get analyzer_open_button => 'Start analysis';
+
+  @override
+  String get analyzer_start_scan => 'Start scan';
+
+  @override
+  String get analyzer_scope => 'Scan folders';
+
+  @override
+  String get analyzer_scope_all => 'Entire internal storage';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'Custom folders ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'Choose folders';
+
+  @override
+  String get analyzer_scanning => 'Analyzing files…';
+
+  @override
+  String get analyzer_empty => 'No files found in this category';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count items, $size total';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'Deselect all';
+
+  @override
+  String get analyzer_delete => 'Clean selected';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'Clean $count files and free $size? Can be undone when Recycle Bin is enabled.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return 'Cleaned $count items, freed $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'Size: largest first';
+
+  @override
+  String get analyzer_sort_size_asc => 'Size: smallest first';
+
+  @override
+  String get analyzer_sort_name => 'Name';
+
+  @override
+  String get analyzer_sort_date => 'Modified date';
+
+  @override
+  String get analyzer_dim_large => 'Large files';
+
+  @override
+  String get analyzer_dim_large_threshold => 'Large file threshold';
+
+  @override
+  String get analyzer_dim_duplicate => 'Duplicate files';
+
+  @override
+  String get analyzer_dim_empty_file => 'Empty files';
+
+  @override
+  String get analyzer_dim_empty_folder => 'Empty folders';
+
+  @override
+  String get analyzer_dim_apk => 'Installers';
+
+  @override
+  String get analyzer_dim_archive => 'Archives';
+
+  @override
+  String get analyzer_dim_temp => 'Temporary files';
+
+  @override
+  String get analyzer_dim_similar_image => 'Similar images';
+
+  @override
+  String get analyzer_dim_similar_video => 'Similar videos';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'Similar group ($count items)';
+  }
+
+  @override
+  String get analyzer_similar_hint =>
+      'Similar does not mean identical; review before cleaning';
+
+  @override
+  String get analyzer_rescan => 'Rescan';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count files scanned';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'Delete $count empty folders?';
+  }
 }

@@ -9277,6 +9277,190 @@ class L10nZh extends L10n {
   String ui_queue_selected_count(Object count) {
     return '已选 $count 首';
   }
+
+  @override
+  String get ui_file_name_lines => '文件名显示行数';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（紧凑）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自动完整（最多 8 行）';
+
+  @override
+  String get dup_settings_title => '扫描设置';
+
+  @override
+  String get dup_scope => '扫描范围';
+
+  @override
+  String get dup_scope_all => '内部存储全盘';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return '自定义目录（$count 个）';
+  }
+
+  @override
+  String get dup_scope_pick => '选择扫描目录';
+
+  @override
+  String get dup_min_size => '最小文件大小';
+
+  @override
+  String get dup_ext_filter => '文件类型过滤';
+
+  @override
+  String get dup_ext_hint => '如 .mp4,.mkv,.jpg（留空为全部）';
+
+  @override
+  String get dup_exclude_keywords => '排除路径关键字';
+
+  @override
+  String get dup_exclude_hint => '如 Android,DCIM/.thumb（逗号分隔）';
+
+  @override
+  String get dup_match_mode => '判定方式';
+
+  @override
+  String get dup_match_strict => '内容完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名同大小（快速）';
+
+  @override
+  String get dup_keep_strategy => '默认保留';
+
+  @override
+  String get dup_keep_newest => '最新文件';
+
+  @override
+  String get dup_keep_oldest => '最旧文件';
+
+  @override
+  String get dup_keep_manual => '全部手动勾选';
+
+  @override
+  String get dup_settings_saved => '扫描设置已保存，正在重新扫描';
+
+  @override
+  String get analyzer_title => '文件分析器';
+
+  @override
+  String get analyzer_desc => '按维度扫描并清理大文件、重复文件、空白文件与冗余包';
+
+  @override
+  String get analyzer_open_button => '开始分析';
+
+  @override
+  String get analyzer_start_scan => '开始扫描分析';
+
+  @override
+  String get analyzer_scope => '扫描目录';
+
+  @override
+  String get analyzer_scope_all => '内部存储全盘';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return '自定义目录（$count 个）';
+  }
+
+  @override
+  String get analyzer_scope_pick => '选择目录';
+
+  @override
+  String get analyzer_scanning => '正在分析文件…';
+
+  @override
+  String get analyzer_empty => '该维度没有找到文件';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '发现 $count 项，共 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '取消全选';
+
+  @override
+  String get analyzer_delete => '清理所选';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '确定清理 $count 个文件，释放 $size？开启回收站时可撤销。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '已清理 $count 项，释放 $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => '体积从大到小';
+
+  @override
+  String get analyzer_sort_size_asc => '体积从小到大';
+
+  @override
+  String get analyzer_sort_name => '名称';
+
+  @override
+  String get analyzer_sort_date => '修改时间';
+
+  @override
+  String get analyzer_dim_large => '大文件';
+
+  @override
+  String get analyzer_dim_large_threshold => '大文件阈值';
+
+  @override
+  String get analyzer_dim_duplicate => '重复文件';
+
+  @override
+  String get analyzer_dim_empty_file => '空文件';
+
+  @override
+  String get analyzer_dim_empty_folder => '空文件夹';
+
+  @override
+  String get analyzer_dim_apk => '安装包';
+
+  @override
+  String get analyzer_dim_archive => '压缩包';
+
+  @override
+  String get analyzer_dim_temp => '临时文件';
+
+  @override
+  String get analyzer_dim_similar_image => '相似图片';
+
+  @override
+  String get analyzer_dim_similar_video => '相似视频';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '相似组（$count 项）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '相似不等于完全相同，请勾选确认后再清理';
+
+  @override
+  String get analyzer_rescan => '重新分析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '已扫描 $count 个文件';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '确定删除 $count 个空文件夹？';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -18522,5 +18706,189 @@ class L10nZhTw extends L10nZh {
   @override
   String ui_queue_selected_count(Object count) {
     return '已選 $count 首';
+  }
+
+  @override
+  String get ui_file_name_lines => '檔案名稱顯示行數';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（緊湊）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自動完整（最多 8 行）';
+
+  @override
+  String get dup_settings_title => '掃描設定';
+
+  @override
+  String get dup_scope => '掃描範圍';
+
+  @override
+  String get dup_scope_all => '內部儲存全盤';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return '自訂目錄（$count 個）';
+  }
+
+  @override
+  String get dup_scope_pick => '選擇掃描目錄';
+
+  @override
+  String get dup_min_size => '最小檔案大小';
+
+  @override
+  String get dup_ext_filter => '檔案類型過濾';
+
+  @override
+  String get dup_ext_hint => '如 .mp4,.mkv,.jpg（留空為全部）';
+
+  @override
+  String get dup_exclude_keywords => '排除路徑關鍵字';
+
+  @override
+  String get dup_exclude_hint => '如 Android,DCIM/.thumb（逗號分隔）';
+
+  @override
+  String get dup_match_mode => '判定方式';
+
+  @override
+  String get dup_match_strict => '內容完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名同大小（快速）';
+
+  @override
+  String get dup_keep_strategy => '預設保留';
+
+  @override
+  String get dup_keep_newest => '最新檔案';
+
+  @override
+  String get dup_keep_oldest => '最舊檔案';
+
+  @override
+  String get dup_keep_manual => '全部手動勾選';
+
+  @override
+  String get dup_settings_saved => '掃描設定已儲存，正在重新掃描';
+
+  @override
+  String get analyzer_title => '檔案分析器';
+
+  @override
+  String get analyzer_desc => '按維度掃描並清理大檔案、重複檔案、空白檔案與冗餘套件';
+
+  @override
+  String get analyzer_open_button => '開始分析';
+
+  @override
+  String get analyzer_start_scan => '開始掃描分析';
+
+  @override
+  String get analyzer_scope => '掃描目錄';
+
+  @override
+  String get analyzer_scope_all => '內部儲存全盤';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return '自訂目錄（$count 個）';
+  }
+
+  @override
+  String get analyzer_scope_pick => '選擇目錄';
+
+  @override
+  String get analyzer_scanning => '正在分析檔案…';
+
+  @override
+  String get analyzer_empty => '該維度沒有找到檔案';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '發現 $count 項，共 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '取消全選';
+
+  @override
+  String get analyzer_delete => '清理所選';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '確定清理 $count 個檔案，釋放 $size？開啟回收站時可復原。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '已清理 $count 項，釋放 $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => '體積從大到小';
+
+  @override
+  String get analyzer_sort_size_asc => '體積從小到大';
+
+  @override
+  String get analyzer_sort_name => '名稱';
+
+  @override
+  String get analyzer_sort_date => '修改時間';
+
+  @override
+  String get analyzer_dim_large => '大檔案';
+
+  @override
+  String get analyzer_dim_large_threshold => '大檔案閾值';
+
+  @override
+  String get analyzer_dim_duplicate => '重複檔案';
+
+  @override
+  String get analyzer_dim_empty_file => '空檔案';
+
+  @override
+  String get analyzer_dim_empty_folder => '空資料夾';
+
+  @override
+  String get analyzer_dim_apk => '安裝包';
+
+  @override
+  String get analyzer_dim_archive => '壓縮檔';
+
+  @override
+  String get analyzer_dim_temp => '暫存檔';
+
+  @override
+  String get analyzer_dim_similar_image => '相似圖片';
+
+  @override
+  String get analyzer_dim_similar_video => '相似影片';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '相似組（$count 項）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '相似不等於完全相同，請勾選確認後再清理';
+
+  @override
+  String get analyzer_rescan => '重新分析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '已掃描 $count 個檔案';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '確定刪除 $count 個空資料夾？';
   }
 }

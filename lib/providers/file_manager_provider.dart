@@ -434,7 +434,8 @@ class FileManagerProvider extends ChangeNotifier {
     _hideTimeAndDate = PreferencesService.getHideTimeAndDate();
     _showFolderContentsCount = PreferencesService.getShowFolderContentsCount();
     _showFolderSizes = PreferencesService.getShowFolderSizes();
-    _adaptiveMultiLineNames = PreferencesService.getAdaptiveMultiLineNames();
+    _fileNameMaxLines = PreferencesService.getFileNameMaxLines();
+    _adaptiveMultiLineNames = _fileNameMaxLines > 1;
     _hideActionMenuButtons = PreferencesService.getHideActionMenuButtons();
     _showActionMenuButtons = PreferencesService.getShowActionMenuButtons();
     _actionMenuDisplayMode = PreferencesService.getActionMenuDisplayMode();
@@ -2165,13 +2166,24 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _adaptiveMultiLineNames = false;
+  /// 文件名最大行数档位：1 / 3 / 8（自动完整）。
+  int _fileNameMaxLines = 8;
+  int get fileNameMaxLines => _fileNameMaxLines;
+
+  set fileNameMaxLines(int value) {
+    final clamped = value >= 8 ? 8 : (value >= 3 ? 3 : 1);
+    if (_fileNameMaxLines == clamped) return;
+    _fileNameMaxLines = clamped;
+    _adaptiveMultiLineNames = clamped > 1;
+    PreferencesService.saveFileNameMaxLines(clamped);
+    notifyListeners();
+  }
+
+  bool _adaptiveMultiLineNames = true;
   bool get adaptiveMultiLineNames => _adaptiveMultiLineNames;
 
   void toggleAdaptiveMultiLineNames() {
-    _adaptiveMultiLineNames = !_adaptiveMultiLineNames;
-    PreferencesService.saveAdaptiveMultiLineNames(_adaptiveMultiLineNames);
-    notifyListeners();
+    fileNameMaxLines = _adaptiveMultiLineNames ? 1 : 8;
   }
 
   // 兼容旧代码：保留 _hideActionMenuButtons 字段（不再主动使用，但部分代码可能引用）

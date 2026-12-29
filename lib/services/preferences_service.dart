@@ -6,6 +6,8 @@ import '../providers/file_manager_provider.dart';
 import '../models/custom_shortcut_model.dart';
 import '../models/category_filter_type.dart';
 import '../services/mpv_audio_output_service.dart';
+import 'duplicate_scan_config.dart';
+import 'file_analyzer_config.dart';
 
 class PreferencesService {
   static const String _keyThemeMode = 'theme_mode';
@@ -1253,13 +1255,33 @@ class PreferencesService {
   }
 
   static const String _keyAdaptiveMultiLineNames = 'adaptive_multiline_names';
+  static const String _keyFileNameMaxLines = 'file_name_max_lines';
 
+  /// 旧版布尔开关的兼容读取（1 = 关闭多行，8 = 开启自动完整）。
   static bool getAdaptiveMultiLineNames() {
     return _prefs?.getBool(_keyAdaptiveMultiLineNames) ?? true;
   }
 
   static Future<void> saveAdaptiveMultiLineNames(bool val) async {
     await _prefs?.setBool(_keyAdaptiveMultiLineNames, val);
+  }
+
+  /// 文件名最大显示行数：1（紧凑）/ 3 / 8（自动完整，对标 MT 管理器）。
+  /// 从旧版布尔开关平滑迁移：旧「开启」→ 8，旧「关闭」→ 1。
+  static int getFileNameMaxLines() {
+    final saved = _prefs?.getInt(_keyFileNameMaxLines);
+    if (saved != null) {
+      if (saved >= 8) return 8;
+      if (saved >= 3) return 3;
+      return 1;
+    }
+    return getAdaptiveMultiLineNames() ? 8 : 1;
+  }
+
+  static Future<void> saveFileNameMaxLines(int lines) async {
+    final clamped = lines >= 8 ? 8 : (lines >= 3 ? 3 : 1);
+    await _prefs?.setInt(_keyFileNameMaxLines, clamped);
+    await _prefs?.setBool(_keyAdaptiveMultiLineNames, clamped > 1);
   }
 
   static const String _keyHideActionMenuButtons = 'hide_action_menu_buttons';
@@ -3024,5 +3046,27 @@ class PreferencesService {
     } else {
       await _prefs?.setString(_keyAudioPlayQueueCurrentPath, path);
     }
+  }
+
+  static const String _keyDupScanConfig = 'dup_scan_config';
+
+  static DupScanConfig getDupScanConfig() {
+    final raw = _prefs?.getString(_keyDupScanConfig);
+    return raw == null ? DupScanConfig.defaults : DupScanConfig.fromJsonString(raw);
+  }
+
+  static Future<void> saveDupScanConfig(DupScanConfig config) async {
+    await _prefs?.setString(_keyDupScanConfig, config.toJsonString());
+  }
+
+  static const String _keyAnalyzerConfig = 'file_analyzer_config';
+
+  static AnalyzerConfig getAnalyzerConfig() {
+    final raw = _prefs?.getString(_keyAnalyzerConfig);
+    return raw == null ? AnalyzerConfig.defaults : AnalyzerConfig.fromJsonString(raw);
+  }
+
+  static Future<void> saveAnalyzerConfig(AnalyzerConfig config) async {
+    await _prefs?.setString(_keyAnalyzerConfig, config.toJsonString());
   }
 }

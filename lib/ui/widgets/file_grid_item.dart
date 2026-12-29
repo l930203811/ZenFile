@@ -211,11 +211,9 @@ class FileGridItem extends StatelessWidget {
                               ),
                               textAlign: TextAlign.center,
                               maxLines:
-                                  context.select<FileManagerProvider, bool>(
-                                    (p) => p.adaptiveMultiLineNames,
-                                  )
-                                  ? 3
-                                  : 1,
+                                  context.select<FileManagerProvider, int>(
+                                    (p) => p.fileNameMaxLines,
+                                  ).clamp(1, 3),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

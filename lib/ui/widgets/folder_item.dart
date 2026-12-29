@@ -242,11 +242,9 @@ class FolderItem extends StatelessWidget {
                                   fontSize: 15 * (1 + (iconScale - 1) * 0.3),
                                 ),
                                 maxLines:
-                                    context.select<FileManagerProvider, bool>(
-                                      (p) => p.adaptiveMultiLineNames,
-                                    )
-                                    ? 3
-                                    : 1,
+                                    context.select<FileManagerProvider, int>(
+                                      (p) => p.fileNameMaxLines,
+                                    ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),

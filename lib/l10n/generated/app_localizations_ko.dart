@@ -9495,4 +9495,188 @@ class L10nKo extends L10n {
   String ui_queue_selected_count(Object count) {
     return '$count곡 선택됨';
   }
+
+  @override
+  String get ui_file_name_lines => '파일명 표시 줄 수';
+
+  @override
+  String get ui_file_name_lines_1 => '1줄 (간결)';
+
+  @override
+  String get ui_file_name_lines_3 => '3줄';
+
+  @override
+  String get ui_file_name_lines_auto => '자동 전체 (최대 8줄)';
+
+  @override
+  String get dup_settings_title => '검사 설정';
+
+  @override
+  String get dup_scope => '검사 범위';
+
+  @override
+  String get dup_scope_all => '내부 저장소 전체';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return '사용자 지정 폴더 ($count개)';
+  }
+
+  @override
+  String get dup_scope_pick => '검사 폴더 선택';
+
+  @override
+  String get dup_min_size => '최소 파일 크기';
+
+  @override
+  String get dup_ext_filter => '파일 형식 필터';
+
+  @override
+  String get dup_ext_hint => '예: .mp4,.mkv,.jpg (비워두면 전체)';
+
+  @override
+  String get dup_exclude_keywords => '제외 경로 키워드';
+
+  @override
+  String get dup_exclude_hint => '예: Android,DCIM/.thumb (쉼표 구분)';
+
+  @override
+  String get dup_match_mode => '판정 방식';
+
+  @override
+  String get dup_match_strict => '내용 완전 일치 (SHA-256)';
+
+  @override
+  String get dup_match_quick => '같은 이름과 크기 (빠름)';
+
+  @override
+  String get dup_keep_strategy => '기본 유지';
+
+  @override
+  String get dup_keep_newest => '최신 파일';
+
+  @override
+  String get dup_keep_oldest => '오래된 파일';
+
+  @override
+  String get dup_keep_manual => '수동 선택만';
+
+  @override
+  String get dup_settings_saved => '설정을 저장했습니다. 다시 검사 중…';
+
+  @override
+  String get analyzer_title => '파일 분석기';
+
+  @override
+  String get analyzer_desc => '큰 파일·중복·빈 파일·불필요한 패키지를 항목별로 검사하고 정리';
+
+  @override
+  String get analyzer_open_button => '분석 시작';
+
+  @override
+  String get analyzer_start_scan => '스캔 시작';
+
+  @override
+  String get analyzer_scope => '검사 폴더';
+
+  @override
+  String get analyzer_scope_all => '내부 저장소 전체';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return '사용자 지정 폴더 ($count개)';
+  }
+
+  @override
+  String get analyzer_scope_pick => '폴더 선택';
+
+  @override
+  String get analyzer_scanning => '파일 분석 중…';
+
+  @override
+  String get analyzer_empty => '이 항목에서 파일을 찾지 못했습니다';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count개, 총 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '전체 해제';
+
+  @override
+  String get analyzer_delete => '선택 정리';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '$count개 파일을 삭제하고 $size을 확보할까요? 휴지통이 켜져 있으면 복구할 수 있습니다.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '$count개를 정리하고 $size을 확보했습니다';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => '크기 큰 순';
+
+  @override
+  String get analyzer_sort_size_asc => '크기 작은 순';
+
+  @override
+  String get analyzer_sort_name => '이름';
+
+  @override
+  String get analyzer_sort_date => '수정일';
+
+  @override
+  String get analyzer_dim_large => '큰 파일';
+
+  @override
+  String get analyzer_dim_large_threshold => '큰 파일 기준';
+
+  @override
+  String get analyzer_dim_duplicate => '중복 파일';
+
+  @override
+  String get analyzer_dim_empty_file => '빈 파일';
+
+  @override
+  String get analyzer_dim_empty_folder => '빈 폴더';
+
+  @override
+  String get analyzer_dim_apk => '설치 파일';
+
+  @override
+  String get analyzer_dim_archive => '압축 파일';
+
+  @override
+  String get analyzer_dim_temp => '임시 파일';
+
+  @override
+  String get analyzer_dim_similar_image => '유사 이미지';
+
+  @override
+  String get analyzer_dim_similar_video => '유사 동영상';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '유사 그룹 ($count개)';
+  }
+
+  @override
+  String get analyzer_similar_hint => '유사함은 완전 일치가 아닙니다. 확인 후 삭제하세요';
+
+  @override
+  String get analyzer_rescan => '다시 분석';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count개 파일 스캔';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '빈 폴더 $count개를 삭제할까요?';
+  }
 }

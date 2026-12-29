@@ -69,15 +69,16 @@ const double kCategoryThumbAspectRatio = 4 / 3;
 const double kCategoryListThumbWidth = 48;
 const double kCategoryListThumbHeight = 36;
 
-/// 分类页文件名最大行数：跟随「自适应多行文件名」开关（浏览页同款）。
-/// 开启时最多 3 行；关闭时沿用各视图原默认（列表 1 行 / 网格 2 行）。
-/// 用 select 只订阅该布尔值，避免 provider 任何其他 notifyListeners
+/// 分类页文件名最大行数：跟随「文件名显示行数」档位（1 / 3 / 自动完整 8 行）。
+/// 列表视图最多 8 行（对标 MT 管理器），网格视图限 3 行避免图标被挤没。
+/// 用 select 只订阅 int 档位，避免 provider 其他 notifyListeners
 /// 都让滚动中的整个列表重建。
 int categoryNameLines(BuildContext context, {int fallback = 1}) {
-  final adaptive = context.select<FileManagerProvider, bool>(
-    (p) => p.adaptiveMultiLineNames,
+  final lines = context.select<FileManagerProvider, int>(
+    (p) => p.fileNameMaxLines,
   );
-  return adaptive ? 3 : fallback;
+  if (fallback == 2) return lines.clamp(2, 3);
+  return lines;
 }
 
 /// 媒体分类页右上角「查看与排序」菜单动作

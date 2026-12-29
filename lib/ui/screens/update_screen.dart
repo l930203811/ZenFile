@@ -1033,10 +1033,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.10';
+  static const String _latestChangelogVersion = 'v3.9.11';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v3911,
     _v3910,
     _v399,
     _v398,
@@ -1092,6 +1093,60 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v330,
     _v320,
   ];
+
+  /// ── 当前版本：v3.9.11 ──────────────────────────────────────────────
+  static const _Changelog _v3911 = _Changelog(
+    version: 'v3.9.11',
+    date: '2026-12-29',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '存储分析全面升级（对标 ES 文件分析器）：新增「文件分析器」，一次扫描即可查出大文件、重复文件、空文件、空文件夹、安装包、压缩包、临时文件、相似图片、相似视频九类结果，切换类别不再重复扫描；容量总览改为按分类占比显示的扇形图，图例与扇形颜色一一对应；「分类明细」收进可折叠面板并移到顶部',
+        '垃圾清理并入存储分析：新增雷达式扫描入口，点击一次「开始扫描分析」即可同时完成垃圾文件、大文件、重复文件等全部检测，垃圾清理与其它维度并列成标签页，扫描完成后可直接勾选清理',
+        '重复文件扫描范围与判定方式完全可自定义：可指定扫描目录、最小文件体积、包含的扩展名、排除的关键词，并在「严格比对」与「快速判定」两种判定口径间选择，还原「保留最新 / 保留最旧 / 手动选择」三种保留策略',
+        '文件名显示行数可调：在浏览与分类页设置中可选择单行、三行或最多八行显示，长文件名不再被过早截断',
+        '音源插件新增：支持洛雪风格的事件模型音源脚本，可自定义搜索源并在线搜索歌曲与歌词',
+        '播放队列全面升级：队列持久化保存、重启应用不丢；按文件夹自动拆分为多个队列并高亮当前队列；支持新建自定义队列、勾选导入现有队列歌曲、单曲「添加到队列」，清空当前队列会立即停止播放',
+        '在线试听队列与本地队列彻底隔离，可直接下载在线试听歌曲到本地；定时关闭改为底部弹窗并自动避开软键盘',
+        '7z 压缩：新增 7z 格式创建与带密码解压，密码错误时给出提示且不强制关闭解压界面',
+        '压缩与备份支持双密码校验：备份加密勾选后才展示「密码 + 确认密码」两行输入，压缩的密码项也收进「更多」下拉菜单',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复查看超大 HEIC / HEIF 照片时因内存不足导致应用闪退的问题',
+        '修复存储分析中大文件列表显示为空白的问题',
+        '修复后台播放后重新进入播放器时音频频谱消失的问题',
+        '修复快传配对码输入框与按钮未对齐的问题',
+        '修复定时关闭、压缩与备份等弹窗的输入框被软键盘遮挡的问题',
+        '修复复制 / 剪切任务完成后剪贴板面板未自动关闭的问题',
+      ]),
+      _ChangeSection('📦 其他', [
+        '「打开方式」记住上次选择：选过「仅一次」的外部应用会置顶并默认勾选，本应用排在第二行',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Storage analysis overhauled (modeled on ES File Analyzer): a new File Analyzer scans once and reports nine categories — large files, duplicates, empty files, empty folders, APKs, archives, temp files, similar images and similar videos — so switching categories no longer rescans; the capacity overview is now a segmented ring where each slice color matches its legend entry; "Category details" collapses into a foldable panel moved to the top',
+        'Junk cleanup folded into storage analysis: a radar-style scan entry point analyzes junk files, large files, duplicates and more in a single pass; junk cleanup now sits alongside the other dimensions as a tab, and scanned items can be selected and cleaned up right away',
+        'Duplicate scanning is fully customizable: choose the scan directory, minimum file size, included extensions, excluded keywords, pick between strict comparison and quick matching, and choose whether to keep the newest, the oldest, or select manually',
+        'Filename line count is adjustable: browsing and category pages can show one line, three lines, or up to eight lines, so long names are no longer truncated too early',
+        'New audio-source plugin: supports LX-style event-model source scripts, with customizable search providers for finding songs and lyrics online',
+        'Play queue overhauled: queues persist across restarts and are split per folder with the active queue highlighted; you can create custom queues, tick songs to import from existing queues, add a single track to a queue, and clearing the current queue stops playback immediately',
+        'The online-preview queue is fully separated from local queues and its songs can be downloaded directly; the sleep timer now opens as a bottom sheet that automatically avoids the soft keyboard',
+        '7z archives: creating 7z archives and extracting password-protected ones are now supported; a wrong password shows a hint instead of force-closing the extraction screen',
+        'Two-password validation for compression and backup: the backup encryption option reveals "password + confirm password" fields, and the compression password entry moves into the "More" menu',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed app crashes when viewing very large HEIC / HEIF photos due to running out of memory',
+        'Fixed the large-files list showing up blank in storage analysis',
+        'Fixed the audio spectrum disappearing when re-entering the player after background playback',
+        'Fixed the quick-share pairing code field not aligning with its button',
+        'Fixed input fields being covered by the soft keyboard in the sleep timer, compression and backup dialogs',
+        'Fixed the clipboard panel not closing automatically after the last copy / cut task finished',
+      ]),
+      _ChangeSection('📦 Other', [
+        '"Open with" remembers your last choice: an external app previously used "just once" is pinned to the top and pre-selected, with this app listed second',
+      ]),
+    ],
+  );
 
   /// ── 当前版本：v3.9.10 ──────────────────────────────────────────────
   static const _Changelog _v3910 = _Changelog(

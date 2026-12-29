@@ -9952,4 +9952,191 @@ class L10nFr extends L10n {
   String ui_queue_selected_count(Object count) {
     return '$count sélectionnée(s)';
   }
+
+  @override
+  String get ui_file_name_lines => 'Lignes d’affichage du nom';
+
+  @override
+  String get ui_file_name_lines_1 => '1 ligne (compact)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 lignes';
+
+  @override
+  String get ui_file_name_lines_auto => 'Complet auto (jusqu’à 8 lignes)';
+
+  @override
+  String get dup_settings_title => 'Paramètres d’analyse';
+
+  @override
+  String get dup_scope => 'Portée';
+
+  @override
+  String get dup_scope_all => 'Tout le stockage interne';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'Dossiers personnalisés ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'Choisir les dossiers';
+
+  @override
+  String get dup_min_size => 'Taille minimale';
+
+  @override
+  String get dup_ext_filter => 'Filtre de type';
+
+  @override
+  String get dup_ext_hint => 'ex. .mp4,.mkv,.jpg (vide = tous)';
+
+  @override
+  String get dup_exclude_keywords => 'Mots-clés à exclure';
+
+  @override
+  String get dup_exclude_hint =>
+      'ex. Android,DCIM/.thumb (séparés par des virgules)';
+
+  @override
+  String get dup_match_mode => 'Méthode de comparaison';
+
+  @override
+  String get dup_match_strict => 'Contenu identique (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'Même nom et taille (rapide)';
+
+  @override
+  String get dup_keep_strategy => 'Conserver par défaut';
+
+  @override
+  String get dup_keep_newest => 'Le plus récent';
+
+  @override
+  String get dup_keep_oldest => 'Le plus ancien';
+
+  @override
+  String get dup_keep_manual => 'Sélection manuelle';
+
+  @override
+  String get dup_settings_saved => 'Paramètres enregistrés, nouvelle analyse…';
+
+  @override
+  String get analyzer_title => 'Analyseur de fichiers';
+
+  @override
+  String get analyzer_desc =>
+      'Analyse et nettoie gros fichiers, doublons, fichiers vides et paquets superflus';
+
+  @override
+  String get analyzer_open_button => 'Lancer l’analyse';
+
+  @override
+  String get analyzer_start_scan => 'Lancer l’analyse';
+
+  @override
+  String get analyzer_scope => 'Dossiers analysés';
+
+  @override
+  String get analyzer_scope_all => 'Tout le stockage interne';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'Dossiers personnalisés ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'Choisir les dossiers';
+
+  @override
+  String get analyzer_scanning => 'Analyse des fichiers…';
+
+  @override
+  String get analyzer_empty => 'Aucun fichier dans cette catégorie';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count éléments, $size au total';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'Tout désélectionner';
+
+  @override
+  String get analyzer_delete => 'Nettoyer la sélection';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'Supprimer $count fichiers et libérer $size ? Annulable si la corbeille est activée.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '$count éléments nettoyés, $size libérés';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'Taille décroissante';
+
+  @override
+  String get analyzer_sort_size_asc => 'Taille croissante';
+
+  @override
+  String get analyzer_sort_name => 'Nom';
+
+  @override
+  String get analyzer_sort_date => 'Date de modification';
+
+  @override
+  String get analyzer_dim_large => 'Gros fichiers';
+
+  @override
+  String get analyzer_dim_large_threshold => 'Seuil des gros fichiers';
+
+  @override
+  String get analyzer_dim_duplicate => 'Doublons';
+
+  @override
+  String get analyzer_dim_empty_file => 'Fichiers vides';
+
+  @override
+  String get analyzer_dim_empty_folder => 'Dossiers vides';
+
+  @override
+  String get analyzer_dim_apk => 'Installateurs';
+
+  @override
+  String get analyzer_dim_archive => 'Archives';
+
+  @override
+  String get analyzer_dim_temp => 'Fichiers temporaires';
+
+  @override
+  String get analyzer_dim_similar_image => 'Images similaires';
+
+  @override
+  String get analyzer_dim_similar_video => 'Vidéos similaires';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'Groupe similaire ($count)';
+  }
+
+  @override
+  String get analyzer_similar_hint =>
+      'Similaire ne signifie pas identique ; vérifiez avant de supprimer';
+
+  @override
+  String get analyzer_rescan => 'Réanalyser';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count fichiers analysés';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'Supprimer $count dossiers vides ?';
+  }
 }

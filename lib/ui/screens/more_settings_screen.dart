@@ -24,6 +24,7 @@ import 'security_settings_screen.dart';
 import 'category_settings_screen.dart';
 import 'browse_settings_screen.dart';
 import '../widgets/circled_back_button.dart';
+import '../widgets/file_name_lines_picker.dart';
 
 class MoreSettingsScreen extends StatefulWidget {
   /// 是否作为首页 IndexedStack 的**内嵌页面**（底部导航第 4 项）渲染。
@@ -361,8 +362,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       L10n.of(context).msg59a24fcb,
     );
     final adaptiveNamesVis = _shouldShow(
-      L10n.of(context).ui_adaptive_multiline_names,
-      L10n.of(context).msg1eda8a50,
+      L10n.of(context).ui_file_name_lines,
+      fileNameLinesLabel(context, context.read<FileManagerProvider>().fileNameMaxLines),
     );
     final hideActionButtonsVis = _shouldShow(
       L10n.of(context).ui_show_action_menu_buttons,
@@ -1204,21 +1205,15 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           if (adaptiveNamesVis)
                             SettingsTile(
                               icon: Broken.text,
-                              title: L10n.of(
+                              title: L10n.of(context).ui_file_name_lines,
+                              subtitle: fileNameLinesLabel(
                                 context,
-                              ).ui_adaptive_multiline_names,
-                              subtitle: L10n.of(context).msg1eda8a50,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value: fileManager.adaptiveMultiLineNames,
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (_) => fileManager
-                                      .toggleAdaptiveMultiLineNames(),
-                                ),
+                                fileManager.fileNameMaxLines,
                               ),
+                              trailing: const Icon(Icons.chevron_right_rounded,
+                                  size: 18),
                               onTap: () =>
-                                  fileManager.toggleAdaptiveMultiLineNames(),
+                                  showFileNameLinesPicker(context, fileManager),
                             ),
                           if (hideActionButtonsVis) ...[
                             SettingsTile(

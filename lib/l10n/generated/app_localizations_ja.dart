@@ -9481,4 +9481,188 @@ class L10nJa extends L10n {
   String ui_queue_selected_count(Object count) {
     return '$count 曲選択中';
   }
+
+  @override
+  String get ui_file_name_lines => 'ファイル名の表示行数';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（コンパクト）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自動全文（最大 8 行）';
+
+  @override
+  String get dup_settings_title => 'スキャン設定';
+
+  @override
+  String get dup_scope => 'スキャン範囲';
+
+  @override
+  String get dup_scope_all => '内部ストレージ全体';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'カスタムフォルダー（$count 件）';
+  }
+
+  @override
+  String get dup_scope_pick => 'スキャンフォルダーを選択';
+
+  @override
+  String get dup_min_size => '最小ファイルサイズ';
+
+  @override
+  String get dup_ext_filter => 'ファイル種別フィルター';
+
+  @override
+  String get dup_ext_hint => '例: .mp4,.mkv,.jpg（空欄はすべて）';
+
+  @override
+  String get dup_exclude_keywords => '除外パスキーワード';
+
+  @override
+  String get dup_exclude_hint => '例: Android,DCIM/.thumb（カンマ区切り）';
+
+  @override
+  String get dup_match_mode => '判定方法';
+
+  @override
+  String get dup_match_strict => '内容が完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名・同サイズ（高速）';
+
+  @override
+  String get dup_keep_strategy => '既定で保持';
+
+  @override
+  String get dup_keep_newest => '新しい方';
+
+  @override
+  String get dup_keep_oldest => '古い方';
+
+  @override
+  String get dup_keep_manual => '手動選択のみ';
+
+  @override
+  String get dup_settings_saved => '設定を保存しました。再スキャン中…';
+
+  @override
+  String get analyzer_title => 'ファイルアナライザー';
+
+  @override
+  String get analyzer_desc => '大容量ファイル・重複・空ファイル・不要パッケージを観点別にスキャンして整理';
+
+  @override
+  String get analyzer_open_button => '解析を開始';
+
+  @override
+  String get analyzer_start_scan => 'スキャンを開始';
+
+  @override
+  String get analyzer_scope => 'スキャン対象';
+
+  @override
+  String get analyzer_scope_all => '内部ストレージ全体';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'カスタムフォルダー（$count 件）';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'フォルダーを選択';
+
+  @override
+  String get analyzer_scanning => 'ファイルを解析中…';
+
+  @override
+  String get analyzer_empty => 'この項目にファイルはありません';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count 件、合計 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '全解除';
+
+  @override
+  String get analyzer_delete => '選択を削除';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '$count 個のファイルを削除して $size を解放しますか？ごみ箱が有効なら元に戻せます。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '$count 件を削除し $size を解放しました';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'サイズ：大きい順';
+
+  @override
+  String get analyzer_sort_size_asc => 'サイズ：小さい順';
+
+  @override
+  String get analyzer_sort_name => '名前';
+
+  @override
+  String get analyzer_sort_date => '更新日時';
+
+  @override
+  String get analyzer_dim_large => '大容量ファイル';
+
+  @override
+  String get analyzer_dim_large_threshold => '大容量の閾値';
+
+  @override
+  String get analyzer_dim_duplicate => '重複ファイル';
+
+  @override
+  String get analyzer_dim_empty_file => '空ファイル';
+
+  @override
+  String get analyzer_dim_empty_folder => '空フォルダー';
+
+  @override
+  String get analyzer_dim_apk => 'インストーラー';
+
+  @override
+  String get analyzer_dim_archive => 'アーカイブ';
+
+  @override
+  String get analyzer_dim_temp => '一時ファイル';
+
+  @override
+  String get analyzer_dim_similar_image => '類似画像';
+
+  @override
+  String get analyzer_dim_similar_video => '類似動画';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '類似グループ（$count 件）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '類似は完全一致ではありません。確認してから削除してください';
+
+  @override
+  String get analyzer_rescan => '再解析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count 個のファイルをスキャン';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '$count 個の空フォルダーを削除しますか？';
+  }
 }

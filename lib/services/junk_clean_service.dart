@@ -7,6 +7,22 @@ import 'package:path_provider/path_provider.dart';
 import 'cache_clean_service.dart';
 import 'update_apk_cache.dart';
 
+/// 一个可安全删除的垃圾条目（应用缓存 / 旧版残留缓存 / 私有临时文件）。
+class JunkItem {
+  final String path;
+  final int size;
+  final int modified;
+
+  const JunkItem({
+    required this.path,
+    required this.size,
+    required this.modified,
+  });
+
+  String get name => p.basename(path);
+  String get directory => p.dirname(path);
+}
+
 /// 「空间」页**垃圾清理**的扫描与清理实现。
 ///
 /// ## 范围（三处，全部是「删了不影响用户数据」的缓存）
@@ -27,7 +43,9 @@ class JunkCleanService {
   JunkCleanService._();
 
   /// 旧版残留的缓存位置（与设置页 `_clearRemoteCache` 同一份清单，勿单独维护）。
-  static const List<String> _legacyCacheDirs = [
+  ///
+  /// 公开给文件分析器复用，避免出现第二份「垃圾目录」清单。
+  static const List<String> legacyCacheDirs = [
     '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_cache',
     '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_thumbnails',
   ];
@@ -46,12 +64,102 @@ class JunkCleanService {
       final tempDir = await getTemporaryDirectory();
       return await Isolate.run(() => _scanSync([
             CacheCleanService.basePath,
-            ..._legacyCacheDirs,
+            ...legacyCacheDirs,
             tempDir.path,
           ]));
     } catch (_) {
       return const [0, 0, 0];
     }
+  }
+
+  /// 垃圾扫描路径：ZenFile 公共缓存 + 旧版残留缓存 + app 私有临时目录。
+  static List<String> junkScanPaths(String tempDirPath) => [
+        CacheCleanService.basePath,
+        ...legacyCacheDirs,
+        tempDirPath,
+      ];
+
+  /// 同步枚举垃圾条目（供文件分析器的「垃圾清理」维度复用）。
+  ///
+  /// 判定口径与 [scan] / [clean] **完全一致**：
+  /// ZenFile 公共缓存跳过 [CacheCleanService.shouldPreserve] 的顶层条目，
+  /// app 私有临时目录跳过 24h 内未过期的更新安装包。
+  static List<JunkItem> listItemsSync(List<String> paths) {
+    final items = <JunkItem>[];
+    if (paths.isEmpty) return items;
+    // ① ZenFile 公共缓存（保留清单只作用于顶层条目）。
+    _collectItems(paths.first, items, (name) => CacheCleanService.shouldPreserve(name));
+    // ② 旧版残留缓存目录。
+    for (var i = 1; i < paths.length - 1; i++) {
+      _collectItems(paths[i], items, (_) => false);
+    }
+    // ③ app 私有临时目录：跳过未过期的更新安装包。
+    if (paths.length > 1) {
+      final cutoff = DateTime.now().subtract(UpdateApkCache.retention);
+      _collectItems(paths.last, items, (path) {
+        if (!UpdateApkCache.isUpdateApk(path)) return false;
+        try {
+          return File(path).lastModifiedSync().isAfter(cutoff);
+        } catch (_) {
+          return false;
+        }
+      });
+    }
+    return items;
+  }
+
+  /// 递归收集目录下的垃圾文件。
+  ///
+  /// [skipTopLevel] 只作用于 [path] 的**直接子项**（与清理时的保留清单一致）；
+  /// 子目录内部不再判定。
+  static void _collectItems(
+    String path,
+    List<JunkItem> out,
+    bool Function(String nameOrPath) skip,
+  ) {
+    final base = Directory(path);
+    if (!base.existsSync()) return;
+    void walk(Directory dir, {bool isTop = false}) {
+      List<FileSystemEntity> entities;
+      try {
+        entities = dir.listSync(followLinks: false);
+      } catch (_) {
+        return;
+      }
+      for (final entity in entities) {
+        if (isTop && skip(p.basename(entity.path))) continue;
+        try {
+          if (entity is File) {
+            if (skip(entity.path)) continue;
+            out.add(JunkItem(
+              path: entity.path,
+              size: entity.lengthSync(),
+              modified: entity.statSync().modified.millisecondsSinceEpoch,
+            ));
+          } else if (entity is Directory) {
+            walk(entity);
+          }
+        } catch (_) {}
+      }
+    }
+
+    walk(base, isTop: true);
+  }
+
+  /// 删除指定垃圾条目，返回实际释放的字节数。
+  static Future<int> deleteItems(List<String> paths) async {
+    if (paths.isEmpty) return 0;
+    var freed = 0;
+    for (final path in paths) {
+      try {
+        final file = File(path);
+        if (!file.existsSync()) continue;
+        final size = file.lengthSync();
+        await file.delete();
+        freed += size;
+      } catch (_) {}
+    }
+    return freed;
   }
 
   /// 执行清理，返回**实际释放**的字节数（清理前后各扫一次的差值，
@@ -66,7 +174,7 @@ class JunkCleanService {
       await CacheCleanService.wipe();
 
       // ② 旧版残留的缓存目录：整目录删除（与设置页一致）。
-      for (final dir in _legacyCacheDirs) {
+      for (final dir in legacyCacheDirs) {
         try {
           final d = Directory(dir);
           if (d.existsSync()) await d.delete(recursive: true);

@@ -17364,6 +17364,342 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'已选 {count} 首'**
   String ui_queue_selected_count(Object count);
+
+  /// No description provided for @ui_file_name_lines.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件名显示行数'**
+  String get ui_file_name_lines;
+
+  /// No description provided for @ui_file_name_lines_1.
+  ///
+  /// In zh, this message translates to:
+  /// **'1 行（紧凑）'**
+  String get ui_file_name_lines_1;
+
+  /// No description provided for @ui_file_name_lines_3.
+  ///
+  /// In zh, this message translates to:
+  /// **'3 行'**
+  String get ui_file_name_lines_3;
+
+  /// No description provided for @ui_file_name_lines_auto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动完整（最多 8 行）'**
+  String get ui_file_name_lines_auto;
+
+  /// No description provided for @dup_settings_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描设置'**
+  String get dup_settings_title;
+
+  /// No description provided for @dup_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描范围'**
+  String get dup_scope;
+
+  /// No description provided for @dup_scope_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'内部存储全盘'**
+  String get dup_scope_all;
+
+  /// No description provided for @dup_scope_custom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义目录（{count} 个）'**
+  String dup_scope_custom(Object count);
+
+  /// No description provided for @dup_scope_pick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择扫描目录'**
+  String get dup_scope_pick;
+
+  /// No description provided for @dup_min_size.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小文件大小'**
+  String get dup_min_size;
+
+  /// No description provided for @dup_ext_filter.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件类型过滤'**
+  String get dup_ext_filter;
+
+  /// No description provided for @dup_ext_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 .mp4,.mkv,.jpg（留空为全部）'**
+  String get dup_ext_hint;
+
+  /// No description provided for @dup_exclude_keywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除路径关键字'**
+  String get dup_exclude_keywords;
+
+  /// No description provided for @dup_exclude_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 Android,DCIM/.thumb（逗号分隔）'**
+  String get dup_exclude_hint;
+
+  /// No description provided for @dup_match_mode.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定方式'**
+  String get dup_match_mode;
+
+  /// No description provided for @dup_match_strict.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容完全一致（SHA-256）'**
+  String get dup_match_strict;
+
+  /// No description provided for @dup_match_quick.
+  ///
+  /// In zh, this message translates to:
+  /// **'同名同大小（快速）'**
+  String get dup_match_quick;
+
+  /// No description provided for @dup_keep_strategy.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认保留'**
+  String get dup_keep_strategy;
+
+  /// No description provided for @dup_keep_newest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新文件'**
+  String get dup_keep_newest;
+
+  /// No description provided for @dup_keep_oldest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最旧文件'**
+  String get dup_keep_oldest;
+
+  /// No description provided for @dup_keep_manual.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部手动勾选'**
+  String get dup_keep_manual;
+
+  /// No description provided for @dup_settings_saved.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描设置已保存，正在重新扫描'**
+  String get dup_settings_saved;
+
+  /// No description provided for @analyzer_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件分析器'**
+  String get analyzer_title;
+
+  /// No description provided for @analyzer_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'按维度扫描并清理大文件、重复文件、空白文件与冗余包'**
+  String get analyzer_desc;
+
+  /// No description provided for @analyzer_open_button.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始分析'**
+  String get analyzer_open_button;
+
+  /// No description provided for @analyzer_start_scan.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始扫描分析'**
+  String get analyzer_start_scan;
+
+  /// No description provided for @analyzer_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描目录'**
+  String get analyzer_scope;
+
+  /// No description provided for @analyzer_scope_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'内部存储全盘'**
+  String get analyzer_scope_all;
+
+  /// No description provided for @analyzer_scope_custom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义目录（{count} 个）'**
+  String analyzer_scope_custom(Object count);
+
+  /// No description provided for @analyzer_scope_pick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择目录'**
+  String get analyzer_scope_pick;
+
+  /// No description provided for @analyzer_scanning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在分析文件…'**
+  String get analyzer_scanning;
+
+  /// No description provided for @analyzer_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'该维度没有找到文件'**
+  String get analyzer_empty;
+
+  /// No description provided for @analyzer_found.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现 {count} 项，共 {size}'**
+  String analyzer_found(Object count, Object size);
+
+  /// No description provided for @analyzer_deselect_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全选'**
+  String get analyzer_deselect_all;
+
+  /// No description provided for @analyzer_delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理所选'**
+  String get analyzer_delete;
+
+  /// No description provided for @analyzer_delete_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定清理 {count} 个文件，释放 {size}？开启回收站时可撤销。'**
+  String analyzer_delete_confirm(Object count, Object size);
+
+  /// No description provided for @analyzer_done.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清理 {count} 项，释放 {size}'**
+  String analyzer_done(Object count, Object size);
+
+  /// No description provided for @analyzer_sort_size_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'体积从大到小'**
+  String get analyzer_sort_size_desc;
+
+  /// No description provided for @analyzer_sort_size_asc.
+  ///
+  /// In zh, this message translates to:
+  /// **'体积从小到大'**
+  String get analyzer_sort_size_asc;
+
+  /// No description provided for @analyzer_sort_name.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get analyzer_sort_name;
+
+  /// No description provided for @analyzer_sort_date.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改时间'**
+  String get analyzer_sort_date;
+
+  /// No description provided for @analyzer_dim_large.
+  ///
+  /// In zh, this message translates to:
+  /// **'大文件'**
+  String get analyzer_dim_large;
+
+  /// No description provided for @analyzer_dim_large_threshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'大文件阈值'**
+  String get analyzer_dim_large_threshold;
+
+  /// No description provided for @analyzer_dim_duplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重复文件'**
+  String get analyzer_dim_duplicate;
+
+  /// No description provided for @analyzer_dim_empty_file.
+  ///
+  /// In zh, this message translates to:
+  /// **'空文件'**
+  String get analyzer_dim_empty_file;
+
+  /// No description provided for @analyzer_dim_empty_folder.
+  ///
+  /// In zh, this message translates to:
+  /// **'空文件夹'**
+  String get analyzer_dim_empty_folder;
+
+  /// No description provided for @analyzer_dim_apk.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装包'**
+  String get analyzer_dim_apk;
+
+  /// No description provided for @analyzer_dim_archive.
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩包'**
+  String get analyzer_dim_archive;
+
+  /// No description provided for @analyzer_dim_temp.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时文件'**
+  String get analyzer_dim_temp;
+
+  /// No description provided for @analyzer_dim_similar_image.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似图片'**
+  String get analyzer_dim_similar_image;
+
+  /// No description provided for @analyzer_dim_similar_video.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似视频'**
+  String get analyzer_dim_similar_video;
+
+  /// No description provided for @analyzer_similar_group.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似组（{count} 项）'**
+  String analyzer_similar_group(Object count);
+
+  /// No description provided for @analyzer_similar_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似不等于完全相同，请勾选确认后再清理'**
+  String get analyzer_similar_hint;
+
+  /// No description provided for @analyzer_rescan.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新分析'**
+  String get analyzer_rescan;
+
+  /// No description provided for @analyzer_scanned_files.
+  ///
+  /// In zh, this message translates to:
+  /// **'已扫描 {count} 个文件'**
+  String analyzer_scanned_files(Object count);
+
+  /// No description provided for @analyzer_delete_folder_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除 {count} 个空文件夹？'**
+  String analyzer_delete_folder_confirm(Object count);
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

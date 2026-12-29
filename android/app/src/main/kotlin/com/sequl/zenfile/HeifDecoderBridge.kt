@@ -39,6 +39,26 @@ object HeifDecoderBridge {
     private const val CHANNEL = "com.sequl.zenfile/heif_decoder"
     private const val MAX_SOURCE_BYTES = 120L * 1024 * 1024
 
+    /**
+     * 单次解码结果允许回传的字节上限（8 MB）。
+     *
+     * MethodChannel 的返回值会被 `StandardMethodCodec` 一次性编码进直接内存
+     * （`ByteBuffer.allocateDirect`），几十 MB 的一次性申请会直接触发
+     * `OutOfMemoryError` 杀掉进程（issue #132）。8 MB 足以覆盖 4096 长边的
+     * JPEG(92) 输出，又远低于系统直接内存上限。
+     */
+    private const val MAX_RETURN_BYTES = 8 * 1024 * 1024
+
+    /**
+     * 允许使用 PNG（无损）输出的最大像素数（2 MP，约 1800×1200 量级）。
+     *
+     * 相机照片的 PNG 体积约 4~5 字节/像素（噪点多的原图更糟）：12 MP 原图
+     * 编码出来可达 **50 MB 以上**（issue #132 实测分配失败于 59,419,439 字节）。
+     * 2 MP 对应约 8~10 MB，已接近 [MAX_RETURN_BYTES]；超过这个量级就直接用
+     * JPEG(95)，避免几十 MB 的 PNG 走通道把进程撑爆。
+     */
+    private const val MAX_PNG_PIXELS = 2L * 1024 * 1024
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "zenfile-heif").apply { isDaemon = true }
@@ -121,15 +141,42 @@ object HeifDecoderBridge {
                 flat
             }
 
+            // ⚠️ issue #132：回传字节数必须有硬上限。
+            //
+            // 全屏查看会把 side 提到 4096（_kMaxDecodeSide），此时 PNG（无损）
+            // 编码 4096×3072 的照片可达 **数十 MB**（实测约 59 MB）。这些字节
+            // 要经 MethodChannel 回传，`StandardMethodCodec.encodeSuccessEnvelope`
+            // 会一次性 `ByteBuffer.allocateDirect(bytes.size)` —— 直接内存申请失败
+            // 抛 `java.lang.OutOfMemoryError`，**Dart 侧 catch 不到**（native 崩溃，
+            // 整个进程被杀）。
+            //
+            // 三道防线：
+            //  1. 编码**前**按像素量决定格式：超过 MAX_PNG_PIXELS 直接用 JPEG，
+            //     避免先把几十 MB 的 PNG 灌进堆内存再丢弃（那是双倍浪费）；
+            //  2. 编码后若仍超上限，回退 JPEG(92)（同尺寸视觉无损，体积约 1/10）；
+            //  3. 再超就判失败，让 Dart 侧降级显示格式图标 —— 绝不让单条通道
+            //     消息把进程撑爆。
+            val pixels = target.width.toLong() * target.height.toLong()
+            val usePng = lossless && pixels <= MAX_PNG_PIXELS
             val out = ByteArrayOutputStream()
             // PNG 无损：保留解码后的全部像素，不再叠加 JPEG 量化损失。
             // 10-bit HDR 原图在转 ARGB_8888 时已降到 8-bit（Android Bitmap 上限），
             // 这是平台限制；对 8-bit HEIC 无损编码则是端到端无损。
-            val format = if (lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            val quality = if (lossless) 100 else 88
+            val format = if (usePng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            // 大图走 JPEG 时用 95，肉眼与无损无异；小图仍保持 PNG 端到端无损。
+            val quality = if (usePng) 100 else 95
             if (!target.compress(format, quality, out)) return null
+            var bytes = out.toByteArray()
+
+            if (bytes.size > MAX_RETURN_BYTES) {
+                val jpegOut = ByteArrayOutputStream()
+                if (!target.compress(Bitmap.CompressFormat.JPEG, 92, jpegOut)) return null
+                bytes = jpegOut.toByteArray()
+            }
+            if (bytes.size > MAX_RETURN_BYTES) return null
+
             mapOf(
-                "bytes" to out.toByteArray(),
+                "bytes" to bytes,
                 "width" to sourceWidth,
                 "height" to sourceHeight,
             )
