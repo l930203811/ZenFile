@@ -506,6 +506,8 @@ class QuickCategoriesGrid extends StatefulWidget {
         ];
         final currentType = current?['type'];
         final currentKey = current?['key'];
+        // 槽位开关：动作区据此决定显示「关闭」还是「恢复默认」。
+        final slotEnabled = PreferencesService.getBottomTabSlotEnabled(slot);
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -542,36 +544,43 @@ class QuickCategoriesGrid extends StatefulWidget {
               const SizedBox(height: 12),
               // 动作项固定在标题下方（非 Flexible）：入口再多也一定可见，
               // 不会被两列长列表挤出可视区或随列表滚动。
+              // 动作项随槽位状态显示（用户反馈）：
+              //  · 槽位已关闭 → 只显示「恢复默认」（关闭态再显示「关闭」是多余的，
+              //    此时原配置仍保留，「恢复默认」= 清掉配置与开关值）；
+              //  · 槽位开启 → 显示「关闭」；另有自定义配置（current != null）
+              //    时并列显示「恢复默认」。
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    if (current != null)
+                    if (current != null || !slotEnabled)
                       Expanded(
                         child: _pickerActionCell(
                           icon: Broken.refresh,
                           label: l10n.ui_restore_default,
                           color: Colors.orange.shade600,
-                          selected: false,
+                          selected: !slotEnabled,
                           onTap: () => Navigator.pop(sheetContext, {
                             'type': 'reset',
                             'key': '',
                           }),
                         ),
                       ),
-                    if (current != null) const SizedBox(width: 10),
-                    Expanded(
-                      child: _pickerActionCell(
-                        icon: Broken.close_circle,
-                        label: l10n.ui_close,
-                        color: theme.colorScheme.error,
-                        selected: !PreferencesService.getBottomTabSlotEnabled(slot),
-                        onTap: () => Navigator.pop(sheetContext, {
-                          'type': 'disabled',
-                          'key': '',
-                        }),
+                    if (current != null || !slotEnabled)
+                      const SizedBox(width: 10),
+                    if (slotEnabled)
+                      Expanded(
+                        child: _pickerActionCell(
+                          icon: Broken.close_circle,
+                          label: l10n.ui_close,
+                          color: theme.colorScheme.error,
+                          selected: false,
+                          onTap: () => Navigator.pop(sheetContext, {
+                            'type': 'disabled',
+                            'key': '',
+                          }),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

@@ -3090,7 +3090,12 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           onMore: _showMultiSelectActionDialog,
         ),
         SizedBox(
-          height: (MediaQuery.paddingOf(context).bottom - kLiquidNavTopGap)
+          // −1px 与浏览页同源：操作栏下沿伸进 4-tab 顶部 1px 消除接缝抗锯齿
+          // 黑线（4-tab 在外层 Scaffold 后绘制、盖在上面），详见
+          // directory_screen bottomNavigationBar 同款注释。
+          height: (MediaQuery.paddingOf(context).bottom -
+                  kLiquidNavTopGap -
+                  1)
               .clamp(0.0, double.infinity),
         ),
       ],

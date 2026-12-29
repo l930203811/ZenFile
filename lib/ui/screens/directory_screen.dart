@@ -3187,8 +3187,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   // `padding.bottom − kLiquidNavTopGap` 恰好把栏底沿顶到 4-tab
                   // 胶囊顶部，两条栏零间距紧贴。多选栏不再自带 SafeArea，
                   // 位置由这里统一校准，与普通操作栏像素级一致。
+                  //
+                  // 再减 1px（2026-12-29）：两块半透明玻璃若精确对接，接缝处
+                  // 抗锯齿像素两层各盖一半、底色透出，在部分像素密度机型
+                  // （如小米）上会显出一条黑线；让操作栏下沿伸进 4-tab 顶部
+                  // 1px（4-tab 在外层 Scaffold 后绘制、盖在上面），接缝消失。
                   height: (MediaQuery.paddingOf(context).bottom -
-                            kLiquidNavTopGap)
+                            kLiquidNavTopGap -
+                            1)
                         .clamp(0.0, double.infinity),
                 ),
               ],

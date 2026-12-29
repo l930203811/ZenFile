@@ -755,8 +755,11 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                   onMore: _showMultiSelectActionDialog,
                 ),
                 SizedBox(
+                  // −1px 与浏览页同源：操作栏下沿伸进 4-tab 顶部 1px，
+                  // 消除接缝处抗锯齿黑线（4-tab 后绘制、盖在上面）。
                   height: (MediaQuery.paddingOf(context).bottom -
-                          kLiquidNavTopGap)
+                          kLiquidNavTopGap -
+                          1)
                       .clamp(0.0, double.infinity),
                 ),
               ],

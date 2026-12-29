@@ -774,6 +774,7 @@ class _HomeScreenState extends State<HomeScreen>
             bool bottomNavBarEnabled,
             bool persistentTabBar,
             bool showBottomActionBar,
+            bool isSelectionMode,
           })
         >(
           (fm) => (
@@ -781,16 +782,26 @@ class _HomeScreenState extends State<HomeScreen>
             bottomNavBarEnabled: fm.bottomNavBarEnabled,
             persistentTabBar: fm.persistentTabBar,
             showBottomActionBar: fm.showBottomActionBar,
+            isSelectionMode: fm.isSelectionMode,
           ),
         );
     // 「底部控制台是否拼成整块」的唯一判定：4-tab 的顶角与本页操作栏的下沿
     // 圆角/描边都从这里取值，保证同帧一致（各算一遍必然错一帧）。
+    //
+    // 多选态必须一并算进「拼块」：多选操作栏 attached（只圆上角、下沿收直）
+    // 时 4-tab 顶角若仍是圆角，圆角上沿与多选栏直线下沿之间两侧各漏一个缺口，
+    // 透出列表内容（用户截图反馈）。此前 navAttached 只描述普通操作栏，
+    // 多选态恒为 false —— 正是缺口根因。
     final navAttached = _navBarAttached(
       showFloatingAddButton: navState.showFloatingAddButton,
       bottomNavBarEnabled: navState.bottomNavBarEnabled,
       persistentTabBar: navState.persistentTabBar,
       showBottomActionBar: navState.showBottomActionBar,
-    );
+    ) ||
+        (navState.isSelectionMode &&
+            navState.bottomNavBarEnabled &&
+            _currentIndex == 1 &&
+            !ShellNavigator.hasPages);
     // 浏览页内的返回（返回上一级 / 远程根→本地根）由内部 directory_screen /
     // pane_browser 的 PopScope 与 provider.goBack 处理；home 层绝不在此弹出
     // 路由，否则会直接跳到分类页。分类页等非浏览 tab 的返回仍走下方 onPopInvoked。
