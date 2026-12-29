@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/icon_fonts/broken_icons.dart';
 import 'package:zenfile/core/utils.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
-import 'audio_volume_button.dart';
 
 class AudioControlsWidget extends StatelessWidget {
   final bool isPlaying;
@@ -14,6 +13,8 @@ class AudioControlsWidget extends StatelessWidget {
   final VoidCallback onShowSleepTimer;
   final VoidCallback onShowEqualizer;
   final VoidCallback onShowQueue;
+  /// 在线搜索（音源插件）：底部弹窗搜索在线歌曲（原音量按钮位置）。
+  final VoidCallback onShowOnlineSearch;
   // 0=sequential, 1=list loop, 2=single loop, 3=shuffle
   final int playbackMode;
 
@@ -39,6 +40,7 @@ class AudioControlsWidget extends StatelessWidget {
     required this.onShowSleepTimer,
     required this.onShowEqualizer,
     required this.onShowQueue,
+    required this.onShowOnlineSearch,
     required this.playbackMode,
     required this.onPlaybackModeSelected,
     required this.accentColor,
@@ -146,44 +148,15 @@ class AudioControlsWidget extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-                    // Playback mode：点击向上弹出菜单选择模式（不再点击一次
-                    // 切换一个）。PopupMenuButton 在屏幕底部时框架会自动把
-                    // 菜单弹在按钮上方；四个标题复用既有 l10n 键，天然多语言。
-                    PopupMenuButton<int>(
-                      icon: Icon(
-                        playbackMode == 0
-                            ? Icons.playlist_play_rounded
-                            : playbackMode == 1
-                                ? Icons.repeat_rounded
-                                : playbackMode == 2
-                                    ? Icons.repeat_one_rounded
-                                    : Icons.shuffle_rounded,
-                      ),
+                    // 在线搜索（音源插件）：最左侧，底部弹窗搜索在线歌曲
+                    IconButton(
+                      icon: const Icon(Icons.manage_search_rounded),
                       iconSize: utilIconSize,
                       constraints: utilConstraints,
                       padding: EdgeInsets.zero,
-                      tooltip: playbackMode == 0
-                          ? L10n.of(context).ui_play_mode_sequential
-                          : playbackMode == 1
-                              ? L10n.of(context).ui_play_mode_list_loop
-                              : playbackMode == 2
-                                  ? L10n.of(context).ui_play_mode_single_loop
-                                  : L10n.of(context).ui_play_mode_shuffle,
-                      color: theme.brightness == Brightness.dark
-                          ? const Color(0xFF2A2A3C)
-                          : null,
-                      initialValue: playbackMode,
-                      onSelected: onPlaybackModeSelected,
-                      itemBuilder: (ctx) => [
-                        _playModeItem(ctx, 0, Icons.playlist_play_rounded,
-                            L10n.of(context).ui_play_mode_sequential),
-                        _playModeItem(ctx, 1, Icons.repeat_rounded,
-                            L10n.of(context).ui_play_mode_list_loop),
-                        _playModeItem(ctx, 2, Icons.repeat_one_rounded,
-                            L10n.of(context).ui_play_mode_single_loop),
-                        _playModeItem(ctx, 3, Icons.shuffle_rounded,
-                            L10n.of(context).ui_play_mode_shuffle),
-                      ],
+                      tooltip: L10n.of(context).audioSourceTabSearch,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                      onPressed: onShowOnlineSearch,
                     ),
                     // Sound FX / Equalizer
                     IconButton(
@@ -225,7 +198,44 @@ class AudioControlsWidget extends StatelessWidget {
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
                       onPressed: onShowSleepTimer,
                     ),
-                    // Queue
+                    // Playback mode：最右第二列，点击向上弹出菜单选择模式
+                    PopupMenuButton<int>(
+                      icon: Icon(
+                        playbackMode == 0
+                            ? Icons.playlist_play_rounded
+                            : playbackMode == 1
+                                ? Icons.repeat_rounded
+                                : playbackMode == 2
+                                    ? Icons.repeat_one_rounded
+                                    : Icons.shuffle_rounded,
+                      ),
+                      iconSize: utilIconSize,
+                      constraints: utilConstraints,
+                      padding: EdgeInsets.zero,
+                      tooltip: playbackMode == 0
+                          ? L10n.of(context).ui_play_mode_sequential
+                          : playbackMode == 1
+                              ? L10n.of(context).ui_play_mode_list_loop
+                              : playbackMode == 2
+                                  ? L10n.of(context).ui_play_mode_single_loop
+                                  : L10n.of(context).ui_play_mode_shuffle,
+                      color: theme.brightness == Brightness.dark
+                          ? const Color(0xFF2A2A3C)
+                          : null,
+                      initialValue: playbackMode,
+                      onSelected: onPlaybackModeSelected,
+                      itemBuilder: (ctx) => [
+                        _playModeItem(ctx, 0, Icons.playlist_play_rounded,
+                            L10n.of(context).ui_play_mode_sequential),
+                        _playModeItem(ctx, 1, Icons.repeat_rounded,
+                            L10n.of(context).ui_play_mode_list_loop),
+                        _playModeItem(ctx, 2, Icons.repeat_one_rounded,
+                            L10n.of(context).ui_play_mode_single_loop),
+                        _playModeItem(ctx, 3, Icons.shuffle_rounded,
+                            L10n.of(context).ui_play_mode_shuffle),
+                      ],
+                    ),
+                    // Queue：最右侧
                     IconButton(
                       icon: const Icon(Icons.queue_music_rounded),
                       iconSize: utilIconSize,
@@ -234,12 +244,6 @@ class AudioControlsWidget extends StatelessWidget {
                       tooltip: L10n.of(context).ui_playback_queue,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
                       onPressed: onShowQueue,
-                    ),
-                    // 音量：点按静音/恢复；按住横向拖动调节；与系统媒体音量同步
-                    AudioVolumeButton(
-                      iconSize: utilIconSize,
-                      constraints: utilConstraints,
-                      accentColor: accentColor,
                     ),
             ],
           ),

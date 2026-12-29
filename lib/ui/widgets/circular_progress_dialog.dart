@@ -3,15 +3,18 @@ import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'progress_overlay.dart';
 import 'progress_ring_shell.dart';
 
-/// 通用圆形进度对话框（双层圆环，与复制/剪切、压缩/解压、保险箱加解密一致）。
+/// 通用圆形进度对话框（与复制/剪切传输进度弹窗同款排版，共用 [ProgressRingShell]）。
 ///
 /// 外圈（主题色 8px，padding=4 贴齐背景圆）= 整体进度；
 /// 内圈（绿色 5px，padding=12）= 当前文件进度。
+/// 环内排版对齐 [FileOperationProgressDialog]：顶部「后台」按钮 + 分隔线 +
+/// 标题 + 副标题（整体百分比）+ 当前文件名 + 统计（文件计数器 / 当前文件百分比）
+/// + 分隔线 + 底部「取消」按钮。
 ///
-/// [title]        顶部标题（如「备份」「复制」）。
+/// [title]        顶部标题（如「备份」）。
 /// [statusNotifier] 监听状态文本变化（当前文件名 / 阶段说明）。
 /// [percentage]   0~1 的静态整体进度；传 null 且未传 [progressNotifier] 时
-///                显示不确定环（不显示百分比）。
+///                显示不确定环。
 /// [progressNotifier] 动态整体+当前文件进度（整体 0~1、当前文件 0~1，可为 null）。
 /// [counterText]  文件计数器文本（如「3/10」）；为空则不显示。
 /// [onCancel]     点「取消」回调；为空则不显示取消按钮。
@@ -54,7 +57,9 @@ class CircularProgressDialog extends StatelessWidget {
   }) {
     return showDialog<void>(
       context: context,
+      useRootNavigator: true,
       barrierDismissible: barrierDismissible,
+      barrierColor: Colors.black54,
       builder: (dialogContext) {
         // 记下弹窗**自己**的 context：调用方之后用 `handle.close()` 关弹窗时
         // 必须落到弹窗所在的（根）Navigator，而不是页面所在的嵌套栈 ——
@@ -119,6 +124,40 @@ class CircularProgressDialog extends StatelessWidget {
             indeterminate: !showPercent,
             inner: progressNotifier != null ? (innerPercent ?? 0) : null,
             children: [
+              // 顶部后台按钮（文字），与复制/剪切进度弹窗一致
+              if (onBackground != null) ...[
+                SizedBox(
+                  height: 32,
+                  child: OutlinedButton(
+                    onPressed: onBackground,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.primary,
+                      side: BorderSide(
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.3,
+                        ),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    child: Text(
+                      L10n.of(context).ui_background,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // 分隔线：占满内容区宽度，画在进度环下层
+                Container(
+                  height: 1,
+                  color: theme.colorScheme.outline.withValues(alpha: 0.15),
+                ),
+                const SizedBox(height: 14),
+              ],
+
               // 标题
               Text(
                 title,
@@ -129,124 +168,96 @@ class CircularProgressDialog extends StatelessWidget {
                   color: theme.colorScheme.onSurface,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
 
-              // 整体百分比（确定进度时显示）
-              if (showPercent)
-                Text(
-                  '${(percent * 100).round()}%',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.primary,
-                  ),
+              // 副标题：整体百分比（确定进度时显示），与复制/剪切的速度行同位置
+              Text(
+                showPercent ? '${(percent * 100).round()}%' : '—',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                 ),
-              if (showPercent) const SizedBox(height: 4),
-
-              // 文件计数器（如「3/10」）
-              if (counterText != null)
-                Text(
-                  counterText!,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              if (counterText != null) const SizedBox(height: 4),
-
-              // 当前文件百分比（绿色，与内圈同色）
-              if (innerPercent != null)
-                Text(
-                  '${(innerPercent * 100).round()}%',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: innerGreen,
-                  ),
-                ),
+              ),
               const SizedBox(height: 8),
 
-              // 状态文本（当前文件名 / 阶段）
+              // 当前文件信息
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
+                constraints: const BoxConstraints(maxWidth: 200),
                 child: Text(
-                  status.isEmpty
-                      ? L10n.of(context).msg67bd9375
-                      : status,
+                  status.isEmpty ? L10n.of(context).msg67bd9375 : status,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: theme.colorScheme.onSurface
-                        .withValues(alpha: 0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
-                  maxLines: 3,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                 ),
               ),
+              const SizedBox(height: 10),
+
+              // 统计信息：文件计数器 + 当前文件百分比（绿色，与内圈同色）
+              Column(
+                children: [
+                  if (counterText != null)
+                    Text(
+                      counterText!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                    ),
+                  if (counterText != null && innerPercent != null)
+                    const SizedBox(height: 3),
+                  if (innerPercent != null)
+                    Text(
+                      '${(innerPercent * 100).round()}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: innerGreen,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // 分隔线：占满内容区宽度，画在进度环下层
+              Container(
+                height: 1,
+                color: theme.colorScheme.outline.withValues(alpha: 0.15),
+              ),
               const SizedBox(height: 12),
 
-              // 操作按钮：取消 / 后台
-              if (onCancel != null || onBackground != null)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (onCancel != null)
-                      SizedBox(
-                        width: 100,
-                        height: 36,
-                        child: OutlinedButton(
-                          onPressed: onCancel,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: theme.colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                            side: BorderSide(
-                              color: theme.colorScheme.outline
-                                  .withValues(alpha: 0.2),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(18),
-                            ),
-                            padding: EdgeInsets.zero,
-                          ),
-                          child: Text(
-                            cancelLabel ??
-                                L10n.of(context).ui_cancel,
-                            style: const TextStyle(fontSize: 13),
-                          ),
+              // 底部取消按钮，与复制/剪切进度弹窗一致
+              if (onCancel != null)
+                SizedBox(
+                  width: 100,
+                  height: 36,
+                  child: OutlinedButton(
+                    onPressed: onCancel,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurface
+                          .withValues(alpha: 0.6),
+                      side: BorderSide(
+                        color: theme.colorScheme.outline.withValues(
+                          alpha: 0.2,
                         ),
                       ),
-                    if (onCancel != null && onBackground != null)
-                      const SizedBox(width: 12),
-                    if (onBackground != null)
-                      SizedBox(
-                        width: 100,
-                        height: 36,
-                        child: OutlinedButton(
-                          onPressed: onBackground,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor:
-                                theme.colorScheme.primary,
-                            side: BorderSide(
-                              color: theme.colorScheme.primary
-                                  .withValues(alpha: 0.3),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(18),
-                            ),
-                            padding: EdgeInsets.zero,
-                          ),
-                          child: Text(
-                            L10n.of(context).ui_background,
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
-                  ],
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: Text(
+                      cancelLabel ?? L10n.of(context).ui_cancel,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
                 ),
             ],
           );

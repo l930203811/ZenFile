@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../ui/screens/audio_player/audio_artwork_widget.dart';
+import 'media_thumbnail_service.dart';
 import '../core/navigator_key.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'desktop_lyric_controller.dart';
@@ -31,23 +32,73 @@ ZenFileAudioHandler getAudioHandler() {
 
 /// Utility to query artwork bytes, cache them locally in a temporary directory,
 /// and return the local file [Uri] for the [MediaItem].
-Future<Uri?> getArtworkUri(int audioId) async {
-  if (audioId <= 0) return null;
+Future<Uri?> getArtworkUri(int audioId, {String? audioPath}) async {
   try {
     final tempDir = await getTemporaryDirectory();
-    final file = File('${tempDir.path}/artwork_$audioId.png');
-    if (await file.exists()) {
-      return file.uri;
+    if (audioId > 0) {
+      final file = File('${tempDir.path}/artwork_$audioId.png');
+      if (await file.exists()) {
+        return file.uri;
+      }
+      final data = await AudioArtworkCache.getArtwork(audioId);
+      if (data != null && data.isNotEmpty) {
+        await file.writeAsBytes(data);
+        return file.uri;
+      }
     }
-    final data = await AudioArtworkCache.getArtwork(audioId);
-    if (data != null && data.isNotEmpty) {
-      await file.writeAsBytes(data);
-      return file.uri;
+    // id 不可靠（文件管理器 / 快传直接打开、未进媒体库）时按真实路径读
+    // 内嵌封面，让锁屏 / 状态栏 / 通知栏媒体控制也能显示正确封面。
+    if (audioPath != null && audioPath.isNotEmpty) {
+      final data = await AudioArtworkCache.getArtworkByPath(audioPath);
+      if (data != null && data.isNotEmpty) {
+        final byPath = File(
+          '${tempDir.path}/artwork_path_${audioPath.hashCode}.jpg',
+        );
+        if (!await byPath.exists() || byPath.lengthSync() != data.length) {
+          await byPath.writeAsBytes(data);
+        }
+        return byPath.uri;
+      }
     }
   } catch (e) {
     debugPrint('[ZenFile] Error getting artwork URI: $e');
   }
   return null;
+}
+
+/// 视频后台媒体通知的封面：按**源路径**缓存一次（通知/锁屏/状态栏都要它）。
+/// 只对本地真实文件生成缩略图；远程 / 流式路径没有可解码文件，直接返回 null。
+final Map<String, Future<Uri?>> _videoArtworkUris = {};
+
+Future<Uri?> getVideoArtworkUri(String sourcePath) async {
+  if (sourcePath.isEmpty ||
+      sourcePath.startsWith('remote://') ||
+      sourcePath.startsWith('http://') ||
+      sourcePath.startsWith('https://') ||
+      sourcePath.startsWith('content://')) {
+    return null;
+  }
+  final pending = _videoArtworkUris[sourcePath];
+  if (pending != null) return pending;
+  final future = _makeVideoArtworkUri(sourcePath);
+  _videoArtworkUris[sourcePath] = future;
+  return future;
+}
+
+Future<Uri?> _makeVideoArtworkUri(String sourcePath) async {
+  try {
+    final bytes = await MediaThumbnailService.generateVideoThumbnail(sourcePath);
+    if (bytes == null || bytes.isEmpty) return null;
+    final tempDir = await getTemporaryDirectory();
+    final file = File('${tempDir.path}/artwork_video_${sourcePath.hashCode}.jpg');
+    if (!await file.exists() || file.lengthSync() != bytes.length) {
+      await file.writeAsBytes(bytes);
+    }
+    return file.uri;
+  } catch (e) {
+    debugPrint('[ZenFile] Error getting video artwork URI: $e');
+    return null;
+  }
 }
 
 /// Bridges media_kit [Player] to [audio_service] so the OS shows a proper
@@ -272,6 +323,12 @@ class ZenFileAudioHandler extends BaseAudioHandler
   /// 将当前 MediaItem 持久化为 lastPlayedAudio，确保后台切歌或界面销毁后仍能恢复
   /// （不受「记住播放位置」影响：顶部卡片要显示最后播放的文件）
   void _persistCurrentMediaItem() {
+    // 视频后台播放复用本 handler 的 mediaItem / 通知栏，但绝不能写进
+    // lastPlayedAudio：视频页异步补封面时会调 updateCurrentItem()，
+    // 曾无条件走到这里把视频路径写成「上次播放音频」，导致音频分类页
+    // 顶部卡片显示视频文件（用户反馈 2026-12-21）。
+    // attach(persistAsAudio: false) 虽已守住入口，这里再统一兜底所有调用点。
+    if (videoSession) return;
     final item = mediaItem.value;
     if (item != null && item.id.isNotEmpty) {
       PreferencesService.saveLastPlayedAudio(
@@ -349,6 +406,24 @@ class ZenFileAudioHandler extends BaseAudioHandler
         _persistCurrentMediaItem();
       }
     }
+
+    // issue #110：视频进后台瞬间 duration 可能未解析完（MediaItem.duration=null），
+    // 之后文件头解析出真实时长却没有任何地方回写 ⇒ 系统 MediaStyle 进度轴
+    // 一直拿 null/0 总时长，渲染出错乱的进度条 + 白/黑错误方块，点击方块后
+    // 播放状态错乱。这里在 handler 内监听 duration，就绪后回写当前 MediaItem，
+    // 让通知栏进度轴拿到正确终点（音频会话 duration 通常已就绪，此分支自然跳过）。
+    _subs.add(
+      player.stream.duration.listen((d) {
+        if (d <= Duration.zero) return;
+        final item = mediaItem.value;
+        if (item == null) return;
+        // 时长变化（含从 null/0 补齐、或修正 MediaStore 对 FLAC 给出的错误时长）
+        // 都回写一次：Android MediaStyle 只有拿到正数 duration 才渲染可拖进度条。
+        if (item.duration == d) return;
+        mediaItem.add(item.copyWith(duration: d));
+        if (persistAsAudio) _persistCurrentMediaItem();
+      }),
+    );
 
     // Mirror playing state
     _subs.add(
@@ -564,41 +639,60 @@ class ZenFileAudioHandler extends BaseAudioHandler
     _lastPositionEmitMs = 0;
   }
 
+  /// 当前会话的播放队列只有 1 项（视频后台就是这种模式）：
+  /// 「上一个/下一个」按模取回自己 = 重播当前项，属于无效操作，
+  /// 直接忽略；同时通知栏也不应给出切歌按钮（见 [_emitPlaybackState]）。
+  bool get _hasSkipTargets => queue.value.length > 1;
+
   @override
-  Future<void> skipToNext() async {
+  Future<void> skipToNext() => _skipBy(1);
+
+  @override
+  Future<void> skipToPrevious() => _skipBy(-1);
+
+  Future<void> _skipBy(int step) async {
     final q = queue.value;
-    if (q.isEmpty) return;
-    final nextIdx = _advanceIndex(q, 1);
-    final nextItem = q[nextIdx];
-    _queueIndex = nextIdx;
-    mediaItem.add(nextItem);
+    if (q.isEmpty || !_hasSkipTargets) return;
+
+    final idx = _advanceIndex(q, step);
+    final nextItem = q[idx];
+    _queueIndex = idx;
+
+    // ⚠️ 不能无条件用队列里的 MediaItem 覆盖当前项：队列是 attach() 时的快照，
+    // 不含异步取回的 artUri。直接 add 会把通知栏封面打回默认图标
+    // （issue #110 追复：「封面和小图标变成异常状态」）。
+    // 切歌时先继承当前项的 artUri 兜底，新封面由播放页 _updateBackgroundItem
+    // 异步取回后再覆盖；无页面接管时下面自己取。
+    final prevArt = mediaItem.value?.artUri;
+    final shown = prevArt == null ? nextItem : nextItem.copyWith(artUri: prevArt);
+    mediaItem.add(shown);
     _persistCurrentMediaItem();
 
-    if (_onSkipCallback != null) {
-      _onSkipCallback?.call(nextIdx);
-    } else {
-      if (_player != null) {
-        await _player!.open(Media(nextItem.id), play: true);
-      }
+    final cb = _onSkipCallback;
+    if (cb != null) {
+      // 播放页仍在：由它切 _currentIndex + open 新曲目 + 刷新封面。
+      cb(idx);
+      return;
     }
-  }
 
-  @override
-  Future<void> skipToPrevious() async {
-    final q = queue.value;
-    if (q.isEmpty) return;
-    final prevIdx = _advanceIndex(q, -1);
-    final prevItem = q[prevIdx];
-    _queueIndex = prevIdx;
-    mediaItem.add(prevItem);
-    _persistCurrentMediaItem();
-
-    if (_onSkipCallback != null) {
-      _onSkipCallback?.call(prevIdx);
-    } else {
-      if (_player != null) {
-        await _player!.open(Media(prevItem.id), play: true);
-      }
+    final p = _player;
+    if (p == null) return;
+    try {
+      // 后台无页面接管：直接换曲。⚠️ media_kit 的 open 内部涉及 mpv native ctx，
+      // 必须串行等待，不能与 detach/dispose 并发（JNI mid==null 崩溃点）。
+      await p.open(Media(nextItem.id), play: true);
+      // 封面异步补齐：只写 id 仍匹配的项，避免切歌竞态把封面贴到别的曲目上。
+      unawaited(() async {
+        try {
+          final art = await getArtworkUri(0, audioPath: nextItem.id);
+          if (art != null && mediaItem.value?.id == nextItem.id) {
+            mediaItem.add(nextItem.copyWith(artUri: art));
+            _persistCurrentMediaItem();
+          }
+        } catch (_) {}
+      }());
+    } catch (e) {
+      WebdavDebugLog.log('[bg] skipBy($step) open 失败: $e');
     }
   }
 
@@ -653,6 +747,16 @@ class ZenFileAudioHandler extends BaseAudioHandler
   // ─── Private helpers ─────────────────────────────────────────────────────
 
   void _emitPlaybackState({required bool playing, Duration? position}) {
+    // 最后一道防线：部分 FLAC 的 MediaStore 时长缺失/为 0，Android 通知栏就不会
+    // 渲染可拖进度条（#125）。播放器一旦解析出真实时长就回写当前 MediaItem。
+    final liveDuration = _player?.state.duration ?? Duration.zero;
+    if (liveDuration > Duration.zero) {
+      final item = mediaItem.value;
+      if (item != null &&
+          (item.duration == null || item.duration! <= Duration.zero)) {
+        mediaItem.add(item.copyWith(duration: liveDuration));
+      }
+    }
     final currentPos = position ?? _player?.state.position ?? Duration.zero;
     // 去重：playing 与 position 都没变时不再推送 —— 每次 playbackState.add 都会经
     // MethodChannel 到原生主线程重建通知，冗余推送正是 ANR（无响应）的直接来源。
@@ -664,24 +768,29 @@ class ZenFileAudioHandler extends BaseAudioHandler
     // 通知「停止」按钮的无障碍文案随应用语言变化；拿不到 context 时回落中文，
     // 避免在 runApp 之前/无 Navigator 的场景抛异常。
     final stopLabelCtx = navigatorKey.currentContext;
+    // 视频后台只有 1 项队列，切歌按钮按模总是取回自己（重播当前视频），
+    // 属于无效操作：直接不下发这两个按钮（issue #110 追复）。
+    // 音频队列 >1 项时保持原样。
+    final canSkip = !videoSession && _hasSkipTargets;
+    final controls = <MediaControl>[
+      if (canSkip) MediaControl.skipToPrevious,
+      playing ? MediaControl.pause : MediaControl.play,
+      if (canSkip) MediaControl.skipToNext,
+      MediaControl(
+        androidIcon: 'drawable/audio_service_stop',
+        label: stopLabelCtx == null ? '关闭' : L10n.of(stopLabelCtx).ui_close,
+        action: MediaAction.stop,
+      ),
+    ];
     playbackState.add(
       PlaybackState(
-        controls: [
-          MediaControl.skipToPrevious,
-          playing ? MediaControl.pause : MediaControl.play,
-          MediaControl.skipToNext,
-          MediaControl(
-            androidIcon: 'drawable/audio_service_stop',
-            label: stopLabelCtx == null ? '关闭' : L10n.of(stopLabelCtx).ui_close,
-            action: MediaAction.stop,
-          ),
-        ],
+        controls: controls,
         systemActions: {
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: const [0, 1, 2],
+        androidCompactActionIndices: canSkip ? const [0, 1, 2] : const [0, 1],
         processingState: AudioProcessingState.ready,
         playing: playing,
         updatePosition: currentPos,

@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "항목을 성공적으로 이동했습니다",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "항목을 성공적으로 복사했습니다",
   "@e1": {
     "type": "text"
   },
@@ -407,7 +411,7 @@
   "@msg65eefc98": {
     "description": "ui\\screens\\about_screen.dart"
   },
-  "msg65eefc98": "주소 표시줄 토글이 스타일 경로 빵크럼bs를 제어하도록 변경",
+  "msg65eefc98": "주소 표시줄 토글이 스타일이 적용된 경로 빵크럼을 제어하도록 변경",
   "@msg96a6856a": {
     "description": "ui\\screens\\about_screen.dart"
   },
@@ -632,7 +636,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "오디오 파일 정보",
+  "msgfc449780": "속성",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -813,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "즐겨찾기에 추가",
+  "ui_bookmark_this_page": "이 페이지 즐겨찾기",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },
@@ -852,6 +857,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "즐겨찾기 편집",
+  "ui_add_favorite": "즐겨찾기 추가",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },
@@ -1242,7 +1248,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "길게 눌러 다른 앱으로 열기...",
+  "msg5556baa3": "길게 눌러 다른 앱으로 열기",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1254,11 +1260,11 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "위치에서 보기",
+  "msgcd8264f1": "위치 표시",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "다른 앱으로 열기...",
+  "msg2a4cfb07": "다른 앱으로 열기",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1342,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "파일 목록 상단에 편집 가능한 Windows 탐색기 스타일 주소 표시줄 표시",
+  "windows1": "파일 목록 상단에 현재 경로의 빵크럼 탐색 표시줄을 표시하며, 원하는 상위 폴더를 눌러 이동할 수 있습니다",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1374,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "한 손가락 또는 두 손가락 스와이프로 페이지 전환을 선택합니다",
+  "msgae1854a2": "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1454,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "폴더나 파일을 길게 누르고 드래그하여 다른 폴더로 이동",
+  "msgad54815d": "파일을 길게 눌러 드래그: 같은 저장소에서는 이동, 다른 저장소에서는 복사",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "파일을 드래그 앤 드롭할 때 옵션 팝업 표시 (복사, 이동, 압축)",
+  "msg5dff8f2d": "파일을 놓을 때 복사/이동 옵션 팝업 표시",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1570,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "스와이프하여 페이지 전환",
+  "msgd48a082d": "두 손가락 스와이프로 페이지 전환",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1643,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "원격 서버 캐시 파일 디렉토리 탐색",
+  "msg_remote_thumb_cache": "원격 미디어 썸네일",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "압축 파일 내 썸네일",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "임시 다운로드 파일",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "공용 저장소 진단 디렉터리",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1814,7 +1840,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "한 손가락 또는 두 손가락 스와이프로 페이지 전환을 선택합니다",
+  "msg4439669d": "두 손가락으로 좌우 스와이프하여 분류/탐색 페이지를 전환하거나 서랍을 엽니다",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3391,6 +3417,7 @@
   },
   "ui_backup_passphrase_title": "백업 암호",
   "ui_backup_passphrase_hint": "백업 중인 민감 정보(원격 연결 비밀번호, 금고 비밀번호 등)를 암호화할 암호를 입력하세요. 비워 두면 민감 정보가 백업되지 않으며 복원 후 수동으로 다시 설정해야 합니다.",
+  "ui_backup_passphrase_optional_hint": "선택 사항, 비워 두면 암호화되지 않습니다",
   "ui_backup_encrypt_option": "이 백업 암호화 (암호 설정, 복원 시 필수)",
   "ui_backup_passphrase_empty": "암호를 입력해 주세요. 암호를 입력하거나 암호화 선택을 해제하세요.",
   "ui_restore_passphrase_title": "백업 암호 입력",
@@ -3456,6 +3483,7 @@
   },
   "ui_delete": "삭제",
   "ui_select_all": "전체 선택",
+  "ui_invert_selection": "선택 반전",
   "ui_cancel": "취소",
   "ui_confirm": "확인",
   "ui_move_here": "여기로 이동",
@@ -4649,6 +4677,12 @@
   },
   "ui_auto_download_lyrics": "가사 자동 다운로드",
   "ui_auto_download_lyrics_desc": "로컬 가사가 없으면 자동으로 온라인 검색하며, 글자 단위 가사를 우선합니다",
+  "ui_lyric_priority": "가사 표시 우선순위",
+  "ui_lyric_priority_desc": "내장 가사와 로컬 .lrc가 모두 있을 때의 읽기 순서",
+  "ui_lyric_priority_embedded": "내장 가사 우선",
+  "ui_lyric_priority_local": "로컬 .lrc 우선",
+  "ui_search_history": "검색 기록",
+  "ui_clear_search_history": "지우기",
   "ui_lyrics_auto_downloaded": "가사를 자동으로 다운로드했습니다",
   "msg_overlay_permission_required": "데스크톱 가사를 표시하려면 오버레이 권한이 필요합니다. 설정에서 권한을 부여한 후 다시 시도하세요.",
   "@msg_overlay_permission_required": {
@@ -5771,7 +5805,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "위치에서 열기",
+  "ui_app_open_location": "위치 표시",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },
@@ -6327,6 +6361,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "주변 기기",
+  "quick_transfer_pair_show": "페어링 코드 표시",
+  "quick_transfer_pair_scan": "페어링 코드 스캔",
+  "quick_transfer_pair_hint": "다른 기기에서 스캔하면 자동으로 페어링됩니다",
+  "quick_transfer_pair_invalid": "페어링 코드가 유효하지 않거나 만료되었습니다. 다시 생성해 주세요.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -7220,7 +7258,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "초록 집 = LAN 직접, 파란 터널 = SOCKS5, 노란 동기화 = 탐색 중",
+  "dual_host_route_indicator_desc": "\uc5f0\uacb0 \uc0c1\ud0dc \ud45c\uc2dc\ub294 \ud0d0\uc0c9 \ubaa8\uc74c\uc758 \uc0dd\uc131\ub41c \uc774\uc911 \uc5f0\uacb0 \uc544\uc774\ucf58\uc5d0 \ud45c\uc2dc\ub429\ub2c8\ub2e4 - \ucd08\ub85d \uc9d1(LAN), \ud30c\ub780 \ud130\ub110(SOCKS5), \ub178\ub780 \uac80\uc0c9(\uc5f0\uacb0 \uc5c6\uc74c).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -7287,14 +7325,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "파일 순차 전송",
+  "transfer_mode_title": "동시 파일 전송",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "사용 시 파일을 하나씩 순서대로 업로드하며 완료되는 대로 서버에 즉시 저장합니다. 연결이 끊겨도 완료된 파일은 손실되지 않습니다(모바일 데이터 / VPN 터널에 적합). 비활성화 시 동시 전송으로 최대 속도를 냅니다",
+  "transfer_mode_desc": "사용 시 여러 파일을 동시에 전송하여 최대 속도를 냅니다. 비활성화 시 하나씩 순서대로 전송하며 완료되는 대로 서버에 즉시 저장하므로 연결이 끊겨도 완료된 파일은 손실되지 않습니다(모바일 데이터 / VPN 터널에 적합)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "동시 전송",
+  "more_summary_none": "없음",
+  "multi_thread_title": "멀티 스레드 전송",
+  "multi_thread_desc": "큰 파일 하나를 여러 조각으로 나누어 여러 연결로 병렬 다운로드합니다. 지연이 크거나 연결별 속도 제한이 있는 서버에서 빠릅니다. WebDAV/FTP는 세그먼트를 지원하지 않으면 단일 연결로 자동 전환됩니다.",
+  "multi_thread_short": "멀티 스레드",
   "remote_download_progress": "로컬 캐시에 다운로드 중",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"
@@ -8668,6 +8711,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "이어 보기",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "새 텍스트 파일",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"
@@ -8718,6 +8765,14 @@
   },
   "cut_to_other_window": "다른 창으로 잘라내기",
   "@cut_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_clipboard": "클립보드로 복사",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "다른 창으로 복사",
+  "@copy_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
   "auto_open_created_folder": "생성한 폴더 자동 열기",
@@ -8779,6 +8834,14 @@
   "netdisk_unsupported": "이 클라우드 드라이브에서는 이 작업을 지원하지 않습니다",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "퀵 공유 QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "원본 파일을 그대로 전송합니다. QR 코드를 만들어 상대가 스캔해 받게 합니다. 대용량 파일/폴더에 적합",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "일반 공유",
   "@share_normal_share": {
@@ -8940,6 +9003,9 @@
   "lyric_color_reset": "기본값으로 복원",
   "lyric_offset": "가사 오프셋",
   "lyric_offset_desc": "전체 가사 타이밍 조정(음수 = 앞당김, 양수 = 지연)",
+  "lyric_offset_swipe_hint": "플레이어 가사 영역에서 좌우로 스와이프해 조정할 수도 있습니다: 오른쪽은 앞당기기, 왼쪽은 늦추기, 조정 후 «초기화»로 되돌리기",
+  "lyric_offset_earlier": "앞당기기",
+  "lyric_offset_later": "늦추기",
   "lyric_offset_scope_current": "현재 곡",
   "lyric_offset_scope_global": "전체",
   "lyric_offset_effective": "적용값",
@@ -9079,5 +9145,176 @@
   "smb_share_input_cancel": "취소",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "이 시트는 크기가 커서 처음 {shown}행만 미리 보기로 표시됩니다. 전체 내용은 오른쪽 위 버튼을 눌러 외부 앱에서 열어 확인하세요",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "총 {total}, 여유 공간 {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  },
+  "path_alias_mapped": "표준 경로로 매핑하여 열었습니다",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "이 경로는 다른 앱의 내부 비공개 디렉터리에 있습니다. 매핑된 외부 디렉터리 뷰를 열었습니다(존재하지 않으면 읽을 수 없음)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "카테고리 페이지 사용",
+  "ui_category_page_enable_desc": "비활성화하면 앱이 탐색 페이지로 시작되며 하단 내비게이션에 카테고리 페이지가 표시되지 않습니다",
+  "ui_time_date_off": "끔 (날짜 및 시간 숨기기)",
+  "cancelling_operation": "작업을 취소하는 중…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 가져옴: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "SagerNet / SOCKS5 링크 가져오기",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "링크 형식이 잘못되었습니다. socks5://user:pass@host:port 형식이 필요합니다",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "SagerNet 링크 붙여넣기 (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: 사용자 이름 또는 비밀번호가 잘못되었습니다",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: 프록시 호스트 또는 포트가 잘못되었습니다",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "접근이 거부되었습니다: 서버가 이 디렉터리에 대한 접근을 거부했습니다(공유 권한 부족).",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
+  },
+  "editor_toc": "목차",
+  "editor_toc_empty": "챕터를 찾을 수 없습니다",
+  "editor_prev_match": "이전 일치",
+  "editor_next_match": "다음 일치",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "LAN",
+  "qt_lan_discovered_devices": "검색된 기기",
+  "qt_scan_p2p_hint": "Wi-Fi 다이렉트 페어링 코드가 감지되었습니다: Wi-Fi 다이렉트 페이지로 전환되었습니다. 다시 스캔해 주세요",
+  "qt_lan_manual_connect": "수동 연결",
+  "qt_lan_manual_hint": "상대 IP 입력(포트 선택, 기본값 8989)",
+  "qt_lan_favorites": "즐겨찾기",
+  "qt_lan_scanning_hint": "같은 Wi-Fi 기기는 자동으로 나타납니다. 다른 네트워크는 QR 코드 스캔 또는 IP 입력으로 연결하세요",
+  "qt_auto_save": "자동 저장",
+  "qt_auto_save_desc": "사용 시 수신 확인 없이 자동 수신합니다",
+  "qt_lan_favorite_hint": "길게 눌러 즐겨찾기를 삭제할 수 있습니다",
+  "qt_lan_connect_failed": "연결 실패. IP와 네트워크 연결을 확인하세요",
+  "qt_pair_code_title": "내 페어링 코드",
+  "qt_pair_code_input_hint": "상대의 6자리 페어링 코드 입력",
+  "qt_pair_code_connect": "페어링 연결",
+  "qt_pair_code_not_found": "일치하는 기기를 찾지 못했습니다. 상대가 LAN 탭에 있고 같은 네트워크인지 확인하세요",
+  "qt_pair_code_expires_hint": "5분간 유효, 만료 시 자동 갱신",
+  "audioSourceTitle": "음원 플러그인",
+  "audioSourceSubtitle": "JS 음원 스크립트로 검색·재생·다운로드",
+  "audioSourceTabSources": "음원 관리",
+  "audioSourceTabSearch": "온라인 노래 검색",
+  "audioSourceImportFile": ".js 가져오기",
+  "audioSourceImportPaste": "스크립트 붙여넣기",
+  "audioSourceLoadExample": "예제 불러오기",
+  "audioSourceGuide": "스크립트 규격",
+  "audioSourceGuideBody": "LX Music 사용자 지정 소스 이벤트 모델을 따르는 JS 스크립트를 가져올 수 있습니다: @name 주석으로 이름을 선언하고 lx.send(EVENT_NAMES.inited, sources)로 소스를 등록하며 lx.on(EVENT_NAMES.request, ...)로 search / musicUrl / lyric / pic을 처리하고 lx.request로 HTTP 요청을 보냅니다. ZenFile은 온라인 카탈로그를 내장하지 않으며 소스의 합법성과 정확성은 사용자 본인의 책임입니다.",
+  "audioSourceNoScripts": "가져온 음원 스크립트가 없습니다. .js文件或 예제를 불러오세요",
+  "audioSourceSelectSource": "음원 선택",
+  "audioSourceSearchHint": "검색어를 입력하세요",
+  "audioSourceSearchButton": "검색",
+  "audioSourceNoResults": "검색 결과가 없습니다",
+  "audioSourceDownload": "다운로드",
+  "audioSourceDownloading": "다운로드 중",
+  "audioSourceDownloadDone": "저장됨",
+  "audioSourcePasteTitle": "음원 스크립트 붙여넣기",
+  "audioSourcePasteHint": "전체 JS 음원 스크립트를 붙여넣으세요",
+  "audioSourceImportUrl": "URL로 가져오기",
+  "audioSourceImportUrlTitle": "URL로 음원 가져오기",
+  "audioSourceImportUrlHint": "음원 스크립트의 http(s) 주소 입력",
+  "audioSourceNeedSource": "음원을 하나 이상 선택해 주세요",
+  "audioSourceNoSearchSupport": "선택한 음원은 검색을 지원하지 않습니다(재생 주소만 지원). 검색을 지원하는 음원을 선택하세요",
+  "audioSourceChipSearchTip": "검색 및 재생 주소 지원",
+  "audioSourceChipUrlOnlyTip": "재생 주소만 지원",
+  "audioSourcePreview": "온라인 미리듣기",
+  "audioSourceDownloadDir": "다운로드 저장 위치",
+  "audioSourceDownloadDirPick": "다운로드 디렉터리 선택",
+  "audioSourceDownloadDirReset": "기본값으로 초기화",
+  "audioSourceSearchEmpty": "음원 플러그인이 아직 추가되지 않았습니다. 먼저 음원 플러그인 페이지에서 추가해 주세요",
+  "audioSourceGoAdd": "음원 추가하러 가기",
+  "sevenz_size_warning": "7Z 형식은 압축 데이터를 메모리에 버퍼링하므로 메모리 사용량이 높아 600MB 미만 파일에 최적화되어 있습니다. 더 큰 파일은 ZIP 또는 TAR 형식을 사용하세요.",
+  "ui_queue_local": "로컬 음악",
+  "ui_queue_online": "온라인 미리듣기",
+  "ui_queue_new": "새 재생목록",
+  "ui_queue_delete": "재생목록 삭제",
+  "ui_queue_rename": "재생목록 이름 변경",
+  "ui_queue_empty": "재생목록이 비어 있습니다",
+  "ui_queue_name_hint": "재생목록 이름 입력",
+  "ui_queue_delete_confirm": "「{name}」재생목록을 삭제할까요?",
+  "ui_queue_import_songs": "기존 재생목록에서 곡 가져오기",
+  "ui_queue_add_to": "재생목록에 추가",
+  "ui_queue_added": "재생목록에 추가됨",
+  "ui_queue_selected_count": "{count}곡 선택됨",
+  "ui_file_name_lines": "파일명 표시 줄 수",
+  "ui_file_name_lines_1": "1줄 (간결)",
+  "ui_file_name_lines_3": "3줄",
+  "ui_file_name_lines_auto": "자동 전체 (최대 8줄)",
+  "dup_settings_title": "검사 설정",
+  "dup_scope": "검사 범위",
+  "dup_scope_all": "내부 저장소 전체",
+  "dup_scope_custom": "사용자 지정 폴더 ({count}개)",
+  "dup_scope_pick": "검사 폴더 선택",
+  "dup_min_size": "최소 파일 크기",
+  "dup_ext_filter": "파일 형식 필터",
+  "dup_ext_hint": "예: .mp4,.mkv,.jpg (비워두면 전체)",
+  "dup_exclude_keywords": "제외 경로 키워드",
+  "dup_exclude_hint": "예: Android,DCIM/.thumb (쉼표 구분)",
+  "dup_match_mode": "판정 방식",
+  "dup_match_strict": "내용 완전 일치 (SHA-256)",
+  "dup_match_quick": "같은 이름과 크기 (빠름)",
+  "dup_keep_strategy": "기본 유지",
+  "dup_keep_newest": "최신 파일",
+  "dup_keep_oldest": "오래된 파일",
+  "dup_keep_manual": "수동 선택만",
+  "dup_settings_saved": "설정을 저장했습니다. 다시 검사 중…",
+  "analyzer_title": "파일 분석기",
+  "analyzer_desc": "큰 파일·중복·빈 파일·불필요한 패키지를 항목별로 검사하고 정리",
+  "analyzer_open_button": "분석 시작",
+  "analyzer_start_scan": "스캔 시작",
+  "analyzer_scope": "검사 폴더",
+  "analyzer_scope_all": "내부 저장소 전체",
+  "analyzer_scope_custom": "사용자 지정 폴더 ({count}개)",
+  "analyzer_scope_pick": "폴더 선택",
+  "analyzer_scanning": "파일 분석 중…",
+  "analyzer_empty": "이 항목에서 파일을 찾지 못했습니다",
+  "analyzer_found": "{count}개, 총 {size}",
+  "analyzer_deselect_all": "전체 해제",
+  "analyzer_delete": "선택 정리",
+  "analyzer_delete_confirm": "{count}개 파일을 삭제하고 {size}을 확보할까요? 휴지통이 켜져 있으면 복구할 수 있습니다.",
+  "analyzer_done": "{count}개를 정리하고 {size}을 확보했습니다",
+  "analyzer_sort_size_desc": "크기 큰 순",
+  "analyzer_sort_size_asc": "크기 작은 순",
+  "analyzer_sort_name": "이름",
+  "analyzer_sort_date": "수정일",
+  "analyzer_dim_large": "큰 파일",
+  "analyzer_dim_large_threshold": "큰 파일 기준",
+  "analyzer_dim_duplicate": "중복 파일",
+  "analyzer_dim_empty_file": "빈 파일",
+  "analyzer_dim_empty_folder": "빈 폴더",
+  "analyzer_dim_apk": "설치 파일",
+  "analyzer_dim_archive": "압축 파일",
+  "analyzer_dim_temp": "임시 파일",
+  "analyzer_dim_similar_image": "유사 이미지",
+  "analyzer_dim_similar_video": "유사 동영상",
+  "analyzer_similar_group": "유사 그룹 ({count}개)",
+  "analyzer_similar_hint": "유사함은 완전 일치가 아닙니다. 확인 후 삭제하세요",
+  "analyzer_rescan": "다시 분석",
+  "analyzer_scanned_files": "{count}개 파일 스캔",
+  "analyzer_delete_folder_confirm": "빈 폴더 {count}개를 삭제할까요?"
 }

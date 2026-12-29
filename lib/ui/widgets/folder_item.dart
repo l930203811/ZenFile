@@ -10,7 +10,7 @@ import '../../services/app_manager_service.dart';
 import '../../core/restricted_path_variant.dart';
 import 'package:path/path.dart' as p;
 import 'dart:typed_data';
-import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'remote_cloud_badge.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'liquid_pressable.dart';
@@ -242,11 +242,9 @@ class FolderItem extends StatelessWidget {
                                   fontSize: 15 * (1 + (iconScale - 1) * 0.3),
                                 ),
                                 maxLines:
-                                    context.select<FileManagerProvider, bool>(
-                                      (p) => p.adaptiveMultiLineNames,
-                                    )
-                                    ? 3
-                                    : 1,
+                                    context.select<FileManagerProvider, int>(
+                                      (p) => p.fileNameMaxLines,
+                                    ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -379,19 +377,10 @@ class FolderItem extends StatelessWidget {
                     minHeight: 32,
                   ),
                   onPressed: () {
-                    FileActionSheet.show(
+                    BrowseItemMenu.showFolderMenu(
                       context,
-                      onAction,
-                      showSetAsHome: true,
-                      // 文件夹也提供「打开方式」（用第三方应用打开目录）
-                      openWith: true,
-                      isCurrentHome:
-                          context.read<FileManagerProvider>().homeDirectory ==
-                              folder.path,
-                      showShare: !folder.isRemote,
-                      filePath: folder.path,
-                      isEncrypted: folder.isEncrypted,
-                      isPinned: PinService.isPinned(folder.path),
+                      folder: folder,
+                      onAction: onAction,
                     );
                   },
                 ),

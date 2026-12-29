@@ -34,7 +34,11 @@ class ShareIntentService {
         if (res == null) return null;
         final uris = (res['uris'] as List?)?.cast<String>() ?? const <String>[];
         if (uris.isEmpty) return null;
-        return ShareIntentInfo(uris: uris, mime: res['mime'] as String?);
+        return ShareIntentInfo(
+          uris: uris,
+          mime: res['mime'] as String?,
+          action: res['action'] as String?,
+        );
       } on MissingPluginException {
         // 重试上限后仍缺失（真·未注册）才放弃；中间失败等一拍再试。
         if (attempt >= 3) return null;
@@ -54,7 +58,13 @@ class ShareIntentService {
       if (args is! Map) return;
       final uris = (args['uris'] as List?)?.cast<String>() ?? const <String>[];
       if (uris.isEmpty) return;
-      handler(ShareIntentInfo(uris: uris, mime: args['mime'] as String?));
+      handler(
+        ShareIntentInfo(
+          uris: uris,
+          mime: args['mime'] as String?,
+          action: args['action'] as String?,
+        ),
+      );
     });
   }
 
@@ -86,10 +96,16 @@ class ShareIntentGate {
   /// 当前待处理的原始 URI；null = 无。
   static final ValueNotifier<String?> pending = ValueNotifier<String?>(null);
 
+  /// 与 [pending] 配套的原始 intent action（VIEW / SEND / SEND_MULTIPLE），
+  /// 由 [publish] 一同发布、[take] 的调用方一并消费清空。
+  /// VIEW（「用其他应用打开」）免确认直接定位，SEND 仍弹选择框。
+  static String? pendingAction;
+
   /// 发布一个待处理 URI（覆盖式：后来的分享以最新一条为准）。
-  static void publish(String uri) {
+  static void publish(String uri, {String? action}) {
     if (uri.isEmpty) return;
     pending.value = uri;
+    pendingAction = action;
   }
 
   /// 取出并清空（消费）。无则返回 null。
@@ -108,5 +124,8 @@ class ShareIntentInfo {
   /// 分享方声明的 MIME 类型（可能为 null）。
   final String? mime;
 
-  const ShareIntentInfo({required this.uris, this.mime});
+  /// 原始 intent action（VIEW / SEND / SEND_MULTIPLE），可能为 null（旧版原生桥）。
+  final String? action;
+
+  const ShareIntentInfo({required this.uris, this.mime, this.action});
 }

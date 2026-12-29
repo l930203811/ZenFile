@@ -84,8 +84,7 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -93,9 +92,7 @@ abstract class L10n {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1159,7 +1156,7 @@ abstract class L10n {
   /// ui\screens\audio_player\audio_player_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'音频文件信息'**
+  /// **'属性'**
   String get msgfc449780;
 
   /// ui\screens\backup_settings_screen.dart
@@ -1438,6 +1435,12 @@ abstract class L10n {
   /// **'新建收藏'**
   String get ui_new_favorite;
 
+  /// No description provided for @ui_bookmark_this_page.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏此页面'**
+  String get ui_bookmark_this_page;
+
   /// file_action_dialogs.dart
   ///
   /// In zh, this message translates to:
@@ -1491,6 +1494,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'编辑收藏'**
   String get ui_edit_favorite;
+
+  /// No description provided for @ui_add_favorite.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加收藏'**
+  String get ui_add_favorite;
 
   /// favorites select group
   ///
@@ -2071,7 +2080,7 @@ abstract class L10n {
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'长按打开方式...'**
+  /// **'长按打开方式'**
   String get msg5556baa3;
 
   /// ui\screens\media_category_screen.dart
@@ -2089,13 +2098,13 @@ abstract class L10n {
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'在位置中显示'**
+  /// **'定位'**
   String get msgcd8264f1;
 
   /// ui\screens\media_category_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'打开方式...'**
+  /// **'打开方式'**
   String get msg2a4cfb07;
 
   /// ui\screens\media_category_screen.dart
@@ -2209,7 +2218,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'在文件列表顶部显示可编辑的Windows资源管理器风格地址栏'**
+  /// **'在文件列表顶部显示当前路径的面包屑导航条，可点击快速返回任意上级目录'**
   String get windows1;
 
   /// ui\screens\more_settings_screen.dart
@@ -2257,7 +2266,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'选择单指或双指左右滑动切换页面'**
+  /// **'双指左右滑动切换分类页、浏览页或打开抽屉'**
   String get msgae1854a2;
 
   /// ui\screens\more_settings_screen.dart
@@ -2377,13 +2386,13 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'长按并拖动文件夹或文件将其移动到其他文件夹'**
+  /// **'长按并拖动文件：同盘移动，跨盘复制'**
   String get msgad54815d;
 
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'拖放文件时显示选项弹窗（复制、移动、压缩）'**
+  /// **'拖放文件时显示复制或移动选项弹窗'**
   String get msg5dff8f2d;
 
   /// ui\screens\more_settings_screen.dart
@@ -2551,7 +2560,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'滑动切换页面'**
+  /// **'双指滑动切换页面'**
   String get msgd48a082d;
 
   /// ui\screens\more_settings_screen.dart
@@ -2661,6 +2670,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'浏览远程服务器缓存文件所在目录'**
   String get msgac7687d9;
+
+  /// ui\screens\more_settings_screen.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'远程媒体缩略图'**
+  String get msg_remote_thumb_cache;
+
+  /// ui\screens\more_settings_screen.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩包内缩略图'**
+  String get msg_zip_thumb_cache;
+
+  /// ui\screens\more_settings_screen.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'临时下载文件'**
+  String get msg_temp_download_cache;
+
+  /// ui\screens\more_settings_screen.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'公共存储诊断目录'**
+  String get msg_public_cache_dir;
+
+  /// ui\screens\more_settings_screen.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'应用私有缓存由系统在存储不足时自动回收，无需手动清理；点击「立即清除」可清空全部缓存并重新生成。'**
+  String get msg_cache_dir_private_hint;
 
   /// ui\screens\more_settings_screen.dart
   ///
@@ -2917,7 +2956,7 @@ abstract class L10n {
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
-  /// **'选择用单指或双指左右滑动切换页面'**
+  /// **'双指左右滑动切换分类页、浏览页或打开抽屉'**
   String get msg4439669d;
 
   /// ui\screens\more_settings_screen.dart
@@ -5434,6 +5473,12 @@ abstract class L10n {
   /// **'输入备份口令以加密备份中的敏感信息（远程连接密码、保险箱密码等）。留空则不备份敏感信息，恢复后需手动重新配置。'**
   String get ui_backup_passphrase_hint;
 
+  /// No description provided for @ui_backup_passphrase_optional_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选填，留空则不加密备份'**
+  String get ui_backup_passphrase_optional_hint;
+
   /// No description provided for @ui_backup_encrypt_option.
   ///
   /// In zh, this message translates to:
@@ -5661,6 +5706,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'全选'**
   String get ui_select_all;
+
+  /// No description provided for @ui_invert_selection.
+  ///
+  /// In zh, this message translates to:
+  /// **'反选'**
+  String get ui_invert_selection;
 
   /// No description provided for @ui_cancel.
   ///
@@ -8572,6 +8623,42 @@ abstract class L10n {
   /// **'本地没有歌词时自动在线搜索，优先逐字歌词'**
   String get ui_auto_download_lyrics_desc;
 
+  /// No description provided for @ui_lyric_priority.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词显示优先级'**
+  String get ui_lyric_priority;
+
+  /// No description provided for @ui_lyric_priority_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'内嵌歌词与本地 .lrc 同时存在时的读取顺序'**
+  String get ui_lyric_priority_desc;
+
+  /// No description provided for @ui_lyric_priority_embedded.
+  ///
+  /// In zh, this message translates to:
+  /// **'内嵌歌词优先'**
+  String get ui_lyric_priority_embedded;
+
+  /// No description provided for @ui_lyric_priority_local.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地歌词优先'**
+  String get ui_lyric_priority_local;
+
+  /// No description provided for @ui_search_history.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索历史'**
+  String get ui_search_history;
+
+  /// No description provided for @ui_clear_search_history.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get ui_clear_search_history;
+
   /// SnackBar shown when lyrics were downloaded automatically
   ///
   /// In zh, this message translates to:
@@ -10711,7 +10798,7 @@ abstract class L10n {
   /// ui_app_open_location label
   ///
   /// In zh, this message translates to:
-  /// **'打开所在位置'**
+  /// **'定位'**
   String get ui_app_open_location;
 
   /// Immersive viewer bottom info: image dimensions
@@ -11529,6 +11616,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'附近设备'**
   String get quick_transfer_nearby_devices;
+
+  /// No description provided for @quick_transfer_pair_show.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成配对码'**
+  String get quick_transfer_pair_show;
+
+  /// No description provided for @quick_transfer_pair_scan.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描配对码'**
+  String get quick_transfer_pair_scan;
+
+  /// No description provided for @quick_transfer_pair_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'让对方用扫一扫扫描此码，即可自动配对直连'**
+  String get quick_transfer_pair_hint;
+
+  /// No description provided for @quick_transfer_pair_invalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对码无效或已过期，请重新生成'**
+  String get quick_transfer_pair_invalid;
 
   /// Quick Transfer P2P: quick_transfer_scanning
   ///
@@ -12979,14 +13090,44 @@ abstract class L10n {
   /// issue 83 feedback: transfer_mode_title
   ///
   /// In zh, this message translates to:
-  /// **'单文件顺序传输'**
+  /// **'多文件并发传输'**
   String get transfer_mode_title;
 
   /// issue 83 feedback: transfer_mode_desc
   ///
   /// In zh, this message translates to:
-  /// **'开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快'**
+  /// **'开启后多个文件并发上传，峰值速度更快；关闭则逐个顺序上传、每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）'**
   String get transfer_mode_desc;
+
+  /// No description provided for @more_transfer_short.
+  ///
+  /// In zh, this message translates to:
+  /// **'并发传输'**
+  String get more_transfer_short;
+
+  /// No description provided for @more_summary_none.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get more_summary_none;
+
+  /// No description provided for @multi_thread_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'多线程传输'**
+  String get multi_thread_title;
+
+  /// No description provided for @multi_thread_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'单个大文件切成多段、多连接并行下载，高延迟或服务端单连接限速时更快；WebDAV/FTP 若不支持分段会自动回退单连接'**
+  String get multi_thread_desc;
+
+  /// No description provided for @multi_thread_short.
+  ///
+  /// In zh, this message translates to:
+  /// **'多线程'**
+  String get multi_thread_short;
 
   /// issue 83 feedback: remote_download_progress
   ///
@@ -13033,7 +13174,7 @@ abstract class L10n {
   /// issue 83 dual route: dual_host_route_indicator_desc
   ///
   /// In zh, this message translates to:
-  /// **'绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中'**
+  /// **'连接状态指示器显示在导航栏已创建的双线路连接图标上 - 绿色房子（LAN）、蓝色隧道（SOCKS5）、黄色搜索（无连接）。'**
   String get dual_host_route_indicator_desc;
 
   /// issue 83 dual route: dual_host_vpn_indicator
@@ -15358,6 +15499,12 @@ abstract class L10n {
   /// **'显示模式'**
   String get ui_image_fit_mode;
 
+  /// image viewer: seamless vertical browsing mode
+  ///
+  /// In zh, this message translates to:
+  /// **'无缝浏览'**
+  String get ui_image_seamless;
+
   /// text editor: new blank text file (plus button menu)
   ///
   /// In zh, this message translates to:
@@ -15460,6 +15607,18 @@ abstract class L10n {
   /// **'剪切到另一窗口'**
   String get cut_to_other_window;
 
+  /// ui\widgets\cut_destination_sheet.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到剪贴板'**
+  String get copy_to_clipboard;
+
+  /// ui\widgets\cut_destination_sheet.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'复制到另一窗口'**
+  String get copy_to_other_window;
+
   /// ui\screens\more_settings_screen.dart
   ///
   /// In zh, this message translates to:
@@ -15549,6 +15708,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'该网盘暂不支持此操作'**
   String get netdisk_unsupported;
+
+  /// Quick share via QR code title
+  ///
+  /// In zh, this message translates to:
+  /// **'快传二维码'**
+  String get share_quick_transfer;
+
+  /// Quick share sends original files, receiver scans QR
+  ///
+  /// In zh, this message translates to:
+  /// **'发送原文件，不脱敏；生成二维码后让对方扫码接收，适合大文件/文件夹'**
+  String get share_quick_transfer_hint;
 
   /// Share mode: share original files as-is
   ///
@@ -15951,6 +16122,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'调整整首歌词的时间：负值提前，正值延后'**
   String get lyric_offset_desc;
+
+  /// No description provided for @lyric_offset_swipe_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可在播放器歌词区域左右滑动快速调整偏移：右滑提前、左滑延后，滑动后点「重置」恢复'**
+  String get lyric_offset_swipe_hint;
+
+  /// No description provided for @lyric_offset_earlier.
+  ///
+  /// In zh, this message translates to:
+  /// **'提前'**
+  String get lyric_offset_earlier;
+
+  /// No description provided for @lyric_offset_later.
+  ///
+  /// In zh, this message translates to:
+  /// **'延后'**
+  String get lyric_offset_later;
 
   /// No description provided for @lyric_offset_scope_current.
   ///
@@ -16695,6 +16884,822 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'表格内容较多，仅预览前 {shown} 行；完整内容请点右上角按钮在外部应用打开'**
   String docSheetPreviewTruncated(int shown);
+
+  /// ui\widgets\zenfile_drawer.dart
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {total}，剩余 {free}'**
+  String ui_storage_total_free(Object free, Object total);
+
+  /// Path alias mapping notice
+  ///
+  /// In zh, this message translates to:
+  /// **'已映射为标准路径打开'**
+  String get path_alias_mapped;
+
+  /// Path alias mapping notice
+  ///
+  /// In zh, this message translates to:
+  /// **'该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）'**
+  String get path_alias_internal_mapped;
+
+  /// 分类页设置顶部总开关：是否启用分类页
+  ///
+  /// In zh, this message translates to:
+  /// **'启用分类页'**
+  String get ui_category_page_enable;
+
+  /// 「启用分类页」开关的说明副标题
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后启动应用直接进入浏览页，且底部导航不显示分类页入口'**
+  String get ui_category_page_enable_desc;
+
+  /// 「时间与日期显示」选择列表中的关闭选项
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭（不显示时间和日期）'**
+  String get ui_time_date_off;
+
+  /// issue 83 patch: cancelling-operation spinner text
+  ///
+  /// In zh, this message translates to:
+  /// **'正在取消操作…'**
+  String get cancelling_operation;
+
+  /// issue 83 patch: SOCKS5 proxy imported from SagerNet link
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5 已导入：{tag}'**
+  String socks5_imported(String tag);
+
+  /// issue 83 patch: import SagerNet link dialog title
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 SagerNet / SOCKS5 链接'**
+  String get import_sagernet_link_title;
+
+  /// issue 83 patch: invalid SagerNet link format
+  ///
+  /// In zh, this message translates to:
+  /// **'链接格式无效，应为 socks5://user:pass@host:port'**
+  String get sagernet_link_invalid;
+
+  /// issue 83 patch: paste SagerNet link button
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 SagerNet 链接 (socks5://...)'**
+  String get paste_sagernet_link;
+
+  /// issue 83 patch: SOCKS5 auth failed short error
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5：用户名或密码错误'**
+  String get socks5_auth_failed;
+
+  /// issue 83 patch: SOCKS5 proxy host/port invalid short error
+  ///
+  /// In zh, this message translates to:
+  /// **'SOCKS5：代理地址或端口无效'**
+  String get socks5_proxy_invalid;
+
+  /// Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)
+  ///
+  /// In zh, this message translates to:
+  /// **'没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。'**
+  String get remote_err_access_denied;
+
+  /// ui\screens\text_editor_screen.dart - chapter list
+  ///
+  /// In zh, this message translates to:
+  /// **'章节目录'**
+  String get editor_toc;
+
+  /// ui\screens\text_editor_screen.dart - no chapters
+  ///
+  /// In zh, this message translates to:
+  /// **'未识别到章节'**
+  String get editor_toc_empty;
+
+  /// No description provided for @editor_prev_match.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一个匹配'**
+  String get editor_prev_match;
+
+  /// No description provided for @editor_next_match.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一个匹配'**
+  String get editor_next_match;
+
+  /// No description provided for @qt_mode_p2p.
+  ///
+  /// In zh, this message translates to:
+  /// **'WiFi 直连'**
+  String get qt_mode_p2p;
+
+  /// No description provided for @qt_mode_lan.
+  ///
+  /// In zh, this message translates to:
+  /// **'局域网'**
+  String get qt_mode_lan;
+
+  /// No description provided for @qt_lan_discovered_devices.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现设备'**
+  String get qt_lan_discovered_devices;
+
+  /// No description provided for @qt_scan_p2p_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 WiFi 直连配对码：已切换到 WiFi 直连页，请重新扫码'**
+  String get qt_scan_p2p_hint;
+
+  /// No description provided for @qt_lan_manual_connect.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动连接'**
+  String get qt_lan_manual_connect;
+
+  /// No description provided for @qt_lan_manual_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入对端 IP，可带端口（默认 8989）'**
+  String get qt_lan_manual_hint;
+
+  /// No description provided for @qt_lan_favorites.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏设备'**
+  String get qt_lan_favorites;
+
+  /// No description provided for @qt_lan_scanning_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一 WiFi 下的设备会自动出现；跨网段请扫二维码或手动输入 IP 直连'**
+  String get qt_lan_scanning_hint;
+
+  /// No description provided for @qt_auto_save.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存'**
+  String get qt_auto_save;
+
+  /// No description provided for @qt_auto_save_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后接收文件无需手动确认'**
+  String get qt_auto_save_desc;
+
+  /// No description provided for @qt_lan_favorite_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按可删除收藏'**
+  String get qt_lan_favorite_hint;
+
+  /// No description provided for @qt_lan_connect_failed.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接失败，请检查 IP 与网络可达性'**
+  String get qt_lan_connect_failed;
+
+  /// No description provided for @qt_pair_code_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的配对码'**
+  String get qt_pair_code_title;
+
+  /// No description provided for @qt_pair_code_input_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入对方 6 位配对码'**
+  String get qt_pair_code_input_hint;
+
+  /// No description provided for @qt_pair_code_connect.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对连接'**
+  String get qt_pair_code_connect;
+
+  /// No description provided for @qt_pair_code_not_found.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到匹配设备：请确认对方在快传「局域网」页，且双方处于同一网络'**
+  String get qt_pair_code_not_found;
+
+  /// No description provided for @qt_pair_code_expires_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'5 分钟有效，超时自动刷新'**
+  String get qt_pair_code_expires_hint;
+
+  /// No description provided for @audioSourceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'音源插件'**
+  String get audioSourceTitle;
+
+  /// No description provided for @audioSourceSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 JS 音源脚本，搜索、播放与下载音频'**
+  String get audioSourceSubtitle;
+
+  /// No description provided for @audioSourceTabSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'音源管理'**
+  String get audioSourceTabSources;
+
+  /// No description provided for @audioSourceTabSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线搜索歌曲'**
+  String get audioSourceTabSearch;
+
+  /// No description provided for @audioSourceImportFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 .js 文件'**
+  String get audioSourceImportFile;
+
+  /// No description provided for @audioSourceImportPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴脚本'**
+  String get audioSourceImportPaste;
+
+  /// No description provided for @audioSourceLoadExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载示例脚本'**
+  String get audioSourceLoadExample;
+
+  /// No description provided for @audioSourceGuide.
+  ///
+  /// In zh, this message translates to:
+  /// **'脚本规范'**
+  String get audioSourceGuide;
+
+  /// No description provided for @audioSourceGuideBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持导入遵循洛雪音乐自定义源事件模型的 JS 脚本：用 @name 注释声明名称，通过 lx.send(EVENT_NAMES.inited, sources) 声明源，用 lx.on(EVENT_NAMES.request, ...) 响应 search（搜索）、musicUrl（播放地址）、lyric（歌词）、pic（封面），lx.request 发 HTTP 请求。ZenFile 不内置任何在线曲库，音源由您自行导入并负责其合法性与内容准确性。'**
+  String get audioSourceGuideBody;
+
+  /// No description provided for @audioSourceNoScripts.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未导入音源脚本，可导入 .js 文件或加载示例脚本'**
+  String get audioSourceNoScripts;
+
+  /// No description provided for @audioSourceSelectSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择音源'**
+  String get audioSourceSelectSource;
+
+  /// No description provided for @audioSourceSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入关键词搜索音频'**
+  String get audioSourceSearchHint;
+
+  /// No description provided for @audioSourceSearchButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索'**
+  String get audioSourceSearchButton;
+
+  /// No description provided for @audioSourceNoResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无搜索结果'**
+  String get audioSourceNoResults;
+
+  /// No description provided for @audioSourceDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载'**
+  String get audioSourceDownload;
+
+  /// No description provided for @audioSourceDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载中'**
+  String get audioSourceDownloading;
+
+  /// No description provided for @audioSourceDownloadDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存'**
+  String get audioSourceDownloadDone;
+
+  /// No description provided for @audioSourcePasteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴音源脚本'**
+  String get audioSourcePasteTitle;
+
+  /// No description provided for @audioSourcePasteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴完整的 JS 音源脚本文本'**
+  String get audioSourcePasteHint;
+
+  /// No description provided for @audioSourceImportUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线导入'**
+  String get audioSourceImportUrl;
+
+  /// No description provided for @audioSourceImportUrlTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线导入音源'**
+  String get audioSourceImportUrlTitle;
+
+  /// No description provided for @audioSourceImportUrlHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入音源脚本的 http(s) 链接'**
+  String get audioSourceImportUrlHint;
+
+  /// No description provided for @audioSourceNeedSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少保留一个音源'**
+  String get audioSourceNeedSource;
+
+  /// No description provided for @audioSourceNoSearchSupport.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选音源暂不支持搜索（仅支持播放取链），请勾选支持搜索的音源'**
+  String get audioSourceNoSearchSupport;
+
+  /// No description provided for @audioSourceChipSearchTip.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持搜索与播放取链'**
+  String get audioSourceChipSearchTip;
+
+  /// No description provided for @audioSourceChipUrlOnlyTip.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅支持播放取链'**
+  String get audioSourceChipUrlOnlyTip;
+
+  /// No description provided for @audioSourcePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线试听'**
+  String get audioSourcePreview;
+
+  /// No description provided for @audioSourceDownloadDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载保存位置'**
+  String get audioSourceDownloadDir;
+
+  /// No description provided for @audioSourceDownloadDirPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择下载保存目录'**
+  String get audioSourceDownloadDirPick;
+
+  /// No description provided for @audioSourceDownloadDirReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get audioSourceDownloadDirReset;
+
+  /// No description provided for @audioSourceSearchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加音源插件，请先到音源插件页面添加音源'**
+  String get audioSourceSearchEmpty;
+
+  /// No description provided for @audioSourceGoAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'去添加音源'**
+  String get audioSourceGoAdd;
+
+  /// No description provided for @sevenz_size_warning.
+  ///
+  /// In zh, this message translates to:
+  /// **'7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。'**
+  String get sevenz_size_warning;
+
+  /// No description provided for @ui_queue_local.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地音乐'**
+  String get ui_queue_local;
+
+  /// No description provided for @ui_queue_online.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线试听'**
+  String get ui_queue_online;
+
+  /// No description provided for @ui_queue_new.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建队列'**
+  String get ui_queue_new;
+
+  /// No description provided for @ui_queue_delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除队列'**
+  String get ui_queue_delete;
+
+  /// No description provided for @ui_queue_rename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名队列'**
+  String get ui_queue_rename;
+
+  /// No description provided for @ui_queue_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'队列为空'**
+  String get ui_queue_empty;
+
+  /// No description provided for @ui_queue_name_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入队列名称'**
+  String get ui_queue_name_hint;
+
+  /// No description provided for @ui_queue_delete_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除队列「{name}」吗？'**
+  String ui_queue_delete_confirm(Object name);
+
+  /// No description provided for @ui_queue_import_songs.
+  ///
+  /// In zh, this message translates to:
+  /// **'从现有队列导入歌曲'**
+  String get ui_queue_import_songs;
+
+  /// No description provided for @ui_queue_add_to.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加到队列'**
+  String get ui_queue_add_to;
+
+  /// No description provided for @ui_queue_added.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加到队列'**
+  String get ui_queue_added;
+
+  /// No description provided for @ui_queue_selected_count.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 首'**
+  String ui_queue_selected_count(Object count);
+
+  /// No description provided for @ui_file_name_lines.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件名显示行数'**
+  String get ui_file_name_lines;
+
+  /// No description provided for @ui_file_name_lines_1.
+  ///
+  /// In zh, this message translates to:
+  /// **'1 行（紧凑）'**
+  String get ui_file_name_lines_1;
+
+  /// No description provided for @ui_file_name_lines_3.
+  ///
+  /// In zh, this message translates to:
+  /// **'3 行'**
+  String get ui_file_name_lines_3;
+
+  /// No description provided for @ui_file_name_lines_auto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动完整（最多 8 行）'**
+  String get ui_file_name_lines_auto;
+
+  /// No description provided for @dup_settings_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描设置'**
+  String get dup_settings_title;
+
+  /// No description provided for @dup_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描范围'**
+  String get dup_scope;
+
+  /// No description provided for @dup_scope_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'内部存储全盘'**
+  String get dup_scope_all;
+
+  /// No description provided for @dup_scope_custom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义目录（{count} 个）'**
+  String dup_scope_custom(Object count);
+
+  /// No description provided for @dup_scope_pick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择扫描目录'**
+  String get dup_scope_pick;
+
+  /// No description provided for @dup_min_size.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小文件大小'**
+  String get dup_min_size;
+
+  /// No description provided for @dup_ext_filter.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件类型过滤'**
+  String get dup_ext_filter;
+
+  /// No description provided for @dup_ext_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 .mp4,.mkv,.jpg（留空为全部）'**
+  String get dup_ext_hint;
+
+  /// No description provided for @dup_exclude_keywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除路径关键字'**
+  String get dup_exclude_keywords;
+
+  /// No description provided for @dup_exclude_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 Android,DCIM/.thumb（逗号分隔）'**
+  String get dup_exclude_hint;
+
+  /// No description provided for @dup_match_mode.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定方式'**
+  String get dup_match_mode;
+
+  /// No description provided for @dup_match_strict.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容完全一致（SHA-256）'**
+  String get dup_match_strict;
+
+  /// No description provided for @dup_match_quick.
+  ///
+  /// In zh, this message translates to:
+  /// **'同名同大小（快速）'**
+  String get dup_match_quick;
+
+  /// No description provided for @dup_keep_strategy.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认保留'**
+  String get dup_keep_strategy;
+
+  /// No description provided for @dup_keep_newest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新文件'**
+  String get dup_keep_newest;
+
+  /// No description provided for @dup_keep_oldest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最旧文件'**
+  String get dup_keep_oldest;
+
+  /// No description provided for @dup_keep_manual.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部手动勾选'**
+  String get dup_keep_manual;
+
+  /// No description provided for @dup_settings_saved.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描设置已保存，正在重新扫描'**
+  String get dup_settings_saved;
+
+  /// No description provided for @analyzer_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件分析器'**
+  String get analyzer_title;
+
+  /// No description provided for @analyzer_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'按维度扫描并清理大文件、重复文件、空白文件与冗余包'**
+  String get analyzer_desc;
+
+  /// No description provided for @analyzer_open_button.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始分析'**
+  String get analyzer_open_button;
+
+  /// No description provided for @analyzer_start_scan.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始扫描分析'**
+  String get analyzer_start_scan;
+
+  /// No description provided for @analyzer_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描目录'**
+  String get analyzer_scope;
+
+  /// No description provided for @analyzer_scope_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'内部存储全盘'**
+  String get analyzer_scope_all;
+
+  /// No description provided for @analyzer_scope_custom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义目录（{count} 个）'**
+  String analyzer_scope_custom(Object count);
+
+  /// No description provided for @analyzer_scope_pick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择目录'**
+  String get analyzer_scope_pick;
+
+  /// No description provided for @analyzer_scanning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在分析文件…'**
+  String get analyzer_scanning;
+
+  /// No description provided for @analyzer_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'该维度没有找到文件'**
+  String get analyzer_empty;
+
+  /// No description provided for @analyzer_found.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现 {count} 项，共 {size}'**
+  String analyzer_found(Object count, Object size);
+
+  /// No description provided for @analyzer_deselect_all.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全选'**
+  String get analyzer_deselect_all;
+
+  /// No description provided for @analyzer_delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理所选'**
+  String get analyzer_delete;
+
+  /// No description provided for @analyzer_delete_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定清理 {count} 个文件，释放 {size}？开启回收站时可撤销。'**
+  String analyzer_delete_confirm(Object count, Object size);
+
+  /// No description provided for @analyzer_done.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清理 {count} 项，释放 {size}'**
+  String analyzer_done(Object count, Object size);
+
+  /// No description provided for @analyzer_sort_size_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'体积从大到小'**
+  String get analyzer_sort_size_desc;
+
+  /// No description provided for @analyzer_sort_size_asc.
+  ///
+  /// In zh, this message translates to:
+  /// **'体积从小到大'**
+  String get analyzer_sort_size_asc;
+
+  /// No description provided for @analyzer_sort_name.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get analyzer_sort_name;
+
+  /// No description provided for @analyzer_sort_date.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改时间'**
+  String get analyzer_sort_date;
+
+  /// No description provided for @analyzer_dim_large.
+  ///
+  /// In zh, this message translates to:
+  /// **'大文件'**
+  String get analyzer_dim_large;
+
+  /// No description provided for @analyzer_dim_large_threshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'大文件阈值'**
+  String get analyzer_dim_large_threshold;
+
+  /// No description provided for @analyzer_dim_duplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重复文件'**
+  String get analyzer_dim_duplicate;
+
+  /// No description provided for @analyzer_dim_empty_file.
+  ///
+  /// In zh, this message translates to:
+  /// **'空文件'**
+  String get analyzer_dim_empty_file;
+
+  /// No description provided for @analyzer_dim_empty_folder.
+  ///
+  /// In zh, this message translates to:
+  /// **'空文件夹'**
+  String get analyzer_dim_empty_folder;
+
+  /// No description provided for @analyzer_dim_apk.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装包'**
+  String get analyzer_dim_apk;
+
+  /// No description provided for @analyzer_dim_archive.
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩包'**
+  String get analyzer_dim_archive;
+
+  /// No description provided for @analyzer_dim_temp.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时文件'**
+  String get analyzer_dim_temp;
+
+  /// No description provided for @analyzer_dim_similar_image.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似图片'**
+  String get analyzer_dim_similar_image;
+
+  /// No description provided for @analyzer_dim_similar_video.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似视频'**
+  String get analyzer_dim_similar_video;
+
+  /// No description provided for @analyzer_similar_group.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似组（{count} 项）'**
+  String analyzer_similar_group(Object count);
+
+  /// No description provided for @analyzer_similar_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似不等于完全相同，请勾选确认后再清理'**
+  String get analyzer_similar_hint;
+
+  /// No description provided for @analyzer_rescan.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新分析'**
+  String get analyzer_rescan;
+
+  /// No description provided for @analyzer_scanned_files.
+  ///
+  /// In zh, this message translates to:
+  /// **'已扫描 {count} 个文件'**
+  String analyzer_scanned_files(Object count);
+
+  /// No description provided for @analyzer_delete_folder_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除 {count} 个空文件夹？'**
+  String analyzer_delete_folder_confirm(Object count);
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

@@ -28,6 +28,7 @@ import '../screens/qr_scanner_screen.dart';
 import '../screens/decibel_meter_screen.dart';
 import '../screens/text_editor_screen.dart';
 import '../../services/preferences_service.dart';
+import '../../services/root_shizuku_service.dart';
 import '../navigation/shell_navigator.dart';
 
 class ZenFileDrawer extends StatefulWidget {
@@ -54,6 +55,12 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
   // 各栏目的展开状态，key 对应持久化存储的 sectionKey
   late final Map<String, bool> _sectionExpanded = {};
 
+  /// 根目录（/）所在分区的容量：total / available。
+  /// 与内部存储（/storage/emulated/0，通常位于 /data 分区）不是同一个挂载点，
+  /// 容量差异很大，必须单独 statfs。
+  int? _rootTotalBytes;
+  int? _rootAvailableBytes;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +69,47 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     for (final key in keys) {
       _sectionExpanded[key] = PreferencesService.getDrawerSectionExpanded(key);
     }
+    _loadRootSpace();
+  }
+
+  /// 异步读取根目录所在分区的总容量与可用容量。
+  ///
+  /// Android 上 `/` 通常是只读 rootfs（几 GB），与内部存储所在分区不同，
+  /// 所以要单独查询；查询失败时静默跳过，抽屉不显示容量副标题。
+  Future<void> _loadRootSpace() async {
+    final space = await RootShizukuService.getStorageSpace(path: '/');
+    if (!mounted || space == null) return;
+    final total = space['totalBytes'] ?? 0;
+    if (total <= 0) return;
+    setState(() {
+      _rootTotalBytes = total;
+      _rootAvailableBytes = space['availableBytes'] ?? 0;
+    });
+  }
+
+  /// 容量副标题文案：形如「共 117 GB，剩余 28.52 GB」。
+  String? _capacitySubtitle(int? totalBytes, int? availableBytes) {
+    if (totalBytes == null || totalBytes <= 0) return null;
+    final l10n = L10n.of(context);
+    // 注意：gen-l10n 按占位符字母序生成参数签名，free 在前、total 在后。
+    return l10n.ui_storage_total_free(
+      _formatCapacity(availableBytes ?? 0),
+      _formatCapacity(totalBytes),
+    );
+  }
+
+  /// 容量格式化：≥100 时不显示小数（117 GB），否则两位小数（28.52 GB）。
+  static String _formatCapacity(int bytes) {
+    if (bytes <= 0) return '0 B';
+    const suffixes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    var index = 0;
+    double value = bytes.toDouble();
+    while (value >= 1024 && index < suffixes.length - 1) {
+      value /= 1024;
+      index++;
+    }
+    final decimals = value >= 100 ? 0 : 2;
+    return '${value.toStringAsFixed(decimals)} ${suffixes[index]}';
   }
 
   void _toggleSection(String key, bool expanded) {
@@ -115,6 +163,12 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                             context,
                             icon: vol.isInternal ? Broken.folder_open : Icons.sd_storage_rounded,
                             title: _getLocalizedVolumeName(context, vol),
+                            subtitle: _capacitySubtitle(
+                              vol.totalBytes,
+                              vol.totalBytes > 0
+                                  ? vol.totalBytes - vol.usedBytes
+                                  : null,
+                            ),
                             isSelected: fileManager.rootPath == vol.path,
                             onTap: () {
                               Navigator.pop(context);
@@ -127,6 +181,10 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                           context,
                           icon: Broken.cpu,
                           title: L10n.of(context).msgd730e478,
+                          subtitle: _capacitySubtitle(
+                            _rootTotalBytes,
+                            _rootAvailableBytes,
+                          ),
                           isSelected: fileManager.rootPath == '/',
                           onTap: () {
                             Navigator.pop(context);
@@ -261,7 +319,7 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                           title: L10n.of(context).toolbox_scan,
                           onTap: () {
                             Navigator.pop(context);
-                            Navigator.push(context, MaterialPageRoute(builder: (_) => const QrScannerScreen()));
+                            ShellNavigator.push(context, MaterialPageRoute(builder: (_) => const QrScannerScreen()));
                           },
                         ),
                         _buildDrawerTile(
@@ -1147,6 +1205,24 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     );
   }
 
+  /// 抽屉条目的副标题（容量等次要信息）；无内容时返回 null。
+  Widget? _buildTileSubtitle(String? subtitle, ThemeData theme) {
+    if (subtitle == null || subtitle.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDrawerTile(
     BuildContext context, {
     Key? key,
@@ -1155,6 +1231,7 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
     required String title,
     required VoidCallback onTap,
     Widget? trailing,
+    String? subtitle,
     bool isSelected = false,
     bool isPrimary = false,
   }) {
@@ -1173,7 +1250,12 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
       pressScale: 1.03,
       child: Padding(
       key: key,
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+      // 有 trailing（三点按钮）时右侧只留 4px：与远程连接条目的三点贴边
+      // 位置对齐（远程外层 right 4 + 内层 right 0）。此前分类/系统入口是
+      // 12+16=28px，三点明显偏左、两个列表不对齐（2026-12-15 用户反馈）。
+      padding: EdgeInsets.fromLTRB(
+        12.0, 2.0, trailing != null ? 4.0 : 12.0, 2.0,
+      ),
       child: Material(
         color: isSelected ? theme.colorScheme.primary.withValues(alpha: 0.15) : Colors.transparent,
         borderRadius: BorderRadius.circular(16),
@@ -1183,18 +1265,29 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
           splashColor: theme.colorScheme.primary.withValues(alpha: 0.15),
           highlightColor: theme.colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: trailing != null ? 4.0 : 12.0),
+            // trailing != null 时右 padding 归零：三点按钮的 32px 命中盒
+            // 贴到条目右缘（图标 centerRight），与远程连接条目一致。
+            padding: trailing != null
+                ? const EdgeInsets.fromLTRB(16.0, 4.0, 0.0, 4.0)
+                : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             child: Row(
               children: [
                 Icon(key: iconKey, icon, size: 22, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.8)),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: AutoSizeText(
-                    title,
-                    style: TextStyle(fontSize: fontSize, fontWeight: fontWeight, color: color),
-                    maxLines: 1,
-                    minFontSize: 12,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AutoSizeText(
+                        title,
+                        style: TextStyle(fontSize: fontSize, fontWeight: fontWeight, color: color),
+                        maxLines: 1,
+                        minFontSize: 12,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      ?_buildTileSubtitle(subtitle, theme),
+                    ],
                   ),
                 ),
                 if (trailing != null) trailing,

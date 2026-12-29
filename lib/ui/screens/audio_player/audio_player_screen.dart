@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -13,6 +15,9 @@ import 'package:path/path.dart' as p;
 import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../core/utils.dart';
 import '../../../services/audio_background_handler.dart';
+import '../../../services/audio_play_queue_service.dart';
+import '../../../services/audio_source/audio_source_plugin.dart';
+import '../../../services/audio_source/online_audio_downloader.dart';
 import '../../../services/background_play_permission.dart';
 import '../../../services/desktop_lyric_service.dart';
 import '../../../services/desktop_lyric_controller.dart';
@@ -22,6 +27,7 @@ import '../../../services/embedded_lyrics_service.dart';
 import '../../../services/lyric_parser.dart';
 import '../../../services/lyric_search_service.dart';
 import '../../../services/remote_streaming_service.dart';
+import '../../../services/remote_media_text_service.dart';
 import '../../../services/network_connections_service.dart';
 import '../../../services/audio_equalizer_service.dart';
 import '../../../services/mpv_audio_output_service.dart';
@@ -29,6 +35,10 @@ import '../../../services/audio_visualizer_service.dart';
 import '../../../services/webdav_debug_log.dart';
 import '../../../providers/file_manager_provider.dart';
 import '../../../providers/media_provider.dart';
+import '../../widgets/selection_action_bar.dart';
+import '../../navigation/shell_navigator.dart';
+import '../audio_source/audio_source_screen.dart';
+import '../audio_source/audio_source_search_sheet.dart';
 import '../internal_file_picker_screen.dart';
 import 'audio_artwork_widget.dart';
 import 'audio_waveform_widget.dart';
@@ -38,8 +48,10 @@ import 'audio_queue_sheet.dart';
 import 'audio_particles_widget.dart';
 import 'lyric_settings_page.dart';
 import 'lyric_color_picker_dialog.dart';
+import 'lyric_search_sheet.dart';
 import 'lyric_style_dropdown.dart';
 import 'lyrics_view_widget.dart';
+import 'lyric_offset_swipe_area.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 class AudioPlayerScreen extends StatefulWidget {
@@ -55,6 +67,9 @@ class AudioPlayerScreen extends StatefulWidget {
   /// 分类页「继续播放」卡片用它打开**暂停**的播放页（停在记忆进度，不自动出声）。
   final bool startPaused;
 
+  /// 在线试听入队项：自动加入「在线试听」队列，与本地音乐队列互不覆盖。
+  final PlayQueueItem? initialQueueItem;
+
   const AudioPlayerScreen({
     super.key,
     required this.audioPath,
@@ -65,10 +80,20 @@ class AudioPlayerScreen extends StatefulWidget {
     this.isRemote = false,
     this.existingPlayer,
     this.startPaused = false,
+    this.initialQueueItem,
   });
 
   @override
   State<AudioPlayerScreen> createState() => _AudioPlayerScreenState();
+}
+
+/// 队列面板的 UI 快照（队列列表 + 当前播放队列 + 当前曲目路径）。
+class _QueueUiState {
+  final List<PlayQueue> queues;
+  final String activeQueueId;
+  final String currentPath;
+
+  const _QueueUiState(this.queues, this.activeQueueId, this.currentPath);
 }
 
 class _AudioPlayerScreenState extends State<AudioPlayerScreen>
@@ -88,7 +113,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   int? _sleepTimerMinutes;
   DateTime? _sleepTimerEndTime;
 
-  late int _currentIndex;
+  int _currentIndex = 0;
+
+  /// 多队列持久化：按文件夹的本地队列 / 在线试听 / 自定义队列。
+  String _activeQueueId = '';
+  bool _downloadingOnlineItem = false;
+  final ValueNotifier<_QueueUiState> _queueUi = ValueNotifier(
+    const _QueueUiState([], '', ''),
+  );
 
   /// 本页实际使用的播放队列。
   ///
@@ -97,7 +129,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 那个队列（从通知栏进来只给得到「当前这一首」；类别页「继续播放」给的却是
   /// 「全盘音频列表」），不校正就会出现「下一首跳到播放列表之外」+
   /// 「最大化后发现播放列表变了」（用户反馈 issue #34）。
-  late List<SongModel> _songs;
+  List<SongModel> _songs = const [];
   List<SongModel> get _allSongs => _songs;
   SongModel? get _currentSong =>
       _allSongs.isEmpty ? null : _allSongs[_currentIndex];
@@ -106,6 +138,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   String get _currentArtist => _currentSong?.artist ?? widget.artist;
   int get _currentId => _currentSong?.id ?? 0;
   String get _currentPath => _currentSong?.data ?? widget.audioPath;
+
+  /// 播放页模糊背景使用的内嵌封面字节。
+  /// 只记录「已为哪个路径加载过」，切歌回来不重复读文件（字节本身在
+  /// AudioArtworkCache 里按路径缓存）。
+  Uint8List? _backgroundCoverBytes;
+  String _backgroundCoverPath = '';
 
   /// 返回用于界面显示的艺术家名称，空值 / "unknown" / 界面占位文案时使用标签回退。
   String _getDisplayArtist() {
@@ -216,7 +254,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   bool _backgroundPlayPendingPermission = false;
 
   // 歌词显示模式：0=关闭, 1=单行, 2=多行内联, 3=全屏（沉浸式，本页内生效）
-  int _lyricsDisplayMode = 2;
+  // 2026-12-17：默认单行（显示封面卡片），initState 会以持久化值覆盖；
+  // 无历史偏好时 PreferencesService.getLyricsDisplayMode() 也返回 1，保持一致。
+  int _lyricsDisplayMode = 1;
 
   /// 沉浸式全屏态（显示模式 3）：**不再推独立全屏路由**，就在本页把
   /// 播放控制 / 波形 / 顶栏 / 底部按钮全部收起来，只留歌词与背景。
@@ -240,8 +280,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   bool _isLoadingLyrics = false;
   int _lyricsLoadGeneration = 0; // 防止歌词加载竞态
   bool _lyricsWerePlaceholder = false; // 检测歌词为占位文本时显示多语言提示
-  /// 内嵌歌词未命中时的原因（真机排查用，显示在"未找到歌词"卡片下方）。
-  String? _lyricDiag;
 
   /// 已尝试过「自动在线下载歌词」的歌曲路径：本次会话内每首歌只试一次，
   /// 避免切歌来回切时反复打搜索接口（也避免搜不到的歌每切一次都重试）。
@@ -250,6 +288,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 生效的歌词整体偏移（毫秒）：单曲覆盖优先，否则全局值。
   /// 正值 = 歌词延后，负值 = 歌词提前；见 [_lyricPosition]。
   int _lyricOffsetMs = 0;
+
+  /// 本次手势滑动前的「单曲偏移」：null = 当时无单曲覆盖（回落全局）。
+  /// 供「重置」按钮精确恢复到滑动前状态，与歌词设置弹窗双向一致。
+  int? _swipeStartSongOffsetMs;
 
   // 桌面歌词悬浮窗
   bool _desktopLyricEnabled = false;
@@ -289,12 +331,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   @override
   void initState() {
     super.initState();
+    // 音频播放器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 让 HomeScreen 收起底部 4-tab，避免导航栏挤压封面卡片。离开时复位。
+    // 与视频播放器 / 图片查看器的 childImmersive 语义一致。
+    ShellNavigator.setChildImmersive(true);
     WidgetsBinding.instance.addObserver(this);
-    final q = _sameSourceQueue(
-      widget.allSongs ?? const <SongModel>[],
-      widget.initialIndex,
-      widget.isRemote || _isRemoteLike(widget.audioPath),
-    );
+    final q = _initPlayQueues();
     _songs = q.songs;
     _currentIndex = q.index;
     _isBackgroundMode = PreferencesService.getAudioBackgroundPlay();
@@ -373,16 +415,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // 后台播放中从通知栏返回：复用 handler 的 player，避免新建导致 UI 与播放状态脱节
       player = getAudioHandler().currentPlayer!;
       if (switchToRequested) {
-        // 用户点的是另一首：队列以调用方传入的为准（未传则单曲页），
-        // 让 _currentSong/_currentPath 指向新歌 —— 不能沿用后台旧队列，
-        // 否则 _openTrack 解析到的仍是旧歌。
-        final q = _sameSourceQueue(
-          widget.allSongs ?? const <SongModel>[],
-          widget.initialIndex,
-          widget.isRemote || _isRemoteLike(widget.audioPath),
-        );
-        _songs = q.songs;
-        _currentIndex = q.index;
+        // 用户点的是另一首：优先保留 _initPlayQueues() 已定好的持久化队列
+        //（在线试听入队 / 保留用户编辑过的本地队列），仅当它未指向本次点击曲目时
+        // 才回退到调用方传入的列表，避免把队列覆盖丢掉。
+        final initializedMatches = _allSongs.isNotEmpty &&
+            _allSongs[_safeIndex(_currentIndex, _allSongs.length)].data ==
+                requestedPath;
+        if (!initializedMatches) {
+          final q = _sameSourceQueue(
+            widget.allSongs ?? const <SongModel>[],
+            widget.initialIndex,
+            widget.isRemote || _isRemoteLike(widget.audioPath),
+          );
+          _songs = q.songs;
+          _currentIndex = q.index;
+        }
       } else {
         // ⚠️ 从通知栏进来时调用方**不传 allSongs**，必须用 handler 的快照补齐队列，
         // 否则播放列表是空的，切歌/下一首全乱（issue #34）。同样要早于随机序生成。
@@ -432,11 +479,19 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             // 不是「要不要用 OpenSL ES」。细节见服务内注释。
             await MpvAudioOutputService.configureBeforeOpen(
               player,
-              mode: PreferencesService.getAudioOutputMode(),
+              // issue #107：后台视频会话存活时强制 OpenSL ES，避免与视频 player
+              // 交叉使用 ao_audiotrack 触发 libmpv JNI 方法缓存竞态崩溃。
+              mode: _resolveAudioAoMode(),
               tag: 'audio',
             );
             await platform.setProperty('network-timeout', '60');
             await platform.setProperty('cache-secs', '10');
+            // issue #110：音量键调节时「系统音量条 + 应用内音量动画」重复显示。
+            // 应用内的音量反馈由底部 AudioVolumeButton 图标 + 系统音量条提供，
+            // mpv 自带 OSD（osd-level 默认 1）在音量变化时会再画一条 OSD 音量条，
+            // 三者叠加。彻底关掉 mpv OSD，只保留系统与图标两条反馈。
+            // 幂等无副作用：OSD 只影响播放器画面上的 HUD 提示，不影响音量本身。
+            await platform.setProperty('osd-level', '0');
           }
         } catch (e) {
           debugPrint('设置 audio network-timeout 失败: $e');
@@ -477,6 +532,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // Controller 正在运行说明桌面歌词已开启（可能从后台播放恢复），同步开关状态
       setState(() => _desktopLyricEnabled = true);
     }
+    // 复用已有 player 的分支不会走 _openTrack，这里补一次背景封面加载。
+    unawaited(_loadBackgroundCover());
   }
 
   /// 把 [index] 收敛到 [len] 的合法区间（`_currentSong` 直接下标访问，越界会抛 RangeError）。
@@ -541,6 +598,355 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final same = _sameSourceQueue(q, idx, _isRemoteLike(curId));
     _songs = same.songs;
     _currentIndex = same.index;
+    // 后台会话队列归属哪个持久化队列，就同步到哪个队列，
+    // 避免把本地队列写进「在线试听」或反之。
+    final svc = AudioPlayQueueService.instance;
+    final active = svc.queueOf(_activeQueueId);
+    final belongsToActive =
+        active != null && active.items.any((e) => e.path == curId);
+    if (!belongsToActive) {
+      final wantOnline = PlayQueueItem.isOnlinePath(curId);
+      final match = svc.queues.firstWhere(
+        (item) => item.items.any((e) => e.path == curId),
+        orElse: () {
+          final folder = AudioPlayQueueService.folderOf(curId);
+          final fallbackId = wantOnline || folder.isEmpty
+              ? AudioPlayQueueService.kOnlineId
+              : AudioPlayQueueService.folderQueueId(folder);
+          if (svc.queueOf(fallbackId) == null && folder.isNotEmpty) {
+            svc.ensureFolderQueue(folder);
+          }
+          return svc.queueOf(fallbackId) ?? svc.queues.first;
+        },
+      );
+      _activeQueueId = match.id;
+    }
+    unawaited(_persistActiveQueue());
+  }
+
+  /// 初始化多队列并决定本页的当前队列与当前下标。
+  ///
+  /// 本地曲目按所在文件夹拆分为独立队列（队列标题显示文件夹名），在线试听进入
+  /// 「在线试听」队列，二者互不覆盖。若对应文件夹队列已持久化且包含本次点击曲目，
+  /// 则保留用户编辑后的队列（含删除/排序）。
+  ({List<SongModel> songs, int index}) _initPlayQueues() {
+    final svc = AudioPlayQueueService.instance;
+    svc.load();
+
+    final onlineEntry = widget.initialQueueItem ??
+        (widget.isRemote && PlayQueueItem.isOnlinePath(widget.audioPath)
+            ? PlayQueueItem(
+                path: widget.audioPath,
+                title: widget.title,
+                artist: widget.artist,
+                online: true,
+              )
+            : null);
+    if (onlineEntry != null) {
+      return _activateOnlineEntry(svc, onlineEntry);
+    }
+
+    final incoming = widget.allSongs ?? const <SongModel>[];
+    final currentPath = widget.audioPath.isNotEmpty
+        ? widget.audioPath
+        : (incoming.isNotEmpty
+            ? incoming[_safeIndex(widget.initialIndex, incoming.length)].data
+            : '');
+    final folder = AudioPlayQueueService.folderOf(currentPath);
+    if (folder.isEmpty) {
+      // 远程 / 流式路径：归入「在线试听」队列，避免混入本地文件夹队列。
+      return _activateOnlineEntry(
+        svc,
+        PlayQueueItem(
+          path: currentPath,
+          title: widget.title,
+          artist: widget.artist,
+          online: true,
+        ),
+      );
+    }
+
+    _activeQueueId = AudioPlayQueueService.folderQueueId(folder);
+    final folderQueue = svc.ensureFolderQueue(folder);
+    List<PlayQueueItem> items;
+    int index;
+    if (folderQueue.items.isNotEmpty &&
+        folderQueue.items.any((e) => e.path == currentPath)) {
+      // 已存在且包含当前曲目：保留用户编辑后的队列（含删除/排序）
+      items = folderQueue.items;
+      index = items.indexWhere((e) => e.path == currentPath);
+    } else {
+      // 只取同文件夹的曲目入队，避免调用方的跨目录列表混入其它文件夹队列
+      final sameFolder = incoming
+          .where((s) => AudioPlayQueueService.folderOf(s.data) == folder)
+          .toList();
+      if (sameFolder.isEmpty) {
+        final start = incoming.isNotEmpty
+            ? incoming[_safeIndex(widget.initialIndex, incoming.length)]
+            : null;
+        items = [
+          PlayQueueItem.fromSongModel(
+            start ??
+                SongModel({
+                  '_id': 0,
+                  '_data': currentPath,
+                  'title': widget.title,
+                  'artist': widget.artist,
+                }),
+          ),
+        ];
+      } else {
+        items = sameFolder.map((s) => PlayQueueItem.fromSongModel(s)).toList();
+      }
+      index = items.indexWhere((e) => e.path == currentPath);
+      if (index < 0) index = 0;
+      unawaited(svc.replaceQueueItems(_activeQueueId, items));
+    }
+    final songs = items.map((e) => e.toSongModel()).toList();
+    final same = _sameSourceQueue(songs, index, false);
+    final playingPath = songs.isNotEmpty
+        ? songs[_safeIndex(same.index, songs.length)].data
+        : null;
+    unawaited(svc.setActiveQueue(_activeQueueId));
+    unawaited(svc.setCurrentPath(playingPath));
+    _refreshQueueUi(playingPath);
+    return same;
+  }
+
+  ({List<SongModel> songs, int index}) _activateOnlineEntry(
+    AudioPlayQueueService svc,
+    PlayQueueItem entry,
+  ) {
+    _activeQueueId = AudioPlayQueueService.kOnlineId;
+    final idx = svc.enqueueOnlineItem(entry);
+    final q = svc.queueOf(_activeQueueId);
+    final songs = (q?.items ?? [entry]).map((e) => e.toSongModel()).toList();
+    final same = _sameSourceQueue(songs, idx, true);
+    final currentPath = songs.isNotEmpty
+        ? songs[_safeIndex(same.index, songs.length)].data
+        : null;
+    unawaited(svc.setActiveQueue(_activeQueueId));
+    unawaited(svc.setCurrentPath(currentPath));
+    _refreshQueueUi(currentPath);
+    return same;
+  }
+
+  /// 刷新队列面板快照。传入 [currentPath] 时避免依赖本页 `_songs`（initState 期间尚未赋值）。
+  void _refreshQueueUi([String? currentPath]) {
+    if (!mounted) return;
+    _queueUi.value = _QueueUiState(
+      AudioPlayQueueService.instance.queues,
+      _activeQueueId,
+      currentPath ?? _currentPath,
+    );
+  }
+
+  /// 将当前播放队列内容与当前曲目写盘持久化。
+  Future<void> _persistActiveQueue() async {
+    final svc = AudioPlayQueueService.instance;
+    final items = _allSongs
+        .map((s) => PlayQueueItem.fromSongModel(
+              s,
+              online: PlayQueueItem.isOnlinePath(s.data) ||
+                  _activeQueueId == AudioPlayQueueService.kOnlineId,
+            ))
+        .toList();
+    await svc.replaceQueueItems(_activeQueueId, items);
+    await svc.setActiveQueue(_activeQueueId);
+    await svc.setCurrentPath(_allSongs.isNotEmpty
+        ? _allSongs[_safeIndex(_currentIndex, _allSongs.length)].data
+        : null);
+    _refreshQueueUi();
+  }
+
+  /// 删除当前播放队列后切换到另一个队列继续播放（队列面板的左右滑不调用本方法）。
+  Future<void> _switchPlayQueue(String id) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(id);
+    if (q == null || q.items.isEmpty || id == _activeQueueId) return;
+    _activeQueueId = id;
+    final songs = q.items.map((e) => e.toSongModel()).toList();
+    final savedPath = svc.currentPath;
+    var idx = savedPath != null ? songs.indexWhere((s) => s.data == savedPath) : -1;
+    if (idx < 0) idx = 0;
+    setState(() {
+      _songs = songs;
+      _currentIndex = idx;
+      position = Duration.zero;
+      duration = Duration.zero;
+    });
+    _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+    _shufflePos = 0;
+    await _persistActiveQueue();
+    _openTrack();
+    if (_isBackgroundMode) _startBackgroundMode();
+  }
+
+  Future<void> _handleSelectSong(String queueId, int index) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return;
+    if (queueId != _activeQueueId) {
+      _activeQueueId = queueId;
+      _songs = q.items.map((e) => e.toSongModel()).toList();
+      _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+      await svc.setActiveQueue(queueId);
+    }
+    _currentIndex = index;
+    setState(() {
+      position = Duration.zero;
+      duration = Duration.zero;
+    });
+    await _persistActiveQueue();
+    _openTrack();
+    if (_isBackgroundMode) _startBackgroundMode();
+  }
+
+  Future<void> _handleRemoveSong(String queueId, int index) async {
+    final svc = AudioPlayQueueService.instance;
+    final q = svc.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return;
+    final removedCurrent = queueId == _activeQueueId && index == _currentIndex;
+    final items = [...q.items]..removeAt(index);
+    await svc.replaceQueueItems(queueId, items);
+    if (queueId != _activeQueueId) {
+      _refreshQueueUi();
+      return;
+    }
+    final songs = items.map((e) => e.toSongModel()).toList();
+    var newIndex = _currentIndex;
+    if (songs.isEmpty) {
+      newIndex = 0;
+    } else if (index < _currentIndex) {
+      newIndex = _currentIndex - 1;
+    } else if (index == _currentIndex) {
+      newIndex = index >= songs.length ? songs.length - 1 : index;
+    }
+    setState(() {
+      _songs = songs;
+      _currentIndex = newIndex;
+      if (removedCurrent) {
+        position = Duration.zero;
+        duration = Duration.zero;
+      }
+    });
+    _shuffleQueue = List.generate(_allSongs.length, (i) => i);
+    await _persistActiveQueue();
+    if (songs.isEmpty) {
+      // 当前播放队列被清空：立即停止播放并清除后台通知
+      _stopPlaybackForEmptyQueue();
+      return;
+    }
+    if (removedCurrent && _allSongs.isNotEmpty) {
+      _openTrack();
+      if (_isBackgroundMode) _startBackgroundMode();
+    } else if (_isBackgroundMode) {
+      _startBackgroundMode();
+    }
+  }
+
+  /// 当前播放队列被清空时立即停止播放（保留前台 player 实例，仅清后台通知）。
+  void _stopPlaybackForEmptyQueue() {
+    unawaited(player.stop());
+    if (_isBackgroundMode) {
+      getAudioHandler().stopNotification();
+    }
+  }
+
+  Future<void> _handleCreateQueue(String name, List<PlayQueueItem> items) async {
+    await AudioPlayQueueService.instance.createQueue(name, items: items);
+    _refreshQueueUi();
+  }
+
+  Future<bool> _handleAddSongToQueue(String targetId, PlayQueueItem item) async {
+    final ok = await AudioPlayQueueService.instance.addItemToQueue(targetId, item);
+    if (ok) _refreshQueueUi();
+    return ok;
+  }
+
+  Future<void> _handleRenameQueue(String id, String name) async {
+    await AudioPlayQueueService.instance.renameQueue(id, name);
+    _refreshQueueUi();
+  }
+
+  Future<void> _handleDeleteQueue(String id) async {
+    final svc = AudioPlayQueueService.instance;
+    await svc.deleteQueue(id);
+    if (id == _activeQueueId) {
+      final visible = svc.queues;
+      final next = visible.isNotEmpty
+          ? visible.firstWhere(
+              (q) => q.items.isNotEmpty,
+              orElse: () => visible.first,
+            )
+          : const PlayQueue(id: AudioPlayQueueService.kOnlineId, builtIn: true);
+      if (next.items.isNotEmpty) {
+        await _switchPlayQueue(next.id);
+      } else {
+        _activeQueueId = next.id;
+        setState(() {
+          _songs = [];
+          _currentIndex = 0;
+        });
+        await _persistActiveQueue();
+        _stopPlaybackForEmptyQueue();
+      }
+    }
+    _refreshQueueUi();
+  }
+
+  /// 在线试听队列曲目下载：按当前播放地址流式写盘到「下载保存位置」。
+  ///
+  /// mpv 在线试听只使用内存缓冲（cache-secs=10），不在应用私有目录落盘音频文件，
+  /// 因此保存时重新请求同一 URL 写入下载目录，而非从私有目录移动。
+  Future<bool> _handleDownloadOnlineSong(String queueId, int index) async {
+    if (_downloadingOnlineItem) return false;
+    final q = AudioPlayQueueService.instance.queueOf(queueId);
+    if (q == null || index < 0 || index >= q.items.length) return false;
+    final item = q.items[index];
+    if (!item.online) return false;
+    final l10n = L10n.of(context);
+    final dir = PreferencesService.getAudioSourceDownloadDir();
+    final track = OnlineAudioTrack(
+      id: item.path,
+      title: item.title,
+      artist: item.artist,
+      album: item.album,
+      sourceKey: '',
+      sourceName: item.sourceName ?? '',
+      qualityTag: item.qualityTag ?? '',
+    );
+    _downloadingOnlineItem = true;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.audioSourceDownloading),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+    try {
+      final file = await OnlineAudioDownloader.instance.download(
+        item.path,
+        dir,
+        track: track,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${l10n.audioSourceDownloadDone}: ${file.path}')),
+        );
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+      return false;
+    } finally {
+      _downloadingOnlineItem = false;
+    }
   }
 
   void _initListeners() {
@@ -614,6 +1020,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     if (!Platform.isAndroid) return;
     // 开关关闭：不挂载 / 释放已有 Visualizer（省电 + 无原生采集回调）。
     if (!_spectrumEnabled) {
+      _vizEnsureGeneration++;
       unawaited(AudioVisualizerService.instance.stop());
       return;
     }
@@ -621,31 +1028,41 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     WebdavDebugLog.log('[viz] sync playing=$playing');
     final viz = AudioVisualizerService.instance;
     if (!playing) {
+      _vizEnsureGeneration++;
       unawaited(viz.stop());
       return;
     }
     unawaited(_ensureVisualizerStarted(viz));
   }
 
+  int _vizEnsureGeneration = 0;
+
   Future<void> _ensureVisualizerStarted(AudioVisualizerService viz) async {
-    // ⚠️ 首次尝试几乎必然早于 mpv 建立 AudioTrack：media_kit 的 playing=true
-    // 在 open() 时就触发，而 AudioTrack 要等解码真正出声才创建 —— 部分机型的
-    // Visualizer 引擎在「会话还没有输出轨道」时初始化失败（真机实测日志：
-    // `Cannot initialize Visualizer engine, error: -3` = AudioEffect NO_INIT，
-    // sid 与 AO 档位均正常）。⇒ 播放期间退避重试，等轨道出现；5 次仍失败
-    // 则本轮放弃回落伪波形（引擎确实缺失的机型也只多 5 次轻量尝试）。
-    for (var attempt = 0; attempt < 6; attempt++) {
+    final gen = ++_vizEnsureGeneration;
+    // 新 player 的会话号由 configureBeforeOpen 异步写入，退出播放器再打开同一曲目
+    // 时 playing=true 往往先于 sid 就绪（#125）。此前用 1.5s 递增退避且 sid=0 也
+    // 直接试挂（必被原生拒绝），容易在 AudioTrack 出现前耗尽重试 ⇒ 频谱消失。
+    // 现在短间隔等待 sid 就绪后再挂，并用 generation 防止多次 sync 并发抢挂。
+    for (var attempt = 0; attempt < 24; attempt++) {
       if (attempt > 0) {
-        await Future<void>.delayed(Duration(milliseconds: 1500 * attempt));
+        await Future<void>.delayed(const Duration(milliseconds: 400));
       }
       // ⚠️ 用 player.state.playing（实时真值）而不是 isPlaying 状态字段：
       // 复用 player 的路径（后台播放返回 / existingPlayer）里 _initListeners()
       // 在 setState(isPlaying) **之前**执行，初始 sync 时状态字段还是默认的
       // false —— 若在这里读它，重进页面时频谱永远不会启动（用户反馈
       // 2026-10-29：退出页面再进频谱消失，切歌才恢复）。
-      if (!mounted || !player.state.playing) return;
+      if (!mounted || !player.state.playing || gen != _vizEnsureGeneration) {
+        return;
+      }
       final sid = MpvAudioOutputService.sessionIdOf(player) ?? 0;
-      if (attempt == 0 || sid <= 0) {
+      if (sid <= 0) {
+        if (attempt == 0 || attempt % 10 == 0) {
+          WebdavDebugLog.log('[viz] 等待音频会话号就绪 #${attempt + 1}');
+        }
+        continue;
+      }
+      if (attempt == 0 || attempt % 10 == 0) {
         WebdavDebugLog.log(
           '[viz] ensure attempt#${attempt + 1} sid=$sid '
           'ao=${PreferencesService.getAudioOutputMode().key} '
@@ -709,6 +1126,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   void _openTrack({bool play = true}) async {
     // 重置进度恢复标记
     _hasSeekedToSavedPosition = false;
+    // 异步加载内嵌封面作为模糊背景；不阻塞起播，切歌/后台切歌都会走到这里。
+    unawaited(_loadBackgroundCover());
     // 保存当前播放的音频信息（用于从分类页恢复播放；不受「记住播放位置」影响）
     PreferencesService.saveLastPlayedAudio(
       _currentPath,
@@ -946,6 +1365,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     // 与 _playNext/_playPrevious 对齐：后台会话下必须同步通知栏与 handler 的队列下标，
     // 否则从队列面板点歌后，通知栏显示的还是上一首，后台切歌也从旧位置算起。
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _playNext() {
@@ -962,6 +1382,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _playPrevious() {
@@ -979,10 +1400,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     if (_isBackgroundMode) _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   @override
   void dispose() {
+    // 离开播放页复位壳层沉浸态，否则回到首页后底栏会一直藏着。
+    ShellNavigator.setChildImmersive(false);
     WidgetsBinding.instance.removeObserver(this);
     // 本页即将销毁、不再持有 player ⇒ 撤销登记（**带 player 身份**）。之后通知栏
     // 的「关闭」或换绑其它播放器才可以安全退役它；若还留着登记，player 会被当成
@@ -1000,6 +1424,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     _cacheCheckTimer?.cancel();
     _sleepTimer?.cancel();
     _immersiveChromeTimer?.cancel();
+    _queueUi.dispose();
     _fadeController.dispose();
     // 清理桌面歌词悬浮窗
     _desktopLyricClickSub?.cancel();
@@ -1015,6 +1440,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       // Let audio keep playing in background — don't dispose player
       // 桌面歌词也应保持显示，不随页面关闭而消失
       // DesktopLyricController 继续运行，独立于 widget 生命周期更新歌词
+      // issue #110：页面关闭后已无播放页内联歌词，解除挂起恢复悬浮窗
+      if (_desktopLyricEnabled) {
+        DesktopLyricController.instance.resumeDisplay();
+      }
       getAudioHandler().setSkipCallback(null);
       // 后台模式：保留均衡器（player 仍在后台播放），不 detach，
       // 否则切后台后 af 被清空、预设失效变回 Flat
@@ -1109,23 +1538,28 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   void _showQueueSheet(Color accentColor) {
+    _refreshQueueUi();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      // 内层 DraggableScrollableSheet 已负责拖拽；外层模态拖拽会和队列列表
-      // 滚动抢手势，下拉到顶时可能直接关闭面板。
+      // 队列内部 PageView + ListView 已有横向/纵向手势，关闭外层模态拖拽避免抢手势。
       enableDrag: false,
+      isDismissible: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        maxChildSize: 0.9,
-        minChildSize: 0.4,
-        builder: (_, controller) => AudioQueueSheet(
-          songs: _allSongs,
-          currentIndex: _currentIndex,
-          onSelectSong: _selectTrack,
+      builder: (context) => ValueListenableBuilder<_QueueUiState>(
+        valueListenable: _queueUi,
+        builder: (_, ui, __) => AudioQueueSheet(
+          queues: ui.queues,
+          activeQueueId: ui.activeQueueId,
+          currentPath: ui.currentPath,
           accentColor: accentColor,
-          scrollController: controller,
+          onSelectSong: _handleSelectSong,
+          onRemoveSong: _handleRemoveSong,
+          onCreateQueue: _handleCreateQueue,
+          onAddSongToQueue: _handleAddSongToQueue,
+          onDeleteQueue: _handleDeleteQueue,
+          onRenameQueue: _handleRenameQueue,
+          onDownloadSong: _handleDownloadOnlineSong,
         ),
       ),
     );
@@ -1180,6 +1614,32 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
+  /// 开始歌词区左右滑动：记下滑动前的单曲覆盖，供「重置」恢复。
+  void _noteLyricOffsetSwipeStart() {
+    _swipeStartSongOffsetMs = PreferencesService.getLyricOffsetForSong(
+      _currentPath,
+    );
+  }
+
+  /// 歌词区左右滑动结束：与歌词设置弹窗一致，手势调整落在「当前歌曲」作用域，
+  /// 这样打开设置弹窗（默认编辑当前歌曲）即可看到并继续微调同一数值。
+  Future<void> _commitLyricOffsetFromSwipe(int ms) async {
+    await PreferencesService.saveLyricOffsetForSong(_currentPath, ms);
+    _refreshLyricOffset();
+  }
+
+  /// 滑动后的「重置」按钮：恢复到本次滑动前的偏移（保留原有单曲/全局配置）。
+  Future<void> _resetLyricOffsetFromSwipe() async {
+    final before = _swipeStartSongOffsetMs;
+    if (before == null) {
+      await PreferencesService.removeLyricOffsetForSong(_currentPath);
+    } else {
+      await PreferencesService.saveLyricOffsetForSong(_currentPath, before);
+    }
+    _swipeStartSongOffsetMs = null;
+    _refreshLyricOffset();
+  }
+
   /// 远程音频内嵌歌词：按 remote://{connectionId}|{path} 解析出连接，
   /// 经 [RemoteClient.downloadRange] 取文件头部 2MB 到临时文件，再用
   /// [EmbeddedLyricsService] 解析。失败静默返回 null，不影响后续在线搜索。
@@ -1217,9 +1677,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       }
 
       final snapshot = tmp;
-      return await Isolate.run(
-        () => EmbeddedLyricsService.extractSync(snapshot.path),
-      );
+      return await _extractEmbeddedIsolate(snapshot.path);
     } catch (_) {
       return null;
     } finally {
@@ -1228,6 +1686,67 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       } catch (_) {}
     }
   }
+
+  /// 远程音频（remote://）的同名 .lrc / 已映射歌词文件加载。
+  /// 远程文件无法被 dart:io 直接读取，先下载到临时缓存再交给 LyricParser。
+  Future<List<LyricLine>?> _loadRemoteLrc(String remoteAudioUri) async {
+    try {
+      final parsed = RemoteMediaTextService.parse(remoteAudioUri);
+      if (parsed == null) return null;
+      final base = p.posix
+          .basenameWithoutExtension(parsed.remoteFilePath)
+          .toLowerCase();
+
+      // 用户手动映射优先（可指向 remote:// 或本地文件）
+      final saved = PreferencesService.getLyricMapping(remoteAudioUri);
+      if (saved != null) {
+        String? localPath;
+        if (saved.startsWith('remote://')) {
+          localPath = await RemoteMediaTextService.downloadToCache(saved);
+        } else if (await File(saved).exists()) {
+          localPath = saved;
+        }
+        if (localPath != null) {
+          final lyrics = LyricParser.loadFromFile(localPath);
+          if (lyrics != null && lyrics.isNotEmpty) return lyrics;
+        }
+      }
+
+      // 同目录同名 .lrc / .lrcx 自动匹配
+      const lrcExtensions = {'.lrc', '.lrcx'};
+      final siblings = await RemoteMediaTextService.listSiblingFiles(
+        remoteAudioUri,
+        extensions: lrcExtensions,
+      );
+      for (final ext in const ['.lrc', '.lrcx']) {
+        for (final s in siblings) {
+          if (p.posix.extension(s.name).toLowerCase() != ext) continue;
+          if (p.posix.basenameWithoutExtension(s.name).toLowerCase() != base) {
+            continue;
+          }
+          final local = await RemoteMediaTextService.downloadToCache(
+            s.remoteUri,
+            expectedSize: s.size > 0 ? s.size : null,
+          );
+          if (local == null) continue;
+          final lyrics = LyricParser.loadFromFile(local);
+          if (lyrics != null && lyrics.isNotEmpty) return lyrics;
+        }
+      }
+    } catch (e) {
+      debugPrint('[ZenFile] 远程歌词加载失败: $e');
+    }
+    return null;
+  }
+
+  /// 内嵌歌词的 isolate 提取入口。必须经由静态方法转发：在 async 闭包里
+  /// 直接写 `Isolate.run(() => ...extractSync(path))` 时，闭包的 context
+  /// 父链会连到外层 async 闭包捕获的 State（State 持有 Timer 等
+  /// dart:isolate 不可发送对象），发送即抛「object is unsendable」，
+  /// 随后每次都静默回退主线程解析。静态方法的闭包只捕获 path 参数，
+  /// context 链干净，可安全跨 isolate 发送。
+  static Future<List<LyricLine>?> _extractEmbeddedIsolate(String path) =>
+      Isolate.run(() => EmbeddedLyricsService.extractSync(path));
 
   /// 自动加载当前歌曲的歌词
   void _loadLyrics() {
@@ -1246,47 +1765,49 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       _lyrics = null;
       _isLoadingLyrics = true;
       _lyricsWerePlaceholder = false;
-      _lyricDiag = null;
     });
 
     // 异步加载歌词
     Future(() async {
-      // 1. 先尝试本地加载
-      final loaded = LyricParser.loadLyricForAudio(audioPath);
+      // 内嵌 / 本地 .lrc 的读取顺序由「歌词显示优先级」决定：
+      // - embedded（默认）：内嵌优先，避免自动下载残留的 stale .lrc 盖掉内嵌歌词；
+      // - local：本地优先，同名 .lrc 更可控（WAV 等格式内嵌歌词兼容性弱，#125 建议）。
+      // 任一来源命中真实歌词即显示；两者都未命中且非「纯音乐占位」时才在线搜索。
+      final isHttpStream = audioPath.startsWith('http');
+      final isRemoteVirtual = audioPath.startsWith('remote://');
+      // 内嵌歌词被判定为纯音乐占位时记下，后续跳过在线搜索。
+      bool hasPlaceholder = false;
 
-      // 只应用最新一次加载的结果，避免切歌竞态覆盖
-      if (generation != _lyricsLoadGeneration) return;
-
-      if (loaded != null) {
-        final sanitized = _sanitizeLyrics(loaded.lyrics);
+      bool applyLyrics(List<LyricLine>? raw) {
+        if (generation != _lyricsLoadGeneration) return true;
+        final sanitized = _sanitizeLyrics(raw);
+        if (sanitized == null) {
+          if (_lyricsWerePlaceholder) hasPlaceholder = true;
+          return false;
+        }
         if (mounted) {
           setState(() {
-            _lyrics = sanitized;
             _isLoadingLyrics = false;
+            _lyrics = sanitized;
           });
           if (_desktopLyricEnabled) {
             DesktopLyricController.instance.setLyrics(sanitized);
           }
         }
-        return;
+        return true;
       }
 
-      // 1.5 本地 .lrc 未找到：尝试音频文件内嵌歌词。本地文件直接读标签区；
-      //     remote:// 虚拟路径经 RemoteClient.downloadRange 取文件头部
-      //     （FLAC/OGG/ID3/M4A-faststart 的歌词标签区都在文件头）后解析；
-      //     纯 http 流式地址无法按字节随机读，跳过。
-      final isHttpStream = audioPath.startsWith('http');
-      final isRemoteVirtual = audioPath.startsWith('remote://');
-      if (!isHttpStream) {
+      // 纯 http 流式地址无法按字节随机读，跳过；remote:// 虚拟路径走
+      // RemoteClient.downloadRange 取头部标签区。
+      Future<bool> tryEmbedded() async {
+        if (isHttpStream) return false;
         List<LyricLine>? embedded;
         String diag = '';
         try {
           if (isRemoteVirtual) {
             embedded = await _extractRemoteEmbeddedLyrics(audioPath);
           } else {
-            embedded = await Isolate.run(
-              () => EmbeddedLyricsService.extractSync(audioPath),
-            );
+            embedded = await _extractEmbeddedIsolate(audioPath);
             if (embedded == null || embedded.isEmpty) {
               // isolate 内若因依赖图 / 平台通道差异解析失败，主 isolate 直接重试一次。
               diag = 'isolate 未命中';
@@ -1306,33 +1827,55 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         debugPrint(
           '[EmbeddedLyrics] path=$audioPath lines=${embedded?.length} $diag',
         );
-        if (generation != _lyricsLoadGeneration) return;
-
-        if (embedded != null && embedded.isNotEmpty) {
-          final sanitized = _sanitizeLyrics(embedded);
-          if (mounted) {
-            setState(() {
-              _isLoadingLyrics = false;
-              if (sanitized != null) _lyrics = sanitized;
-            });
-            if (sanitized != null && _desktopLyricEnabled) {
-              DesktopLyricController.instance.setLyrics(sanitized);
-            }
-          }
-          // 内嵌歌词视为「有词」：即使被判定为纯音乐占位文本，
-          // 也不再走在线搜索，保持与本地 .lrc 命中时一致的行为。
-          if (sanitized != null) return;
-          if (_lyricsWerePlaceholder) return;
-        } else if (mounted && !isRemoteVirtual) {
-          // 未命中时把原因显示在歌词卡片下方，便于真机直接定位。
-          final reason = EmbeddedLyricsService.diagnoseSync(audioPath);
-          if (generation == _lyricsLoadGeneration) {
-            setState(() => _lyricDiag = '内嵌歌词: $diag $reason');
-          }
-        }
+        if (generation != _lyricsLoadGeneration) return true;
+        if (embedded == null || embedded.isEmpty) return false;
+        return applyLyrics(embedded);
       }
 
-      // 2. 本地未找到歌词：「自动下载歌词」开关打开时在线搜索（逐字优先）。
+      // 同名 .lrc / 已保存的映射。
+      Future<bool> tryLocal() async {
+        if (isRemoteVirtual) {
+          final lyrics = await _loadRemoteLrc(audioPath);
+          if (generation != _lyricsLoadGeneration) return true;
+          if (lyrics == null || lyrics.isEmpty) return false;
+          return applyLyrics(lyrics);
+        }
+        final loaded = LyricParser.loadLyricForAudio(audioPath);
+        if (generation != _lyricsLoadGeneration) return true;
+        if (loaded == null) return false;
+        return applyLyrics(loaded.lyrics);
+      }
+
+      final localFirst =
+          PreferencesService.getLyricPriority() ==
+          PreferencesService.lyricPriorityLocal;
+      final sources = <Future<bool> Function()>[
+        if (localFirst) tryLocal else tryEmbedded,
+        if (localFirst) tryEmbedded else tryLocal,
+      ];
+      for (final source in sources) {
+        if (generation != _lyricsLoadGeneration) return;
+        // 占位判定只属于当前来源，不跨来源传播。
+        _lyricsWerePlaceholder = false;
+        if (await source()) return;
+      }
+
+      // 3. 任一来源为纯音乐占位：跳过在线搜索，保持无歌词状态（用户仍可手动搜）。
+      if (hasPlaceholder) {
+        if (mounted && generation == _lyricsLoadGeneration) {
+          setState(() {
+            _lyricsWerePlaceholder = true;
+            _lyrics = null;
+            _isLoadingLyrics = false;
+          });
+          if (_desktopLyricEnabled) {
+            DesktopLyricController.instance.setLyrics(null);
+          }
+        }
+        return;
+      }
+
+      // 4. 本地未找到歌词：「自动下载歌词」开关打开时在线搜索（逐字优先）。
       //    每首歌本次会话只试一次；关闭开关则保持无歌词状态（用户仍可手动搜）。
       //    入场时艺术家缺失的话，标签回退此刻可能已解析完成——补一次真实
       //    艺术家（不用 _lyricSearchMeta 重算：其内部走 context，跨 await 不安全）。
@@ -1353,10 +1896,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         debugPrint(
           '[LyricSearch] 本地无歌词，自动在线搜索: ${effectiveMeta.title} - ${effectiveMeta.artist}',
         );
+        // 时长来源：优先媒体库元数据（入场即有，不依赖播放器加载完成），
+        // 回退播放器已加载的时长；都拿不到传 null（评分中性 + 跳过内容校验）。
+        final songDurMs = _currentSong?.duration ?? 0;
+        final autoSongDuration = songDurMs > 0
+            ? Duration(milliseconds: songDurMs)
+            : (duration != Duration.zero ? duration : null);
         final auto = await LyricSearchService.searchAndDownload(
           title: effectiveMeta.title,
           artist: effectiveMeta.artist,
           audioPath: audioPath,
+          songDuration: autoSongDuration,
         );
         if (auto != null && mounted && generation == _lyricsLoadGeneration) {
           final sanitized = _sanitizeLyrics(auto.lyrics);
@@ -1409,8 +1959,169 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
-  /// 手动选择歌词文件
+  /// 手动选择歌词文件：远程音频额外提供同目录远程歌词列表。
   Future<void> _selectLyricFile() async {
+    if (_currentPath.startsWith('remote://')) {
+      await _showRemoteLyricPicker();
+      return;
+    }
+    await _selectLocalLyricFile();
+  }
+
+  /// 远程音频的「导入歌词」面板：列出远程同目录的 .lrc/.lrcx 供选择，
+  /// 另提供「导入本地歌词」入口沿用原有本地选择器。
+  Future<void> _showRemoteLyricPicker() async {
+    final siblings = await RemoteMediaTextService.listSiblingFiles(
+      _currentPath,
+      extensions: const {'.lrc', '.lrcx'},
+    );
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final l10n = L10n.of(ctx);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.subtitles_rounded, color: Colors.deepPurpleAccent),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.ui_lyrics_menu,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_open, color: Colors.white70),
+                title: Text(
+                  l10n.ui_select_lyrics_file,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _selectLocalLyricFile();
+                },
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.ui_remote,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ),
+              if (siblings.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: Text(
+                    l10n.ui_no_lyrics_found,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: siblings.length,
+                    itemBuilder: (_, i) {
+                      final s = siblings[i];
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.subtitles_rounded,
+                          color: Colors.deepPurpleAccent,
+                        ),
+                        title: Text(
+                          s.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          final local =
+                              await RemoteMediaTextService.downloadToCache(
+                                s.remoteUri,
+                                expectedSize: s.size > 0 ? s.size : null,
+                              );
+                          final lyrics = local == null
+                              ? null
+                              : LyricParser.loadFromFile(local);
+                          if (!mounted) return;
+                          if (lyrics != null) {
+                            await PreferencesService.saveLyricMapping(
+                              _currentPath,
+                              s.remoteUri,
+                            );
+                            setState(() {
+                              _lyrics = lyrics;
+                              _lyricsDisplayMode = 2;
+                            });
+                            PreferencesService.saveLyricsDisplayMode(2);
+                            if (_desktopLyricEnabled) {
+                              DesktopLyricController.instance.setLyrics(lyrics);
+                            }
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  L10n.of(context).ui_lyrics_loaded,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                backgroundColor: Colors.deepPurpleAccent,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  L10n.of(context).ui_lyrics_load_failed,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                                backgroundColor: Colors.redAccent,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// 手动选择本地歌词文件
+  Future<void> _selectLocalLyricFile() async {
     try {
       final fileManager = context.read<FileManagerProvider>();
       final rootPath = fileManager.rootPath;
@@ -1588,496 +2299,47 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   /// 弹出在线歌词搜索对话框：先搜索，列出候选结果，由用户手动选择，
   /// 避免同名不同歌手时自动匹配错误。
+  /// 在线搜索歌词：底部弹窗（对齐「在线搜索歌曲」样式）。
+  ///
+  /// 搜索框、音源与结果同屏显示，打开即按当前曲目自动搜索；
+  /// 下载成功后弹窗以 true 关闭，本方法随后 reload 歌词。
   Future<void> _showLyricSearchDialog() async {
     // 歌名 / 歌手统一由 [_lyricSearchMeta] 决定：有艺术家元数据就用它，
-    // 没有则按文件名「歌名-歌手」拆分；两者都没有时歌手框留空（不再填占位文案）。
+    // 没有则按文件名「歌名-歌手」拆分；两者都没有时歌手框留空。
     final meta = _lyricSearchMeta();
-    final songTitle = meta.title;
-    final artistForSearch = meta.artist;
-
-    final titleController = TextEditingController(text: songTitle);
-    final artistController = TextEditingController(text: artistForSearch);
-
-    final l10n = L10n.of(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    String? errorMessage;
-    bool isSearching = false;
-    List<LyricSearchResult> results = [];
-    var view = 'form'; // form | results | notFound
-
-    // 当前搜索源（弹窗顶部紧凑选择行；切源即写盘并自动重搜当前关键词）。
-    var currentSource = lyricSearchSourceFromName(
-      PreferencesService.getLyricSearchSource(),
-    );
-
-    // 源显示名（与歌词设置页同一组 ui_lyric_source_* 文案）。
-    String sourceLabel(L10n l10n, LyricSearchSource s) {
-      switch (s) {
-        case LyricSearchSource.auto:
-          return l10n.ui_lyric_source_auto;
-        case LyricSearchSource.qq:
-          return l10n.ui_lyric_source_qq;
-        case LyricSearchSource.kugou:
-          return l10n.ui_lyric_source_kugou;
-        case LyricSearchSource.lrclib:
-          return l10n.ui_lyric_source_lrclib;
-      }
-    }
-
-    // 搜索结果的来源 id → 源选项（结果徽标取显示名用）。
-    LyricSearchSource sourceOf(LyricSourceId id) {
-      switch (id) {
-        case LyricSourceId.qq:
-          return LyricSearchSource.qq;
-        case LyricSourceId.kugou:
-          return LyricSearchSource.kugou;
-        case LyricSourceId.lrclib:
-          return LyricSearchSource.lrclib;
-      }
-    }
-
-    final result = await showDialog<bool>(
+    final result = await showModalBottomSheet<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          // 执行搜索，列出候选结果
-          Future<void> doSearch() async {
-            final title = titleController.text.trim();
-            final artist = artistController.text.trim();
-            if (title.isEmpty) {
-              setDialogState(
-                () => errorMessage = l10n.ui_lyrics_not_found_online,
-              );
-              return;
-            }
-            setDialogState(() {
-              isSearching = true;
-              errorMessage = null;
-            });
-            // 多源聚合搜索：auto=三源并发、结果合并为一个列表；指定源=只搜该源
-            final multi = await LyricSearchService.searchAll(
-              title: title,
-              artist: artist,
-            );
-            if (!ctx.mounted) return;
-            setDialogState(() {
-              isSearching = false;
-              if (multi.results.isEmpty) {
-                // 本次请求过的源全部落空（auto=三源并发都空）
-                view = 'notFound';
-              } else {
-                results = multi.results;
-                view = 'results';
-              }
-            });
-          }
-
-          // 弹窗顶部源选择行：一行紧凑 chips（自动 / QQ音乐 / 酷狗 / LRCLIB），
-          // 不占大卡片。切源后：结果 / 未找到视图直接用当前关键词自动重搜
-          //（体验闭环），表单视图不打断输入（点「在线搜索」时生效）。
-          Widget buildSourceSelector() {
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final s in LyricSearchSource.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(sourceLabel(l10n, s)),
-                        selected: s == currentSource,
-                        visualDensity: VisualDensity.compact,
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onSelected: (sel) {
-                          if (!sel || s == currentSource) return;
-                          PreferencesService.saveLyricSearchSource(s.name);
-                          setDialogState(() => currentSource = s);
-                          if (view != 'form') doSearch();
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            );
-          }
-
-          // 用户手动选择某一首后下载
-          Future<void> pickSong(LyricSearchResult song) async {
-            setDialogState(() => isSearching = true);
-            final download = await LyricSearchService.downloadForSong(
-              song: song,
-              audioPath: _currentPath,
-            );
-            if (!ctx.mounted) return;
-            if (download != null) {
-              Navigator.pop(ctx, true);
-            } else {
-              setDialogState(() {
-                isSearching = false;
-                errorMessage = l10n.ui_lyrics_not_found_online;
-              });
-            }
-          }
-
-          // 主体内容
-          Widget body;
-          if (view == 'results') {
-            body = SizedBox(
-              width: 320,
-              height: 380,
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: results.length,
-                separatorBuilder: (_, __) =>
-                    Divider(color: Colors.white12, height: 1),
-                itemBuilder: (_, i) {
-                  final song = results[i];
-                  final subParts = <String>[
-                    if (song.singer.isNotEmpty) song.singer,
-                    if (song.albumName != null && song.albumName!.isNotEmpty)
-                      song.albumName!,
-                  ];
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            song.title,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white
-                                  : theme.colorScheme.onSurface,
-                              fontSize: 15,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        // 「逐字 / 逐句」徽标：标记该条目预计可下载到的歌词形态
-                        //（下载后播放器仍按内容自动识别增强）。
-                        _LyricTypeTag(
-                          label: song.enhanced
-                              ? l10n.ui_lyric_enhanced_tag
-                              : l10n.ui_lyric_plain_tag,
-                          enhanced: song.enhanced,
-                        ),
-                        const SizedBox(width: 4),
-                        // 来源徽标：auto 模式三源结果合并展示，标注条目来自哪个源
-                        //（复用歌词设置页的 ui_lyric_source_* 文案）。
-                        _LyricSourceTag(
-                          label: sourceLabel(l10n, sourceOf(song.source)),
-                        ),
-                      ],
-                    ),
-                    subtitle: subParts.isNotEmpty
-                        ? Text(
-                            subParts.join(' · '),
-                            style: TextStyle(
-                              color: Colors.white54,
-                              fontSize: 12,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          )
-                        : null,
-                    trailing: isSearching
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(
-                            Icons.chevron_right,
-                            color: Colors.white38,
-                          ),
-                    onTap: isSearching ? null : () => pickSong(song),
-                  );
-                },
-              ),
-            );
-          } else if (view == 'notFound') {
-            body = SizedBox(
-              width: 300,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 16),
-                  Icon(
-                    Icons.search_off_rounded,
-                    color: Colors.orange.shade400,
-                    size: 40,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    // 本次请求过的源全部落空（auto=三源并发都空）：提示所有源均已尝试
-                    l10n.ui_lyric_no_result_all_sources,
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.white70
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.ui_lyrics_not_found_online,
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.white54
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                      fontSize: 12,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            );
-          } else {
-            body = SizedBox(
-              width: 300,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: titleController,
-                    enabled: !isSearching,
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.white
-                          : theme.colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: l10n.ui_lyric_search_song_title,
-                      labelStyle: TextStyle(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.7),
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.music_note_rounded,
-                        color: theme.colorScheme.primary.withValues(alpha: 0.6),
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: artistController,
-                    enabled: !isSearching,
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.white
-                          : theme.colorScheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: l10n.ui_lyric_search_artist,
-                      labelStyle: TextStyle(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.7),
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.person_rounded,
-                        color: theme.colorScheme.primary.withValues(alpha: 0.6),
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  if (isSearching) ...[
-                    const SizedBox(height: 20),
-                    const Center(child: CircularProgressIndicator()),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.ui_lyrics_searching,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: isDark
-                            ? Colors.white70
-                            : theme.colorScheme.onSurface.withValues(
-                                alpha: 0.5,
-                              ),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                  if (errorMessage != null && !isSearching) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.orangeAccent.shade100.withValues(
-                          alpha: 0.15,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.orangeAccent.shade100.withValues(
-                            alpha: 0.3,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: Colors.orange.shade600,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              errorMessage!,
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.orange.shade200
-                                    : Colors.orange.shade800,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          }
-
-          // 操作按钮
-          List<Widget> actions;
-          if (view == 'results' || view == 'notFound') {
-            actions = [
-              TextButton(
-                onPressed: isSearching
-                    ? null
-                    : () => setDialogState(() {
-                        view = 'form';
-                        results = [];
-                        errorMessage = null;
-                      }),
-                child: Text(
-                  l10n.ui_back,
-                  style: TextStyle(
-                    color: isDark
-                        ? Colors.white70
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-              ),
-            ];
-          } else {
-            actions = [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(
-                  l10n.ui_cancel,
-                  style: TextStyle(
-                    color: isDark
-                        ? Colors.white70
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: isSearching ? null : doSearch,
-                child: Text(
-                  l10n.ui_search_lyrics_online,
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ];
-          }
-
-          return AlertDialog(
-            backgroundColor: isDark
-                ? const Color(0xFF1E1E2E)
-                : theme.colorScheme.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-            title: Row(
-              children: [
-                Icon(
-                  Broken.music_filter,
-                  color: theme.colorScheme.primary,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.ui_search_lyrics_online,
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.white
-                          : theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 顶部源选择行：紧凑 chips，切换即写盘并在结果视图自动重搜
-                buildSourceSelector(),
-                const SizedBox(height: 12),
-                body,
-              ],
-            ),
-            actions: actions,
-          );
-        },
+      isScrollControlled: true,
+      // 内容含搜索结果列表，禁用拖拽避免列表滚动与下拉收缩手势冲突。
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: LyricSearchSheet(
+          initialTitle: meta.title,
+          initialArtist: meta.artist,
+          audioPath: _currentPath,
+        ),
       ),
     );
 
-    // 清理控制器
-    titleController.dispose();
-    artistController.dispose();
-
+    // 返回 true 表示下载成功，reload lyrics
     if (!mounted || result != true) return;
-
-    // 对话框返回 true 表示下载成功，reload lyrics
     _loadLyrics();
   }
 
   /// 歌词显示模式菜单（歌词按钮点击后向上弹出）：
-  /// 第一组为显示模式（关闭 / 单行 / 半屏 / 全屏），分隔线之下为动画风格。
-  /// 显示模式选中即关闭弹窗；动画风格改成下拉框，选中后留在弹窗内可连续比较。
+  /// 显示模式（关闭 / 单行 / 半屏 / 全屏）与动画风格均为下拉框，收起态只显示
+  /// 当前选中项；下方提供「在线搜索歌词」「本地导入歌词」入口（与歌词设置页同源）。
   void _showLyricModeMenu() {
     final l10n = L10n.of(context);
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      // 下拉框展开时菜单最高 380dp，加上上方 4 个显示模式条目会超过默认的
-      // 9/16 屏高 ⇒ 放开高度限制 + 内部滚动兜底（小屏 / 横屏）。
+      // 动画风格下拉框展开时最高 380dp ⇒ 放开默认高度限制 + 内部滚动兜底
+      // （小屏 / 横屏）。
       isScrollControlled: true,
       builder: (ctx) {
         final theme = Theme.of(ctx);
@@ -2086,40 +2348,43 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             ? const Color(0xFF1E1E2E)
             : theme.colorScheme.surface;
         final titleColor = isDark ? Colors.white : theme.colorScheme.onSurface;
+        const accent = Colors.deepPurpleAccent;
+        const modeValues = [0, 1, 2, 3];
 
-        Widget item({
+        IconData modeIcon(int mode) => switch (mode) {
+          0 => Icons.block_flipped,
+          1 => Icons.short_text_rounded,
+          2 => Icons.view_agenda_outlined,
+          _ => Icons.fullscreen_rounded,
+        };
+        String modeLabel(int mode) => switch (mode) {
+          0 => l10n.lyric_mode_off,
+          1 => l10n.lyric_mode_single,
+          2 => l10n.lyric_mode_half,
+          _ => l10n.lyric_mode_full,
+        };
+
+        Widget divider() => Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          color: titleColor.withValues(alpha: 0.08),
+        );
+
+        Widget action({
           required IconData icon,
           required String title,
-          required bool selected,
           required VoidCallback onTap,
-          String? desc,
         }) {
           return ListTile(
-            leading: Icon(
-              icon,
-              color: selected
-                  ? Colors.deepPurpleAccent
-                  : titleColor.withValues(alpha: 0.7),
-            ),
+            leading: Icon(icon, color: titleColor.withValues(alpha: 0.75)),
             title: Text(
               title,
               style: TextStyle(color: titleColor, fontWeight: FontWeight.w600),
             ),
-            subtitle: desc == null
-                ? null
-                : Text(
-                    desc,
-                    style: TextStyle(
-                      color: titleColor.withValues(alpha: 0.55),
-                      fontSize: 12,
-                    ),
-                  ),
-            trailing: selected
-                ? const Icon(
-                    Icons.check_circle_rounded,
-                    color: Colors.deepPurpleAccent,
-                  )
-                : null,
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: titleColor.withValues(alpha: 0.5),
+            ),
             onTap: onTap,
           );
         }
@@ -2144,7 +2409,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       children: [
                         const Icon(
                           Broken.document,
-                          color: Colors.deepPurpleAccent,
+                          color: accent,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
@@ -2159,39 +2424,99 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       ],
                     ),
                   ),
-                  item(
-                    icon: Icons.block_flipped,
-                    title: l10n.lyric_mode_off,
-                    selected: _lyricsDisplayMode == 0,
-                    onTap: () => _setLyricDisplayMode(ctx, 0),
-                  ),
-                  item(
-                    icon: Icons.short_text_rounded,
-                    title: l10n.lyric_mode_single,
-                    selected: _lyricsDisplayMode == 1,
-                    onTap: () => _setLyricDisplayMode(ctx, 1),
-                  ),
-                  item(
-                    icon: Icons.view_agenda_outlined,
-                    title: l10n.lyric_mode_half,
-                    selected: _lyricsDisplayMode == 2,
-                    onTap: () => _setLyricDisplayMode(ctx, 2),
-                  ),
-                  item(
-                    icon: Icons.fullscreen_rounded,
-                    title: l10n.lyric_mode_full,
-                    selected: _lyricsDisplayMode == 3,
-                    onTap: () => _setLyricDisplayMode(ctx, 3),
-                  ),
-                  // ── 分隔线：上方为显示模式，下方为动画风格 ────────────
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
+                  // ── 显示模式：下拉框（与下方动画风格同一套观感） ──────────
+                  // 用 PopupMenuButton 而非 DropdownButton：沉浸态下再次选
+                  // 「全屏显示」= 退出沉浸，DropdownButton 选同值不会回调。
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                    child: PopupMenuButton<int>(
+                      color: isDark ? const Color(0xFF2A2A3E) : surface,
+                      surfaceTintColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: EdgeInsets.zero,
+                      onSelected: (mode) =>
+                          _setLyricDisplayMode(ctx, mode),
+                      itemBuilder: (_) => [
+                        for (final mode in modeValues)
+                          PopupMenuItem<int>(
+                            value: mode,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  modeIcon(mode),
+                                  size: 18,
+                                  color: _lyricsDisplayMode == mode
+                                      ? accent
+                                      : titleColor.withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    modeLabel(mode),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: _lyricsDisplayMode == mode
+                                          ? accent
+                                          : titleColor,
+                                      fontWeight: _lyricsDisplayMode == mode
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (_lyricsDisplayMode == mode)
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: accent,
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2A2A3E)
+                              : const Color(0x14000000),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              modeIcon(_lyricsDisplayMode),
+                              size: 18,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                modeLabel(_lyricsDisplayMode),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: titleColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: titleColor.withValues(alpha: 0.7),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    color: titleColor.withValues(alpha: 0.08),
                   ),
+                  divider(),
                   // ── 动画风格：下拉框（收起态只显示当前选中的风格） ────────
                   // 与「音效与均衡器」页同一套观感。11 种风格平铺在任何手机上都
                   // 会溢出（新增的 5 种被挤到屏幕外、根本点不到），下拉框固定
@@ -2202,7 +2527,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       children: [
                         const Icon(
                           Icons.animation_rounded,
-                          color: Colors.deepPurpleAccent,
+                          color: accent,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -2226,6 +2551,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       onChanged: (style) =>
                           _applyLyricStyleInline(style, setSheet),
                     ),
+                  ),
+                  divider(),
+                  // ── 在线搜索歌词 / 本地导入歌词：与歌词设置页同源入口 ────
+                  action(
+                    icon: Icons.search_rounded,
+                    title: l10n.ui_search_lyrics_online,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showLyricSearchDialog();
+                    },
+                  ),
+                  action(
+                    icon: Icons.folder_open_rounded,
+                    title: l10n.ui_select_lyrics_file,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _selectLyricFile();
+                    },
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -2397,6 +2740,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
+    // issue #110：进入播放页即挂起悬浮窗（开关仍开着，退出/退后台自动恢复）
+    DesktopLyricController.instance.suspendDisplay();
   }
 
   /// 切换桌面歌词悬浮窗开关
@@ -2435,13 +2780,33 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
     DesktopLyricController.instance.setLyrics(_lyrics);
     DesktopLyricController.instance.start(player);
+    // 用户在播放页内开启：保持挂起，退出播放页 / 退后台后才显示悬浮窗
+    DesktopLyricController.instance.suspendDisplay();
     setState(() => _desktopLyricEnabled = true);
     await PreferencesService.saveDesktopLyricEnabled(true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // issue #110：播放页退到后台（切 App / 锁屏）时恢复桌面歌词悬浮窗——
+    // 播放页已不可见，悬浮窗与内联歌词不再重复。仅在用户开关开着且处于
+    // 挂起态时生效（Controller 内部判断），不影响主动关闭的用户。
+    //
+    // issue #129：不要包含 AppLifecycleState.inactive —— 下拉通知栏/控制中心
+    // 拖动进度条时 Android 会触发 inactive（此时播放页依然可见），若据此恢复
+    // 悬浮窗，桌面歌词会与播放页内联歌词同时出现、突然弹出。只在真正退到后台
+    // （paused / detached）时恢复。
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      DesktopLyricController.instance.resumeDisplay();
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
+
+    // 回到前台：播放页重新可见，桌面歌词再次挂起（开关仍保持）
+    if (_desktopLyricEnabled) {
+      DesktopLyricController.instance.suspendDisplay();
+    }
 
     // 从通知栏点击返回前台：同步 UI 与后台播放器的状态
     // （通知栏切歌/暂停后，handler 的 player 状态可能与 UI 显示不一致）
@@ -2498,6 +2863,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 自动重新创建悬浮窗并推送当前歌词，避免「开启后无故消失」。
   Future<void> _syncDesktopLyricState() async {
     if (!mounted) return;
+    // issue #110：播放页可见且开关开着时悬浮窗是「主动挂起」的（isShowing=false
+    // 属预期），不能当成「被系统回收」而重新拉起，否则桌面歌词又和内联歌词重叠。
+    // 挂起态由 Controller 统一维护，这里直接跳过同步。
+    if (_desktopLyricEnabled &&
+        DesktopLyricController.instance.isRunning &&
+        DesktopLyricController.instance.isSuspended) {
+      return;
+    }
     final actuallyShowing = await DesktopLyricService.instance.isShowing();
     if (!mounted) return;
     if (_desktopLyricEnabled && !actuallyShowing) {
@@ -2605,7 +2978,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   /// 构建 artwork 或完整内联歌词视图
-  Widget _buildArtworkOrLyrics(Color accent, ThemeData theme, bool isDark) {
+  ///
+  /// [artworkMaxSize] 仅在「显示封面」（模式 0/1）时生效：把父级视口扣除
+  /// 歌词槽、标题行后的可用高度传给封面，避免滚动视图的无界高度约束让封面
+  /// 恒按宽度取 360dp 而向下溢出、压住歌手名/音质徽标（#110 2026-12-17）。
+  Widget _buildArtworkOrLyrics(
+    Color accent,
+    ThemeData theme,
+    bool isDark, {
+    double? artworkMaxSize,
+    bool fillArtworkWidth = false,
+  }) {
     if (_lyricsDisplayMode == 2 || _lyricsDisplayMode == 3) {
       // 沉浸态（模式 3）：歌词铺满整块区域，不带卡片底色与高度上限——
       // 半屏那一套是「嵌在播放页里的一格」，沉浸态要的是只有歌词和背景。
@@ -2622,6 +3005,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     onSeek: (d) => player.seek(d),
                   )
                 : _buildInlineNoLyrics(theme, isDark, accent));
+      final Widget lyricView;
       if (immersive) {
         // 沉浸态：点击空白处唤出/收起 UI（歌词行自身的点击跳转由
         // LyricsViewWidget 内部处理，不会与外层手势冲突）。
@@ -2630,27 +3014,39 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         // 挂到 Expanded 下（见 _buildNormalScreenLayout），高度已经有限；而半屏
         // 那条路是 SingleChildScrollView 里无界高度的 Column，强制 expand 会撞
         // 「unbounded height」。
-        return GestureDetector(
+        lyricView = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _toggleImmersiveChrome,
           child: lyricsChild,
         );
-      }
-      return GestureDetector(
-        onDoubleTap: _showLyricsPanel,
-        onLongPress: _showEqualizerSheet,
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.35,
-          ),
-          decoration: BoxDecoration(
-            color: (isDark ? Colors.white : Colors.black).withValues(
-              alpha: 0.03,
+      } else {
+        lyricView = GestureDetector(
+          onDoubleTap: _showLyricsPanel,
+          onLongPress: _showEqualizerSheet,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.35,
             ),
-            borderRadius: BorderRadius.circular(20),
+            decoration: BoxDecoration(
+              color: (isDark ? Colors.white : Colors.black).withValues(
+                alpha: 0.03,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: lyricsChild,
           ),
-          child: lyricsChild,
-        ),
+        );
+      }
+      // 左右滑动调整歌词偏移只包住歌词显示区（上半区），与下半区波形进度条
+      // 隔离，避免调偏移时误触 seek；歌词行点击跳转与纵向滚动不受影响。
+      return LyricOffsetSwipeArea(
+        songPath: _currentPath,
+        offsetMs: _lyricOffsetMs,
+        onDragStart: _noteLyricOffsetSwipeStart,
+        onPreview: _previewLyricOffset,
+        onCommit: _commitLyricOffsetFromSwipe,
+        onReset: _resetLyricOffsetFromSwipe,
+        child: lyricView,
       );
     }
 
@@ -2665,6 +3061,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           isPlaying: isPlaying,
           onDoubleTap: _showLyricsPanel,
           onLongPress: _showEqualizerSheet,
+          maxSize: artworkMaxSize,
+          fillWidth: fillArtworkWidth,
         ),
         if ((isBuffering || _isWaitingForCache) && widget.isRemote)
           Container(
@@ -2698,96 +3096,96 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
   /// 内联模式下的"无歌词"提示
   Widget _buildInlineNoLyrics(ThemeData theme, bool isDark, Color accent) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Broken.document,
-              size: 48,
-              color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                  .withValues(alpha: 0.2),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _lyricsWerePlaceholder
-                  ? L10n.of(context).ui_instrumental_track_hint
-                  : L10n.of(context).ui_no_lyrics_found,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                    .withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              L10n.of(context).ui_lyrics_auto_load_hint,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                    .withValues(alpha: 0.35),
-              ),
-            ),
-            if (_lyricDiag != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  _lyricDiag!,
-                  textAlign: TextAlign.center,
+    // LayoutBuilder + 滚动兜底：半屏模式下本视图被外层 Container 的
+    // maxHeight（屏幕 35%）约束，内容一旦超高（提示文案较多 / 大字号时），
+    // Column 会溢出容器边界——溢出部分虽然可见但不可命中，下方两个按钮
+    // 就会「看得见点不动」。改为「放得下就居中、放不下就内部滚动」，
+    // 按钮永远可点。
+    return LayoutBuilder(
+      builder: (context, viewport) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: viewport.maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Broken.document,
+                  size: 48,
+                  color:
+                      (isDark ? Colors.white : theme.colorScheme.onSurface)
+                          .withValues(alpha: 0.2),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _lyricsWerePlaceholder
+                      ? L10n.of(context).ui_instrumental_track_hint
+                      : L10n.of(context).ui_no_lyrics_found,
                   style: TextStyle(
-                    fontSize: 10,
-                    height: 1.4,
-                    color: (isDark ? Colors.white : theme.colorScheme.onSurface)
-                        .withValues(alpha: 0.28),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color:
+                        (isDark ? Colors.white : theme.colorScheme.onSurface)
+                            .withValues(alpha: 0.5),
                   ),
                 ),
-              ),
-            const SizedBox(height: 16),
-            TextButton.icon(
-              onPressed: _showLyricSearchDialog,
-              icon: const Icon(Icons.search_rounded, size: 18),
-              label: Text(
-                L10n.of(context).ui_search_lyrics_online,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
+                const SizedBox(height: 6),
+                Text(
+                  L10n.of(context).ui_lyrics_auto_load_hint,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color:
+                        (isDark ? Colors.white : theme.colorScheme.onSurface)
+                            .withValues(alpha: 0.35),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  onPressed: _showLyricSearchDialog,
+                  icon: const Icon(Icons.search_rounded, size: 18),
+                  label: Text(
+                    L10n.of(context).ui_search_lyrics_online,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    backgroundColor: accent.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: _selectLyricFile,
+                  icon: const Icon(Icons.folder_open_rounded, size: 18),
+                  label: Text(
+                    L10n.of(context).ui_select_lyrics_file,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    backgroundColor: accent.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: _selectLyricFile,
-              icon: const Icon(Icons.folder_open_rounded, size: 18),
-              label: Text(
-                L10n.of(context).ui_select_lyrics_file,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                backgroundColor: accent.withValues(alpha: 0.1),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -2830,8 +3228,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     setState(() => _lyricOffsetMs = ms);
   }
 
-  /// 打开歌词设置页（桌面歌词 / 歌词颜色 / 歌词偏移 / 在线搜索 / 本地导入）。
+  /// 打开歌词设置页（桌面歌词 / 歌词优先级 / 歌词颜色 / 歌词偏移 / 在线搜索 / 本地导入）。
   void _showLyricSettingsPage() {
+    final priorityBefore = PreferencesService.getLyricPriority();
     Navigator.of(context)
         .push(
           MaterialPageRoute(
@@ -2856,6 +3255,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             );
           });
           _refreshLyricOffset();
+          // 设置页可改「歌词显示优先级」：变化时立即按新顺序重新加载歌词。
+          if (PreferencesService.getLyricPriority() != priorityBefore) {
+            _loadLyrics();
+          }
           // 设置页还能改「三色」：桌面歌词正在显示时必须把新配色推给
           // 原生层，否则要等下次重开桌面歌词才变色（看着像没生效）。
           if (_desktopLyricEnabled &&
@@ -2932,68 +3335,125 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  /// 显示自定义分钟数输入对话框。
+  /// 显示自定义分钟数输入底部面板。
   Future<void> _showCustomSleepTimerInput() async {
     final controller = TextEditingController();
-    final minutes = await showDialog<int>(
+    final minutes = await showModalBottomSheet<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(Broken.timer, color: Colors.deepPurpleAccent),
-            const SizedBox(width: 10),
-            Text(
-              L10n.of(context).msg47cab5ae,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+      // ⚠️ 首页 ShellMetricsStable 冻结了 viewInsets（避免键盘动画卡顿），
+      // showModalBottomSheet 默认 useRootNavigator=false 会挂在该冻结层之下，
+      // 导致 MediaQuery.viewInsets.bottom 恒为 0、输入框被软键盘遮挡。
+      // 挂到根 Navigator 才能拿到真实键盘 insets。
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => AnimatedPadding(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-          ],
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: L10n.of(context).ui_enter_minutes,
-            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.05),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              L10n.of(context).ui_cancel,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = int.tryParse(controller.text.trim());
-              if (value != null && value > 0) {
-                Navigator.pop(context, value);
-              }
-            },
-            child: Text(
-              L10n.of(context).ui_confirm,
-              style: const TextStyle(
-                color: Colors.deepPurpleAccent,
-                fontWeight: FontWeight.bold,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+                child: Row(
+                  children: [
+                    Icon(Broken.timer, color: Colors.deepPurpleAccent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        L10n.of(ctx).msg47cab5ae,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (text) {
+                    final value = int.tryParse(text.trim());
+                    if (value != null && value > 0) {
+                      Navigator.pop(ctx, value);
+                    }
+                  },
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: L10n.of(ctx).ui_enter_minutes,
+                    hintStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.05),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(
+                          L10n.of(ctx).ui_cancel,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () {
+                          final value = int.tryParse(controller.text.trim());
+                          if (value != null && value > 0) {
+                            Navigator.pop(ctx, value);
+                          }
+                        },
+                        child: Text(
+                          L10n.of(ctx).ui_confirm,
+                          style: const TextStyle(
+                            color: Colors.deepPurpleAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
     controller.dispose();
@@ -3018,31 +3478,53 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
   }
 
-  void _showSleepTimerDialog() {
+  void _showSleepTimerSheet() {
     final l10n = L10n.of(context);
     final isTimerActive = _sleepTimer != null && _sleepTimer!.isActive;
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E2E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(Broken.timer, color: Colors.deepPurpleAccent),
-            const SizedBox(width: 10),
-            Text(
-              l10n.msg47cab5ae,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ],
-        ),
-        content: Column(
+      useRootNavigator: true,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+              child: Row(
+                children: [
+                  Icon(Broken.timer, color: Colors.deepPurpleAccent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.msg47cab5ae,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+            ),
             ...[15, 30, 45, 60].map(
               (mins) => ListTile(
                 title: Text(
@@ -3059,7 +3541,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   color: Colors.white54,
                 ),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   _setSleepTimer(mins);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -3080,9 +3562,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 },
               ),
             ),
-            const Divider(color: Colors.white24, height: 1),
             ListTile(
-              leading: const Icon(Icons.edit_outlined, color: Colors.white70),
               title: Text(
                 l10n.msgf1d4ff50,
                 style: const TextStyle(
@@ -3095,7 +3575,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 color: Colors.white54,
               ),
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(ctx);
                 _showCustomSleepTimerInput();
               },
             ),
@@ -3113,10 +3593,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   ),
                 ),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   _cancelSleepTimer();
                 },
               ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -3412,16 +3893,65 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   /// 全程吞异常：档位应用**绝不能**影响正常播放；诊断日志由服务内部负责。
   void _applyAudioOutputToReusedPlayer(String tag) {
     try {
+      // issue #110：复用后台 player 时也关掉 mpv OSD 音量条（新建分支在
+      // configureBeforeOpen 里已关），两条路径都要覆盖，否则从后台恢复播放后
+      // 「系统音量条 + mpv OSD」又重复出现。
+      final platform = player.platform;
+      if (platform is NativePlayer) {
+        unawaited(platform.setProperty('osd-level', '0').catchError((_) {}));
+      }
       unawaited(
         MpvAudioOutputService.applyToRunningPlayer(
           player,
-          mode: PreferencesService.getAudioOutputMode(),
+          mode: _resolveAudioAoMode(),
           tag: tag,
-        ),
+        ).then((_) {
+          // 频谱可视化：复用后台 player 时 _initListeners() 里的 _syncAudioVisualizer
+          // 可能早于 AO 热应用执行。AO 应用完成后再同步一次，用 sessionIdOf 的会话号
+          // 补挂/确认 Visualizer（applyToRunningPlayer 已改为复用旧会话号，故此处读到
+          // 的必然是真正出声的会话；viz.start 幂等，已挂对则早退，零副作用）。
+          if (mounted && _spectrumEnabled && player.state.playing) {
+            _syncAudioVisualizer(true);
+          }
+        }).catchError((_) {}),
       );
     } catch (_) {
       // 忽略：档位应用失败不应影响播放
     }
+  }
+
+  /// 音频页 AO 档位决策（issue #107，与视频页 [_resolveVideoAoMode] 对称）。
+  ///
+  /// ## 为什么后台视频会话存活时要强制 OpenSL ES
+  ///
+  /// `ao_audiotrack` 的 JNI 方法缓存（mpv `jni_audiotrack` / `ao_audiotrack`）是
+  /// **libmpv 进程级 static + 引用计数**：第一个 AO 实例 init 时 GetMethodID 缓存，
+  /// 最后一个实例 uninit 时把缓存清成 null。若同一进程里两个 mpv 实例交叉使用
+  /// audiotrack（后台视频 player + 前台音频 player），当一个实例销毁令引用计数
+  /// 归零、而另一实例的音频线程仍持有 mid 去调 `CallIntMethod`，ART 检测到
+  /// `mid == null` ⇒ SIGABRT（issue #107 tombstone 实锤，Android 16 / Boltt Evo，
+  /// 栈上同时出现 dav1d-worker 视频解码线程与 mpv 音频线程）。
+  ///
+  /// 视频页早有单向保护：后台放音乐时视频强制 OpenSL ES。但反向缺失——后台放
+  /// 视频时音频页仍按用户档位（默认 Auto=audiotrack）新建 player，于是两个
+  /// audiotrack AO 并存 ⇒ 崩溃。这里补上对称保护：后台会话来自视频时，本页
+  /// 强制 OpenSL ES（已知取舍：此场景下音效软件无法接管音频，但比崩溃便宜）。
+  ///
+  /// 无后台视频会话 ⇒ 跟随用户档位，功能与听感均不受影响。
+  MpvAoMode _resolveAudioAoMode() {
+    final handler = getAudioHandler();
+    if (handler.hasActivePlayer && handler.videoSession) {
+      return MpvAoMode.openSlEs;
+    }
+    // issue #110 追复：libmpv 的 ao_audiotrack 在进程级共享 JNI 方法缓存
+    // （static + 引用计数），两个及以上 mpv 实例同时用 audiotrack 时，
+    // 一方销毁把计数清到 0、另一方还在 CallIntMethod ⇒ ART abort
+    // （JNI mid==null）。handler 的 videoSession 判断只覆盖「一音一视频」这一种
+    // 交叉；切歌/切视频瞬间还可能有多个实例并存，这里按活跃实例数兜底。
+    if (MpvAudioOutputService.livePlayers > 1) {
+      return MpvAoMode.openSlEs;
+    }
+    return PreferencesService.getAudioOutputMode();
   }
 
   /// 语义（真机实测定稿，见 [MpvAoMode]）：`Auto (AudioTrack)` / `AudioTrack 16-bit`
@@ -3520,10 +4050,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final song = _allSongs.isNotEmpty ? _allSongs[index] : null;
     Duration? songDuration;
     final durationMs = song?.duration;
-    if (durationMs != null) {
+    if (durationMs != null && durationMs > 0) {
       songDuration = Duration(milliseconds: durationMs);
-    } else if (index == _currentIndex && duration != Duration.zero) {
-      songDuration = duration;
+    } else if (index == _currentIndex) {
+      // FLAC 等文件的 MediaStore 时长可能为 null/0，Android 通知栏因此不渲染
+      // 可拖进度条（#125）；用播放器实时时长兜底。
+      final live = duration > Duration.zero ? duration : player.state.duration;
+      if (live > Duration.zero) songDuration = live;
     }
     final rawArtist = song?.artist ?? widget.artist;
     final rawAlbum = song?.album ?? '';
@@ -3550,9 +4083,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
     // Asynchronously fetch high-fidelity artwork and update notification once ready
     final song = _allSongs.isNotEmpty ? _allSongs[_currentIndex] : null;
-    if (song != null && song.id > 0) {
+    if (song != null || _currentPath.isNotEmpty) {
       try {
-        final artUri = await getArtworkUri(song.id);
+        final artUri = await getArtworkUri(
+          song?.id ?? 0,
+          audioPath: song?.data ?? _currentPath,
+        );
         if (artUri != null && mounted) {
           final updatedItem = _buildMediaItem(_currentIndex, artUri: artUri);
           getAudioHandler().updateCurrentItem(
@@ -3600,6 +4136,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     });
     _openTrack();
     _updateBackgroundItem();
+    unawaited(_persistActiveQueue());
   }
 
   void _handleBackgroundToggle(BuildContext ctx, [VoidCallback? onSheetState]) {
@@ -3715,6 +4252,26 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
+  /// 在线搜索（音源插件）：底部弹窗搜索在线歌曲（原音量按钮位置）。
+  ///
+  /// enableDrag: false —— 内容是可滚动列表，保留拖拽会让列表滚动
+  /// 与「下拉收缩弹窗」手势冲突（时而列表滚不动、时而整窗被拖走）。
+  void _showOnlineSearchSheet() {
+    final mediaQuery = MediaQuery.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => SizedBox(
+        height: mediaQuery.size.height * 0.85,
+        child: const AudioSourceSearchSheet(),
+      ),
+    );
+  }
+
   void _showMoreMenu() {
     final mediaQuery = MediaQuery.of(context);
     showModalBottomSheet(
@@ -3819,6 +4376,40 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       _showLyricSettingsPage();
                     },
                   ),
+                  // ── 音源插件（用户自定义 JS 音源，搜索 / 播放 / 下载） ──────
+                  ListTile(
+                    leading: const Icon(
+                      Icons.extension_rounded,
+                      color: Colors.white,
+                    ),
+                    title: Text(
+                      L10n.of(context).audioSourceTitle,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      L10n.of(context).audioSourceSubtitle,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white54,
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AudioSourceScreen(),
+                        ),
+                      );
+                    },
+                  ),
                   ListTile(
                     leading: const Icon(
                       Icons.tune_rounded,
@@ -3871,7 +4462,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         : null,
                     onTap: () {
                       Navigator.pop(ctx);
-                      _showSleepTimerDialog();
+                      _showSleepTimerSheet();
                     },
                   ),
                   ListTile(
@@ -3886,16 +4477,22 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: Text(
-                      _currentPath,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => Navigator.pop(ctx),
+                    // 不再显示路径 subtitle（2026-12-24 用户反馈：菜单项下方
+                    // 的地址栏影响美观；属性面板内的「路径」行也已隐藏）。
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      // 改用通用属性面板（与其他文件入口一致，词条已更名「属性」）。
+                      final path = _currentPath;
+                      if (path.isEmpty) return;
+                      showDialog(
+                        context: this.context,
+                        builder: (dialogCtx) => PropertiesModalDialog(
+                          selectedPaths: [path],
+                          provider: this.context
+                              .read<FileManagerProvider>(),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -3903,6 +4500,88 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// 读取当前曲目的内嵌封面作为播放页模糊背景。
+  /// 本地真实文件才处理；remote:// / http / content:// 回退到渐变背景。
+  Future<void> _loadBackgroundCover() async {
+    final path = _currentPath;
+    if (path.isEmpty || path == _backgroundCoverPath) return;
+    _backgroundCoverPath = path;
+    final bytes = await AudioArtworkCache.getArtworkByPath(path);
+    // 切歌竞态：加载期间用户已切到别的曲目，丢弃这次结果。
+    if (!mounted || _currentPath != path) return;
+    if (bytes != _backgroundCoverBytes) {
+      setState(() => _backgroundCoverBytes = bytes);
+    }
+  }
+
+  /// 播放页背景：歌词关闭/单行时内嵌封面（模糊铺底）+ 渐变蒙层；
+  /// 半屏/全屏歌词时只保留渐变，避免不同封面改变整页观感。
+  /// 无封面时保留原来的渐变，不改变旧观感；有封面时蒙层改为半透明，
+  /// 让封面透出来，同时保证标题/控件文字仍可读。
+  /// ⚠️ 只影响播放页背景；锁屏/通知栏封面由 audio_background_handler 独立提供。
+  Widget _buildBackdrop(ThemeData theme, bool isDark, Color accent) {
+    // 半屏(2)/全屏(3)歌词模式下封面卡片本就隐藏，但模糊封面仍会随曲目
+    // 改变整页底色与文字可读性（不同封面显示效果不一样）。这里只保留
+    // 渐变 + 粒子；关闭(0)/单行(1)仍照常显示封面。
+    // ⚠️ _backgroundCoverBytes 仅用于本播放页，锁屏/通知封面不受影响。
+    final cover = _lyricsDisplayMode <= 1 ? _backgroundCoverBytes : null;
+    final scaffold = theme.scaffoldBackgroundColor;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (cover != null)
+          Opacity(
+            opacity: isDark ? 0.9 : 0.55,
+            child: RepaintBoundary(
+              child: ImageFiltered(
+                // 模糊适中（原 48 会把封面糊成一片均匀色块，看起来像蒙层），
+                // 保持封面轮廓/色块可辨，同时不抢前景内容的视觉焦点。
+                imageFilter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+                // 放大 1.25 倍，避免模糊后四边出现透明收边。
+                child: Transform.scale(
+                  scale: 1.25,
+                  child: Image.memory(
+                    cover,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: cover == null
+                  ? (isDark
+                      ? [accent.withValues(alpha: 0.2), scaffold, scaffold]
+                      : [accent.withValues(alpha: 0.12), scaffold, scaffold])
+                  : (isDark
+                      ? [
+                          // 顶部压深保证状态栏/标题可读，中部大幅透出封面，
+                          // 底部再压深保证进度条/控件可读——不再用背景色
+                          // 整片覆盖（那会把封面衬成一层灰雾）。
+                          Colors.black.withValues(alpha: 0.42),
+                          Colors.black.withValues(alpha: 0.15),
+                          Colors.black.withValues(alpha: 0.52),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.30),
+                          Colors.white.withValues(alpha: 0.55),
+                          Colors.white.withValues(alpha: 0.78),
+                        ]),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -3929,26 +4608,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Background Soft Glow
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? [
-                        accent.withValues(alpha: 0.2),
-                        theme.scaffoldBackgroundColor,
-                        theme.scaffoldBackgroundColor,
-                      ]
-                    : [
-                        accent.withValues(alpha: 0.12),
-                        theme.scaffoldBackgroundColor,
-                        theme.scaffoldBackgroundColor,
-                      ],
-              ),
-            ),
-          ),
+          // Background: embedded cover art (blurred) + scrim, or plain glow.
+          _buildBackdrop(theme, isDark, accent),
           // Floating Particles
           AudioParticlesWidget(isPlaying: isPlaying, accentColor: accent),
           // Main Layout Matching Screenshot 2
@@ -4091,13 +4752,43 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 : Column(
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _buildArtworkOrLyrics(accent, theme, isDark),
-                              _buildSingleLineLyrics(accent, theme, isDark),
-                            ],
+                        // 视口高度下传（LayoutBuilder + ConstrainedBox）：
+                        // 滚动视图内封面组件拿到的可用高度原本是无限的，恒按
+                        // 宽度取 360dp —— 封面 360 + 歌词槽 44 超出视口时，
+                        // 单行歌词正好卡在分界线上被下方信息区挡住一半。把
+                        // maxHeight 钳到视口后，封面组件自身的按高度自适应
+                        // 逻辑会在空间不足时等比缩小封面，歌词保持完整可见。
+                        child: LayoutBuilder(
+                          builder: (context, viewport) => SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: viewport.maxHeight,
+                                maxHeight: viewport.maxHeight,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  // 封面尺寸上限 = 上半区视口高 − 单行歌词槽(44)
+                                  // − 封面自身投影余量，杜绝滚动视图无界高度下
+                                  // 封面恒 360dp、连同歌词槽一起压住下方标题行。
+                                  _buildArtworkOrLyrics(
+                                    accent,
+                                    theme,
+                                    isDark,
+                                    artworkMaxSize: (viewport.maxHeight - 66)
+                                        .clamp(120.0, 360.0),
+                                    // 单行/关闭歌词模式：封面横向铺满可用宽度，
+                                    // 消除左右留白（高度仍受 maxSize 约束防重叠）。
+                                    fillArtworkWidth: true,
+                                  ),
+                                  _buildSingleLineLyrics(
+                                    accent,
+                                    theme,
+                                    isDark,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -4106,26 +4797,35 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       // 沉浸态整块收起（见 [_immersiveChrome]）。
                       _immersiveChrome(
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 20),
+                          // 2026-12-15：底部留白 20→12，给单行歌词槽位让出
+                          // 空间（配合上方视口高度下传，避免歌词被裁）。
+                          padding: const EdgeInsets.only(bottom: 12),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               // 标题 / 歌手；音质徽标并入本行右缘、与文件名垂直
                               // 对齐（2026-10-30：移除无效收藏爱心；徽标自底部
                               // 工具行 → 爱心行 → 此处，不再把标题往下挤）。
+                              // 2026-12-17：歌名 + 歌手同一行（歌手在右），两者
+                              // 超长都用 MarqueeText 循环滚动、不省略号截断；
+                              // 文件格式徽标移到第二行 = 原歌手名所在位置，不再
+                              // 卡在「标题+歌手」两行整体的右侧垂直中间。
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 28,
                                 ),
-                                child: Row(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                          MarqueeText(
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        // 歌名占 3/4，超长循环滚动
+                                        Expanded(
+                                          flex: 3,
+                                          child: MarqueeText(
                                             text: _currentTitle,
                                             textAlign: TextAlign.left,
                                             active: isPlaying,
@@ -4136,11 +4836,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               letterSpacing: 0.2,
                                             ),
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            _getDisplayArtist(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        // 歌手占 1/4，超长同样滚动；右对齐贴本行
+                                        // 右缘，flex 固定比例 ⇒ 与歌名不重叠/不挤压
+                                        Expanded(
+                                          flex: 1,
+                                          child: MarqueeText(
+                                            text: _getDisplayArtist(),
+                                            textAlign: TextAlign.right,
+                                            active: isPlaying,
+                                            scrollWhenPaused: true,
                                             style: TextStyle(
                                               fontSize: 15,
                                               color: theme.colorScheme.onSurface
@@ -4148,10 +4854,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(height: 6),
                                     AudioQualityBadge(
                                       audioPath: _currentPath,
                                       accentColor: accent,
@@ -4159,7 +4865,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 24,
@@ -4180,7 +4886,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                   },
                                 ),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               AudioControlsWidget(
                                 isPlaying: isPlaying,
                                 onPlayPause: () => player.playOrPause(),
@@ -4189,9 +4895,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                     : null,
                                 onNext: _allSongs.length > 1 ? _playNext : null,
                                 onShowLyrics: _showLyricModeMenu,
-                                onShowSleepTimer: _showSleepTimerDialog,
+                                onShowSleepTimer: _showSleepTimerSheet,
                                 onShowEqualizer: _showEqualizerSheet,
                                 onShowQueue: () => _showQueueSheet(accent),
+                                onShowOnlineSearch: _showOnlineSearchSheet,
                                 playbackMode: _playbackMode,
                                 onPlaybackModeSelected: _selectPlaybackMode,
                                 accentColor: accent,
@@ -4254,8 +4961,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               Expanded(
                 child: FadeTransition(
                   opacity: _fadeAnim,
-                  child: Center(
-                    child: _buildArtworkOrLyrics(accent, theme, isDark),
+                  // 横屏左列除顶部按钮外全是封面区（下方没有标题/播控），
+                  // 把列高作为封面上限 + 铺满列宽，让封面尽量放大（#110）。
+                  child: LayoutBuilder(
+                    builder: (context, artBox) => Center(
+                      child: _buildArtworkOrLyrics(
+                        accent,
+                        theme,
+                        isDark,
+                        artworkMaxSize: artBox.maxHeight,
+                        fillArtworkWidth: true,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4325,19 +5042,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                         // 与文件名垂直对齐（2026-10-30：移除无效收藏
                                         // 爱心；徽标自底部工具行 → 爱心行 → 此处，
                                         // 为底部工具行腾出一整行高度）。
+                                        // 2026-12-17：与竖屏一致 —— 歌名+歌手同行
+                                        // （居中、均跑马灯），文件格式徽标移到第二行。
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 24,
                                           ),
-                                          child: Row(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.center,
-                                                  children: [
-                                                    // 超长标题向左循环滚动（跑马灯），避免省略号截断
-                                                    MarqueeText(
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.center,
+                                                children: [
+                                                  Expanded(
+                                                    flex: 3,
+                                                    child: MarqueeText(
                                                       text: _currentTitle,
                                                       textAlign:
                                                           TextAlign.center,
@@ -4350,14 +5072,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                         letterSpacing: 0.2,
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 4),
-                                                    Text(
-                                                      _getDisplayArtist(),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    flex: 1,
+                                                    child: MarqueeText(
+                                                      text: _getDisplayArtist(),
                                                       textAlign:
-                                                          TextAlign.center,
+                                                          TextAlign.left,
+                                                      active: isPlaying,
+                                                      scrollWhenPaused: true,
                                                       style: TextStyle(
                                                         fontSize: 13,
                                                         color: theme
@@ -4370,10 +5094,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                             FontWeight.w600,
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(width: 10),
+                                              const SizedBox(height: 4),
                                               AudioQualityBadge(
                                                 audioPath: _currentPath,
                                                 accentColor: accent,
@@ -4419,10 +5143,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                               : null,
                                           onShowLyrics: _showLyricModeMenu,
                                           onShowSleepTimer:
-                                              _showSleepTimerDialog,
+                                              _showSleepTimerSheet,
                                           onShowEqualizer: _showEqualizerSheet,
                                           onShowQueue: () =>
                                               _showQueueSheet(accent),
+                                          onShowOnlineSearch:
+                                              _showOnlineSearchSheet,
                                           playbackMode: _playbackMode,
                                           onPlaybackModeSelected:
                                               _selectPlaybackMode,
@@ -4447,64 +5173,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           ),
         ),
       ],
-    );
-  }
-}
-
-/// 搜索结果列表的「逐字 / 逐句」小徽标：圆角描边 + 细字，颜色按形态区分
-///（逐字 = 强调色，逐句 = 中性灰）。
-class _LyricTypeTag extends StatelessWidget {
-  final String label;
-  final bool enhanced;
-
-  const _LyricTypeTag({required this.label, required this.enhanced});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = enhanced ? Colors.deepPurpleAccent : Colors.white38;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.55), width: 1),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-        ),
-      ),
-    );
-  }
-}
-
-/// 搜索结果的来源徽标（条目来自哪个歌词源；auto 模式合并列表中用于区分）。
-/// 配色沿用本弹窗结果列表的既有约定（白系半透明，见上方 subtitle）。
-class _LyricSourceTag extends StatelessWidget {
-  final String label;
-
-  const _LyricSourceTag({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white24, width: 1),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white54,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-        ),
-      ),
     );
   }
 }

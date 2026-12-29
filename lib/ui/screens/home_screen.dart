@@ -10,9 +10,13 @@ import '../../providers/file_manager_provider.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 import '../../services/remote_guard_service.dart';
+import '../../services/remote/remote_error_localizer.dart';
 import '../../providers/media_provider.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/quick_categories_grid.dart';
+import '../widgets/bottom_tab_extra_entries.dart';
+import '../widgets/swipe_select_item_wrapper.dart';
+import '../widgets/pinch_zoom_scaler.dart';
 import '../widgets/circled_back_button.dart';
 import '../widgets/liquid_bottom_bar.dart'
     show kLiquidBarHeight, kLiquidNavBottomGap, kLiquidNavTopGap;
@@ -88,19 +92,9 @@ class _HomeScreenState extends State<HomeScreen>
   // 缓存屏幕宽度，仅在尺寸真正变化时更新；build 不再读取 MediaQuery，
   // 避免键盘弹起时 viewInsets 逐帧变化触发整个 home_screen 重建。
   double _screenW = 0;
-  // 双指滑动检测
+  // 双指滑动检测（2026-12-19 起页面切页只支持双指手势）
   final Map<int, Offset> _activePointers = {};
   Offset? _dualFingerStartCenter;
-  // 单指滑动追踪（用 Listener 而非 GestureDetector，避免手势竞技场冲突）
-  Offset? _singleFingerStart;
-  Offset? _singleFingerLast;
-  DateTime? _singleFingerStartTime;
-  DateTime? _singleFingerLastTime;
-  // 本次手势期间是否真的发生过「文件长按拖拽」。v1.1.41 用 fileDragInteracting
-  // 在 down 阶段就掐断追踪，而该标志在任一文件项按下时即置位，导致落在文件上的
-  // 正常滑动永远不触发切页（浏览页绝大部分面积都被文件项覆盖）。改为只在拖拽
-  // 真正开始后才抑制，既保留防误触又恢复灵敏度。
-  bool _dragStartedDuringGesture = false;
   // 内嵌设置页（第 4 页）是否处于搜索态。嵌套 PopScope 的 onPopInvoked 会被**全部**
   // 调用，设置页在搜索中处理返回（退出搜索）的同时，本页也会被调用一次 —— 这里据此
   // 让行，否则会在退出搜索时又弹出「再按一次退出」的提示。
@@ -124,11 +118,21 @@ class _HomeScreenState extends State<HomeScreen>
   // provider 引用：dispose 时要用它移除监听（那时不宜再用 context.read）。
   FileManagerProvider? _fmRef;
   static const double _dualFingerSwipeThreshold = 30.0;
-  // 单指切页阈值：最小水平位移 / 免速度门槛的长位移 / 最小速度 / 边缘保护
-  static const double _swipeMinDistance = 64.0;
-  static const double _swipeLongDistance = 110.0;
-  static const double _swipeMinVelocity = 260.0;
-  static const double _swipeEdgeGuard = 36.0;
+
+  /// 把按下指针数同步给 [SwipeSelectPointerTracker]（全局静态），供
+  /// 各条目的滑动多选包装器判断「双指手势进行中」。双指切页时两根手指
+  /// 通常落在不同条目上，条目自己的 Listener 各自只看到 1 根，无法自行
+  /// 判定多指 —— 必须由这层覆盖整页区域的顶层 Listener 统一计数。
+  void _syncPointerTracker() {
+    SwipeSelectPointerTracker.activePointers = _activePointers.length;
+    SwipeSelectPointerTracker.multiTouchSeen =
+        _activePointers.length >= 2 ||
+        (SwipeSelectPointerTracker.multiTouchSeen &&
+            _activePointers.isNotEmpty);
+    if (_activePointers.isEmpty) {
+      SwipeSelectPointerTracker.multiTouchSeen = false;
+    }
+  }
   // 底部导航第 1/2 个（分类/浏览）固定为滑动轴心；第 2/3 槽位可被自定义快捷方式页中的
   // 任意入口替换（长按槽位或该页配置区选择）。滑动切页仅保留 左抽屉→分类→浏览→右抽屉：
   // 左滑 分类→浏览、浏览→右抽屉；右滑 浏览→分类、分类→左抽屉；自定义槽位点击进入
@@ -146,9 +150,13 @@ class _HomeScreenState extends State<HomeScreen>
     if (hasPendingShortcut) {
       _launchingRemoteShortcut = true;
     }
+    // 分类页被关闭时一律从浏览页启动（与「默认进浏览页」同口径）。
+    final categoryDisabled =
+        !context.read<FileManagerProvider>().enableCategoryPage;
     _currentIndex =
         (hasPendingShortcut ||
-            context.read<FileManagerProvider>().defaultToBrowseScreen)
+            context.read<FileManagerProvider>().defaultToBrowseScreen ||
+            categoryDisabled)
         ? 1
         : 0;
     // 默认停在浏览页时（设置里的开关）必须当帧就构建，否则首帧是空白。
@@ -296,6 +304,9 @@ class _HomeScreenState extends State<HomeScreen>
       persistentTabBar &&
       showBottomActionBar;
 
+  String? _lastLocalTabId;
+  final Map<String, String> _lastRemoteTabIdByConn = {};
+
   void _switchTab(int index) {
     // 壳内有页面（媒体分类页 / 最近页等）时，先收起它们再切页，
     // 避免「底栏已切 tab、内容区还停在壳内页面」的错位。
@@ -303,11 +314,46 @@ class _HomeScreenState extends State<HomeScreen>
     // 边界保护：IndexedStack 共 4 页（分类/文件/传输/设置），越界 index 直接忽略，
     // 避免 IndexedStack index 越界崩溃。
     if (index < 0 || index > _settingsTabIndex) return;
+    // 分类页被关闭（分类页设置总开关）：一切指向分类页（index 0）的切换——
+    // 返回键回首页 / 浏览页右滑 / 底栏或槽位指向分类页等——统一落到浏览页。
+    if (index == 0 &&
+        !context.read<FileManagerProvider>().enableCategoryPage) {
+      index = 1;
+    }
     // 标记设置页已激活：让 IndexedStack 在该槽位换成真正的设置页（惰性构建）。
     if (index == _settingsTabIndex) _settingsTabBuilt = true;
     // 浏览页同理（惰性构建）：第一次切过去时才真正创建，避免解锁那一帧
     // 把整页 build/layout 一起做完，和 IME 收起动画抢帧。
-    if (index == _browseTabIndex) _browseTabBuilt = true;
+    if (index == _browseTabIndex) {
+      _browseTabBuilt = true;
+      if (mounted) {
+        final provider = context.read<FileManagerProvider>();
+        // 程序化「打开/复用远程连接后跳浏览页」：应落在远程目录上，跳过下面的
+        // 「activeTab 是远程 → 强切本地 tab」逻辑。1.5s 窗口自动失效，
+        // 不影响用户点底栏浏览 nav 时的既有行为（#83：显示本地 tab）。
+        final justOpened = provider.isRemoteTabJustOpened;
+        if (!justOpened && provider.activeTab.isRemote) {
+          final rConnId = provider.activeTab.remoteConnection?.id;
+          if (rConnId != null) {
+            _lastRemoteTabIdByConn[rConnId] = provider.activeTab.id;
+          }
+          int targetIdx = -1;
+          if (_lastLocalTabId != null) {
+            targetIdx = provider.tabs.indexWhere(
+              (t) => !t.isRemote && t.id == _lastLocalTabId,
+            );
+          }
+          if (targetIdx == -1) {
+            targetIdx = provider.tabs.indexWhere((t) => !t.isRemote);
+          }
+          if (targetIdx != -1) {
+            provider.setActiveTab(targetIdx);
+          } else {
+            provider.addTab('/storage/emulated/0');
+          }
+        }
+      }
+    }
     if (_currentIndex == index) {
       // 同一内置页：仍要清掉「自定义槽位页面」的残留高亮（壳内页面已在上方 popAll 收起），
       // 否则会出现内置 tab 与自定义槽位同时高亮。
@@ -368,8 +414,17 @@ class _HomeScreenState extends State<HomeScreen>
   ///  · 本页挂载后才有「切 tab / 定位目录」通道，分享处理完才能落到该去的页面。
   void _onPendingShareIntent() {
     final uri = ShareIntentGate.take();
+    final action = ShareIntentGate.pendingAction;
+    ShareIntentGate.pendingAction = null;
     if (uri == null || !mounted) return;
-    unawaited(IntentHandlerService.handleIncomingIntent(context, uri));
+    unawaited(
+      IntentHandlerService.handleIncomingIntent(
+        context,
+        uri,
+        // VIEW（第三方「用其他应用打开」）免确认直接定位；SEND 仍弹选择框。
+        fromView: action == 'android.intent.action.VIEW',
+      ),
+    );
   }
 
   bool _fileManagerReady = false;
@@ -447,12 +502,53 @@ class _HomeScreenState extends State<HomeScreen>
             showRouteIndicator: conn.showRouteIndicator,
             routePingIntervalSec: conn.routePingIntervalSec,
             showVpnIndicator: conn.showVpnIndicator,
+            concurrentTransfer: conn.concurrentTransfer,
+            multiThreadTransfer: conn.multiThreadTransfer,
           )
         : conn;
 
     // 冷启动后网络栈可能还没就绪（Wi-Fi 尚在关联 / VPN 拉起中），瞬态错误
     // （拒绝连接 / DNS 未解析 / 网络不可达）按递增退避重试，最多 4 次；
     // 非瞬态错误（认证失败等）立即终止。
+    final shortcutProvider = context.read<FileManagerProvider>();
+    if (!shortcutProvider.activeTab.isRemote) {
+      _lastLocalTabId = shortcutProvider.activeTab.id;
+    }
+    final lastTabId = _lastRemoteTabIdByConn[conn.id];
+    int existingIdx = -1;
+    if (lastTabId != null) {
+      existingIdx = shortcutProvider.tabs.indexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn.id && t.id == lastTabId,
+      );
+    }
+    if (existingIdx == -1) {
+      existingIdx = shortcutProvider.tabs.lastIndexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn.id,
+      );
+    }
+    if (existingIdx != -1) {
+      shortcutProvider.setActiveTab(existingIdx);
+      // 复用远程 tab：随后的 _switchTab(1) 要落在远程目录上，
+      // 豁免「activeTab 是远程 → 强切本地」逻辑。
+      shortcutProvider.markRemoteTabJustOpened();
+      if (mounted && _launchingRemoteShortcut) {
+        setState(() => _launchingRemoteShortcut = false);
+      }
+      if (mounted) {
+        if (_currentIndex != _browseTabIndex) {
+          _switchTab(1);
+        } else if (_activeBottomSlot != -1 || _slotPageStack.isNotEmpty) {
+          _slotPageStack.clear();
+          setState(() => _activeBottomSlot = -1);
+        }
+      }
+      if (normalizedPath.isNotEmpty &&
+          shortcutProvider.tabs[existingIdx].currentPath != normalizedPath) {
+        await shortcutProvider.loadDirectory(normalizedPath);
+      }
+      return;
+    }
+
     dynamic client;
     Object? lastError;
     for (int attempt = 0; attempt < 4; attempt++) {
@@ -492,7 +588,14 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() => _launchingRemoteShortcut = false);
     }
     if (client != null && lastError == null) {
-      if (mounted) _switchTab(1);
+      if (mounted) {
+        if (_currentIndex != _browseTabIndex) {
+          _switchTab(1);
+        } else if (_activeBottomSlot != -1 || _slotPageStack.isNotEmpty) {
+          _slotPageStack.clear();
+          setState(() => _activeBottomSlot = -1);
+        }
+      }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -760,7 +863,8 @@ class _HomeScreenState extends State<HomeScreen>
           drawer: ZenFileDrawer(
             toggleTheme: widget.toggleTheme,
             onNavigateTab: (index) => _switchTab(index),
-            width: _screenW * 0.675,
+            // 0.75 宽度：容纳「共 X GB，剩余 Y GB」容量副标题不被截断。
+            width: _screenW * 0.75,
             // 左抽屉「收藏夹」一项：先收起抽屉，等关闭动画走完再弹底部面板。
             onOpenFavorites: _openFavoritesFromDrawer,
           ),
@@ -795,32 +899,28 @@ class _HomeScreenState extends State<HomeScreen>
               builder: (context) {
                 return Listener(
                   onPointerDown: (event) {
-                    final fileProvider = context.read<FileManagerProvider>();
-                    // 地址栏（面包屑）或分类网格的交互不触发页面左右滑动切换：
-                    // 起点落在面包屑/类别图标上时，内层 Listener 已先置位对应标志，
-                    // 此处跳过本次手势追踪（仅登记指针以便 up 时正常清理）。
-                    // 注意：此处刻意不拦截 fileDragInteracting。该标志在任一文件项
-                    // 按下时即置位，若在此 return，落在文件上的滑动（浏览页绝大部分
-                    // 面积）将永远拿不到起始点，表现为「左右滑动切页失效/极不灵敏」。
-                    // 真正的拖拽抑制下移到 move/up 阶段按「拖拽是否真的开始」判定。
-                    if (fileProvider.breadcrumbInteracting ||
-                        fileProvider.categoryReorderInteracting ||
-                        fileProvider.tabBarInteracting) {
+                    // 面包屑/分类排序/标签栏交互期间不建立双指切页起点，
+                    // 仅登记指针以便抬手时正常清理。
+                    final fp = context.read<FileManagerProvider>();
+                    if (fp.breadcrumbInteracting ||
+                        fp.categoryReorderInteracting ||
+                        fp.tabBarInteracting) {
                       _activePointers[event.pointer] = event.position;
+                      _syncPointerTracker();
                       return;
                     }
                     _activePointers[event.pointer] = event.position;
+                    _syncPointerTracker();
+                    if (_activePointers.length >= 2) {
+                      // 记录最近多指时刻：SwipeSelectItemWrapper 在多指结束后
+                      // 500ms 内仍抑制滑动多选（盖住「捏合中一指先抬、另一指
+                      // 残余横移」被判定为单指滑动的泄漏窗口）。
+                      SwipeSelectPointerTracker.lastMultiTouchAt =
+                          DateTime.now();
+                    }
                     if (_activePointers.length == 1) {
-                      // 单指开始追踪
-                      _dragStartedDuringGesture = false;
-                      _singleFingerStart = event.position;
-                      _singleFingerLast = event.position;
-                      _singleFingerStartTime = DateTime.now();
-                      _singleFingerLastTime = DateTime.now();
+                      _dualFingerStartCenter = null;
                     } else if (_activePointers.length == 2) {
-                      // 双指开始追踪
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
                       final positions = _activePointers.values.toList();
                       _dualFingerStartCenter = Offset(
                         (positions[0].dx + positions[1].dx) / 2,
@@ -831,27 +931,12 @@ class _HomeScreenState extends State<HomeScreen>
                   onPointerMove: (event) {
                     if (_activePointers.containsKey(event.pointer)) {
                       _activePointers[event.pointer] = event.position;
-                    }
-                    final fp = context.read<FileManagerProvider>();
-                    // 分类页拖拽排序期间：放弃本次单指滑动追踪，避免误触切页
-                    if (fp.categoryReorderInteracting) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      return;
-                    }
-                    // 文件长按拖拽「真正开始」后：放弃本次滑动追踪。仅凭
-                    // fileDragInteracting 不够——它在任一文件项按下时就置位，
-                    // 会把正常滑动一并误杀（v1.1.41 切页迟钝的根因）。
-                    if (fp.isDragging) {
-                      _dragStartedDuringGesture = true;
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      return;
-                    }
-                    if (_activePointers.length == 1 &&
-                        _singleFingerLast != null) {
-                      _singleFingerLast = event.position;
-                      _singleFingerLastTime = DateTime.now();
+                      // 双指按住期间持续刷新多指时刻（第二指按下后长时间
+                      // 捏合也保持抑制窗口有效）。
+                      if (_activePointers.length >= 2) {
+                        SwipeSelectPointerTracker.lastMultiTouchAt =
+                            DateTime.now();
+                      }
                     }
                   },
                   onPointerUp: (event) {
@@ -859,7 +944,10 @@ class _HomeScreenState extends State<HomeScreen>
                     if (_activePointers.length == 2 &&
                         _dualFingerStartCenter != null) {
                       final fileProvider = context.read<FileManagerProvider>();
-                      if (fileProvider.enableDualFingerSwipe) {
+                      if (fileProvider.enableDualFingerSwipe &&
+                          // 浏览页双指捏合缩放进行中 / 刚结束：跳过切页判定，
+                          // 防止捏合的中心漂移误触发切页（用户 2026-12-24 反馈）。
+                          !PinchZoomScaler.recentlyInteracting) {
                         final positions = _activePointers.values.toList();
                         final endCenter = Offset(
                           (positions[0].dx + positions[1].dx) / 2,
@@ -867,7 +955,14 @@ class _HomeScreenState extends State<HomeScreen>
                         );
                         final deltaX =
                             endCenter.dx - _dualFingerStartCenter!.dx;
-                        if (deltaX < -_dualFingerSwipeThreshold) {
+                        // 横向主导才判定切页（|ΔX| > |ΔY|×1.2）：纵向捏合缩放
+                        // 的中心漂移不再误触发切页（与 PinchZoomScaler 的
+                        // 「纵向主导激活」规则互斥闭环，2026-12-24）。
+                        final deltaY =
+                            endCenter.dy - _dualFingerStartCenter!.dy;
+                        if (deltaX.abs() <= deltaY.abs() * 1.2) {
+                          // 非横向主导：纵向捏合，跳过切页判定。
+                        } else if (deltaX < -_dualFingerSwipeThreshold) {
                           // 向左滑动：分类→浏览（滑动仅三态：左抽屉→分类→浏览，传输/设置
                           // 等自定义槽位不参与滑动）。浏览页再左滑不动作 —— 右侧抽屉已下线，
                           // 收藏夹改由「底部导航栏 / 浏览页底部操作栏」上滑唤起。
@@ -875,80 +970,19 @@ class _HomeScreenState extends State<HomeScreen>
                             _switchTab(_currentIndex + 1);
                           }
                         } else if (deltaX > _dualFingerSwipeThreshold) {
-                          // 向右滑动：分类页开左抽屉，浏览页切回分类
+                          // 向右滑动：分类页开左抽屉，浏览页切回分类。
+                          // 分类页被总开关关闭时，直接弹左抽屉（两步并一步）。
                           if (_currentIndex == 0) {
                             _scaffoldKey.currentState?.openDrawer();
                           } else {
                             if (!fileProvider.isSelectionMode) {
-                              _switchTab(0);
-                              context
-                                  .read<MediaProvider>()
-                                  .refreshMediaBackground();
-                            }
-                          }
-                        }
-                      }
-                    }
-                    // 单指滑动处理（Listener 级别，不进入手势竞技场）
-                    if (_activePointers.length == 1 &&
-                        _singleFingerStart != null) {
-                      final fileProvider = context.read<FileManagerProvider>();
-                      // 本次手势真的拖拽过文件 / 正在拖拽 / 分类排序拖拽：不切页
-                      if (_dragStartedDuringGesture ||
-                          fileProvider.isDragging ||
-                          fileProvider.categoryReorderInteracting) {
-                        _singleFingerStart = null;
-                        _singleFingerLast = null;
-                      } else if (fileProvider.enableSingleFingerSwipe) {
-                        // 用缓存的 _screenW：在事件回调里调 MediaQuery.of 同样会注册
-                        // 整份依赖（didChangeDependencies 所在的 element），后果同上。
-                        final screenWidth = _screenW;
-                        final startX = _singleFingerStart!.dx;
-                        // 屏幕边缘留给系统返回手势，不处理
-                        if (startX >= _swipeEdgeGuard &&
-                            startX <= screenWidth - _swipeEdgeGuard) {
-                          final endPos = _singleFingerLast ?? event.position;
-                          final dx = endPos.dx - _singleFingerStart!.dx;
-                          final dy = endPos.dy - _singleFingerStart!.dy;
-                          // 明显竖向滚动不切页；给 1.2 倍斜向容差，避免斜划被吞掉
-                          final horizontalDominant = dy.abs() <= dx.abs() * 1.2;
-                          // 最小水平位移 64px（v1.1.41 为 80px，偏迟钝）
-                          if (horizontalDominant &&
-                              dx.abs() >= _swipeMinDistance) {
-                            // 速度按「整段手势时长」计算。v1.1.41 用的是「最后一次
-                            // move 到抬手」的间隔，抬手前稍作停顿速度就趋近 0，
-                            // 导致明明滑了很远也不切页——这是迟钝的第二大来源。
-                            final startT =
-                                _singleFingerStartTime ?? DateTime.now();
-                            final lastT =
-                                _singleFingerLastTime ?? DateTime.now();
-                            final totalMs = lastT
-                                .difference(startT)
-                                .inMilliseconds;
-                            final velocity = totalMs > 0
-                                ? (dx / totalMs) * 1000
-                                : 0.0; // px/s
-                            // 快速轻扫 或 慢速长划（位移够大即忽略速度门槛）
-                            if (velocity.abs() >= _swipeMinVelocity ||
-                                dx.abs() >= _swipeLongDistance) {
-                              if (dx < 0) {
-                                // 向左滑动：分类→浏览（滑动仅三态：左抽屉→分类→浏览，传输/
-                                // 设置等自定义槽位不参与滑动）。浏览页再左滑不动作。
-                                if (_currentIndex < 1) {
-                                  _switchTab(_currentIndex + 1);
-                                }
+                              if (!fileProvider.enableCategoryPage) {
+                                _scaffoldKey.currentState?.openDrawer();
                               } else {
-                                // 向右滑动：分类页开左抽屉，浏览页切回分类
-                                if (_currentIndex == 0) {
-                                  _scaffoldKey.currentState?.openDrawer();
-                                } else {
-                                  if (!fileProvider.isSelectionMode) {
-                                    _switchTab(0);
-                                    context
-                                        .read<MediaProvider>()
-                                        .refreshMediaBackground();
-                                  }
-                                }
+                                _switchTab(0);
+                                context
+                                    .read<MediaProvider>()
+                                    .refreshMediaBackground();
                               }
                             }
                           }
@@ -956,15 +990,12 @@ class _HomeScreenState extends State<HomeScreen>
                       }
                     }
                     _activePointers.remove(event.pointer);
+                    _syncPointerTracker();
                     if (_activePointers.length < 2) {
                       _dualFingerStartCenter = null;
                     }
                     if (_activePointers.isEmpty) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      _singleFingerStartTime = null;
-                      _dragStartedDuringGesture = false;
-                      // 分类拖拽排序结束：恢复左右滑动切页能力。
+                      // 分类拖拽排序结束：恢复双指滑动切页能力。
                       // 必须在 home 手势处理完（含切页判定）后才清，否则会与 onReorderEnd
                       // 竞争，导致抬起瞬间标志已 false 而被误判为「非拖拽」触发切页。
                       context
@@ -974,15 +1005,12 @@ class _HomeScreenState extends State<HomeScreen>
                   },
                   onPointerCancel: (event) {
                     _activePointers.remove(event.pointer);
+                    _syncPointerTracker();
                     if (_activePointers.length < 2) {
                       _dualFingerStartCenter = null;
                     }
                     if (_activePointers.isEmpty) {
-                      _singleFingerStart = null;
-                      _singleFingerLast = null;
-                      _singleFingerStartTime = null;
-                      _dragStartedDuringGesture = false;
-                      // 分类拖拽排序结束：恢复左右滑动切页能力。
+                      // 分类拖拽排序结束：恢复双指滑动切页能力。
                       // 必须在 home 手势处理完（含切页判定）后才清，否则会与 onReorderEnd
                       // 竞争，导致抬起瞬间标志已 false 而被误判为「非拖拽」触发切页。
                       context
@@ -1255,12 +1283,12 @@ class _HomeScreenState extends State<HomeScreen>
     // 此刻 HomeScreen 元素不在 build ⇒ 禁用 context.select（provider 断言会炸，
     // Windows debug 红屏）。响应性由 build() 顶部的 context.watch 整体订阅兜住。
     final navEnabled = context.read<FileManagerProvider>().bottomNavBarEnabled;
-    // 多选操作栏覆盖 4-tab：任一页面进入选择模式（长按多选）时隐藏整条底栏
-    // （4-tab 或工具按钮行），让页面自身 bottomNavigationBar 的多选操作栏落到
-    // 屏幕最底部，而不是悬在导航栏上方。
-    final selecting = context.read<FileManagerProvider>().isSelectionMode;
-    if (selecting ||
-        ShellNavigator.childSelectionMode.value ||
+    // 深层壳内页面的选择/沉浸模式：隐藏整条底栏，让页内操作栏落到屏幕最底部。
+    // ⚠️ 浏览页/分类页的多选态**不再**走这里（2026-12-19）：多选操作栏改为
+    // 与普通浏览操作栏完全一致地「拼在 4-tab 上方零间距」——此前隐藏整条底栏，
+    // 多选栏靠 SafeArea 悬浮在手势区上方，与普通态「导航栏+操作栏紧贴」的
+    // 观感不一致（用户截图反馈：空出缝隙、不协调）。
+    if (ShellNavigator.childSelectionMode.value ||
         ShellNavigator.childImmersive.value) {
       return SizedBox(height: MediaQuery.paddingOf(context).bottom);
     }
@@ -1450,36 +1478,9 @@ class _HomeScreenState extends State<HomeScreen>
                         //
                         // ⚠️ 这里必须用 Selector 单独订阅 enableSplitScreen（2026-12-03 修复）：
                         // 本方法由 ListenableBuilder 的 builder 闭包调用，HomeScreen 自己的
-                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态；
-                        // 之前的 context.read 只取值不订阅，导致浏览页点按后图标/tooltip
-                        // 不变（只有分类页碰巧伴随整页重建才刷新）。Selector 让这一个
-                        // 按钮在分屏状态变化时单独重建，不牵连顶栏和 4 个 tab。
-                        Selector<FileManagerProvider, bool>(
-                          selector: (_, fm) => fm.enableSplitScreen,
-                          builder: (context, isDual, _) => IconButton(
-                            // 单/双窗口：在圆角方框底子上叠一个数字徽标——单窗显「2」、
-                            // 双窗显「1」，表示点按后将切换到的目标模式。纯图形在 24dp 下
-                            // 几乎分不出差别，数字一眼可辨，且不破坏顶栏的断线描边风格。
-                            icon: _SplitWindowBadge(
-                              isDual: isDual,
-                              color: theme.colorScheme.primary,
-                              background:
-                                  theme.appBarTheme.backgroundColor ??
-                                  theme.colorScheme.surface,
-                            ),
-                            tooltip: isDual
-                                ? L10n.of(context).ui_single_window
-                                : L10n.of(context).ui_dual_window,
-                            onPressed: () {
-                              // 切换单/双窗口前先跳到文件浏览页，方便用户直接看到布局
-                              // 变化（参考排序按钮：_switchTab(1) 切到浏览页）。
-                              _switchTab(1);
-                              context
-                                  .read<FileManagerProvider>()
-                                  .toggleSplitScreen();
-                            },
-                          ),
-                        ),
+                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态。
+                        // 单/双窗口切换按钮已迁移至浏览页窗口顶部状态栏右上角
+                        // （见 split_window_toggle.dart），顶栏不再保留入口。
                       ],
                     ),
                   ),
@@ -1604,6 +1605,14 @@ class _HomeScreenState extends State<HomeScreen>
       unawaited(_openRemoteSlotEntry(key));
       return;
     }
+    // 工具箱 / 连接子功能占槽位：从统一注册表取页面并推入壳内导航，占本槽位高亮。
+    if (type == 'extra') {
+      final entry = findBottomTabExtraEntry(context, key ?? '');
+      if (entry != null) {
+        _pushSlotPage(slot, entry.buildPage);
+      }
+      return;
+    }
     if (type == 'custom_entry') {
       _switchTab(0);
       Future.delayed(const Duration(milliseconds: 300), () {
@@ -1645,22 +1654,113 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (conn == null) return; // 连接已删除：静默兜底
     if (!await RemoteGuardService.guard(context)) return;
-    final client = FileManagerProvider.createRemoteClient(conn);
+    if (!mounted) return;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.activeTab.isRemote) {
+      _lastLocalTabId = provider.activeTab.id;
+    }
+    final lastTabId = _lastRemoteTabIdByConn[conn!.id];
+    int existingIdx = -1;
+    if (lastTabId != null) {
+      existingIdx = provider.tabs.indexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn!.id && t.id == lastTabId,
+      );
+    }
+    if (existingIdx == -1) {
+      existingIdx = provider.tabs.lastIndexWhere(
+        (t) => t.isRemote && t.remoteConnection?.id == conn!.id,
+      );
+    }
+    if (existingIdx != -1) {
+      if (ShellNavigator.hasPages) ShellNavigator.popAll();
+      provider.setActiveTab(existingIdx);
+      _slotPageStack.clear();
+      _activeBottomSlot = -1;
+      if (_currentIndex != _browseTabIndex) {
+        _browseTabBuilt = true;
+        setState(() => _currentIndex = _browseTabIndex);
+      } else {
+        setState(() {});
+      }
+      return;
+    }
+    // 连接 + 列目录在慢速外网服务器上可能耗时 15~60 秒：点击即弹加载指示，
+    // connect 加总超时——否则期间界面纹丝不动，表现为「点击无响应」（与
+    // 网络分类页入口同一套防护，用户反馈「测试成功但保存后点击无响应」）。
+    bool dialogOpen = true;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Flexible(
+              child: Text(
+                L10n.of(context).msg3005ba4d,
+                style: const TextStyle(fontSize: 14),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() => dialogOpen = false);
+    // 提前捕获根导航引用：等待期间页面可能被销毁（mounted 变 false），
+    // 届时仍须能关掉加载弹窗，否则弹窗永久残留。
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    void closeLoading() {
+      if (dialogOpen) {
+        dialogOpen = false;
+        rootNav.pop();
+      }
+    }
+
     try {
-      await client.connect();
+      final client = FileManagerProvider.createRemoteClient(conn);
+      await client.connect().timeout(const Duration(seconds: 20));
+      closeLoading();
       if (!mounted) return;
-      await context.read<FileManagerProvider>().openRemoteTab(client, conn);
-      if (mounted) _switchTab(1);
+      await context
+          .read<FileManagerProvider>()
+          .openRemoteTab(client, conn)
+          .timeout(const Duration(seconds: 90));
+      if (mounted) {
+        if (ShellNavigator.hasPages) ShellNavigator.popAll();
+        _slotPageStack.clear();
+        _activeBottomSlot = -1;
+        if (_currentIndex != _browseTabIndex) {
+          _browseTabBuilt = true;
+          setState(() => _currentIndex = _browseTabIndex);
+        } else {
+          setState(() {});
+        }
+      }
     } catch (e) {
+      closeLoading();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(L10n.of(context).e13(e)),
+            content: Text(localizeRemoteError(e, L10n.of(context))),
             backgroundColor: Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
+    } finally {
+      closeLoading();
     }
   }
 
@@ -1745,70 +1845,6 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         );
       },
-    );
-  }
-}
-
-/// 单 / 双窗口切换按钮：圆角方框底 + 数字徽标（语义为「显示切换目标」）。
-///
-/// 单 / 双窗统一用 Broken.stop（单个圆角方框，无中间竖线）：
-/// 单窗口模式中央一个 2（点按切到双窗）；双窗口模式中央一个 1（点按切回单窗）。
-///
-/// 数字必须带一圈与顶栏同色的描边阴影：方框的笔触会从数字上穿过，
-/// 直接叠字会被线条切花。
-class _SplitWindowBadge extends StatelessWidget {
-  final bool isDual;
-  final Color color;
-
-  /// 顶栏背景色（数字描边用，必须与按钮背后的颜色一致）。
-  final Color background;
-
-  const _SplitWindowBadge({
-    required this.isDual,
-    required this.color,
-    required this.background,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // 八向同色阴影 = 给数字描一圈背景色的边，把压在笔画上的方框/竖线切断。
-    // 只做四向会在斜角留下毛刺。
-    final outline = <Shadow>[
-      for (final d in const [
-        Offset(-1, 0),
-        Offset(1, 0),
-        Offset(0, -1),
-        Offset(0, 1),
-        Offset(-0.8, -0.8),
-        Offset(0.8, -0.8),
-        Offset(-0.8, 0.8),
-        Offset(0.8, 0.8),
-      ])
-        Shadow(color: background, offset: d),
-    ];
-    return SizedBox(
-      width: 24,
-      height: 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // 单/双窗统一用 Broken.stop（圆角矩形轮廓）：去掉 grid_4 的中间竖线，
-          // 两种模式底子一致，仅靠中间数字区分（与顶栏其它断线描边按钮同风格）。
-          Icon(Broken.stop, size: 24, color: color),
-          // 语义为「显示切换目标」：单窗模式下数字 2（点按切到双窗），
-          // 双窗模式下数字 1（点按切回单窗），与长按 tooltip 的目标态文案一致。
-          Text(
-            isDual ? '1' : '2',
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-              shadows: outline,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -198,6 +198,15 @@ class QuickTransferService {
   Future<String?> getGroupOwnerAddress() async =>
       _channel.invokeMethod<String>('getGroupOwnerAddress');
 
+  /// 等待原生 P2P 设备地址（DNS-SD / 02:00 系列），最多 3 秒。
+  Future<String?> awaitP2pDeviceAddress() async =>
+      _channel.invokeMethod<String>('awaitP2pDeviceAddress');
+
+  /// 建组后等待 GO IP 就绪。原生侧会主动 requestConnectionInfo 并轮询，
+  /// 最多 4 秒，避免 createGroup 回调早于 CONNECTION_CHANGED 广播造成取空。
+  Future<String?> awaitGroupOwnerAddress() async =>
+      _channel.invokeMethod<String>('awaitGroupOwnerAddress');
+
   // ======================= 文件收集 =======================
 
   /// 收集文件/文件夹为扁平清单（含相对路径）。文件夹递归展开。
@@ -245,41 +254,45 @@ class QuickTransferService {
   Future<SocketReader> doPeerReadyHandshake({
     required Socket socket,
     required Future<bool> Function() shouldCancel,
+    SocketReader? existingReader,
+
+    /// 本端随 peer_ready 发送的附加信息（如是否有待发文件、发送权决胜值）。
+    Map<String, dynamic>? readyInfo,
+    /// 收到对端 peer_ready 时回调其附加信息（用于协商谁先自动发送）。
+    void Function(Map<String, dynamic> peerInfo)? onPeerReady,
   }) async {
-    final reader = SocketReader(socket);
-    // 先发自己 ready
+    // 入站连接可能已由意图帧读取创建了 reader（单订阅流只能 listen 一次），
+    // 复用之；否则新建。
+    final reader = existingReader ?? SocketReader(socket);
+    // 先发自己 ready（可携带发送权协商信息）
     await _writeJson(socket, {
       'type': 'peer_ready',
+      ...?readyInfo,
     });
-    // 等对方 ready（最长 60s、1s 轮询；socket EOF 立即失败；循环 yield 防 ANR）
-    final timeoutAt =
-        DateTime.now().millisecondsSinceEpoch + const Duration(seconds: 60).inMilliseconds;
-    while (DateTime.now().millisecondsSinceEpoch < timeoutAt) {
-      if (await shouldCancel()) {
-        reader.close();
-        throw Exception('连接已取消');
-      }
-      final resp = await reader.readJson().timeout(
-        const Duration(seconds: 1),
+    // 单次等待对方 ready（整体 60s 超时保护）：
+    // readJson 内部 readExact 会挂起一个 _ReadCompleter 到 SocketReader._waiters，
+    // 直到收到完整帧或 socket EOF 才 resolve——这是纯异步挂起，不阻塞事件循环。
+    // 绝不能做 1s 短超时轮询：每次超时都会在 _waiters 里遗留一个未完成的
+    // waiter，下一个真正到达的帧只会被队首旧 waiter 吃掉，新 waiter 永远等不到，
+    // 从而误报「连接已断开」（无论哪种配对方式都会中招）。
+    Map<String, dynamic>? resp;
+    try {
+      resp = await reader.readJson().timeout(
+        const Duration(seconds: 60),
         onTimeout: () => null,
       );
-      if (resp != null) {
-        if (resp['type'] == 'peer_ready') {
-          // 握手成功：reader 不 close，交给 TransferSession 继续复用
-          return reader;
-        }
-      } else {
-        // resp == null：readExact 在 socket EOF / broken pipe 时返回 null。
-        // 立即中止，不再空转 60s——否则每 1s 一轮读 null 不 yield 会阻塞主
-        // isolate 事件循环，造成 UI 冻住 60s 后系统 ANR 闪退。
-        reader.close();
-        throw Exception('连接已断开');
-      }
-      // 让事件循环跑一圈，避免 CPU 空转导致 UI 卡顿
-      await Future.delayed(Duration.zero);
+    } catch (_) {
+      reader.close();
+      throw Exception('连接已断开');
     }
-    reader.close();
-    throw Exception('等待对方点击连接超时');
+    if (resp == null || resp['type'] != 'peer_ready') {
+      // resp == null：socket EOF / broken pipe / 60s 超时；非 peer_ready：协议错。
+      reader.close();
+      throw Exception(resp == null ? '连接已断开' : '等待对方点击连接超时');
+    }
+    onPeerReady?.call(resp);
+    // 握手成功：reader 不 close，交给 TransferSession 继续复用
+    return reader;
   }
 
   // ======================= 发送方 =======================
@@ -555,11 +568,21 @@ class TransferSession {
   final QuickTransferService service;
   final String saveDir;
   final Future<bool> Function(Manifest) onIncomingManifest;
-  final void Function(int received, int total, String currentFile) onReceiveProgress;
+  final void Function(
+    int received,
+    int total,
+    String currentFile,
+    int currentFileBytes,
+    int currentFileTotal,
+  ) onReceiveProgress;
   final void Function(String relativePath) onFileSaved;
   final Future<bool> Function() shouldCancel;
   final void Function(dynamic error) onError;
   final Future<void> Function(bool success) onReceiveFinished;
+
+  /// 对端断开（接收循环读到 EOF/异常而结束）时回调，用于通知页面复位连接态。
+  /// 本端主动 [dispose] 不触发，避免误报断连。
+  final VoidCallback? onDisconnected;
 
   TransferSession({
     required this.socket,
@@ -572,9 +595,11 @@ class TransferSession {
     required this.shouldCancel,
     required this.onError,
     required this.onReceiveFinished,
+    this.onDisconnected,
   });
 
   bool _active = true;
+  bool _disposed = false;
   bool _transferring = false;
   Completer<Map<String, dynamic>?>? _pending;
 
@@ -600,6 +625,7 @@ class TransferSession {
       _active = false;
       _pending?.complete(null);
       _pending = null;
+      if (!_disposed) onDisconnected?.call();
     }
   }
 
@@ -640,6 +666,7 @@ class TransferSession {
       int received = 0;
       String? currentFile;
       int currentRemaining = 0;
+      int currentFileTotal = 0; // 当前文件总字节（file_start 的 size），用于内圈进度
       int lastEmitAt = 0;
       String lastEmitFile = '';
 
@@ -656,6 +683,7 @@ class TransferSession {
           case 'file_start':
             currentFile = map['relativePath'] as String;
             currentRemaining = map['size'] as int;
+            currentFileTotal = currentRemaining;
             // 打开输出文件（覆盖写；append 在重传/残留半成品场景会叠加旧数据）
             await sink?.flush();
             await sink?.close();
@@ -672,6 +700,7 @@ class TransferSession {
             onFileSaved(map['relativePath'] as String);
             currentFile = null;
             currentRemaining = 0;
+            currentFileTotal = 0;
             break;
           case 'done':
             await sink?.flush();
@@ -710,7 +739,15 @@ class TransferSession {
               now - lastEmitAt >= 100) {
             lastEmitAt = now;
             lastEmitFile = currentFile;
-            onReceiveProgress(received, totalBytes, currentFile);
+            // 内圈当前文件进度 = (文件总字节 - 剩余字节) / 文件总字节
+            final currentFileBytes = currentFileTotal - currentRemaining;
+            onReceiveProgress(
+              received,
+              totalBytes,
+              currentFile,
+              currentFileBytes,
+              currentFileTotal,
+            );
           }
         }
       }
@@ -731,7 +768,13 @@ class TransferSession {
   /// 写 done → 等 receive_ack。响应通过 [_pending] 由接收循环转交。
   Future<void> sendFiles({
     required List<FileEntry> files,
-    required void Function(int sent, int total, String currentFile) onProgress,
+    required void Function(
+      int sent,
+      int total,
+      String currentFile,
+      int currentFileBytes,
+      int currentFileTotal,
+    ) onProgress,
   }) async {
     if (_transferring) throw Exception('传输进行中，请稍后再发');
     _transferring = true;
@@ -792,7 +835,8 @@ class TransferSession {
               now - lastEmitAt >= 100) {
             lastEmitAt = now;
             lastEmitFile = f.relativePath;
-            onProgress(displaySent, totalBytes, f.relativePath);
+            // 内圈当前文件进度 = 当前文件已发送字节 / 当前文件总字节
+            onProgress(displaySent, totalBytes, f.relativePath, offset, f.size);
           }
           if (offset % (QuickTransferService.chunkSize * 16) == 0) {
             await Future.delayed(Duration.zero);
@@ -812,7 +856,7 @@ class TransferSession {
       _pending = Completer<Map<String, dynamic>?>();
       final ack = await _pending!.future;
       if (ack != null && ack['type'] == 'receive_ack') {
-        onProgress(totalBytes, totalBytes, '');
+        onProgress(totalBytes, totalBytes, '', totalBytes, totalBytes);
       }
     } finally {
       _transferring = false;
@@ -821,6 +865,7 @@ class TransferSession {
   }
 
   void dispose() {
+    _disposed = true;
     _active = false;
     try {
       socket.close();

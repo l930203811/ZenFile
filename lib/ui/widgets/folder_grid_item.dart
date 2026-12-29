@@ -10,7 +10,7 @@ import '../../services/app_manager_service.dart';
 import '../../core/restricted_path_variant.dart';
 import 'package:path/path.dart' as p;
 import 'dart:typed_data';
-import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'liquid_pressable.dart';
 
@@ -55,6 +55,11 @@ class FolderGridItem extends StatelessWidget {
           (p.enableFolderHighlight && p.highlightedPaths.contains(folder.path)),
     );
 
+    // GitHub issue #116：与 FileGridItem 共用统一图标框口径；宽度铺满卡片、
+    // 高度收窄，缩略图与文件夹图标一致，并给下方文件名留出更多空间。
+    final thumbBoxHeight = FileUtils.gridIconBoxHeight(iconScale);
+    final thumbIconScale = FileUtils.gridIconScale(iconScale);
+
     final child = Card(
       color: isSelected
           ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
@@ -75,7 +80,10 @@ class FolderGridItem extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
-            Center(
+            // GitHub issue #116：图标框固定靠卡片顶部，与内容长短无关，
+            // 避免标题短的项居中、标题长的项靠顶而参差不齐。
+            Align(
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
                 child: Padding(
@@ -111,8 +119,8 @@ class FolderGridItem extends StatelessWidget {
                                 ),
                               ),
                             Container(
-                              width: 48 * iconScale,
-                              height: 48 * iconScale,
+                              width: double.infinity,
+                              height: thumbBoxHeight,
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? theme.colorScheme.primary
@@ -156,8 +164,8 @@ class FolderGridItem extends StatelessWidget {
                                         borderRadius: BorderRadius.circular(10),
                                         child: Image.memory(
                                           snapshot.data!,
-                                          width: 38 * iconScale,
-                                          height: 38 * iconScale,
+                                          width: 38 * thumbIconScale,
+                                          height: 38 * thumbIconScale,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Icon(
                                             FileUtils.getFolderIcon(
@@ -167,7 +175,7 @@ class FolderGridItem extends StatelessWidget {
                                               >((p) => p.folderIconOption),
                                             ),
                                             color: theme.colorScheme.primary,
-                                            size: 28 * iconScale,
+                                            size: 28 * thumbIconScale,
                                           ),
                                         ),
                                       ),
@@ -181,7 +189,7 @@ class FolderGridItem extends StatelessWidget {
                                           ),
                                     ),
                                     color: theme.colorScheme.primary,
-                                    size: 28 * iconScale,
+                                    size: 28 * thumbIconScale,
                                   );
                                 },
                               );
@@ -199,7 +207,7 @@ class FolderGridItem extends StatelessWidget {
                               color: isSelected
                                   ? theme.colorScheme.onPrimary
                                   : theme.colorScheme.primary,
-                              size: 28 * iconScale,
+                              size: 28 * thumbIconScale,
                             );
                           })(),
                             ),
@@ -227,11 +235,9 @@ class FolderGridItem extends StatelessWidget {
                                 fontSize: 13 * (1 + (iconScale - 1) * 0.3),
                               ),
                               maxLines:
-                                  context.select<FileManagerProvider, bool>(
-                                    (p) => p.adaptiveMultiLineNames,
-                                  )
-                                  ? 3
-                                  : 2,
+                                  context.select<FileManagerProvider, int>(
+                                    (p) => p.fileNameMaxLines,
+                                  ).clamp(2, 3),
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                             ),
@@ -385,19 +391,10 @@ class FolderGridItem extends StatelessWidget {
                     minHeight: 28,
                   ),
                   onPressed: () {
-                    FileActionSheet.show(
+                    BrowseItemMenu.showFolderMenu(
                       context,
-                      onAction,
-                      showSetAsHome: true,
-                      // 文件夹也提供「打开方式」（用第三方应用打开目录）
-                      openWith: true,
-                      isCurrentHome:
-                          context.read<FileManagerProvider>().homeDirectory ==
-                              folder.path,
-                      showShare: !folder.isRemote,
-                      filePath: folder.path,
-                      isEncrypted: folder.isEncrypted,
-                      isPinned: PinService.isPinned(folder.path),
+                      folder: folder,
+                      onAction: onAction,
                     );
                   },
                 ),

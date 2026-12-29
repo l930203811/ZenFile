@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import 'duplicate_scan_config.dart';
 import 'recycle_bin_service.dart';
 
 /// 收集分块哈希的最终摘要（[Hash.startChunkedConversion] 只回吐一个 Digest）。
@@ -39,8 +40,8 @@ class _DigestSink implements Sink<Digest> {
 class DuplicateScanService {
   DuplicateScanService._();
 
-  /// 小于该体积的文件不参与扫描（默认 64KB）。
-  static const int defaultMinFileSize = 64 * 1024;
+  /// 小于该体积的文件不参与扫描（默认 0：与 ES 一致，仅排除 0 字节空文件）。
+  static const int defaultMinFileSize = 0;
 
   /// 当前正在跑的 isolate（用于页面退出时中止扫描）。
   static Isolate? _activeIsolate;
@@ -62,29 +63,60 @@ class DuplicateScanService {
 
   /// 扫描重复文件。
   ///
+  /// [config] 为自定义扫描配置（范围 / 最小体积 / 扩展名 / 排除关键字 /
+  /// 判定口径 / 保留策略）；缺省用 [DupScanConfig.defaults]。
+  /// 兼容旧调用的 [rootPath] 与 [minFileSize] 参数（会覆盖 config 对应项）。
   /// [onProgress] 每处理一批文件回调一次（scanned = 已遍历文件数，
-  /// candidates = 已进入哈希阶段的候选数）。
+  /// candidates = 已进入哈希/比对阶段的候选数）。
   static Future<DupScanResult> scan({
+    DupScanConfig? config,
     String? rootPath,
-    int minFileSize = defaultMinFileSize,
+    int? minFileSize,
     void Function(int scanned, int candidates)? onProgress,
   }) async {
-    final root = (rootPath == null || rootPath.isEmpty)
-        ? '/storage/emulated/0'
-        : rootPath;
+    var cfg = config ?? DupScanConfig.defaults;
+    if (rootPath != null && rootPath.isNotEmpty) {
+      cfg = DupScanConfig(
+        roots: [rootPath],
+        minFileSize: cfg.minFileSize,
+        includeExtensions: cfg.includeExtensions,
+        excludeKeywords: cfg.excludeKeywords,
+        matchMode: cfg.matchMode,
+        keepStrategy: cfg.keepStrategy,
+      );
+    }
+    if (minFileSize != null) {
+      cfg = DupScanConfig(
+        roots: cfg.roots,
+        minFileSize: minFileSize,
+        includeExtensions: cfg.includeExtensions,
+        excludeKeywords: cfg.excludeKeywords,
+        matchMode: cfg.matchMode,
+        keepStrategy: cfg.keepStrategy,
+      );
+    }
     // 同一时刻只保留一个扫描 isolate：重复触发（连点刷新）先停掉旧的。
     cancelActive();
     final port = ReceivePort();
+    final exitPort = ReceivePort();
     final completer = Completer<DupScanResult>();
     _activeCompleter = completer;
     Isolate? isolate;
     try {
       isolate = await Isolate.spawn(
         _scanEntry,
-        <Object>[port.sendPort, root, minFileSize],
+        <Object>[port.sendPort, cfg.toJson()],
         errorsAreFatal: true,
+        onError: exitPort.sendPort,
+        onExit: exitPort.sendPort,
       );
       _activeIsolate = isolate;
+      // isolate 意外崩溃/退出时也要结束 completer，否则页面会永远卡在「扫描中」。
+      exitPort.listen((_) {
+        if (!completer.isCompleted) {
+          completer.complete(const DupScanResult(groups: [], scanned: 0, candidates: 0));
+        }
+      });
       port.listen((message) {
         if (message is Map && message['progress'] == true) {
           final scanned = message['scanned'] as int? ?? 0;
@@ -116,6 +148,7 @@ class DuplicateScanService {
         );
       }
       port.close();
+      exitPort.close();
       isolate?.kill(priority: Isolate.immediate);
     }
   }
@@ -153,10 +186,9 @@ class DuplicateScanService {
 
   static void _scanEntry(List<Object> args) {
     final sendPort = args[0] as SendPort;
-    final root = args[1] as String;
-    final minSize = args[2] as int;
+    final cfgJson = args[1] as Map<String, dynamic>;
     try {
-      final wire = _scanSync(root, minSize, sendPort);
+      final wire = _scanSync(cfgJson, sendPort);
       sendPort.send(wire);
     } catch (e) {
       sendPort.send(<String, Object?>{'error': e.toString()});
@@ -167,13 +199,20 @@ class DuplicateScanService {
   ///
   /// 返回值必须是**可跨 isolate 克隆**的纯数据结构：
   /// `[ {size:int, files:[{path:String, size:int, modified:int}]}, ... ]`
-  static List<Object?> _scanSync(String root, int minSize, SendPort progress) {
+  static List<Object?> _scanSync(
+    Map<String, dynamic> cfgJson,
+    SendPort progress,
+  ) {
+    final cfg = DupScanConfig.fromJson(cfgJson);
+    final roots = cfg.roots.isEmpty ? const ['/storage/emulated/0'] : cfg.roots;
     final bySize = <int, List<List<Object>>>{};
+    final byNameSize = <String, List<List<Object>>>{};
     var scanned = 0;
     var lastTick = 0;
     var hashTick = 0;
+    final quick = cfg.matchMode == DupMatchMode.quick;
 
-    void walk(Directory dir) {
+    void walk(Directory dir, {bool isRoot = false}) {
       List<FileSystemEntity> entries;
       try {
         entries = dir.listSync(followLinks: false);
@@ -182,22 +221,31 @@ class DuplicateScanService {
       }
       for (final e in entries) {
         final name = p.basename(e.path);
-        if (name.startsWith('.')) continue;
+        // 与 ES 对齐：隐藏目录/隐藏文件也参与扫描（如 .thumbnails、应用私有缓存），
+        // 只剪枝明确的本应用缓存与回收站。
         if (e is Directory) {
-          if (_skipDir(e.path, name)) continue;
+          if (!isRoot && _skipDir(e.path, name)) continue;
           walk(e);
         } else if (e is File) {
           scanned++;
           try {
             final size = e.lengthSync();
-            if (size >= minSize) {
-              bySize
-                  .putIfAbsent(size, () => <List<Object>>[])
-                  .add(<Object>[
+            if (cfg.accepts(e.path, size)) {
+              final entry = <Object>[
                 e.path,
                 size,
                 e.statSync().modified.millisecondsSinceEpoch,
-              ]);
+              ];
+              if (quick) {
+                byNameSize
+                    .putIfAbsent('${p.basename(e.path).toLowerCase()}|$size',
+                        () => <List<Object>>[])
+                    .add(entry);
+              } else {
+                bySize
+                    .putIfAbsent(size, () => <List<Object>>[])
+                    .add(entry);
+              }
             }
           } catch (_) {}
           if (scanned - lastTick >= 200) {
@@ -212,52 +260,24 @@ class DuplicateScanService {
       }
     }
 
-    final rootDir = Directory(root);
-    if (!rootDir.existsSync()) return <Object?>[];
-    walk(rootDir);
-
-    // 只有「同尺寸且不止一个」的文件才值得算哈希。
-    final candidates = <int, List<List<Object>>>{};
-    var candidateCount = 0;
-    bySize.forEach((size, list) {
-      if (list.length > 1) {
-        candidates[size] = list;
-        candidateCount += list.length;
-      }
-    });
+    for (final root in roots) {
+      final rootDir = Directory(root);
+      if (!rootDir.existsSync()) continue;
+      walk(rootDir, isRoot: true);
+    }
 
     final groups = <Object?>[];
-    var hashed = 0;
-    candidates.forEach((size, list) {
-      final buckets = <String, List<List<Object>>>{};
-      for (final entry in list) {
-        final path = entry[0] as String;
-        String digest;
-        try {
-          final d = _sha256OfFile(File(path));
-          if (d == null) continue;
-          digest = d;
-        } catch (_) {
-          continue;
-        }
-        buckets.putIfAbsent(digest, () => <List<Object>>[]).add(entry);
-        hashed++;
-        if (hashed - hashTick >= 50) {
-          hashTick = hashed;
-          progress.send(<String, Object?>{
-            'progress': true,
-            'scanned': scanned,
-            'candidates': hashed,
-          });
-        }
-      }
-      buckets.forEach((_, files) {
-        if (files.length < 2) return;
-        // 组内：修改时间从新到旧（第一项 = 推荐保留的那份）
-        files.sort((a, b) => (b[2] as int).compareTo(a[2] as int));
+    var candidateCount = 0;
+
+    if (quick) {
+      // 快速模式：同名（忽略大小写）+ 同体积即成组，不读文件内容。
+      byNameSize.forEach((key, list) {
+        if (list.length < 2) return;
+        candidateCount += list.length;
+        _sortGroupByStrategy(list, cfg.keepStrategy);
         groups.add(<String, Object?>{
-          'size': size,
-          'files': files
+          'size': (list.first[1] as int),
+          'files': list
               .map((f) => <String, Object?>{
                     'path': f[0] as String,
                     'size': f[1] as int,
@@ -266,7 +286,68 @@ class DuplicateScanService {
               .toList(),
         });
       });
-    });
+    } else {
+      // 只有「同尺寸且不止一个」的文件才值得算哈希。
+      final candidates = <int, List<List<Object>>>{};
+      bySize.forEach((size, list) {
+        if (list.length > 1) {
+          candidates[size] = list;
+          candidateCount += list.length;
+        }
+      });
+
+      var hashed = 0;
+      candidates.forEach((size, list) {
+        // 先用「头 64KB + 尾 64KB + 大小」快速指纹分桶：指纹不同必然内容不同，
+        // 只有同桶候选才做全文 SHA-256。零误判，同时避免对几十 GB 无关大文件
+        // 逐个全文读取（ES 扫得快的原因也是先做轻量预筛）。
+        final preBuckets = <String, List<List<Object>>>{};
+        for (final entry in list) {
+          final sig = _quickSignature(File(entry[0] as String), size);
+          if (sig == null) continue;
+          preBuckets.putIfAbsent(sig, () => <List<Object>>[]).add(entry);
+        }
+        final buckets = <String, List<List<Object>>>{};
+        for (final pre in preBuckets.values) {
+          if (pre.length < 2) continue;
+          for (final entry in pre) {
+            final path = entry[0] as String;
+            String digest;
+            try {
+              final d = _sha256OfFile(File(path));
+              if (d == null) continue;
+              digest = d;
+            } catch (_) {
+              continue;
+            }
+            buckets.putIfAbsent(digest, () => <List<Object>>[]).add(entry);
+            hashed++;
+            if (hashed - hashTick >= 50) {
+              hashTick = hashed;
+              progress.send(<String, Object?>{
+                'progress': true,
+                'scanned': scanned,
+                'candidates': hashed,
+              });
+            }
+          }
+        }
+        buckets.forEach((_, files) {
+          if (files.length < 2) return;
+          _sortGroupByStrategy(files, cfg.keepStrategy);
+          groups.add(<String, Object?>{
+            'size': size,
+            'files': files
+                .map((f) => <String, Object?>{
+                      'path': f[0] as String,
+                      'size': f[1] as int,
+                      'modified': f[2] as int,
+                    })
+                .toList(),
+          });
+        });
+      });
+    }
 
     // 可释放体积从大到小 —— 用户先看到最值得清理的。
     groups.sort((a, b) {
@@ -278,6 +359,150 @@ class DuplicateScanService {
     });
 
     return <Object?>[groups, scanned, candidateCount];
+  }
+
+  /// 从已收集的文件元数据检测重复组（供文件分析器「一次扫描出所有维度」复用）。
+  ///
+  /// [entries] 每项为 `[path, size, modified]`。判定口径与 [scan] 完全一致：
+  /// 严格模式先按大小 + 头尾轻量指纹预筛，再做全文 SHA-256；快速模式按同名同大小。
+  /// 返回的组按可释放体积降序，组内 `files.first` 为推荐保留的那份。
+  static List<DupGroup> detectDuplicates(
+    List<List<Object>> entries,
+    DupScanConfig cfg, {
+    void Function(int hashed)? onProgress,
+  }) {
+    final bySize = <int, List<List<Object>>>{};
+    final byNameSize = <String, List<List<Object>>>{};
+    final quick = cfg.matchMode == DupMatchMode.quick;
+    for (final entry in entries) {
+      final path = entry[0] as String;
+      final size = entry[1] as int;
+      if (!cfg.accepts(path, size)) continue;
+      final item = <Object>[path, size, entry[2] as int];
+      if (quick) {
+        byNameSize
+            .putIfAbsent(
+              '${p.basename(path).toLowerCase()}|$size',
+              () => <List<Object>>[],
+            )
+            .add(item);
+      } else {
+        bySize.putIfAbsent(size, () => <List<Object>>[]).add(item);
+      }
+    }
+
+    final groups = <DupGroup>[];
+    if (quick) {
+      byNameSize.forEach((_, list) {
+        if (list.length < 2) return;
+        _sortGroupByStrategy(list, cfg.keepStrategy);
+        groups.add(_groupFromWire(list));
+      });
+    } else {
+      var hashed = 0;
+      var hashTick = 0;
+      bySize.forEach((size, list) {
+        if (list.length < 2) return;
+        final preBuckets = <String, List<List<Object>>>{};
+        for (final entry in list) {
+          final sig = _quickSignature(File(entry[0] as String), size);
+          if (sig == null) continue;
+          preBuckets.putIfAbsent(sig, () => <List<Object>>[]).add(entry);
+        }
+        final buckets = <String, List<List<Object>>>{};
+        for (final pre in preBuckets.values) {
+          if (pre.length < 2) continue;
+          for (final entry in pre) {
+            final digest = _sha256OfFile(File(entry[0] as String));
+            if (digest == null) continue;
+            buckets.putIfAbsent(digest, () => <List<Object>>[]).add(entry);
+            hashed++;
+            if (hashed - hashTick >= 50) {
+              hashTick = hashed;
+              onProgress?.call(hashed);
+            }
+          }
+        }
+        buckets.forEach((_, files) {
+          if (files.length < 2) return;
+          _sortGroupByStrategy(files, cfg.keepStrategy);
+          groups.add(_groupFromWire(files));
+        });
+      });
+      onProgress?.call(hashed);
+    }
+
+    groups.sort((a, b) => b.wastedBytes.compareTo(a.wastedBytes));
+    return groups;
+  }
+
+  static DupGroup _groupFromWire(List<List<Object>> files) => DupGroup(
+        size: files.first[1] as int,
+        files: files
+            .map(
+              (f) => DupFile(
+                path: f[0] as String,
+                size: f[1] as int,
+                modified: DateTime.fromMillisecondsSinceEpoch(f[2] as int),
+              ),
+            )
+            .toList(),
+      );
+
+  /// 按保留策略排序组内文件：files.first 即推荐保留的那份。
+  static void _sortGroupByStrategy(
+    List<List<Object>> files,
+    DupKeepStrategy strategy,
+  ) {
+    switch (strategy) {
+      case DupKeepStrategy.oldest:
+        files.sort((a, b) => (a[2] as int).compareTo(b[2] as int));
+      case DupKeepStrategy.manual:
+        files.sort((a, b) => (a[0] as String).compareTo(b[0] as String));
+      case DupKeepStrategy.newest:
+        files.sort((a, b) => (b[2] as int).compareTo(a[2] as int));
+    }
+  }
+
+  /// 头尾各 64KB 的轻量指纹，用于同尺寸候选的预筛分桶。
+  ///
+  /// 内容相同的文件头尾必相同 ⇒ 绝不漏检；头尾不同必不相同 ⇒ 可安全跳过
+  /// 全文哈希。读取量恒定（≤128KB/文件），对大体积视频尤为关键。
+  static String? _quickSignature(File file, int size) {
+    RandomAccessFile? raf;
+    try {
+      raf = file.openSync();
+      final sink = _DigestSink();
+      final out = sha256.startChunkedConversion(sink);
+      final buf = Uint8List(64 * 1024);
+      final headLen = size < buf.length ? size : buf.length;
+      var read = 0;
+      while (read < headLen) {
+        final n = raf.readIntoSync(buf, 0, headLen - read);
+        if (n <= 0) break;
+        out.add(n == buf.length ? buf : Uint8List.sublistView(buf, 0, n));
+        read += n;
+      }
+      if (size > buf.length) {
+        final tailLen = size < buf.length * 2 ? size - buf.length : buf.length;
+        raf.setPositionSync(size - tailLen);
+        var tailRead = 0;
+        while (tailRead < tailLen) {
+          final n = raf.readIntoSync(buf, 0, tailLen - tailRead);
+          if (n <= 0) break;
+          out.add(n == buf.length ? buf : Uint8List.sublistView(buf, 0, n));
+          tailRead += n;
+        }
+      }
+      out.close();
+      return sink.value?.toString();
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        raf?.closeSync();
+      } catch (_) {}
+    }
   }
 
   /// 分块计算 SHA-256（1MB 缓冲）。
@@ -307,15 +532,14 @@ class DuplicateScanService {
     }
   }
 
-  /// 目录剪枝：这些目录里的文件不参与去重。
+  /// 目录剪枝：仅排除本应用缓存、回收站与系统目录。
+  ///
+  /// 与 ES 对齐：不再主动跳过 `Android/data`、`Android/obb` 与隐藏目录，
+  /// 只要用户已授予「所有文件访问」权限，这些目录里的重复文件同样会被找出；
+  /// 无权限时 `listSync` 抛异常会被 walk 的 try/catch 静默跳过。
   static bool _skipDir(String path, String name) {
-    if (name.startsWith('.')) return true;
     if (name == 'node_modules') return true;
     final norm = path.replaceAll('\\', '/');
-    // 系统私有目录：普通应用读不到，也不该建议用户删
-    if (norm.endsWith('/Android/data') || norm.endsWith('/Android/obb')) {
-      return true;
-    }
     // 本应用缓存/中间产物（清理由「垃圾清理」负责，不进重复文件）
     const cacheDirs = <String>[
       '/storage/emulated/0/ZenFile/cache',

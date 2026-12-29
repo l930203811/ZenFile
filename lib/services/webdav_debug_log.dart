@@ -116,6 +116,19 @@ class WebdavDebugLog {
     if (!enabled) return;
     _write(msg);
   }
+  /// logAlways（无条件落盘通道）的**总闸**，默认关闭。
+  ///
+  /// ## 背景（2026-12-17）
+  ///
+  /// 此前 SMB「卡 99%」与输入/卡顿排查期间埋设了大批 logAlways 取证点
+  /// （[touch]/[tap]/[mem]/[nav]/[stall]/[慢操作]/[smb] 等 50+ 处），问题
+  /// 全部闭环后这些常驻落盘成了纯噪音（webdav_debug.log 被高频触摸/点击
+  /// 日志灌满，还占用 FUSE 写入 I/O）。在 logAlways 入口统一加闸：
+  /// **一处关闭、全部静默**，需要再取证时把本开关置 true 重装即可，
+  /// 无需逐个恢复 50+ 个调用点。
+  /// 副作用：issue #55 的共享枚举失败取证也随之静默（同样受本闸控制）。
+  static bool logAlwaysEnabled = false;
+
   /// 写入一行**不受 [enabled] 控制**的日志，只用于「低频、必现、用户无 adb」
   /// 的失败现场。
   ///
@@ -129,7 +142,9 @@ class WebdavDebugLog {
   /// 「有没有日志」。
   ///
   /// ⚠️ 新增调用点前请确认：**低频 + 必现 + 不含敏感串**，三者缺一不可。
+  /// ⚠️ 受 [logAlwaysEnabled] 总闸控制（2026-12-17 起默认 false）。
   static void logAlways(String msg) {
+    if (!logAlwaysEnabled) return;
     _write(msg);
   }
 

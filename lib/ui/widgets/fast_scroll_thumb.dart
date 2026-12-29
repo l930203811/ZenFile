@@ -94,17 +94,33 @@ class _FastScrollThumbState extends State<FastScrollThumb> {
   /// maxScrollExtent/viewportDimension 还是 null —— 直接读会抛
   /// "Null check operator used on a null value"，把整个列表子树打崩
   /// （release 表现为白屏，2026-12-09 定位）。
+  /// 安全取当前 ScrollPosition。
+  ///
+  /// ⚠️ `ScrollController.position` 内部是 `_positions.single`：切歌 / 列表
+  /// 重建时同一个 controller 会短暂同时 attach 两个 ScrollPosition（旧的还没
+  /// detach、新的已 attach），此时读 `.position` 直接抛
+  /// "Bad state: Too many elements"（用户 v3.9.5 切歌崩溃日志栈就落在本文件
+  /// 第 99 行）。改成先查 `positions.length`，异常窗口内按「不可滚动」跳过。
+  ScrollPosition? get _safePosition {
+    final positions = widget.controller.positions;
+    if (positions.length != 1) return null;
+    return positions.first;
+  }
+
   bool get _scrollable {
-    if (!widget.controller.hasClients) return false;
-    final m = widget.controller.position;
-    if (!m.hasContentDimensions || !m.hasViewportDimension) return false;
+    final m = _safePosition;
+    if (m == null || !m.hasContentDimensions || !m.hasViewportDimension) {
+      return false;
+    }
     return m.maxScrollExtent > 1;
   }
 
   /// 滑块视觉高度：按可视区占整份内容的比例，限制在 [_minThumbHeight]..轨道高。
   double _thumbHeightFor(double trackH) {
-    if (!_scrollable) return _minThumbHeight;
-    final m = widget.controller.position;
+    final m = _safePosition;
+    if (m == null || !m.hasContentDimensions || !m.hasViewportDimension) {
+      return _minThumbHeight;
+    }
     final ratio =
         m.viewportDimension / (m.maxScrollExtent + m.viewportDimension);
     return (trackH * ratio).clamp(_minThumbHeight, trackH);
@@ -117,7 +133,8 @@ class _FastScrollThumbState extends State<FastScrollThumb> {
 
   void _syncFromScroll() {
     if (!mounted || !_scrollable) return;
-    final m = widget.controller.position;
+    final m = _safePosition;
+    if (m == null) return;
     final max = m.maxScrollExtent;
     final ratio = (m.pixels.clamp(0.0, max) / max).clamp(0.0, 1.0);
     if (ratio != _thumbRatio) {
@@ -187,7 +204,8 @@ class _FastScrollThumbState extends State<FastScrollThumb> {
 
   void _onDragUpdate(DragUpdateDetails d) {
     if (!mounted || !_dragging || !_scrollable) return;
-    final m = widget.controller.position;
+    final m = _safePosition;
+    if (m == null) return;
     final trackH = _lastTrackTotal - 2 * _trackMargin;
     if (trackH <= 0) return;
     final moveRange = _moveRangeFor(trackH);

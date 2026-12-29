@@ -23,6 +23,7 @@ import '../screens/toolbox_screen.dart';
 import '../screens/recycle_bin_screen.dart';
 import '../screens/backup_settings_screen.dart';
 import '../../services/recycle_bin_service.dart';
+import 'bottom_tab_extra_entries.dart';
 
 /// 分类网格的卡片间距（上下左右同值；与优化前一致，不要再单独调大）。
 const double _kCategoryGridSpacing = 2.0;
@@ -494,6 +495,14 @@ class QuickCategoriesGrid extends StatefulWidget {
                 'label': conn.name,
                 'icon': Broken.cloud,
               }),
+          // 工具箱 / 连接的子功能可单独占一个底栏槽位，直达对应页面，
+          // 不再依赖先进入「工具箱」或「连接」聚合页。
+          ...bottomTabExtraEntries(sheetContext).map((e) => {
+                'type': 'extra',
+                'key': e.key,
+                'label': e.label,
+                'icon': e.icon,
+              }),
         ];
         final currentType = current?['type'];
         final currentKey = current?['key'];
@@ -530,51 +539,56 @@ class QuickCategoriesGrid extends StatefulWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              // 动作项固定在标题下方（非 Flexible）：入口再多也一定可见，
+              // 不会被两列长列表挤出可视区或随列表滚动。
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    if (current != null)
+                      Expanded(
+                        child: _pickerActionCell(
+                          icon: Broken.refresh,
+                          label: l10n.ui_restore_default,
+                          color: Colors.orange.shade600,
+                          selected: false,
+                          onTap: () => Navigator.pop(sheetContext, {
+                            'type': 'reset',
+                            'key': '',
+                          }),
+                        ),
+                      ),
+                    if (current != null) const SizedBox(width: 10),
+                    Expanded(
+                      child: _pickerActionCell(
+                        icon: Broken.close_circle,
+                        label: l10n.ui_close,
+                        color: theme.colorScheme.error,
+                        selected: !PreferencesService.getBottomTabSlotEnabled(slot),
+                        onTap: () => Navigator.pop(sheetContext, {
+                          'type': 'disabled',
+                          'key': '',
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 8),
               Flexible(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    // 两列布局：中间纵向分割线，避免单列过长需要滚动。
-                    // 末尾跟两个灰字动作项：「恢复默认」（仅已配置时出现）与
-                    // 「关闭」（隐藏该槽位，tab 不再显示在底部导航栏；原配置保留，
-                    // 重新选择页面即恢复显示）。
-                    final all = [
-                      ...options,
-                      if (current != null)
-                        {
-                          'type': 'reset',
-                          'key': '',
-                          'label': l10n.ui_restore_default,
-                          'icon': Broken.refresh,
-                          'isReset': true,
-                        },
-                      {
-                        'type': 'disabled',
-                        'key': '',
-                        'label': l10n.ui_close,
-                        'icon': Broken.close_circle,
-                        'isDisable': true,
-                      },
-                    ];
-                    final half = (all.length / 2).ceil();
-                    final left = all.sublist(0, half);
-                    final right = all.sublist(half);
+                    // 两列布局：中间纵向分割线，缩短单列高度。
+                    // 入口增多时由 SingleChildScrollView 整体滚动；
+                    // 「恢复默认」「关闭」动作项已移到列表下方固定吸底，
+                    // 无论入口多少都始终可见（此前挤在右列末尾会被裁出可视区）。
+                    final half = (options.length / 2).ceil();
+                    final left = options.sublist(0, half);
+                    final right = options.sublist(half);
                     Widget buildCell(Map<String, dynamic> opt) {
-                      final isReset = opt['isReset'] == true;
-                      final isDisable = opt['isDisable'] == true;
-                      // 「关闭」与「恢复默认」同为动作项，但颜色区分语义：
-                      // 关闭 = 红（危险动作），恢复默认 = 黄（警示/重置）。
-                      final isAction = isReset || isDisable;
-                      final Color actionColor = isDisable
-                          ? theme.colorScheme.error
-                          : Colors.orange.shade600;
-                      // 「关闭」的选中态看槽位启用开关（已关闭时打勾），
-                      // 其余项看当前页面配置。
-                      final selected = isDisable
-                          ? !PreferencesService.getBottomTabSlotEnabled(slot)
-                          : !isReset &&
-                              currentType == opt['type'] &&
-                              currentKey == opt['key'];
+                      final selected = currentType == opt['type'] &&
+                          currentKey == opt['key'];
                       return InkWell(
                         onTap: () => Navigator.pop(sheetContext, {
                           'type': opt['type'] as String,
@@ -590,9 +604,7 @@ class QuickCategoriesGrid extends StatefulWidget {
                               Icon(
                                 opt['icon'] as IconData,
                                 size: 20,
-                                color: isAction
-                                    ? actionColor
-                                    : theme.colorScheme.primary,
+                                color: theme.colorScheme.primary,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -600,9 +612,6 @@ class QuickCategoriesGrid extends StatefulWidget {
                                   opt['label'] as String,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: isAction
-                                      ? TextStyle(color: actionColor)
-                                      : null,
                                 ),
                               ),
                               if (selected)
@@ -625,17 +634,20 @@ class QuickCategoriesGrid extends StatefulWidget {
                       );
                     }
 
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: buildCol(left)),
-                        Container(
-                          width: 1,
-                          color: theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.3),
-                        ),
-                        Expanded(child: buildCol(right)),
-                      ],
+                    return SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: buildCol(left)),
+                          Container(
+                            width: 1,
+                            color: theme.colorScheme.outlineVariant
+                                .withValues(alpha: 0.3),
+                          ),
+                          Expanded(child: buildCol(right)),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -645,6 +657,48 @@ class QuickCategoriesGrid extends StatefulWidget {
           ),
         );
       },
+    );
+  }
+
+  /// 底部 tab 选择器的固定动作项（「恢复默认」/「关闭」）：
+  /// 与入口列表分离、始终吸底可见，避免入口过多时被挤出可视区。
+  static Widget _pickerActionCell({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: 4),
+              Icon(Broken.check, size: 16, color: color),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -2447,8 +2501,6 @@ class _CustomizeCategoriesSheetState extends State<_CustomizeCategoriesSheet> {
 
                 return StatefulBuilder(
                   builder: (context, setModalState) {
-                    final gridColumns = fileManager.categoriesGridColumns;
-                    final cardStyle = fileManager.categoryCardStyle;
                     final activeCats = provider.activeCategories;
                     final categoriesMap =
                         QuickCategoriesGrid.getAllCategoriesMap(
@@ -2549,10 +2601,10 @@ class _CustomizeCategoriesSheetState extends State<_CustomizeCategoriesSheet> {
                             },
                             header: Column(
                               children: [
-                        // ===== 导航栏设置区（分隔线上方**只放导航栏相关设置**）=====
-                        // 「每行显示」「分类卡片样式」「添加文件/文件夹快捷方式」三项
-                        // 属分类页设置，已下移到分隔线下方（见 header 末尾），
-                        // 让上方这段成为纯粹的「导航栏配置」。
+                        // ===== 导航栏设置区（本对话框 header 只保留导航栏配置）=====
+                        // 原分隔线下方的分类页设置区（每行显示 / 卡片样式 / 添加
+                        // 快捷方式 / 拖动提示）已整体迁移至「分类页设置」页面，
+                        // 本对话框 header 现在纯粹是导航栏配置 + 下方分类列表。
                         // ===== 导航栏（issue #42：标题改为「显示导航栏」）=====
                         Padding(
                           padding: const EdgeInsets.symmetric(
@@ -2698,209 +2750,6 @@ class _CustomizeCategoriesSheetState extends State<_CustomizeCategoriesSheet> {
                           BottomTabSlotRow(slot: 3),
                           BottomTabSlotRow(slot: 4),
                         ],
-                        const SizedBox(height: 8),
-                        const Divider(),
-                        // ===== 分类页设置区（分隔线**下方**，位于「系统」上方）=====
-                        // 分隔线以上只留导航栏相关设置；以下三项都属分类页自身的
-                        // 呈现方式，故集中放在这里。列表（含「系统」）紧随其后。
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20.0,
-                            vertical: 8.0,
-                          ),
-                          child: Text(
-                            L10n.of(context).ui_category_settings,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.4,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                        // ===== 每行显示（2 / 3 / 4 列）=====
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20.0,
-                            vertical: 8.0,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  L10n.of(context).ui_columns_per_row,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                                  ),
-                                ),
-                                child: DropdownButton<int>(
-                                  value: gridColumns,
-                                  isDense: true,
-                                  underline: const SizedBox(),
-                                  icon: const Icon(Icons.arrow_drop_down),
-                                  borderRadius: BorderRadius.circular(8),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                                  ),
-                                  items: [
-                                    DropdownMenuItem(
-                                      value: 2,
-                                      child: Text(L10n.of(context).ui_2columns),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 3,
-                                      child: Text(L10n.of(context).ui_3columns),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 4,
-                                      child: Text(L10n.of(context).ui_4columns),
-                                    ),
-                                  ],
-                                  onChanged: (val) {
-                                    if (val != null) {
-                                      context.read<FileManagerProvider>().setCategoriesGridColumns(val);
-                                      setModalState(() {});
-                                    }
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // ===== 分类卡片样式（底框 + 边框 / 极简 / 列表）=====
-                        // 0/1 只切换分类页网格卡片的**装饰层**（底色 / 边框 / 阴影），
-                        // 图标、标题、计数与说明一律保留；2 = 列表样式，整个网格
-                        // 变为纵向单列行（左图标 + 名称、右侧计数）。默认极简。
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20.0,
-                            vertical: 8.0,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  L10n.of(context).ui_category_card_style,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                                  ),
-                                ),
-                                child: DropdownButton<int>(
-                                  value: cardStyle,
-                                  isDense: true,
-                                  underline: const SizedBox(),
-                                  icon: const Icon(Icons.arrow_drop_down),
-                                  borderRadius: BorderRadius.circular(8),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                                  ),
-                                  items: [
-                                    DropdownMenuItem(
-                                      value: 0,
-                                      child: Text(L10n.of(context).ui_category_card_style_filled),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 1,
-                                      child: Text(L10n.of(context).ui_category_card_style_minimal),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 2,
-                                      child: Text(L10n.of(context).ui_category_card_style_list),
-                                    ),
-                                  ],
-                                  onChanged: (val) {
-                                    if (val != null) {
-                                      context.read<FileManagerProvider>().setCategoryCardStyle(val);
-                                      setModalState(() {});
-                                    }
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // ===== 添加文件 / 文件夹快捷方式 =====
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Broken.add, size: 20),
-                            label: Text(
-                              L10n.of(context).msg944d5ecd,
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(46),
-                              foregroundColor: theme.colorScheme.primary,
-                              side: BorderSide(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            onPressed: () async {
-                              final paths = await InternalFilePickerScreen.show(
-                                context,
-                                rootPath: fileManager.rootPath,
-                              );
-                              if (paths != null && paths.isNotEmpty) {
-                                for (final p in paths) {
-                                  provider.addCustomShortcut(p);
-                                }
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        // 「长按图标拖动排列分类图标」提示：紧贴下方分类列表的
-                        // 开关行（默认首行即「系统」）上方 —— 描述的正是这个列表
-                        // 的长按拖拽排序，随列表一起滚动。
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20.0,
-                            vertical: 4.0,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              L10n.of(context).msg445a43cb,
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ),
                               ],
                             ),
                           ),

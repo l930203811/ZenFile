@@ -20,7 +20,8 @@ import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:photo_manager/photo_manager.dart';
-import 'file_action_dialogs.dart';
+import '../screens/audio_player/audio_artwork_widget.dart';
+import 'browse_item_menu.dart';
 import 'archive_type_icon.dart';
 import 'file_type_icon.dart';
 import 'unknown_file_icon.dart';
@@ -61,6 +62,10 @@ class FileGridItem extends StatelessWidget {
     final theme = Theme.of(context);
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
+    // GitHub issue #116：网格图标/缩略图框与文件夹共用 FileUtils 统一口径；
+    // 宽度铺满卡片、高度收窄，给下方文件名/日期留出更多空间。
+    final thumbBoxHeight = FileUtils.gridIconBoxHeight(iconScale);
+    final thumbIconScale = FileUtils.gridIconScale(iconScale);
     // showActionMenu=false（文件选择器复用本组件）时与用户设置
     // hideActionMenuButtons 等价：不渲染「更多」按钮，改显示右侧信息区。
     final hideActionMenu =
@@ -69,7 +74,6 @@ class FileGridItem extends StatelessWidget {
           (p) => p.hideActionMenuButtons,
         );
 
-    final isArchive = FileUtils.isArchive(displayPath);
     final isHighlighted = context.select<FileManagerProvider, bool>(
       (p) =>
           p.forceHighlightedPaths.contains(file.path) ||
@@ -97,7 +101,9 @@ class FileGridItem extends StatelessWidget {
         child: Stack(
           children: [
             Align(
-              alignment: Alignment.center,
+              // GitHub issue #116：图标框固定靠卡片顶部，与内容长短无关，
+              // 避免标题短的项居中、标题长的项靠顶而参差不齐。
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
                 child: Padding(
@@ -139,8 +145,8 @@ class FileGridItem extends StatelessWidget {
                                     ),
                                   ),
                                 Container(
-                                  width: 48 * iconScale,
-                                  height: 48 * iconScale,
+                                  width: double.infinity,
+                                  height: thumbBoxHeight,
                                   decoration: BoxDecoration(
                                     color: isSelected
                                         ? theme.colorScheme.primary
@@ -151,7 +157,7 @@ class FileGridItem extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(16),
                                     child: _MediaThumbnail(
                                       file: file,
-                                      iconScale: iconScale,
+                                      iconScale: thumbIconScale,
                                       isSelected: isSelected,
                                       iconColor: iconColor,
                                       connection: connection,
@@ -178,7 +184,7 @@ class FileGridItem extends StatelessWidget {
                               size: file.size,
                               modifiedMs: file.modified.millisecondsSinceEpoch,
                               scale: iconScale,
-                              maxWidth: 48 * iconScale,
+                              maxWidth: double.infinity,
                             ),
                           ],
                         ],
@@ -205,11 +211,9 @@ class FileGridItem extends StatelessWidget {
                               ),
                               textAlign: TextAlign.center,
                               maxLines:
-                                  context.select<FileManagerProvider, bool>(
-                                    (p) => p.adaptiveMultiLineNames,
-                                  )
-                                  ? 3
-                                  : 1,
+                                  context.select<FileManagerProvider, int>(
+                                    (p) => p.fileNameMaxLines,
+                                  ).clamp(1, 3),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -275,16 +279,10 @@ class FileGridItem extends StatelessWidget {
                     minHeight: 28,
                   ),
                   onPressed: () {
-                    FileActionSheet.show(
+                    BrowseItemMenu.showFileMenu(
                       context,
-                      onAction,
-                      isArchive: isArchive,
-                      openWith: !file.isDirectory,
-                      showShare: !file.isRemote,
-                      // 需传 filePath 才会显示加/解密项；远程加密文件据此显示「解密下载」
-                      filePath: file.path,
-                      isEncrypted: file.isEncrypted,
-                      isPinned: PinService.isPinned(file.path),
+                      file: file,
+                      onAction: onAction,
                     );
                   },
                 ),
@@ -361,7 +359,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   Uint8List? _remoteThumb; // 远程文件缩略图
   Uint8List? _zipThumb; // zip:// 条目缩略图（图片/SVG 原始字节；视频走 _videoThumb）
 
+  /// 远程缩略图取消令牌：widget 滚出可视区域 dispose 时 cancel，队列里
+  /// 未执行的任务直接摘掉、已在下载的任务在检查点退出。
+  CancelToken? _remoteThumbToken;
+
   String get _displayPath => widget.file.displayPath;
+
+  @override
+  void dispose() {
+    // widget 滚出可视区域被销毁时取消进行中的远程缩略图下载，
+    // 让带宽全部让给当前可见项（「从上到下依次显示」的关键）。
+    _remoteThumbToken?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -480,11 +490,11 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
 
   Future<void> _loadAudioThumb() async {
     if (!mounted) return;
+    final path = widget.file.path;
     try {
       final mediaProvider = context.read<MediaProvider>();
-      final match = mediaProvider.audios
-          .where((s) => s.data == widget.file.path)
-          .firstOrNull;
+      // O(1) 路径查表，与列表视图 file_item.dart 保持一致。
+      final match = mediaProvider.audioByPath(path);
       if (match != null) {
         final artwork = await OnAudioQuery().queryArtwork(
           match.id,
@@ -496,7 +506,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           setState(() {
             _audioThumb = artwork;
           });
+          return;
         }
+      }
+    } catch (_) {}
+
+    // 兜底：媒体库未收录 / 路径匹配不到 / queryArtwork 取不到内嵌图（MP3 APIC、
+    // FLAC PICTURE 等）时，直接按文件路径解析内嵌封面，与列表视图同源。
+    // 这正是分类页/浏览页列表有封面、网格却没有的根因。
+    if (!mounted || path.isEmpty || path.startsWith('remote://')) return;
+    try {
+      final embedded = await AudioArtworkCache.getArtworkByPath(path);
+      if (mounted && embedded != null && embedded.isNotEmpty) {
+        setState(() => _audioThumb = embedded);
       }
     } catch (_) {}
   }
@@ -504,9 +526,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   Future<void> _loadVideoThumb() async {
     if (!mounted) return;
     try {
-      // 共享视频 AssetEntity 查询（全局只取一次、按路径命中），避免每个瓦片各自
-      // getAssetListRange(0,1000) 在大存储（上万视频）下引发上万次并发 native 媒体
-      // 查询打满设备线程、丢弃输入并卡住播放启动。
+      // 原生通道优先：先读 MP4/MKV 内嵌封面，再回退取帧；系统相册缩略图
+      // 不认内嵌封面，先取它会 early-return 导致浏览页丢掉元数据海报。
+      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
+        widget.file.path,
+      );
+      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
+        setState(() {
+          _videoThumb = thumbBytes;
+        });
+        return;
+      }
+
+      // 回退：原生失败再用系统相册缩略图（共享查询，避免每瓦片各自查询）。
       final matchedAsset = await MediaProvider.getVideoAssetByPath(
         widget.file.path,
       );
@@ -521,19 +553,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           setState(() {
             _videoThumb = thumbData;
           });
-          return;
         }
-      }
-
-      // 回退：文件不在系统相册中（下载目录、NAS 挂载目录等），
-      // 直接通过原生 MediaMetadataRetriever 从文件路径生成首帧缩略图。
-      final thumbBytes = await MediaThumbnailService.generateVideoThumbnail(
-        widget.file.path,
-      );
-      if (mounted && thumbBytes != null && thumbBytes.isNotEmpty) {
-        setState(() {
-          _videoThumb = thumbBytes;
-        });
       }
     } catch (_) {}
   }
@@ -542,6 +562,10 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
     if (!mounted) return;
     // 尊重「远程媒体缩略图」开关：关闭后不再发起任何远程缩略图下载
     if (!PreferencesService.getRemoteMediaThumbnailPreview()) return;
+    // 新建取消令牌：widget dispose 时 cancel；本次调用期间所有下载 / 提取
+    // 断点都会检查这个令牌。
+    final token = CancelToken();
+    _remoteThumbToken = token;
     try {
       final provider = context.read<FileManagerProvider>();
       final activeTab = provider.activeTab;
@@ -599,7 +623,11 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
                 remotePath: dlPath,
                 fileSize: widget.file.size,
                 ext: ext,
+                connection: widget.connection,
+                token: token,
               );
+          // 提取完成后可能已被取消：不写缓存、不 setState，保持占位图标。
+          if (token.isCancelled) return;
           if (thumbBytes != null && thumbBytes.isNotEmpty) {
             await thumbFile.writeAsBytes(thumbBytes, flush: true);
             if (mounted) setState(() => _videoThumb = thumbBytes);
@@ -614,7 +642,9 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           localPath: tempPath,
           fileSize: widget.file.size,
           useRange: isAudio,
+          token: token,
         );
+        if (token.isCancelled) return;
 
         // SVG 文件：读取字节内容用于 SvgPicture.memory 渲染
         if (ext == '.svg') {
@@ -834,6 +864,17 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             ),
           );
         }
+        // zip:// 虚拟路径不是真实文件，SvgPicture.file 内部 File.readAsBytesSync
+        // 会抛 PathNotFoundException（#112 崩溃报告：zip 内 svg 加载）。
+        // _zipThumb 尚未解出 / 解压失败时先占位，解压成功后 setState 自动重渲染。
+        if (widget.file.path.startsWith('zip://')) {
+          return FileTypeIcon(
+            icon: Broken.image,
+            label: FileUtils.getImageTypeLabel(_displayPath),
+            color: widget.iconColor,
+            iconScale: widget.iconScale,
+          );
+        }
         return SvgPicture.file(
           File(widget.file.path),
           fit: BoxFit.cover,
@@ -902,6 +943,16 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             color: widget.iconColor,
             iconScale: widget.iconScale,
           ),
+        );
+      }
+      // zip:// 虚拟路径不是真实文件，SvgPicture.file 会抛
+      // PathNotFoundException（#112 崩溃报告），占位等待 _zipThumb。
+      if (widget.file.path.startsWith('zip://')) {
+        return FileTypeIcon(
+          icon: Broken.image,
+          label: FileUtils.getImageTypeLabel(_displayPath),
+          color: widget.iconColor,
+          iconScale: widget.iconScale,
         );
       }
       return SvgPicture.file(

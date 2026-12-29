@@ -19,7 +19,6 @@ import 'drag_drop_action_dialog.dart';
 import 'cut_destination_sheet.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import '../../services/app_manager_service.dart';
-import '../../services/pin_service.dart';
 import '../../core/utils.dart';
 import '../../services/remote/remote_error_localizer.dart';
 import 'file_grid_item.dart';
@@ -33,6 +32,7 @@ import 'unknown_file_icon.dart';
 import 'restricted_folder_banner.dart';
 import 'file_operation_progress_dialog.dart';
 import 'file_action_dialogs.dart';
+import 'browse_item_menu.dart';
 import 'remote_cloud_badge.dart';
 import 'install_status_badge.dart';
 import 'create_archive_dialog.dart';
@@ -44,6 +44,7 @@ import '../screens/crypt_mount_edit_screen.dart';
 import '../screens/vault_session_unlock_dialog.dart';
 import '../../services/folder_share_service.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
+import 'split_window_toggle.dart';
 import '../../services/remote/remote_client.dart';
 import '../../services/media_thumbnail_service.dart';
 import '../../services/zip_thumbnail_service.dart';
@@ -70,6 +71,89 @@ class _PaneBrowserState extends State<PaneBrowser> {
   // 本 pane 的悬浮边界：指向本 PaneBrowser 根节点 RenderBox。
   // 双窗口各占屏幕一半，clamp 到它即可保证按钮无法越过中缝进入另一窗口。
   final GlobalKey _clipboardBoundaryKey = GlobalKey();
+
+  // 顶栏手势累计位移（onDragUpdate 累加，onDragEnd 判定后清零）：
+  // 左右拖超过阈值 → swapPanes 互换两窗位置；下拖 → 上下分屏，上拖 → 左右分屏。
+  // 拖动过程中同步更新 provider.splitDragPreview，让整个双窗口区域跟手位移，
+  // 松手后 AnimatedSlide 缓动回弹（详见 directory_screen 的布局分支）。
+  double _topBarDragDx = 0;
+  double _topBarDragDy = 0;
+
+  void _onTopBarHorizontalDragStart(DragStartDetails d) {
+    final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(true);
+    // 抑制 home 的单指滑切页：同一指针的 move/up 仍会进 home 的 Listener。
+    provider.setSplitTopBarInteracting(true);
+  }
+
+  void _onTopBarHorizontalDragUpdate(DragUpdateDetails d) {
+    _topBarDragDx += d.delta.dx;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final w = MediaQuery.of(context).size.width;
+    if (w <= 0) return;
+    final fx = (_topBarDragDx / w).clamp(-0.35, 0.35).toDouble();
+    provider.setSplitDragPreview(widget.paneIndex, Offset(fx, 0));
+  }
+
+  void _onTopBarHorizontalDragEnd(DragEndDetails d) {
+    final dx = _topBarDragDx;
+    _topBarDragDx = 0;
+    _topBarDragDy = 0;
+    final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(false); // → AnimatedSlide 缓动回弹
+    provider.setSplitDragPreview(widget.paneIndex, Offset.zero);
+    provider.setSplitTopBarInteracting(false);
+    if (!provider.enableSplitScreen) return;
+    final velocity = d.primaryVelocity ?? 0;
+    if (dx.abs() > 60 || velocity.abs() > 400) {
+      provider.swapPanes();
+    }
+  }
+
+  void _onTopBarVerticalDragStart(DragStartDetails d) {
+    final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(true);
+    provider.setSplitTopBarInteracting(true);
+  }
+
+  void _onTopBarVerticalDragUpdate(DragUpdateDetails d) {
+    _topBarDragDy += d.delta.dy;
+    final provider = context.read<FileManagerProvider>();
+    if (!provider.enableSplitScreen) return;
+    final h = MediaQuery.of(context).size.height;
+    if (h <= 0) return;
+    final fy = (_topBarDragDy / h).clamp(-0.35, 0.35).toDouble();
+    provider.setSplitDragPreview(widget.paneIndex, Offset(0, fy));
+  }
+
+  void _onTopBarVerticalDragEnd(DragEndDetails d) {
+    final dy = _topBarDragDy;
+    _topBarDragDx = 0;
+    _topBarDragDy = 0;
+    final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(false);
+    provider.setSplitDragPreview(widget.paneIndex, Offset.zero);
+    provider.setSplitTopBarInteracting(false);
+    if (!provider.enableSplitScreen) return;
+    final velocity = d.primaryVelocity ?? 0;
+    if (dy > 60 || velocity > 400) {
+      provider.setSplitVertical(true); // 下拖 → 上半区/下半区
+    } else if (dy < -60 || velocity < -400) {
+      provider.setSplitVertical(false); // 上拖 → 左右分屏
+    }
+  }
+
+  /// 手势被取消（如被系统手势/其他识别器抢走）：复位拖拽状态，
+  /// 确保切页抑制标志不会卡在 true 导致顶栏外滑动永远不切页。
+  void _onTopBarDragCancel() {
+    _topBarDragDx = 0;
+    _topBarDragDy = 0;
+    final provider = context.read<FileManagerProvider>();
+    provider.setSplitDragFollow(false);
+    provider.setSplitDragPreview(widget.paneIndex, Offset.zero);
+    provider.setSplitTopBarInteracting(false);
+  }
 
   @override
   void initState() {
@@ -291,24 +375,25 @@ class _PaneBrowserState extends State<PaneBrowser> {
         break;
       case 'copy':
         if (item == null) break;
-        if (isMulti) {
-          provider.copySelected();
-        } else {
-          provider.copyFile(item.path);
-        }
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: isMulti ? provider.selectedPaths.toList() : [item.path],
+          defaultCopy: () async => isMulti
+              ? provider.copySelected()
+              : provider.copyFile(item.path),
+        );
         break;
       case 'cut':
         if (item == null) break;
-        if (isMulti) {
-          provider.cutSelected();
-        } else {
-          await handleCutWithDestination(
-            context,
-            provider,
-            paths: [item.path],
-            defaultCut: () async => provider.cutFile(item.path),
-          );
-        }
+        await handleCutWithDestination(
+          context,
+          provider,
+          paths: isMulti ? provider.selectedPaths.toList() : [item.path],
+          defaultCut: () async => isMulti
+              ? provider.cutSelected()
+              : provider.cutFile(item.path),
+        );
         break;
       case 'rename':
         if (item != null) _handleAction(context, 'rename', item.path);
@@ -399,8 +484,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
       _goUp(provider, tab);
     }
 
+    // 父目录项包 DragDropHandler：拖放悬停 `...` 时导航到父目录（MT 式先走位），
+    // 松手由 pane-level 落到本 pane 当前目录。与单窗口 directory_screen 对齐。
+    final Widget tile;
     if (isGrid) {
-      return FolderGridItem(
+      tile = FolderGridItem(
         folder: folder,
         isSelected: false,
         iconScale: provider.iconScale,
@@ -410,16 +498,26 @@ class _PaneBrowserState extends State<PaneBrowser> {
         onIconTap: null,
         onAction: (_) {},
       );
+    } else {
+      tile = _buildCompactFolderItem(
+        context,
+        provider,
+        folder,
+        false,
+        false,
+        tab.remoteConnection,
+        isParentItem: true,
+        onTapOverride: onTap,
+      );
     }
-    return _buildCompactFolderItem(
-      context,
-      provider,
-      folder,
-      false,
-      false,
-      tab.remoteConnection,
-      isParentItem: true,
-      onTapOverride: onTap,
+    return DragDropHandler(
+      key: ValueKey('parent_nav_${folder.path}_pane${widget.tabIndex}'),
+      path: folder.path,
+      isDirectory: true,
+      parentNavPath: folder.path,
+      tabIndex: widget.tabIndex,
+      enabled: provider.enableDragDrop,
+      child: tile,
     );
   }
 
@@ -498,7 +596,12 @@ class _PaneBrowserState extends State<PaneBrowser> {
         await provider.showOpenWithSheet(context, path);
         break;
       case 'copy':
-        provider.copyFile(path);
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: [path],
+          defaultCopy: () async => provider.copyFile(path),
+        );
         break;
       case 'cut':
         await handleCutWithDestination(
@@ -524,6 +627,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
             title: L10n.of(context).msgc8ce4b36,
             hint: L10n.of(context).msgf139c5cf,
             actionText: L10n.of(context).msgc8ce4b36,
+            sourcePath: path,
           );
           if (newName != null && newName.isNotEmpty) {
             await provider.renameFile(path, newName, context);
@@ -629,34 +733,53 @@ class _PaneBrowserState extends State<PaneBrowser> {
         await provider.togglePinPath(path);
         break;
       case 'favorite':
-        final name = p.posix.basename(path);
         final isRemote = provider.currIsRemote;
         final connectionId = provider.activeTab.remoteConnection?.id;
+        // 远程根目录预填已保存的远程客户端名称（与 directory_screen 一致）
+        final conn = provider.activeTab.remoteConnection;
+        final baseName = p.posix.basename(path);
+        final name = isRemote && (baseName.isEmpty || baseName == '/')
+            ? ((conn?.name.isNotEmpty ?? false) ? conn!.name : baseName)
+            : baseName;
         final isDir = isRemote ? true : await Directory(path).exists();
-        final groupResult = await FileActionDialogs.showFavoriteGroupPicker(
+        // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
+        final result = await FileActionDialogs.showFavoriteEditor(
           context,
           existingGroups: provider.getFavoriteGroups(),
+          initialPath: path,
+          initialName: name,
+          title: L10n.of(context).ui_add_favorite,
         );
-        if (!context.mounted) return;
-        if (groupResult == null) break; // 用户取消
-        final group = groupResult.isEmpty ? null : groupResult;
-        provider.addFavorite(
-          path,
-          name,
+        if (!context.mounted) break;
+        if (result == null) break; // 用户取消
+        if (provider.isFavorite(result.path) && result.path != path) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorite_exists),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          break;
+        }
+        // addFavorite 返回 false = 同服务器同路径已有收藏，必须提示
+        final added = provider.addFavorite(
+          result.path,
+          result.name,
           isDir,
           isRemote: isRemote,
           connectionId: connectionId,
-          group: group,
+          group: (result.group ?? '').isEmpty ? null : result.group,
         );
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(L10n.of(context).msg_favorited(name)),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
+        if (!context.mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(added
+                ? L10n.of(context).msg_favorited(result.name)
+                : L10n.of(context).msg_favorite_exists),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
         break;
     }
   }
@@ -875,11 +998,24 @@ class _PaneBrowserState extends State<PaneBrowser> {
       });
     }
 
-    return GestureDetector(
-      key: _clipboardBoundaryKey,
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _activatePane(provider),
-      child: AnimatedContainer(
+    // 顶栏拖拽跟手预览：只有被按住的窗口位移（位移通道按 paneIndex 隔离），
+    // 拖动中零时长直跟手指，松手 AnimatedSlide 缓动回弹。另一窗口不受影响。
+    return ValueListenableBuilder<Offset>(
+      valueListenable:
+          provider.splitDragPreviews[widget.paneIndex.clamp(0, 1)],
+      builder: (ctx, off, child) => AnimatedSlide(
+        offset: off,
+        duration: provider.splitDragFollow
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: child!,
+      ),
+      child: GestureDetector(
+        key: _clipboardBoundaryKey,
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _activatePane(provider),
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
         margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
@@ -922,17 +1058,13 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
 
                   // 双窗口顶部状态栏：激活指示器 + 剪贴板内容（折叠/展开）
+                  // + 右上角单/双窗口切换按钮（徽标「1」=点按回单窗口）。
+                  // 切换按钮常驻 ⇒ 高度恒为 28。
                   if (provider.enableSplitScreen)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       curve: Curves.easeInOut,
-                      height:
-                          (provider.hasClipboard ||
-                              provider.progressMinimized.value ||
-                              (provider.showFolderFileCount &&
-                                  !isSelectionMode))
-                          ? 28.0
-                          : 16.0,
+                      height: 28.0,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       decoration: BoxDecoration(
                         color: isActive
@@ -948,8 +1080,25 @@ class _PaneBrowserState extends State<PaneBrowser> {
                       child: Stack(
                         children: [
                           // 底层：进度浮窗按钮 + 文件/文件夹计数（左对齐填充整行）
+                          // 整层包顶栏手势：左右拖互换两窗位置、下拖上下分屏、
+                          // 上拖左右分屏。剪贴板胶囊/进度按钮在其上层，各自的
+                          // 点按与长按拖动不受影响（Stack 命中测试自顶向下，
+                          // 命中上层后不再下探本层）。
                           Positioned.fill(
-                            child: Row(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onHorizontalDragStart:
+                                  _onTopBarHorizontalDragStart,
+                              onHorizontalDragUpdate:
+                                  _onTopBarHorizontalDragUpdate,
+                              onHorizontalDragEnd:
+                                  _onTopBarHorizontalDragEnd,
+                              onHorizontalDragCancel: _onTopBarDragCancel,
+                              onVerticalDragStart: _onTopBarVerticalDragStart,
+                              onVerticalDragUpdate: _onTopBarVerticalDragUpdate,
+                              onVerticalDragEnd: _onTopBarVerticalDragEnd,
+                              onVerticalDragCancel: _onTopBarDragCancel,
+                              child: Row(
                               children: [
                                 // 左侧：复制/剪切进度最小化浮窗按钮（点击后台后出现，可重新打开进度页）
                                 ValueListenableBuilder<bool>(
@@ -1012,13 +1161,14 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                     );
                                   },
                                 ),
-                                // 中间：文件/文件夹计数（开启「显示文件名和文件计数标题」且非多选时显示）
+                                // 中间：文件/文件夹计数（常驻显示，计数开关已移除）
                                 // 2026-12-10：图标已表意，去掉「文件夹：/文件：」文字标题，
                                 // 把空间全部让给数字，避免低 dpi 设备 + 千位计数被 ellipsis
                                 // 截断。数字用 tabularFigures 等宽，位数变化时宽度稳定。
-                                if (provider.showFolderFileCount &&
-                                    !isSelectionMode) ...[
-                                  const SizedBox(width: 10),
+                                // 布局：文件夹数靠左（2026-12-15 去掉前导 10px 间隔，
+                                // 大位数计数不易截断），文件数居中，切换按钮靠右
+                                // （两个 Spacer 均分，计数不再贴着切换按钮）。
+                                ...[
                                   Icon(
                                     Broken.folder,
                                     size: 12,
@@ -1039,7 +1189,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                           .withValues(alpha: 0.75),
                                     ),
                                   ),
-                                  // 文件夹靠左、文件靠右，均匀分布（不再挤在一起）
                                   const Spacer(),
                                   Icon(
                                     Broken.document,
@@ -1061,8 +1210,19 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                           .withValues(alpha: 0.75),
                                     ),
                                   ),
+                                  const Spacer(),
                                 ],
+                                // 右上角：单/双窗口切换（双窗模式显「1」=切回单窗）。
+                                const SizedBox(width: 8),
+                                SplitWindowToggle(
+                                  isDual: true,
+                                  color: theme.colorScheme.primary,
+                                  background: theme.colorScheme.surface,
+                                  tooltip: L10n.of(context).ui_single_window,
+                                  onTap: () => provider.toggleSplitScreen(),
+                                ),
                               ],
+                            ),
                             ),
                           ),
                           // 顶层：剪贴板摘要（右对齐，临时显示，可覆盖计数，不被挤压）
@@ -1090,56 +1250,78 @@ class _PaneBrowserState extends State<PaneBrowser> {
                       onWillAccept: (data) {
                         if (data == null || data.paths.isEmpty) return false;
                         final sourceParent = p.posix.dirname(data.paths.first);
-                        if (sourceParent == tab.currentPath) return false;
+                        // 落点优先取悬停传感器声明的目录，未悬停条目时回退到本 pane 当前目录。
+                        final target = data.dropDestination ?? tab.currentPath;
+                        if (sourceParent == target) return false;
                         if (data.paths.any(
                           (x) =>
-                              tab.currentPath == x ||
-                              tab.currentPath.startsWith(x + p.posix.separator),
+                              target == x ||
+                              target.startsWith(x + p.posix.separator),
                         ))
                           return false;
                         return true;
                       },
                       onAccept: (data) async {
+                        if (!data.hasMoved) return;
                         _activatePane(provider);
                         final targetTabIndex = widget.tabIndex;
-                        final targetPath = tab.currentPath;
+                        final target =
+                            data.dropDestination ?? tab.currentPath;
+                        // 悬停导航可能尚未完成（计时器未到）就已松手：先把本 pane
+                        // 落到目标目录，保证「松手即移动到所见目录」稳定生效。
+                        if (tab.currentPath != target) {
+                          await provider.loadDirectoryForTab(
+                            targetTabIndex,
+                            target,
+                            showLoading: false,
+                            recordHistory: false,
+                          );
+                          _activatePane(provider);
+                          if (!context.mounted) return;
+                        }
                         if (provider.showDragDropDialog) {
                           DragDropActionDialog.show(
                             context: context,
                             sourcePaths: data.paths,
-                            initialTargetPath: targetPath,
-                          );
-                        } else if (data.isRemote &&
-                            data.remoteItems != null &&
-                            data.connection != null) {
-                          // 远程文件拖放到本地目标pane
-                          provider.setRemoteClipboard(
-                            data.remoteItems!,
-                            isCut: true,
-                            connection: data.connection!,
-                          );
-                          await provider.pasteFileToTab(
-                            context,
-                            targetTabIndex,
-                            clearAfterPaste: true,
-                          );
-                        } else if (tab.isRemote && tab.remoteClient != null) {
-                          // 本地文件拖放到远程目标pane
-                          provider.setClipboard(data.paths, isCut: true);
-                          await provider.pasteFileToTab(
-                            context,
-                            targetTabIndex,
-                            clearAfterPaste: true,
+                            initialTargetPath: target,
+                            isRemote: data.isRemote,
+                            remoteItems: data.remoteItems,
+                            connection: data.connection,
                           );
                         } else {
-                          // 本地拖放移动文件 — 通过剪贴板+paste路径获得字节级进度
-                          provider.setClipboard(data.paths, isCut: true);
+                          // 2026-12-19：无需确认时，同盘直接移动、跨盘直接复制。
+                          // 远程参与时一律按跨盘复制处理，避免误删源端文件。
+                          final sameVolume = !data.isRemote &&
+                              !tab.isRemote &&
+                              data.paths.every(
+                                (src) => FileUtils.isSameStorageVolume(
+                                  src,
+                                  target,
+                                  volumeRoots: provider.storageVolumes
+                                      .map((v) => v.path),
+                                ),
+                              );
+                          if (data.isRemote &&
+                              data.remoteItems != null &&
+                              data.connection != null) {
+                            provider.setRemoteClipboard(
+                              data.remoteItems!,
+                              isCut: sameVolume,
+                              connection: data.connection!,
+                            );
+                          } else {
+                            provider.setClipboard(
+                              data.paths,
+                              isCut: sameVolume,
+                            );
+                          }
                           await provider.pasteFileToTab(
                             context,
                             targetTabIndex,
                             clearAfterPaste: true,
                           );
                         }
+                        provider.clearSelection();
                       },
                       builder: (context, candidateData, rejectedData) {
                         return (tab.isLoading && tab.currentFiles.isEmpty)
@@ -1283,13 +1465,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                           .selectedPaths
                                                           .contains(item.path);
                                                       if (item.isDirectory) {
-                                                        final itemLongPress = () {
-                                                          // 取证：浏览项的长按动作真的执行了吗？
-                                                          // 用户反馈「所有支持长按的按钮长按都无响应」，
-                                                          // 浏览项是必查项之一。
+                                                        // 勾选图标点按：切换单项选中（多选入口已改为左右滑）
+                                                        final itemCheckboxTap =
+                                                            () {
                                                           WebdavDebugLog.logAlways(
-                                                            '[tap] 浏览项长按执行 grid-item '
-                                                            'dragDrop=${provider.enableDragDrop}',
+                                                            '[tap] 浏览项勾选图标点按 grid-item',
                                                           );
                                                           _activatePane(
                                                             provider,
@@ -1298,6 +1478,53 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                               .toggleSelection(
                                                                 item.path,
                                                               );
+                                                        };
+                                                        // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                        // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                        final itemSwipeSelect =
+                                                            () {
+                                                          WebdavDebugLog.logAlways(
+                                                            '[tap] 浏览项滑动选择 grid-item '
+                                                            'dragDrop=${provider.enableDragDrop}',
+                                                          );
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          provider
+                                                              .longPressSelect(
+                                                                item.path,
+                                                              );
+                                                        };
+                                                        // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                        final itemMenu = () {
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          if (item.isDirectory) {
+                                                            BrowseItemMenu
+                                                                .showFolderMenu(
+                                                              context,
+                                                              folder: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          } else {
+                                                            BrowseItemMenu
+                                                                .showFileMenu(
+                                                              context,
+                                                              file: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          }
                                                         };
                                                         return _wrapDesktopMouse(
                                                           context,
@@ -1325,8 +1552,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 ),
                                                             path: item.path,
                                                             isDirectory: true,
-                                                            onLongPress:
-                                                                itemLongPress,
+                                                            onSwipeSelect:
+                                                                itemSwipeSelect,
+                                                            onItemMenu:
+                                                                itemMenu,
                                                             isRemote:
                                                                 item.isRemote,
                                                             remoteItems:
@@ -1340,6 +1569,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 item.isRemote
                                                                 ? tab.remoteConnection
                                                                 : null,
+                                                            tabIndex:
+                                                                widget.tabIndex,
                                                             child: FolderGridItem(
                                                               key:
                                                                   ValueKey<
@@ -1371,9 +1602,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                   provider
                                                                       .enableDragDrop
                                                                   ? null
-                                                                  : itemLongPress,
+                                                                  : itemMenu,
                                                               onIconTap:
-                                                                  itemLongPress,
+                                                                  itemCheckboxTap,
                                                               onAction: (action) =>
                                                                   _handleAction(
                                                                     context,
@@ -1384,13 +1615,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                           ),
                                                         );
                                                       } else {
-                                                        final itemLongPress = () {
-                                                          // 取证：浏览项的长按动作真的执行了吗？
-                                                          // 用户反馈「所有支持长按的按钮长按都无响应」，
-                                                          // 浏览项是必查项之一。
+                                                        // 勾选图标点按：切换单项选中（多选入口已改为左右滑）
+                                                        final itemCheckboxTap =
+                                                            () {
                                                           WebdavDebugLog.logAlways(
-                                                            '[tap] 浏览项长按执行 grid-item '
-                                                            'dragDrop=${provider.enableDragDrop}',
+                                                            '[tap] 浏览项勾选图标点按 grid-item',
                                                           );
                                                           _activatePane(
                                                             provider,
@@ -1399,6 +1628,53 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                               .toggleSelection(
                                                                 item.path,
                                                               );
+                                                        };
+                                                        // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                        // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                        final itemSwipeSelect =
+                                                            () {
+                                                          WebdavDebugLog.logAlways(
+                                                            '[tap] 浏览项滑动选择 grid-item '
+                                                            'dragDrop=${provider.enableDragDrop}',
+                                                          );
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          provider
+                                                              .longPressSelect(
+                                                                item.path,
+                                                              );
+                                                        };
+                                                        // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                        final itemMenu = () {
+                                                          _activatePane(
+                                                            provider,
+                                                          );
+                                                          if (item.isDirectory) {
+                                                            BrowseItemMenu
+                                                                .showFolderMenu(
+                                                              context,
+                                                              folder: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          } else {
+                                                            BrowseItemMenu
+                                                                .showFileMenu(
+                                                              context,
+                                                              file: item,
+                                                              onAction: (action) =>
+                                                                  _handleAction(
+                                                                      context,
+                                                                      action,
+                                                                      item
+                                                                          .path),
+                                                            );
+                                                          }
                                                         };
                                                         return _wrapDesktopMouse(
                                                           context,
@@ -1415,8 +1691,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 ),
                                                             path: item.path,
                                                             isDirectory: false,
-                                                            onLongPress:
-                                                                itemLongPress,
+                                                            onSwipeSelect:
+                                                                itemSwipeSelect,
+                                                            onItemMenu:
+                                                                itemMenu,
                                                             isRemote:
                                                                 item.isRemote,
                                                             remoteItems:
@@ -1461,9 +1739,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                   provider
                                                                       .enableDragDrop
                                                                   ? null
-                                                                  : itemLongPress,
+                                                                  : itemMenu,
                                                               onIconTap:
-                                                                  itemLongPress,
+                                                                  itemCheckboxTap,
                                                               onAction: (action) =>
                                                                   _handleAction(
                                                                     context,
@@ -1544,6 +1822,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -1564,15 +1843,34 @@ class _PaneBrowserState extends State<PaneBrowser> {
             (provider.enableFolderHighlight &&
                 provider.highlightedPaths.contains(folder.path)));
 
-    final itemLongPress = isParentItem
+    // 勾选图标点按：切换单项选中（多选入口已改为左右滑）。
+    final itemCheckboxTap = isParentItem
+        ? null
+        : () {
+            _activatePane(provider);
+            provider.toggleSelection(folder.path);
+          };
+    // 左右滑触发多选（MT 管理器式）：非多选态选中本项；多选态范围填充。
+    final itemSwipeSelect = isParentItem
         ? null
         : () {
             WebdavDebugLog.logAlways(
-              '[tap] 浏览项长按执行 compact-folder '
-              'dragDrop=${provider.enableDragDrop}',
+              '[tap] 浏览项滑动选择 compact-folder',
             );
             _activatePane(provider);
-            provider.toggleSelection(folder.path);
+            provider.longPressSelect(folder.path);
+          };
+    // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+    final itemMenu = isParentItem
+        ? null
+        : () {
+            _activatePane(provider);
+            BrowseItemMenu.showFolderMenu(
+              context,
+              folder: folder,
+              onAction: (action) =>
+                  _handleAction(context, action, folder.path),
+            );
           };
 
     return _wrapDesktopMouse(
@@ -1583,12 +1881,14 @@ class _PaneBrowserState extends State<PaneBrowser> {
         key: ValueKey<String>(_browseItemKey(folder)),
         path: folder.path,
         isDirectory: true,
-        onLongPress: itemLongPress,
+        onSwipeSelect: itemSwipeSelect,
+        onItemMenu: itemMenu,
         isRemote: folder.isRemote,
         remoteItems: folder.remoteSource != null
             ? [folder.remoteSource!]
             : null,
         connection: folder.isRemote ? remoteConnection : null,
+        tabIndex: widget.tabIndex,
         child: InkWell(
           onTap:
               onTapOverride ??
@@ -1598,7 +1898,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                 folder.path,
                 () => _openFolder(provider, folder.path),
               ),
-          onLongPress: provider.enableDragDrop ? null : itemLongPress,
+          onLongPress: provider.enableDragDrop ? null : itemMenu,
           child: Stack(
             children: [
               Container(
@@ -1624,7 +1924,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     GestureDetector(
-                      onTap: itemLongPress,
+                      onTap: itemCheckboxTap,
                       child: Stack(
                         children: [
                           Container(
@@ -1671,7 +1971,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12,
                               ),
-                              maxLines: provider.adaptiveMultiLineNames ? 3 : 1,
+                              maxLines: provider.fileNameMaxLines,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 1),
@@ -1823,19 +2123,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
                     onPressed: () {
                       _activatePane(provider);
-                      FileActionSheet.show(
+                      BrowseItemMenu.showFolderMenu(
                         context,
-                        (action) => _handleAction(context, action, folder.path),
-                        isArchive: false,
-                        showSetAsHome: true,
-                        // 文件夹也提供「打开方式」（用第三方应用打开目录）
-                        openWith: true,
-                        isCurrentHome: provider.homeDirectory == folder.path,
-                        showShare: !folder.isRemote,
-                        // 需传 filePath 才会显示加/解密项；远程加密目录据此显示「解密下载」
-                        filePath: folder.path,
-                        isEncrypted: folder.isEncrypted,
-                        isPinned: PinService.isPinned(folder.path),
+                        folder: folder,
+                        onAction: (action) =>
+                            _handleAction(context, action, folder.path),
                       );
                     },
                   ),
@@ -1864,13 +2156,27 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final displayPath = file.displayPath;
     final iconColor = FileUtils.getColorForFile(displayPath, context);
 
-    final itemLongPress = () {
-      WebdavDebugLog.logAlways(
-        '[tap] 浏览项长按执行 compact-file '
-        'dragDrop=${provider.enableDragDrop}',
-      );
+    // 勾选图标点按：切换单项选中（多选入口已改为左右滑）。
+    final itemCheckboxTap = () {
       _activatePane(provider);
       provider.toggleSelection(file.path);
+    };
+    // 左右滑触发多选（MT 管理器式）：非多选态选中本项；多选态范围填充。
+    final itemSwipeSelect = () {
+      WebdavDebugLog.logAlways(
+        '[tap] 浏览项滑动选择 compact-file',
+      );
+      _activatePane(provider);
+      provider.longPressSelect(file.path);
+    };
+    // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+    final itemMenu = () {
+      _activatePane(provider);
+      BrowseItemMenu.showFileMenu(
+        context,
+        file: file,
+        onAction: (action) => _handleAction(context, action, file.path),
+      );
     };
 
     return _wrapDesktopMouse(
@@ -1881,7 +2187,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
         key: ValueKey<String>(_browseItemKey(file)),
         path: file.path,
         isDirectory: false,
-        onLongPress: itemLongPress,
+        onSwipeSelect: itemSwipeSelect,
+        onItemMenu: itemMenu,
         isRemote: file.isRemote,
         remoteItems: file.remoteSource != null ? [file.remoteSource!] : null,
         connection: file.isRemote ? remoteConnection : null,
@@ -1892,7 +2199,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
             file.path,
             () => provider.openFile(context, file.path),
           ),
-          onLongPress: provider.enableDragDrop ? null : itemLongPress,
+          onLongPress: provider.enableDragDrop ? null : itemMenu,
           child: Stack(
             children: [
               Container(
@@ -1918,7 +2225,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     GestureDetector(
-                      onTap: itemLongPress,
+                      onTap: itemCheckboxTap,
                       child: Container(
                         width: 24,
                         height: 24,
@@ -1955,7 +2262,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12,
                               ),
-                              maxLines: provider.adaptiveMultiLineNames ? 3 : 1,
+                              maxLines: provider.fileNameMaxLines,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 1),
@@ -2046,16 +2353,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
                     onPressed: () {
                       _activatePane(provider);
-                      FileActionSheet.show(
+                      BrowseItemMenu.showFileMenu(
                         context,
-                        (action) => _handleAction(context, action, file.path),
-                        isArchive: FileUtils.isArchive(displayPath),
-                        openWith: !file.isDirectory,
-                        showShare: !file.isRemote,
-                        // 需传 filePath 才会显示加/解密项；远程加密文件据此显示「解密下载」
-                        filePath: file.path,
-                        isEncrypted: file.isEncrypted,
-                        isPinned: PinService.isPinned(file.path),
+                        file: file,
+                        onAction: (action) =>
+                            _handleAction(context, action, file.path),
                       );
                     },
                   ),
@@ -2205,7 +2507,19 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
   Uint8List? _remoteThumb;
   Uint8List? _zipThumb; // zip:// 条目缩略图（图片字节；视频走 _videoThumb）
 
+  /// 远程缩略图取消令牌：widget 滚出可视区域 dispose 时 cancel，队列里
+  /// 未执行的任务直接摘掉、已在下载的任务在检查点退出。
+  CancelToken? _remoteThumbToken;
+
   String get _displayPath => widget.file.displayPath;
+
+  @override
+  void dispose() {
+    // widget 滚出可视区域被销毁时取消进行中的远程缩略图下载，
+    // 让带宽全部让给当前可见项（「从上到下依次显示」的关键）。
+    _remoteThumbToken?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -2274,11 +2588,15 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
     if (!mounted) return;
     final client = widget.remoteClient;
     if (client == null) return;
+    // 新建取消令牌：widget dispose 时 cancel；本次调用期间所有下载 / 提取
+    // 断点都会检查这个令牌。
+    final token = CancelToken();
+    _remoteThumbToken = token;
     // 远程加密条目 [path] 是密文虚拟路径（cryptremote://…），远程客户端只认后端密文全路径，
     // 故下载必须用 [remoteSource.path]（与 provider 里 download/copy 的统一写法保持一致）。
     final dlPath = widget.file.remoteSource?.path ?? widget.file.path;
     try {
-      // 缩略图缓存目录（已迁移至 .nomedia 下，避免被媒体库索引）
+      // 缩略图缓存目录（应用私有 cache/thumbnails/remote）
       final thumbDir = await MediaThumbnailService.getThumbDir();
       // 缓存文件名加入 connection 标识 + modified + size：
       // ① connection 标识区分不同远程连接（路径/修改时间/大小相同也会串图）；
@@ -2307,16 +2625,8 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         return;
       }
 
-      // 下载到临时目录（异步创建）
-      Directory tempDir;
-      try {
-        tempDir = Directory('/storage/emulated/0/ZenFile/cache/temp');
-        if (!await tempDir.exists()) await tempDir.create(recursive: true);
-      } catch (_) {
-        final appDir = await getApplicationDocumentsDirectory();
-        tempDir = Directory(p.join(appDir.path, 'ZenFile', 'cache', 'temp'));
-        if (!await tempDir.exists()) await tempDir.create(recursive: true);
-      }
+      // 下载到临时目录（应用私有 cache/temp，由 MediaThumbnailService 统一管理）
+      Directory tempDir = await MediaThumbnailService.getTempDir();
 
       final ext = FileUtils.effectiveExtensionWithDot(widget.file.name);
       final tempPath = p.join(
@@ -2336,7 +2646,11 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
           remotePath: dlPath,
           fileSize: widget.file.size,
           ext: ext,
+          connection: widget.connection,
+          token: token,
         );
+        // 提取完成后可能已被取消：不写缓存、不 setState，保持占位图标。
+        if (token.isCancelled) return;
         if (vBytes != null && vBytes.length > 20) {
           await thumbFile.writeAsBytes(vBytes);
           if (mounted) setState(() => _videoThumb = vBytes);
@@ -2351,7 +2665,9 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         localPath: tempPath,
         fileSize: widget.file.size,
         useRange: isAudio,
+        token: token,
       );
+      if (token.isCancelled) return;
 
       // 生成缩略图
       Uint8List? thumbBytes;

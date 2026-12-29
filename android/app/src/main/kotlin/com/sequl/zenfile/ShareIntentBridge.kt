@@ -41,6 +41,11 @@ object ShareIntentBridge {
     @Volatile
     private var pendingMime: String? = null
 
+    /** 原始 intent action（VIEW / SEND / SEND_MULTIPLE），供 Dart 区分入口：
+     *  VIEW（用其他应用打开）免确认直接定位，SEND 仍弹选择框。 */
+    @Volatile
+    private var pendingAction: String? = null
+
     /**
      * 解析调起 intent。由 MainActivity 在 onCreate（notifyDart=false，此时
      * channel 多半尚未注册，Dart 权限就绪后会补查）与 onNewIntent
@@ -71,16 +76,19 @@ object ShareIntentBridge {
                 // 普通启动：清掉上一轮残留，防止 Dart 补查误判。
                 pendingUris = emptyList()
                 pendingMime = null
+                pendingAction = null
                 return
             }
         }
         if (uris.isEmpty()) {
             pendingUris = emptyList()
             pendingMime = null
+            pendingAction = null
             return
         }
         pendingUris = uris
         pendingMime = mime
+        pendingAction = intent?.action
         if (notifyDart) pushToDart()
     }
 
@@ -97,7 +105,7 @@ object ShareIntentBridge {
         if (uris.isEmpty()) return
         channel?.invokeMethod(
             "onShareIntent",
-            mapOf("uris" to uris, "mime" to pendingMime)
+            mapOf("uris" to uris, "mime" to pendingMime, "action" to pendingAction)
         )
     }
 
@@ -113,13 +121,14 @@ object ShareIntentBridge {
                         if (uris.isEmpty()) {
                             null
                         } else {
-                            mapOf("uris" to uris, "mime" to pendingMime)
+                            mapOf("uris" to uris, "mime" to pendingMime, "action" to pendingAction)
                         }
                     )
                 }
                 "consume" -> {
                     pendingUris = emptyList()
                     pendingMime = null
+                    pendingAction = null
                     result.success(true)
                 }
                 else -> result.notImplemented()

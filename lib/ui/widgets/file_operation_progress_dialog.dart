@@ -13,6 +13,7 @@ class FileOperationProgressDialog extends StatelessWidget {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
+      useRootNavigator: true,
       barrierColor: Colors.black54,
       builder: (context) => PopScope(
         canPop: false,
@@ -52,8 +53,10 @@ class FileOperationProgressDialog extends StatelessWidget {
           // 但仍是两个半径不同的同心环，保留内圈以与多文件场景视觉一致（用户
           // 明确要求单文件也有内外双环）。只有 currentFileTotal=0（首帧未就绪
           // 或非字节操作）时才不渲染内圈。
+          final bool isServerOp = progress.speedMBs < 0;
           return ProgressRingShell(
             overall: progress.percentage,
+            indeterminate: isServerOp,
             inner: progress.currentFileTotal > 0
                 ? (progress.currentFileBytes / progress.currentFileTotal).clamp(
                     0.0,
@@ -67,7 +70,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {
                     provider.runInBackground();
-                    if (Navigator.canPop(context)) Navigator.pop(context);
+                    final nav = Navigator.of(context, rootNavigator: true); if (nav.canPop()) nav.pop();
                     // 最小化到双窗口状态栏，保留重新打开入口
                     provider.minimizeProgress();
                   },
@@ -145,7 +148,9 @@ class FileOperationProgressDialog extends StatelessWidget {
               Column(
                 children: [
                   Text(
-                    '${FileUtils.formatBytes(progress.bytesProcessed, 1)} / ${FileUtils.formatBytes(progress.totalBytes, 1)}',
+                    progress.speedMBs < 0
+                        ? (progress.currentFileTotal > 0 ? FileUtils.formatBytes(progress.currentFileTotal, 1) : '')
+                        : '${FileUtils.formatBytes(progress.bytesProcessed, 1)} / ${FileUtils.formatBytes(progress.totalBytes, 1)}',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -197,7 +202,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {
                     provider.cancelOperation();
-                    Navigator.of(context).pop();
+                    final nav = Navigator.of(context, rootNavigator: true); if (nav.canPop()) nav.pop();
                   },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: theme.colorScheme.onSurface.withValues(

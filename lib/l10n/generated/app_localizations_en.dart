@@ -604,7 +604,7 @@ class L10nEn extends L10n {
   String get msgb7c87215 => 'Sound Effects & Equalizer';
 
   @override
-  String get msgfc449780 => 'Audio File Info';
+  String get msgfc449780 => 'Properties';
 
   @override
   String get msgb4fbc92c => 'Backup & Restore';
@@ -756,6 +756,9 @@ class L10nEn extends L10n {
   String get ui_new_favorite => 'Add to Favorites';
 
   @override
+  String get ui_bookmark_this_page => 'Bookmark This Page';
+
+  @override
   String get ui_favorite => 'Favorite';
 
   @override
@@ -783,6 +786,9 @@ class L10nEn extends L10n {
 
   @override
   String get ui_edit_favorite => 'Edit Favorite';
+
+  @override
+  String get ui_add_favorite => 'Add Favorite';
 
   @override
   String get ui_select_group => 'Select Group';
@@ -1093,7 +1099,7 @@ class L10nEn extends L10n {
   String get msgea9ecb93 => 'Total Size';
 
   @override
-  String get msg5556baa3 => 'Long press to open with...';
+  String get msg5556baa3 => 'Long press to open with';
 
   @override
   String get msg631cd220 => 'Confirm Delete';
@@ -1104,10 +1110,10 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Show in Location';
+  String get msgcd8264f1 => 'Locate';
 
   @override
-  String get msg2a4cfb07 => 'Open with...';
+  String get msg2a4cfb07 => 'Open with';
 
   @override
   String get msg8bf52387 => 'File not found or cannot be shared.';
@@ -1168,7 +1174,7 @@ class L10nEn extends L10n {
 
   @override
   String get windows1 =>
-      'Show editable Windows Explorer-style address bar at top of file list';
+      'Show a breadcrumb bar of the current path at the top of the file list; tap any segment to jump to that folder';
 
   @override
   String get msg74e86197 =>
@@ -1195,7 +1201,8 @@ class L10nEn extends L10n {
   String get msge1157984 => 'Choose to start in category or browse page';
 
   @override
-  String get msgae1854a2 => 'Choose single or two-finger swipe to switch pages';
+  String get msgae1854a2 =>
+      'Two-finger left/right swipe to switch category/browse page or open drawer';
 
   @override
   String get msg11b1ec65 =>
@@ -1269,11 +1276,11 @@ class L10nEn extends L10n {
 
   @override
   String get msgad54815d =>
-      'Long press and drag folders or files to move them to other folders';
+      'Long press and drag files: move within the same storage, copy across storages';
 
   @override
   String get msg5dff8f2d =>
-      'Show options popup when dragging and dropping files (copy, move, compress)';
+      'Show a copy/move options popup when dropping files';
 
   @override
   String get msg4b0a7063 =>
@@ -1362,7 +1369,7 @@ class L10nEn extends L10n {
   String get msg226fc6ae => 'Category Page';
 
   @override
-  String get msgd48a082d => 'Swipe to Switch Pages';
+  String get msgd48a082d => 'Two-Finger Swipe to Switch Pages';
 
   @override
   String get msgaac01f32 => 'Single Finger Swipe';
@@ -1421,6 +1428,22 @@ class L10nEn extends L10n {
 
   @override
   String get msgac7687d9 => 'Browse remote server cache file directory';
+
+  @override
+  String get msg_remote_thumb_cache => 'Remote media thumbnails';
+
+  @override
+  String get msg_zip_thumb_cache => 'Archive entry thumbnails';
+
+  @override
+  String get msg_temp_download_cache => 'Temporary downloads';
+
+  @override
+  String get msg_public_cache_dir => 'Public storage diagnostics';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
 
   @override
   String get msg225f6249 =>
@@ -1552,7 +1575,8 @@ class L10nEn extends L10n {
   String get msg245c3258 => 'Show file browse page on startup';
 
   @override
-  String get msg4439669d => 'Choose single or two-finger swipe to switch pages';
+  String get msg4439669d =>
+      'Two-finger left/right swipe to switch category/browse page or open drawer';
 
   @override
   String get msg46978666 =>
@@ -2961,6 +2985,10 @@ class L10nEn extends L10n {
       'Enter a passphrase to encrypt sensitive data in the backup (remote connection passwords, vault passwords, etc.). Leave empty to exclude sensitive data; you will need to reconfigure it after restore.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Optional — leave empty for an unencrypted backup';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Encrypt this backup (set a passphrase)';
 
@@ -3092,6 +3120,9 @@ class L10nEn extends L10n {
 
   @override
   String get ui_select_all => 'Select All';
+
+  @override
+  String get ui_invert_selection => 'Invert Selection';
 
   @override
   String get ui_cancel => 'Cancel';
@@ -4754,6 +4785,25 @@ class L10nEn extends L10n {
       'Search online automatically when no local lyrics are found, preferring word-by-word lyrics';
 
   @override
+  String get ui_lyric_priority => 'Lyric Display Priority';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Reading order when both embedded lyrics and a local .lrc exist';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Embedded Lyrics First';
+
+  @override
+  String get ui_lyric_priority_local => 'Local .lrc First';
+
+  @override
+  String get ui_search_history => 'Search History';
+
+  @override
+  String get ui_clear_search_history => 'Clear';
+
+  @override
   String get ui_lyrics_auto_downloaded => 'Lyrics downloaded automatically';
 
   @override
@@ -5993,7 +6043,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Open in Location';
+  String get ui_app_open_location => 'Locate';
 
   @override
   String get img_dimensions => 'Dimensions';
@@ -6422,6 +6472,20 @@ class L10nEn extends L10n {
 
   @override
   String get quick_transfer_nearby_devices => 'Nearby devices';
+
+  @override
+  String get quick_transfer_pair_show => 'Show pair code';
+
+  @override
+  String get quick_transfer_pair_scan => 'Scan pair code';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Have the other device scan this code with Scan to pair automatically';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Invalid or expired pairing code. Please generate a new one.';
 
   @override
   String get quick_transfer_scanning => 'Scanning for nearby devices…';
@@ -7263,11 +7327,27 @@ class L10nEn extends L10n {
   String get dual_host_test_fallback => 'Fallback';
 
   @override
-  String get transfer_mode_title => 'Sequential file transfer';
+  String get transfer_mode_title => 'Concurrent file transfer';
 
   @override
   String get transfer_mode_desc =>
-      'When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed';
+      'When enabled, multiple files are uploaded concurrently for maximum speed; when disabled, files are uploaded one by one and each is committed to the server immediately, so finished files survive a dropped connection (great on mobile data / VPN tunnels)';
+
+  @override
+  String get more_transfer_short => 'Concurrent';
+
+  @override
+  String get more_summary_none => 'None';
+
+  @override
+  String get multi_thread_title => 'Multi-threaded Transfer';
+
+  @override
+  String get multi_thread_desc =>
+      'Split a single large file into segments and download them over parallel connections; faster on high latency or per-connection throttled servers. WebDAV/FTP fall back to single connection if segmented download is unsupported.';
+
+  @override
+  String get multi_thread_short => 'Multi-thread';
 
   @override
   String get remote_download_progress => 'Downloading to local cache';
@@ -7294,7 +7374,7 @@ class L10nEn extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing';
+      'Connection status indicator is shown in the navigation bar on the created dual connection icon - green house (LAN), blue tunnel (SOCKS5), yellow search (no connection).';
 
   @override
   String get dual_host_vpn_indicator =>
@@ -8646,6 +8726,9 @@ class L10nEn extends L10n {
   String get ui_image_fit_mode => 'Fit mode';
 
   @override
+  String get ui_image_seamless => 'Seamless browsing';
+
+  @override
   String get ui_text_editor_new_file => 'New text file';
 
   @override
@@ -8701,6 +8784,12 @@ class L10nEn extends L10n {
   String get cut_to_other_window => 'Cut to other window';
 
   @override
+  String get copy_to_clipboard => 'Copy to clipboard';
+
+  @override
+  String get copy_to_other_window => 'Copy to other window';
+
+  @override
   String get auto_open_created_folder => 'Auto-open created folders';
 
   @override
@@ -8749,6 +8838,13 @@ class L10nEn extends L10n {
   @override
   String get netdisk_unsupported =>
       'This operation is not supported for this netdisk';
+
+  @override
+  String get share_quick_transfer => 'Quick Share QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Send original files as-is; show a QR code for the receiver to scan. Best for large files/folders';
 
   @override
   String get share_normal_share => 'Normal share';
@@ -8981,6 +9077,16 @@ class L10nEn extends L10n {
   @override
   String get lyric_offset_desc =>
       'Shift the timing of all lyrics: negative = earlier, positive = later';
+
+  @override
+  String get lyric_offset_swipe_hint =>
+      'You can also swipe on the player\'s lyrics area: swipe right for earlier lyrics, swipe left for later lyrics, then tap Reset to restore';
+
+  @override
+  String get lyric_offset_earlier => 'Earlier';
+
+  @override
+  String get lyric_offset_later => 'Later';
 
   @override
   String get lyric_offset_scope_current => 'Current song';
@@ -9422,5 +9528,456 @@ class L10nEn extends L10n {
   @override
   String docSheetPreviewTruncated(int shown) {
     return 'This sheet is large; only the first $shown rows are previewed. Tap the button in the top-right corner to open it in an external app for the full content';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total total, $free free';
+  }
+
+  @override
+  String get path_alias_mapped => 'Opened via the mapped standard path';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'This path is inside another app\'s private internal storage; the mapped external directory view was opened (unreadable if it does not exist there)';
+
+  @override
+  String get ui_category_page_enable => 'Enable category page';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'When off, the app starts on the browse page and the category page is hidden from the bottom navigation';
+
+  @override
+  String get ui_time_date_off => 'Off (hide time and date)';
+
+  @override
+  String get cancelling_operation => 'Cancelling operation…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 imported: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'Import SagerNet / SOCKS5 Link';
+
+  @override
+  String get sagernet_link_invalid =>
+      'Invalid link format. Expected socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'Paste SagerNet link (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5: invalid username or password';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5: invalid proxy host or port';
+
+  @override
+  String get remote_err_access_denied =>
+      'Access denied: the server rejected access to this directory (insufficient share permissions).';
+
+  @override
+  String get editor_toc => 'Chapters';
+
+  @override
+  String get editor_toc_empty => 'No chapters detected';
+
+  @override
+  String get editor_prev_match => 'Previous match';
+
+  @override
+  String get editor_next_match => 'Next match';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => 'Discovered devices';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi Direct pair code detected: switched to the Wi-Fi Direct page, please scan again';
+
+  @override
+  String get qt_lan_manual_connect => 'Connect manually';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Enter peer IP, optionally with port (default 8989)';
+
+  @override
+  String get qt_lan_favorites => 'Favorites';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Devices on the same Wi-Fi appear automatically; for other networks scan the QR code or connect by IP';
+
+  @override
+  String get qt_auto_save => 'Auto-save';
+
+  @override
+  String get qt_auto_save_desc => 'Receive files without manual confirmation';
+
+  @override
+  String get qt_lan_favorite_hint => 'Long-press to remove a favorite';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Connection failed. Check the IP and network reachability';
+
+  @override
+  String get qt_pair_code_title => 'My pairing code';
+
+  @override
+  String get qt_pair_code_input_hint => 'Enter the 6-digit pairing code';
+
+  @override
+  String get qt_pair_code_connect => 'Pair & connect';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'No matching device found. Make sure the peer is on the LAN tab and both devices are on the same network';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Valid for 5 minutes, auto-refreshed on expiry';
+
+  @override
+  String get audioSourceTitle => 'Audio Sources';
+
+  @override
+  String get audioSourceSubtitle =>
+      'Import JS audio sources to search, play and download';
+
+  @override
+  String get audioSourceTabSources => 'Sources';
+
+  @override
+  String get audioSourceTabSearch => 'Search songs online';
+
+  @override
+  String get audioSourceImportFile => 'Import .js';
+
+  @override
+  String get audioSourceImportPaste => 'Paste script';
+
+  @override
+  String get audioSourceLoadExample => 'Load example';
+
+  @override
+  String get audioSourceGuide => 'Script guide';
+
+  @override
+  String get audioSourceGuideBody =>
+      'Import JS scripts following the LX Music custom-source event model: declare a name with an @name comment, register sources via lx.send(EVENT_NAMES.inited, sources), and handle search, musicUrl, lyric and pic with lx.on(EVENT_NAMES.request, ...); use lx.request for HTTP. ZenFile ships no online catalog — sources are user-provided and you are responsible for their legality and accuracy.';
+
+  @override
+  String get audioSourceNoScripts =>
+      'No source scripts yet. Import a .js file or load the example';
+
+  @override
+  String get audioSourceSelectSource => 'Select source';
+
+  @override
+  String get audioSourceSearchHint => 'Enter keywords to search audio';
+
+  @override
+  String get audioSourceSearchButton => 'Search';
+
+  @override
+  String get audioSourceNoResults => 'No results';
+
+  @override
+  String get audioSourceDownload => 'Download';
+
+  @override
+  String get audioSourceDownloading => 'Downloading';
+
+  @override
+  String get audioSourceDownloadDone => 'Saved to';
+
+  @override
+  String get audioSourcePasteTitle => 'Paste source script';
+
+  @override
+  String get audioSourcePasteHint => 'Paste the full JS source script';
+
+  @override
+  String get audioSourceImportUrl => 'Import from URL';
+
+  @override
+  String get audioSourceImportUrlTitle => 'Import audio source from URL';
+
+  @override
+  String get audioSourceImportUrlHint =>
+      'Enter the http(s) URL of the source script';
+
+  @override
+  String get audioSourceNeedSource => 'Keep at least one source selected';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      'Selected sources do not support search (playback URL only). Select sources that support search.';
+
+  @override
+  String get audioSourceChipSearchTip => 'Supports search and playback URL';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => 'Playback URL only';
+
+  @override
+  String get audioSourcePreview => 'Preview online';
+
+  @override
+  String get audioSourceDownloadDir => 'Download location';
+
+  @override
+  String get audioSourceDownloadDirPick => 'Choose download directory';
+
+  @override
+  String get audioSourceDownloadDirReset => 'Reset to default';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      'No audio source plugin added yet. Add sources on the plugin page first.';
+
+  @override
+  String get audioSourceGoAdd => 'Add a source';
+
+  @override
+  String get sevenz_size_warning =>
+      'Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files.';
+
+  @override
+  String get ui_queue_local => 'Local music';
+
+  @override
+  String get ui_queue_online => 'Online preview';
+
+  @override
+  String get ui_queue_new => 'New queue';
+
+  @override
+  String get ui_queue_delete => 'Delete queue';
+
+  @override
+  String get ui_queue_rename => 'Rename queue';
+
+  @override
+  String get ui_queue_empty => 'Queue is empty';
+
+  @override
+  String get ui_queue_name_hint => 'Enter queue name';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Delete queue \"$name\"?';
+  }
+
+  @override
+  String get ui_queue_import_songs => 'Import songs from existing queues';
+
+  @override
+  String get ui_queue_add_to => 'Add to queue';
+
+  @override
+  String get ui_queue_added => 'Added to queue';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count selected';
+  }
+
+  @override
+  String get ui_file_name_lines => 'Filename display lines';
+
+  @override
+  String get ui_file_name_lines_1 => '1 line (compact)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 lines';
+
+  @override
+  String get ui_file_name_lines_auto => 'Auto full (up to 8 lines)';
+
+  @override
+  String get dup_settings_title => 'Scan settings';
+
+  @override
+  String get dup_scope => 'Scan scope';
+
+  @override
+  String get dup_scope_all => 'Entire internal storage';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'Custom folders ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'Choose scan folders';
+
+  @override
+  String get dup_min_size => 'Minimum file size';
+
+  @override
+  String get dup_ext_filter => 'File type filter';
+
+  @override
+  String get dup_ext_hint => 'e.g. .mp4,.mkv,.jpg (empty = all)';
+
+  @override
+  String get dup_exclude_keywords => 'Exclude path keywords';
+
+  @override
+  String get dup_exclude_hint => 'e.g. Android,DCIM/.thumb (comma separated)';
+
+  @override
+  String get dup_match_mode => 'Match method';
+
+  @override
+  String get dup_match_strict => 'Exact content (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'Same name and size (fast)';
+
+  @override
+  String get dup_keep_strategy => 'Keep by default';
+
+  @override
+  String get dup_keep_newest => 'Newest';
+
+  @override
+  String get dup_keep_oldest => 'Oldest';
+
+  @override
+  String get dup_keep_manual => 'Manual selection only';
+
+  @override
+  String get dup_settings_saved => 'Settings saved, rescanning';
+
+  @override
+  String get analyzer_title => 'File analyzer';
+
+  @override
+  String get analyzer_desc =>
+      'Scan and clean large files, duplicates, empty files and redundant packages by dimension';
+
+  @override
+  String get analyzer_open_button => 'Start analysis';
+
+  @override
+  String get analyzer_start_scan => 'Start scan';
+
+  @override
+  String get analyzer_scope => 'Scan folders';
+
+  @override
+  String get analyzer_scope_all => 'Entire internal storage';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'Custom folders ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'Choose folders';
+
+  @override
+  String get analyzer_scanning => 'Analyzing files…';
+
+  @override
+  String get analyzer_empty => 'No files found in this category';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count items, $size total';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'Deselect all';
+
+  @override
+  String get analyzer_delete => 'Clean selected';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'Clean $count files and free $size? Can be undone when Recycle Bin is enabled.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return 'Cleaned $count items, freed $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'Size: largest first';
+
+  @override
+  String get analyzer_sort_size_asc => 'Size: smallest first';
+
+  @override
+  String get analyzer_sort_name => 'Name';
+
+  @override
+  String get analyzer_sort_date => 'Modified date';
+
+  @override
+  String get analyzer_dim_large => 'Large files';
+
+  @override
+  String get analyzer_dim_large_threshold => 'Large file threshold';
+
+  @override
+  String get analyzer_dim_duplicate => 'Duplicate files';
+
+  @override
+  String get analyzer_dim_empty_file => 'Empty files';
+
+  @override
+  String get analyzer_dim_empty_folder => 'Empty folders';
+
+  @override
+  String get analyzer_dim_apk => 'Installers';
+
+  @override
+  String get analyzer_dim_archive => 'Archives';
+
+  @override
+  String get analyzer_dim_temp => 'Temporary files';
+
+  @override
+  String get analyzer_dim_similar_image => 'Similar images';
+
+  @override
+  String get analyzer_dim_similar_video => 'Similar videos';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'Similar group ($count items)';
+  }
+
+  @override
+  String get analyzer_similar_hint =>
+      'Similar does not mean identical; review before cleaning';
+
+  @override
+  String get analyzer_rescan => 'Rescan';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count files scanned';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'Delete $count empty folders?';
   }
 }

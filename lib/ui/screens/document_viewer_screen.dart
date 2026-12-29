@@ -17,6 +17,7 @@ import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/preferences_service.dart';
+import '../navigation/shell_navigator.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import 'package:zenfile/ui/widgets/native_pdf_viewer.dart';
 import 'package:zenfile/ui/widgets/open_with_sheet.dart';
@@ -228,6 +229,10 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   @override
   void initState() {
     super.initState();
+    // 文档查看器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 收起首页底部 4-tab，避免导航栏挤占文档阅读区域。与视频 / 音频播放器一致；
+    // dispose 复位。
+    ShellNavigator.setChildImmersive(true);
     _textController = TextEditingController();
     if (_isPdf) {
       _probePdfSize();
@@ -246,6 +251,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 
   @override
   void dispose() {
+    // 离开查看器务必复位壳层沉浸态，否则回到首页后底栏会一直藏着。
+    ShellNavigator.setChildImmersive(false);
     _textController.dispose();
     _textFieldFocusNode.dispose();
     super.dispose();

@@ -62,6 +62,10 @@ class FtpRemoteClient extends RemoteClient {
   /// 当前控制连接是否已被判定失效（下次使用前必须重连）。
   bool _stale = false;
 
+  /// 实际生效的安全类型。connect() 可能因服务器强制 TLS 自动升级为 FTPES；
+  /// 重连 / 上传清理必须用同一类型，否则 FTPES 会话降级成明文会登录失败。
+  SecurityType _activeSecurityType = SecurityType.ftp;
+
   /// 保活定时器：周期性 NOOP，主动维持控制连接不被回收。
   Timer? _keepAliveTimer;
 
@@ -89,13 +93,16 @@ class FtpRemoteClient extends RemoteClient {
 
   /// 新建控制连接：[timeout] 只用于 TCP 连接与兜底命令超时，
   /// 另给数据连接（PASV 端口）配更短的专用超时。
-  FTPConnect _buildConnection() {
+  FTPConnect _buildConnection({
+    SecurityType securityType = SecurityType.ftp,
+  }) {
     final conn = FTPConnect(
       host,
       port: port,
       user: username.isEmpty ? 'anonymous' : username,
       pass: password.isEmpty ? 'anonymous@' : password,
       timeout: commandTimeout.inSeconds,
+      securityType: securityType,
       proxyType: proxyType,
       proxyHost: proxyHost,
       proxyPort: proxyPort,
@@ -137,7 +144,7 @@ class FtpRemoteClient extends RemoteClient {
     } catch (_) {}
     _ftpConnect = null;
 
-    final conn = _buildConnection();
+    final conn = _buildConnection(securityType: _activeSecurityType);
     _ftpConnect = conn;
     final ok = await conn.connect().timeout(const Duration(seconds: 12));
     if (!ok) {
@@ -312,28 +319,57 @@ class FtpRemoteClient extends RemoteClient {
 
     // 走队列建连：保证不与进行中的命令/保活探测交错。
     await _serialize(() async {
-      final conn = _buildConnection();
-      _ftpConnect = conn;
-      var success = await conn.connect();
-      if (!success) {
-        // Retry once before giving up
-        try {
-          conn.destroy();
-        } catch (_) {}
-        final retry = _buildConnection();
-        _ftpConnect = retry;
-        success = await retry.connect();
-        if (!success) {
-          _dropConnection();
-          throw Exception('FTP connection failed: could not connect to $host:$port');
-        }
+      Object? lastError;
+      try {
+        await _connectWithSecurity(SecurityType.ftp);
+        return;
+      } catch (e) {
+        lastError = e;
       }
-      _lastReconnectAt = DateTime.now();
-      _lastIoAt = DateTime.now();
-      _stale = false;
+      // 服务器强制要求显式 TLS（如 FileZilla Server 勾了 "Force explicit TLS"）：
+      // 明文登录被拒（530/522 + TLS/SSL 字样），自动升级 FTPES 重试一次。
+      // 连接向导「测试」能过但正式打开失败时，这一层是兜底。
+      final msg = lastError.toString().toLowerCase();
+      if (msg.contains('tls') ||
+          msg.contains('ssl') ||
+          msg.contains('534') ||
+          msg.contains('522')) {
+        await _connectWithSecurity(SecurityType.ftpes);
+        return;
+      }
+      // 其它失败：保持原有「重试一次」语义。
+      try {
+        await _connectWithSecurity(SecurityType.ftp);
+      } catch (_) {
+        _dropConnection();
+        rethrow;
+      }
     }).timeout(const Duration(seconds: 30));
 
     _startKeepAlive();
+  }
+
+  /// 用指定安全类型建连并登录；失败时硬关连接并标记待重连，避免泄漏。
+  Future<void> _connectWithSecurity(SecurityType securityType) async {
+    FTPConnect? conn;
+    try {
+      conn = _buildConnection(securityType: securityType);
+      _ftpConnect = conn;
+      final success = await conn.connect();
+      if (!success) {
+        throw Exception('FTP connection failed: could not connect to $host:$port');
+      }
+      // 记住实际生效的安全类型：后续重连 / 上传清理必须与之一致。
+      _activeSecurityType = securityType;
+      _lastReconnectAt = DateTime.now();
+      _lastIoAt = DateTime.now();
+      _stale = false;
+    } catch (e) {
+      try { conn?.destroy(); } catch (_) {}
+      _ftpConnect = null;
+      _stale = true;
+      rethrow;
+    }
   }
 
   @override
@@ -557,6 +593,29 @@ class FtpRemoteClient extends RemoteClient {
     // 独立的控制/数据连接，与 `_ftpConnect` 无关；上传收尾后浏览连接会被惰性
     // 丢弃（_stale），若在此直接抛错，用户会看到「刚上传完就无法下载/播放」。
     // 真正依赖 `_ftpConnect` 的只有下面的 ftpconnect 兜底路径，检查放在那里。
+
+    // 逐连接「多线程传输」：尝试经 FTP REST 偏移的分段并行下载。拿大小失败或
+    // 服务端不支持 REST（分片大小校验失败）时回退下面的单连接 raw socket 下载。
+    if (multiThreadEnabled) {
+      try {
+        final segSize = expectedSize ?? await getFileSize(remotePath).timeout(
+              const Duration(seconds: 8),
+            );
+        if (segSize > 0) {
+          final ok = await downloadFileSegmented(
+            remotePath,
+            localPath,
+            segSize,
+            onProgress,
+            tag: 'ftp',
+          );
+          if (ok) return;
+        }
+      } catch (_) {
+        if (isCancelled) rethrow;
+        debugPrint('FTP segmented download failed, fallback to single connection');
+      }
+    }
 
     // Try raw socket download first — it writes data to disk with periodic
     // flushing, which is critical for the streaming proxy to read data
@@ -861,9 +920,13 @@ class FtpRemoteClient extends RemoteClient {
 
   /// Parse the data port from a PASV response like:
   /// `227 Entering Passive Mode (192,168,1,1,4,1)`
+  ///
+  /// ZenFile 补丁（2026-12-20）：兼容老服务器的无括号格式
+  /// `227 Entering Passive Mode 192,168,1,1,4,1`。
   int _parsePasvPort(String response) {
-    final match =
-        RegExp(r'\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)').firstMatch(response);
+    final match = RegExp(
+      r'(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})',
+    ).firstMatch(response);
     if (match == null) throw Exception('Invalid PASV response: $response');
     final p1 = int.parse(match.group(5)!);
     final p2 = int.parse(match.group(6)!);
@@ -1086,6 +1149,7 @@ class FtpRemoteClient extends RemoteClient {
             user: username.isEmpty ? 'anonymous' : username,
             pass: password.isEmpty ? 'anonymous@' : password,
             timeout: 15,
+            securityType: _activeSecurityType,
             proxyType: proxyType,
             proxyHost: proxyHost,
             proxyPort: proxyPort,

@@ -21,7 +21,13 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.hierynomus.smbj.share.NamedPipe
 import com.hierynomus.smbj.share.PipeShare
+import com.rapid7.client.dcerpc.io.PacketInput
 import com.rapid7.client.dcerpc.mssrvs.ServerService
+import com.rapid7.client.dcerpc.mssrvs.messages.NetrShareEnumRequest
+import com.rapid7.client.dcerpc.mssrvs.messages.NetrShareEnumResponse
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareEnumStruct
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareInfo1
+import com.rapid7.client.dcerpc.mssrvs.objects.ShareInfoContainer
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -81,10 +87,16 @@ class SmbService {
 
     private class SmbSessionEntry(
         val client: SMBClient,
-        val connection: Connection,
-        val session: Session,
+        // connection/session 用 var：传输中断线（Broken pipe / Connection reset）
+        // 后 reconnectSession() 会重建并原地替换，Dart 侧 sessionId 保持不变。
+        @Volatile var connection: Connection,
+        @Volatile var session: Session,
         val username: String,
         val host: String,
+        val port: Int,
+        // 认证上下文原样保留，重连时直接复用（密码已在本进程内存中，
+        // 与 Session 持有的凭据生命周期一致，不新增攻击面）。
+        val auth: AuthenticationContext,
         val shares: ConcurrentHashMap<String, DiskShare> = ConcurrentHashMap(),
         @Volatile var cachedShares: List<Map<String, Any>>? = null,
         @Volatile var sharesCacheTimeMs: Long = 0L,
@@ -93,11 +105,21 @@ class SmbService {
         // 「连上了但看不到内容」，我们拿不到任何现场。这里把整轮枚举过程串成
         // 一段可读文本，由 Dart 侧落盘 / 随反馈附件上传。
         @Volatile var lastShareEnumDiag: String? = null,
-        @Volatile var shareEnumFailed: Boolean = false
+        @Volatile var shareEnumFailed: Boolean = false,
+        // 传输降级记忆（2026-12-17）：一旦检测到服务器拒收 >64KB 大块（在途
+        // 响应超时根因，如 OpenWrt ksmbd 无 LargeMTU），本会话后续所有传输
+        // 直接用 64KB 合规块起步。否则每个新文件（哪怕几 KB）都先撞一次
+        // 「大块被拒 → 白等 20s 在途超时 → force 重连」的完整循环，体感是
+        // 速率掉到 B 级、小文件也要等几分钟。reconnectSession 原地替换
+        // connection/session 时 entry 对象保留，标记自然跨重连存活。
+        @Volatile var legacyChunks: Boolean = false
     )
 
     private val sessions = ConcurrentHashMap<String, SmbSessionEntry>()
     private val cancelFlags = ConcurrentHashMap<String, Boolean>()
+    // 按主机记录降级状态（应用内重连/重连候选链会新建 sessionId，会话级
+    // 记忆会丢失）：同一主机只需学一次「拒收大 PDU」，后续会话直接合规起步。
+    private val legacyHosts = ConcurrentHashMap<String, Boolean>()
     // 记录每个会话当前「上传」已写入的字节数，供 Dart 侧安全轮询进度。
     // 关键：避免像之前那样并发调用原生 getFileSize（与上传共用同一 smbj 会话），
     // 否则会阻塞/死锁会话导致上传 future 永不返回（进度卡在 100%）。
@@ -108,6 +130,23 @@ class SmbService {
 
         // FILE_ATTRIBUTE_DIRECTORY bit (0x10) used to inspect FileIdBothDirectoryInformation.
         private const val FILE_ATTRIBUTE_DIRECTORY_BIT = 0x10L
+
+        // 流水线传输中每个在途请求等待响应的超时。部分轻 NAS 固件（如路由器
+        // 自带 SMB）在传输尾段停止回响应（含 SMB2 CLOSE / 读响应 / 写确认），
+        // smbj 的同步等待默认永不超时 —— 数据其实已全部落盘，进度框却卡在
+        // 99% 挂死（外部用户实测复现）。
+        // 2026-12-17 用户复测：60s 检测仍让每次停滞白等 1 分钟，降到 20s 加快
+        // 进入重连+续传恢复链路（LAN 单笔 1MB 读取正常 <1s，20s 余量充足）。
+        private const val SMB_PENDING_TIMEOUT_MS = 20_000L
+
+        // CLOSE 看门狗专用超时（比在途请求宽裕：close 已后台化，不阻塞返回）。
+        private const val SMB_CLOSE_WATCHDOG_MS = 60_000L
+
+        // CLOSE 看门狗线程池：超时后强断连接以解锁挂死的 close()，线程为
+        // 守护线程，不阻止进程退出。
+        private val closeWatchdogExecutor = Executors.newCachedThreadPool { r ->
+            Thread(r).apply { isDaemon = true; name = "smb-close-watchdog" }
+        }
 
         // SMB NTSTATUS codes for "share exists but current credentials can't access it".
         // These are handled in listSharesViaProbing as "accessible but access denied"
@@ -226,6 +265,16 @@ class SmbService {
                 // 实际生效值取「本端上限」与「服务端上限」的较小者，对不支持
                 // 大 MTU 的服务器会自动降级，不会请求超出其能力的数据。
                 .withNegotiatedBufferSize()
+                // issue #122：withNegotiatedBufferSize() 内部是 withBufferSize(Int.MAX_VALUE)，
+                // 会连带把 transactBufferSize（命名管道 IOCTL 用）也设成 2GB-1。rapid7 的
+                // SRVSVC 枚举要经 IPC$\srvsvc 命名管道打开 srvsvc 接口，smbj 按这个超大值
+                // 构造 SMB2 IOCTL，服务端直接回 STATUS_INVALID_PARAMETER(0xC000000D)，
+                // 第一级 DCE/RPC 枚举恒失败 → 退回名称探测 → 只列 C$/D/D$/Temp 等探测表项。
+                // 本机 Java 用同款 smbj 0.14.0 + rapid7 0.12.13 实测：
+                //   开 negotiatedBuffer  → shares1 抛 SMB2_IOCTL 3221225485
+                //   再单独把 transact 设 64K → shares1 正常返回全部 15 个共享
+                // 保留大读/写缓冲（传输性能不回退），仅把命名管道事务缓冲收敛到 64K。
+                .withTransactBufferSize(64 * 1024)
             if (smb2Only) {
                 builder.withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2)
             }
@@ -264,7 +313,7 @@ class SmbService {
                 val session = connection.authenticate(authContext)
                 Log.d("SmbService", "SMB negotiated maxWrite=${connection.getNegotiatedProtocol().getMaxWriteSize()} maxRead=${connection.getNegotiatedProtocol().getMaxReadSize()}")
                 val sessionId = UUID.randomUUID().toString()
-                sessions[sessionId] = SmbSessionEntry(client, connection, session, username, host)
+                sessions[sessionId] = SmbSessionEntry(client, connection, session, username, host, port, authContext)
                 established = true
                 return sessionId
             } finally {
@@ -325,7 +374,11 @@ class SmbService {
                         "path" to "$basePath/$name",
                         "isDirectory" to isDirectory,
                         "size" to size,
-                        "modified" to modified
+                        "modified" to modified,
+                        // FILE_ATTRIBUTE_HIDDEN (0x2)：Windows 的 System Volume
+                        // Information / $RECYCLE.BIN / 桌面.ini 等都带此属性。
+                        // 是否隐藏由 Dart 侧按「显示隐藏文件」偏好统一裁决。
+                        "hidden" to (info.fileAttributes and 0x2L != 0L)
                     )
                 )
             }
@@ -753,7 +806,9 @@ class SmbService {
     /**
      * Creates a DCE/RPC Bind PDU for the srvsvc interface.
      *
-     * Interface UUID: 12345788-1234-ABCD-EF00-0123456789AB (srvsvc v3.0)
+     * Interface UUID: 4B324FC8-1670-01D3-1278-5A47BF6EE188 (srvsvc v3.0)
+     *   —— [MS-SRVS] Appendix A 规范值。此前写成 12345788-1234-ABCD-EF00-0123456789AB
+     *   （不是任何已知接口），服务端 bind 必被拒，导致 Tier2 手工枚举从未成功过（issue #106）。
      * Transfer syntax: 8a885d04-1ceb-11c9-9fe8-08002b104860 (NDR v2)
      */
     private fun createDcerpcBindRequest(): ByteArray {
@@ -780,14 +835,17 @@ class SmbService {
         buf.putShort(0)       // Context ID
         buf.put(1.toByte())   // Number of transfer syntaxes
         buf.put(0)            // Padding
-        // Interface UUID (srvsvc): 12345788-1234-ABCD-EF00-0123456789AB
-        // Stored in mixed-endian: LE32 LE16 LE16 BE16 BE48
-        buf.putInt(0x12345788)
-        buf.putShort(0x1234)
-        buf.putShort(0xABCD.toShort())
-        buf.put(0xEF.toByte()); buf.put(0x00)
-        buf.put(0x01); buf.put(0x23); buf.put(0x45); buf.put(0x67)
-        buf.put(0x89.toByte()); buf.put(0xAB.toByte())
+        // Interface UUID (srvsvc): 4B324FC8-1670-01D3-1278-5A47BF6EE188 (v3.0)
+        // UUID 前 3 段按 little-endian、后 8 字节按 big-endian 写入（NDR 混合序）：
+        //   Data1=4B324FC8 → LE int；Data2=1670 → LE short；Data3=01D3 → LE short；
+        //   Data4=12 78 5A 47 BF 6E E1 88 → 原序字节。
+        buf.putInt(0x4B324FC8.toInt())
+        buf.putShort(0x1670)
+        buf.putShort(0x01D3)
+        buf.put(0x12.toByte()); buf.put(0x78.toByte())
+        buf.put(0x5A.toByte()); buf.put(0x47.toByte())
+        buf.put(0xBF.toByte()); buf.put(0x6E.toByte())
+        buf.put(0xE1.toByte()); buf.put(0x88.toByte())
         buf.putShort(3)       // Interface version
         buf.putShort(0)       // Interface version minor
         // Transfer syntax UUID (NDR): 8a885d04-1ceb-11c9-9fe8-08002b104860
@@ -802,35 +860,31 @@ class SmbService {
     }
 
     /**
-     * Creates a DCE/RPC Request PDU for NetShareEnumAll (opnum 15).
+     * Creates a DCE/RPC Request PDU for NetShareEnumAll (opnum 15, info level 1).
      *
-     * Parameters (NDR-encoded):
-     * - Server name (unique pointer to conformant string)
-     * - Info level: 1 (SHARE_INFO_1)
-     * - Prefered maximum length: 0xFFFFFFFF
-     * - Enumerate handle: NULL
+     * NDR stub 顺序按 [MS-SRVS] NetrShareEnum + rapid7 0.12.13
+     * NetrShareEnumRequest.marshal 反编译逐字段核对（issue #106）：
+     *   ServerName          : NULL（用本地 binding handle，无需传机器名）
+     *   InfoStruct.Level    : 1（SHARE_INFO_1）
+     *   ShareInfo.EntriesRead: 1（输入容器占位，rapid7 写入 infoLevel）
+     *   ShareInfo.Buffer    : referent id（非 0）+ array max_count = 0（空数组入参）
+     *   TotalEntries        : NULL（[out] 指针占位）
+     *   PreferedMaximumLength: 0xFFFFFFFF（一次返回全部，避免分页遗漏共享）
+     *   ResumeHandle        : NULL（从头枚举）
+     *
+     * 旧实现把 ServerName 写成非 NULL 字符串、漏掉 EntriesRead/Buffer/TotalEntries
+     * 三个字段，服务端按 NDR 读到的全是从 PreferredMaxLength 开始的错位值，
+     * 直接拒绝请求 ⇒ Tier2 手工枚举从未成功。
      */
     private fun createNetShareEnumAllRequest(serverName: String): ByteArray {
-        // Encode server name as UTF-16LE
-        val nameBytes = serverName.toByteArray(Charsets.UTF_16LE)
-        val nameCount = serverName.length + 1  // include null terminator
-        val nameDataLen = nameCount * 2
-        val namePadding = (4 - (nameDataLen % 4)) % 4
+        // NDR stub 交给 rapid7 的官方 message 对象生成（issue #106）：
+        // 手写版本曾漏掉 EntriesRead/Buffer/TotalEntries 三个字段，服务端按 NDR
+        // 读到的是错位值 ⇒ Tier2 恒失败。MAX_PREFERRED_LENGTH 一次返回全部共享，
+        // 避免 PreferredMaximumLength 太小时服务端只回前几项（"固定两个"的另一诱因）。
+        val request = NetrShareEnumRequest.NetShareEnumRequest1(0xFFFFFFFFL, null)
+        val stub = request.stub
 
-        // Stub data layout:
-        // 4  referent ID
-        // 4  info level
-        // 4  prefered max length
-        // 4  enumerate handle (NULL)
-        // --- deferred pointee ---
-        // 4  max count
-        // 4  offset
-        // 4  actual count
-        // N  string data
-        // P  padding
-        val stubLen = 16 + 12 + nameDataLen + namePadding
-        val fragLen = 24 + stubLen  // 24 = DCE/RPC header
-
+        val fragLen = 24 + stub.size  // 24 = DCE/RPC header
         val buf = ByteBuffer.allocate(fragLen).order(ByteOrder.LITTLE_ENDIAN)
         // DCE/RPC header
         buf.put(5)            // RPC version
@@ -842,27 +896,10 @@ class SmbService {
         buf.putShort(fragLen.toShort())  // Frag length
         buf.putShort(0)       // Auth length
         buf.putInt(2)         // Call ID
-        buf.putInt(stubLen)   // Alloc hint
+        buf.putInt(stub.size) // Alloc hint
         buf.putShort(0)       // Context ID
-        buf.putShort(15)      // Opnum: NetShareEnumAll
-
-        // --- Stub data ---
-        // Top-level parameters
-        buf.putInt(1)              // Server name referent ID
-        buf.putInt(1)              // Info level: 1
-        buf.putInt(0xFFFFFFFF.toInt())  // Prefered max length
-        buf.putInt(0)              // Enumerate handle: NULL
-
-        // Deferred pointee: server name conformant string
-        buf.putInt(nameCount)      // Max count
-        buf.putInt(0)              // Offset
-        buf.putInt(nameCount)      // Actual count
-        buf.put(nameBytes)         // String data (without null, but actual_count includes it)
-        // Add null terminator
-        buf.put(0); buf.put(0)
-        // Padding
-        for (i in 0 until namePadding) buf.put(0)
-
+        buf.putShort(15)      // Opnum: NetrShareEnum
+        buf.put(stub)
         return buf.array()
     }
 
@@ -962,116 +999,72 @@ class SmbService {
     }
 
     /**
-     * Parses the NDR-encoded NetShareEnumAll response to extract share names.
+     * Parses the NDR-encoded NetrShareEnum (opnum 15, level 1) response.
      *
-     * Response structure (after DCE/RPC header at offset 24):
-     * - Windows error code (4 bytes, LE) — 0 = success
-     * - Info level (2 bytes, LE)
-     * - Padding (2 bytes)
-     * - Share info referent ID (4 bytes)
-     * - Count (4 bytes, LE) — number of shares
-     * - Array of SHARE_INFO_1 entries (each: name ptr, type, comment ptr)
-     * - Deferred strings (name and comment for each share)
+     * Per [MS-SRVS], the stub after the 24-byte DCE/RPC header is:
+     *   fixed part (top-level params, declaration order):
+     *     +0  NET_API_STATUS status
+     *     +4  LPSHARE_ENUM_STRUCT referent_id   (unique pointer)
+     *     +8  TotalEntries                      ([out] DWORD* → inline value)
+     *     +12 ResumeHandle referent_id          ([in,out] unique pointer)
+     *   deferred part (in pointer-encounter order):
+     *     +16 Level                             (must be 1)
+     *     +20 EntriesRead                       ← real share count
+     *     +24 Buffer referent_id                (conformant array of SHARE_INFO_1)
+     *     +28 ResumeHandle pointee              (only when its referent_id != 0)
+     *     ... array max_count, then count × 12 bytes:
+     *         name referent (4) + type (4) + comment referent (4)
+     *     ... deferred strings per entry (name then comment), each =
+     *         max_count(4) + offset(4) + actual_count(4) + UTF-16LE + 4-byte pad
+     *
+     * 历史 bug（issue #106）：旧实现把 +4 的 referent 当 level、把 +12 的
+     * ResumeHandle（请求里传 NULL，响应通常回 0）当 count ⇒ count=0 ⇒
+     * RPC 枚举整层恒失败，只能退回名称探测，于是用户只看到探测表命中的
+     * 固定两个共享（其他文件管理器能列全，因为它们走的是真正的 RPC）。
      */
     private fun parseNetShareEnumAllResponse(response: ByteArray): List<Map<String, Any>> {
         val items = mutableListOf<Map<String, Any>>()
-
         try {
-            val buf = ByteBuffer.wrap(response).order(ByteOrder.LITTLE_ENDIAN)
-
-            // Skip DCE/RPC header (24 bytes)
-            buf.position(24)
-
-            // Read Windows error code
-            val winError = buf.int
-            if (winError != 0) {
-                Log.w("SmbService", "RPC NetShareEnumAll returned error: 0x${winError.toString(16)}")
+            if (response.size <= 24) {
+                Log.w("SmbService", "RPC enum response too short: ${response.size}")
+                return emptyList()
+            }
+            // NDR stub 交给 rapid7 官方 response 对象解析（issue #106）：
+            // RequestResponse.unmarshal 的顺序是 struct → totalEntries → resumeHandle
+            // → **最后**才是 returnValue(status)，手写偏移极难对齐（旧实现把
+            // ResumeHandle=0 当 count，导致整个 RPC 层恒失败）。
+            val stub = response.copyOfRange(24, response.size)
+            val parsed = NetrShareEnumResponse.NetShareEnumResponse1()
+            parsed.unmarshal(PacketInput(java.io.ByteArrayInputStream(stub)))
+            if (parsed.returnValue != 0) {
+                Log.w("SmbService", "RPC NetShareEnumAll returned status: 0x${parsed.returnValue.toString(16)}")
                 return emptyList()
             }
 
-            // Info level
-            val infoLevel = buf.short.toInt() and 0xFFFF
-            buf.position(buf.position() + 2)  // skip padding
-
-            // Share info referent ID
-            val referentId = buf.int
-
-            // Count
-            val count = buf.int
-            if (count <= 0 || count > 1024) {
-                Log.w("SmbService", "RPC unexpected share count: $count")
+            @Suppress("UNCHECKED_CAST")
+            val struct = parsed.shareEnumStruct as? ShareEnumStruct.ShareEnumStruct1
+            val container = struct?.shareInfoContainer as? ShareInfoContainer.ShareInfo1Container
+            val shares = container?.buffer ?: run {
+                Log.w("SmbService", "RPC enum response has no share container")
                 return emptyList()
             }
-
-            Log.i("SmbService", "RPC response: $count shares, level $infoLevel")
-
-            // Array of SHARE_INFO_1 structures (12 bytes each)
-            // Each: name_referent_id (4) + type (4) + comment_referent_id (4)
-            data class ShareInfo(val namePtr: Int, val type: Int, val commentPtr: Int)
-            val shareInfos = mutableListOf<ShareInfo>()
-            for (i in 0 until count) {
-                val namePtr = buf.int
-                val type = buf.int
-                val commentPtr = buf.int
-                shareInfos.add(ShareInfo(namePtr, type, commentPtr))
+            for (share in shares) {
+                val name = share.netName?.value?.trim().orEmpty()
+                // 与旧实现一致仅排除 IPC$；隐藏管理共享（C$ 等）仍展示。
+                if (name.isEmpty() || name == "IPC$") continue
+                items.add(
+                    mapOf(
+                        "name" to name,
+                        "path" to "/$name",
+                        "isDirectory" to true,
+                        "size" to 0L,
+                        "modified" to 0L,
+                    ),
+                )
             }
-
-            // Read deferred strings (names and comments interleaved)
-            // Each string: max_count (4) + offset (4) + actual_count (4) + data + padding
-            for (info in shareInfos) {
-                // STYPE_DISKTREE = 0, STYPE_PRINTQ = 1, STYPE_DEVICE = 2,
-                // STYPE_IPC = 3, STYPE_SPECIAL = 0x80000000 (hidden)
-                val isDiskShare = (info.type and 0xFF) == 0
-                val isHidden = (info.type and 0x80000000.toInt()) != 0
-
-                // Read name string
-                if (info.namePtr != 0 && buf.remaining() >= 12) {
-                    val maxCount = buf.int
-                    val offset = buf.int
-                    val actualCount = buf.int
-                    if (actualCount > 0 && actualCount < 256 && buf.remaining() >= actualCount * 2) {
-                        val nameBytes = ByteArray(actualCount * 2)
-                        buf.get(nameBytes)
-                        var name = String(nameBytes, Charsets.UTF_16LE)
-                        // Remove trailing null
-                        val nullIdx = name.indexOf('\u0000')
-                        if (nullIdx >= 0) name = name.substring(0, nullIdx)
-
-                        // Align to 4 bytes
-                        val padding = (4 - ((actualCount * 2) % 4)) % 4
-                        if (padding > 0 && buf.remaining() >= padding) {
-                            buf.position(buf.position() + padding)
-                        }
-
-                        // Skip comment string if present
-                        if (info.commentPtr != 0 && buf.remaining() >= 12) {
-                            val cMaxCount = buf.int
-                            val cOffset = buf.int
-                            val cActualCount = buf.int
-                            if (cActualCount > 0 && cActualCount < 256 && buf.remaining() >= cActualCount * 2) {
-                                val commentBytes = ByteArray(cActualCount * 2)
-                                buf.get(commentBytes)
-                                val cPadding = (4 - ((cActualCount * 2) % 4)) % 4
-                                if (cPadding > 0 && buf.remaining() >= cPadding) {
-                                    buf.position(buf.position() + cPadding)
-                                }
-                            }
-                        }
-
-                        if (name.isNotEmpty() && name != "IPC$") {
-                            items.add(mapOf(
-                                "name" to name,
-                                "path" to "/$name",
-                                "isDirectory" to true,
-                                "size" to 0L,
-                                "modified" to 0L
-                            ))
-                        }
-                    }
-                }
-            }
+            Log.i("SmbService", "RPC enum parsed ${items.size} shares (total=${parsed.totalEntries})")
         } catch (e: Exception) {
-            Log.w("SmbService", "RPC response parse error: ${e.message}")
+            Log.w("SmbService", "RPC response parse error: ${e.javaClass.simpleName}: ${e.message}")
         }
 
         items.sortBy { (it["name"] as String).lowercase() }
@@ -1251,16 +1244,26 @@ class SmbService {
      */
     fun createDirectory(sessionId: String, path: String): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
-        val (shareName, pathInShare) = resolveShareAndPath(path)
-        if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
-
-        return try {
-            val share = getShare(entry, shareName)
-            share.mkdir(pathInShare)
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to create directory '$path': ${e.message}", e)
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                val (shareName, pathInShare) = resolveShareAndPath(path)
+                if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
+                val share = getShare(entry, shareName)
+                share.mkdir(pathInShare)
+                return true
+            } catch (e: Exception) {
+                lastErr = e
+                // 协议级错误（如目录已存在 STATUS_OBJECT_NAME_COLLISION）不重试，
+                // 保持原有「已存在视为成功」的上层判定语义。
+                if (!isTransportFailure(e)) {
+                    throw Exception("Failed to create directory '$path': ${e.message}", e)
+                }
+                Log.w("SmbService", "SMB createDirectory transport failure (attempt $attempt): ${e.message}")
+                reconnectSession(sessionId, force = true)
+            }
         }
+        throw Exception("Failed to create directory '$path': ${lastErr?.message}", lastErr)
     }
 
     /**
@@ -1309,21 +1312,33 @@ class SmbService {
      */
     fun delete(sessionId: String, path: String, isDir: Boolean): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
-        val (shareName, pathInShare) = resolveShareAndPath(path)
-        if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
-
-        return try {
-            val share = getShare(entry, shareName)
-            val shareAccess = allShareAccess()
-            if (isDir) {
-                deleteDirectoryRecursive(share, pathInShare, shareAccess)
-            } else {
-                deleteFileReliable(share, pathInShare, shareAccess)
+        // 与 uploadFile / downloadFile 对称：轻 NAS / 路由器 SMB 固件在连续大文件
+        // 操作后偶发对单条请求停止响应（smbj Promise.retrieve 抛
+        // SMBRuntimeException: TimeoutException: Timeout expired），此时 TCP 往往
+        // 仍 ESTABLISHED，必须强制重连后重试，否则一次停滞就直接把删除报给用户。
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                val (shareName, pathInShare) = resolveShareAndPath(path)
+                if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
+                val share = getShare(entry, shareName)
+                val shareAccess = allShareAccess()
+                if (isDir) {
+                    deleteDirectoryRecursive(share, pathInShare, shareAccess)
+                } else {
+                    deleteFileReliable(share, pathInShare, shareAccess)
+                }
+                return true
+            } catch (e: Exception) {
+                lastErr = e
+                if (!isTransportFailure(e)) {
+                    throw Exception("Failed to delete '$path': ${e.message}", e)
+                }
+                Log.w("SmbService", "SMB delete transport failure (attempt $attempt): ${e.message}")
+                reconnectSession(sessionId, force = true)
             }
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to delete '$path': ${e.message}", e)
         }
+        throw Exception("Failed to delete '$path': ${lastErr?.message}", lastErr)
     }
 
     /**
@@ -1352,7 +1367,10 @@ class SmbService {
             }
             return
         } catch (e: Exception) {
-            // 策略 1 失败，尝试策略 2
+            // 传输层停滞/超时（Timeout expired、断线等）交给外层 delete 的
+            // 强制重连重试，不要在策略 2 上再白等一个 60s SO 超时。
+            if (isTransportFailure(e)) throw e
+            // 策略 1 失败（多为协议级权限/掩码问题），尝试策略 2
         }
 
         // 策略 2：使用 GENERIC_WRITE + deleteOnClose()
@@ -1436,25 +1454,37 @@ class SmbService {
         if (newShareName.isEmpty()) throw Exception("Invalid new path: no share name specified")
         if (oldShareName != newShareName) throw Exception("Cross-share rename is not supported")
 
-        return try {
-            val share = getShare(entry, oldShareName)
-            val diskEntry = share.open(
-                oldPathInShare,
-                EnumSet.of(AccessMask.GENERIC_WRITE),
-                null,
-                allShareAccess(),
-                SMB2CreateDisposition.FILE_OPEN,
-                null
-            )
+        // SMB2 通过 SetInfo(FILE_RENAME_INFORMATION) 改名时，服务端要求打开句柄
+        // 必须带 DELETE 访问权 —— 只开 GENERIC_WRITE 会被 Windows 共享 / Samba
+        // 直接拒 STATUS_ACCESS_DENIED(0xc0000022)「SetInfo failed」，与账号权限
+        // 无关。与 deleteFileReliable 同款双策略：极少数服务器拒 DELETE 掩码时
+        // 退回 GENERIC_WRITE 再试一次。
+        var lastError: Exception? = null
+        for (access in listOf(
+            EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES),
+            EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.FILE_READ_ATTRIBUTES)
+        )) {
             try {
-                diskEntry.rename(newPathInShare)
-            } finally {
-                diskEntry.close()
+                val share = getShare(entry, oldShareName)
+                val diskEntry = share.open(
+                    oldPathInShare,
+                    access,
+                    null,
+                    allShareAccess(),
+                    SMB2CreateDisposition.FILE_OPEN,
+                    null
+                )
+                try {
+                    diskEntry.rename(newPathInShare)
+                } finally {
+                    diskEntry.close()
+                }
+                return true
+            } catch (e: Exception) {
+                lastError = e
             }
-            true
-        } catch (e: Exception) {
-            throw Exception("Failed to rename '$oldPath' to '$newPath': ${e.message}", e)
         }
+        throw Exception("Failed to rename '$oldPath' to '$newPath': ${lastError?.message}", lastError)
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -1468,12 +1498,63 @@ class SmbService {
     // 顺序无关，SMB2 按 offset 落盘/读取。
     // ──────────────────────────────────────────────────────────────────────
 
-    fun downloadFile(sessionId: String, remotePath: String, localPath: String): Boolean {
-        return try {
-            downloadFilePipelined(sessionId, remotePath, localPath)
+    fun downloadFile(sessionId: String, remotePath: String, localPath: String, pipelined: Boolean = true): Boolean {
+        // 逐连接「多线程传输」开关：关闭时直接用单连接顺序流，跳过 pipelined
+        // 并行读（默认 pipelined=true 保持旧行为；旧 SMB 连接迁移已补 true）。
+        if (!pipelined) {
+            return downloadFileStreamed(sessionId, remotePath, localPath)
+        }
+        // 断线自动重连 + 断点续传（用户反馈：大文件传输中连接断开报 Broken pipe，
+        // 数 GB 从头重来）。传输层失败（SocketException / TransportException /
+        // 在途响应超时）时重建会话并从本地已下载字节数续传。
+        // 2026-12-17：路由器轻 NAS 在传输尾段可能反复停滞（暂停响应刷盘），
+        // 重试 1 次不够 —— 改为最多 3 次尝试（每次从更高的已落盘偏移续传，
+        // 单调收敛）；取消状态优先，非传输层错误（SMBApiException 协议级）
+        // 重试无意义，直接走 streamed 兜底。
+        var lastErr: Exception? = null
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        val hostKey = "${entry.host}:${entry.port}"
+        // 降级记忆起步：本会话或本主机此前已确认「拒收大 PDU」时，直接用
+        // 64KB 合规块传输，不再每个文件都先撞一次 20s 停滞超时（2026-12-17
+        // 用户复测：几 KB 的文件也要等几分钟，速率掉到 B 级）。
+        var legacy = entry.legacyChunks || (legacyHosts[hostKey] ?: false)
+        for (attempt in 1..3) {
+            // 取消检查前移：重连/重试都别在已取消的传输上继续空耗
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
+            try {
+                val resumeFrom = if (attempt == 1) 0L
+                else java.io.File(localPath).takeIf { it.exists() }?.length() ?: 0L
+                if (attempt > 1) {
+                    Log.w("SmbService", "SMB download retry #$attempt resumeFrom=$resumeFrom legacy=$legacy")
+                }
+                return downloadFilePipelined(sessionId, remotePath, localPath, resumeFrom, legacyChunks = legacy)
+            } catch (e: Exception) {
+                lastErr = e
+                if (isCancelled(sessionId)) throw e
+                if (!isTransportFailure(e)) break
+                Log.w("SmbService", "SMB download transport failure (attempt $attempt): ${e.message}")
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试；真断线保持原配置。
+                // 同时写入会话/主机记忆，后续传输不再交这笔「学费」
+                if (rootCauseIsTimeout(e) && !legacy) {
+                    legacy = true
+                    entry.legacyChunks = true
+                    legacyHosts[hostKey] = true
+                }
+                // 强制重建连接：停滞时 TCP 仍存活，复用旧连接只会继续白等
+                reconnectSession(sessionId, force = true)
+            }
+        }
+        // 流式兜底前尽力重连一次（会话已死时 streamed 同样会失败，这里只是给它机会）
+        try { reconnectSession(sessionId, force = true) } catch (_: Throwable) {}
+        try {
+            return downloadFileStreamed(sessionId, remotePath, localPath)
         } catch (e: Exception) {
-            Log.w("SmbService", "pipelined SMB download failed, fallback to streamed: ${e.message}")
-            downloadFileStreamed(sessionId, remotePath, localPath)
+            Log.w("SmbService", "streamed SMB download also failed: ${e.message}")
+            // 保留首因 + 各次尝试信息，方便应用内诊断日志定位停滞环节
+            throw Exception(
+                "SMB download failed after retries: last=${e.message}, first=${lastErr?.message}",
+                e
+            )
         }
     }
 
@@ -1486,17 +1567,78 @@ class SmbService {
         // 流水线 window=4 允许 4 个 WRITE 请求同时在途（4MB 数据），理论吞吐提升 4 倍，
         // 同时避免 window=16 时服务器响应洪峰导致的带宽浪费（飞牛 NAS 实测 window=16
         // 时服务器上行被协议开销吞掉 90%）。
-        return uploadFilePipelined(sessionId, localPath, remotePath)
+        //
+        // 断线自动重连 + 断点续传（与 downloadFile 对称）：TCP 断开（Broken pipe /
+        // Connection reset）时重建会话，以 FILE_OPEN_IF 打开远端残留文件查询已写入
+        // 大小，从该偏移继续写；在途响应超时（服务器停滞）时降级 64KB 合规块重试。
+        // 最多 3 次尝试，取消状态优先。
+        var lastErr: Exception? = null
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        val hostKey = "${entry.host}:${entry.port}"
+        // 降级记忆起步（与 downloadFile 对称）：已知拒收大 PDU 的主机直接
+        // 64KB 合规块上传，避免每个文件首试大块白等 20s
+        var legacy = entry.legacyChunks || (legacyHosts[hostKey] ?: false)
+        for (attempt in 1..3) {
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
+            try {
+                // -1 = 打开远端文件后查询实际已写入大小再决定续传起点
+                val resume = if (attempt == 1) 0L else -1L
+                if (attempt > 1) {
+                    Log.w("SmbService", "SMB upload retry #$attempt legacy=$legacy")
+                }
+                return uploadFilePipelined(sessionId, localPath, remotePath, resume, legacyChunks = legacy)
+            } catch (e: Exception) {
+                lastErr = e
+                if (isCancelled(sessionId) || !isTransportFailure(e)) throw e
+                Log.w("SmbService", "SMB upload transport failure (attempt $attempt): ${e.message}")
+                // 在途响应超时（服务器停滞）→ 降级 64KB 合规块重试，
+                // 并写入会话/主机记忆，后续传输不再重交学费
+                if (rootCauseIsTimeout(e) && !legacy) {
+                    legacy = true
+                    entry.legacyChunks = true
+                    legacyHosts[hostKey] = true
+                }
+                reconnectSession(sessionId, force = true)
+            }
+        }
+        throw lastErr ?: Exception("SMB upload failed")
     }
 
-    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String): Boolean {
+    private fun uploadFilePipelined(sessionId: String, localPath: String, remotePath: String, resumeFrom: Long = 0L, legacyChunks: Boolean = false): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
         val localFile = java.io.File(localPath)
         if (!localFile.exists()) throw Exception("Local file does not exist: $localPath")
         val share = getShare(entry, shareName)
-        val file = share.openFile(
+        // 续传模式（resumeFrom != 0）：先以 FILE_OPEN_IF 打开远端残留文件，
+        // 查询服务端实际已落盘的大小。只有「远端 0 < 已写入 ≤ 本地大小」才值得
+        // 从该偏移续写；远端为空、比本地还大（异常状态）等一律关闭句柄，
+        // 走下面的 FILE_OVERWRITE_IF 截断重传，绝不可能产生错位内容。
+        var resumed: File? = null
+        var startOffset = 0L
+        if (resumeFrom != 0L) {
+            val probe = share.openFile(
+                pathInShare,
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                null,
+                allShareAccess(),
+                SMB2CreateDisposition.FILE_OPEN_IF,
+                null
+            )
+            val remoteSize = try {
+                probe.getFileInformation(FileStandardInformation::class.java).endOfFile
+            } catch (_: Exception) {
+                0L
+            }
+            if (remoteSize in 1..localFile.length()) {
+                startOffset = remoteSize
+                resumed = probe
+            } else {
+                try { probe.close() } catch (_: Exception) {}
+            }
+        }
+        val file: File = resumed ?: share.openFile(
             pathInShare,
             EnumSet.of(AccessMask.GENERIC_WRITE),
             null,
@@ -1508,21 +1650,29 @@ class SmbService {
         // chunkSize 用 1MB。注意 smbj 0.14.0 的 SMB2MultiCreditPacket
         // 把每条 SMB2 消息钉死 64KB：每个 1MB writeAsync 内部拆成 16 条
         // 64KB 消息（与协商 Large MTU 无关）。
-        val chunkSize = if (maxWrite < 1024 * 1024) maxWrite else 1024 * 1024
+        val chunkSize = if (legacyChunks) 64 * 1024
+                        else if (maxWrite < 1024 * 1024) maxWrite
+                        else 1024 * 1024
         // window=4（4MB 在途 = 64 条 64KB 消息）。
+        // legacyChunks=true（停滞降级模式）：64KB 标准块 × window=16，
+        // 规避 smbj 无 LargeMTU 协商下 >64KB 消息被 ksmbd 类固件拒收的问题
+        // （与 downloadFilePipelined 同因同策，见其注释）。
         // ⚠️ 2026-12-10 终端用户版本级 A/B 实测：本配置（window=4 + copyOf +
         // 2MB 预取）是上传最快版本；当日曾试过 window=6 + 缓冲池 + 4MB 预取，
         // 用户反馈为「负优化」（该 NAS 对在途消息数敏感：历史上 window=16 时
         // 上行被协议开销吞 90%；96 条并发比 64 条再退一档）。禁止盲目加深
         // window；如需再优化，必须提供与已知最优配置的 A/B 对比包。
-        val window = 4
-        val raf = localFile.inputStream().buffered(chunkSize * 2)
+        val window = if (legacyChunks) 16 else 4
+        // RandomAccessFile 而非 InputStream：续传需要 seek 到已写入偏移。
+        // 1MB 一块循环读，本地读取开销可忽略。
+        val raf = java.io.RandomAccessFile(localFile, "r")
+        if (startOffset > 0L) raf.seek(startOffset)
         val pending = java.util.ArrayDeque<Future<Long>>()
         val buf = ByteArray(chunkSize)
-        var offset = 0L
-        var uploaded: Long = 0
+        var offset = startOffset
+        var uploaded: Long = startOffset
         var cancelled = false
-        transferProgress[sessionId] = 0L
+        transferProgress[sessionId] = startOffset
         try {
             while (true) {
                 while (pending.size < window) {
@@ -1544,7 +1694,7 @@ class SmbService {
                 }
                 if (pending.isEmpty()) break
                 try {
-                    uploaded += pending.removeFirst().get()
+                    uploaded += awaitPending(sessionId, pending.removeFirst())
                 } catch (e: Exception) {
                     if (isCancelled(sessionId)) { cancelled = true; break }
                     throw e
@@ -1555,11 +1705,11 @@ class SmbService {
             return !cancelled
         } finally {
             try { raf.close() } catch (_: Exception) {}
-            try { file.close() } catch (_: Exception) {}
+            closeWithWatchdog(entry, file)
         }
     }
 
-    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String): Boolean {
+    private fun downloadFilePipelined(sessionId: String, remotePath: String, localPath: String, resumeFrom: Long = 0L, legacyChunks: Boolean = false): Boolean {
         val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
         val (shareName, pathInShare) = resolveShareAndPath(remotePath)
         if (shareName.isEmpty()) throw Exception("Invalid path: no share name specified")
@@ -1574,6 +1724,37 @@ class SmbService {
         )
         val localFile = java.io.File(localPath)
         localFile.parentFile?.mkdirs()
+        // 远端文件大小（权威终点）：只查一次，续传校验与「读请求队列上限」都用它。
+        //
+        // 2026-12-17 用户复测根因（几 KB 文件也要等几分钟、速率一路掉到 B/s）：
+        // 旧实现固定把 window 个读请求排满（4~16 个），小文件的越界读整段落在
+        // EOF 之后；路由器类服务端（OpenWrt ksmbd / 轻 NAS）对「超出 EOF 的
+        // READ」常常直接不应答。于是数据早在第一块就写完了（进度停在
+        // 8.5KB/8.5KB），却要逐个等 20s 在途超时把整窗越界读耗尽才收尾，
+        // 期间速度自然一路衰减到 0。知道真实大小后，读请求永远不会越过终点，
+        // 小文件只发 1 笔读请求，写完立即返回。
+        // 查询失败（个别服务端不支持 FileStandardInformation）退回 -1，
+        // 仍按「短读判 EOF」的老逻辑走。
+        val remoteSize: Long = try {
+            file.getFileInformation(FileStandardInformation::class.java).endOfFile
+        } catch (_: Exception) {
+            -1L
+        }
+        // 续传校验：远端实际大小 ≥ resumeFrom 才续；否则从 0 截断重下。
+        // 本地已有前缀（pipelined 按 offset 连续落盘），append 模式接着写。
+        var startOffset = 0L
+        var append = false
+        if (resumeFrom > 0L) {
+            if (remoteSize >= resumeFrom) {
+                startOffset = resumeFrom
+                append = true
+            }
+        }
+        // 未知大小记 -1：>0 时按「已落盘 ≥ 终点」判定完成，而不是靠短读猜 EOF。
+        // 注意必须要求 remoteSize > 0：个别服务端对 FileStandardInformation
+        // 返回空信息（0 而非抛错），若把 0 当终点会直接把文件当「已传完」，
+        // 落盘成 0 字节的假成功文件。0 一律退回「短读判 EOF」的老逻辑。
+        val endOffset = if (remoteSize > 0 && remoteSize >= startOffset) remoteSize else -1L
         val maxRead = entry.connection.getNegotiatedProtocol().getMaxReadSize()
         // 与上传对称：单请求 1MB + window=4，在途数据量仍是 4MB，但请求数从 16 降到 4。
         //
@@ -1582,26 +1763,54 @@ class SmbService {
         // 洪峰，协议开销/重传吞掉带宽，下载速率上不去。放大单请求到 1MB 并把
         // 窗口降到 4，既减少服务端压力，又保持 4MB 在途数据跑满千兆。
         // 若服务器协商的 maxRead 小于 1MB，则按上限收敛（短读 EOF 判断仍成立）。
-        val chunkSize = if (maxRead < 1024 * 1024) maxRead else 1024 * 1024
-        val window = 4
-        val out = localFile.outputStream()
-        val pending = java.util.ArrayDeque<Pair<Future<SMB2ReadResponse>, Long>>()
+        //
+        // legacyChunks=true（停滞降级模式）：smbj 不协商 SMB2 LargeMTU
+        // （MULTI_CREDIT 上下文，0.14.0 未实现），>64KB 的单消息对严格校验
+        // 的固件（如 OpenWrt ksmbd：`PDU length(N) exceeded maximum allowed
+        // pdu size(16384)`）是不合规的——请求被静默丢弃后服务器"晾着"所有
+        // 后续请求，表现为传输尾段停滞。降级为 64KB 标准块（单 credit 上限，
+        // 全固件合规）× window=16 并行，保持约 1MB 在途。
+        val chunkSize = if (legacyChunks) 64 * 1024
+                        else if (maxRead < 1024 * 1024) maxRead
+                        else 1024 * 1024
+        val window = if (legacyChunks) 16 else 4
+        // append=true 续传（保留本地前缀），false 从头（FileOutputStream 截断）
+        val out = java.io.FileOutputStream(localFile, append)
+        // 每笔在途读同时记住「offset + 请求长度」：终点已知时长度的上限会被
+        // 收敛到剩余字节，判 EOF 不能再拿固定 chunkSize 做比较。
+        val pending =
+            java.util.ArrayDeque<Triple<Future<SMB2ReadResponse>, Long, Int>>()
         val completed = java.util.ArrayDeque<Pair<Long, ByteArray>>()
-        var readOffset: Long = 0
-        var nextOffset: Long = 0
-        var downloaded: Long = 0
+        var readOffset: Long = startOffset
+        var nextOffset: Long = startOffset
+        var downloaded: Long = startOffset
         var ok = true
         var eof = false
+        transferProgress[sessionId] = startOffset
         try {
-            while (!eof) {
-                while (pending.size < window && !eof) {
-                    pending.add(smbFileReadAsync(file, readOffset, chunkSize) to readOffset)
-                    readOffset += chunkSize
+            while (true) {
+                // 只对「终点之前」的区间发读请求：终点已知时绝不排越界读，
+                // 否则对不应答越界读的服务端会白等满窗 20s 在途超时。
+                while (!eof && pending.size < window) {
+                    val len = if (endOffset >= 0) {
+                        val remaining = endOffset - readOffset
+                        if (remaining <= 0) {
+                            eof = true
+                            break
+                        }
+                        minOf(chunkSize.toLong(), remaining).toInt()
+                    } else {
+                        chunkSize
+                    }
+                    pending.add(
+                        Triple(smbFileReadAsync(file, readOffset, len), readOffset, len)
+                    )
+                    readOffset += len
                 }
                 if (pending.isEmpty()) break
-                val (fut, off) = pending.removeFirst()
+                val (fut, off, reqLen) = pending.removeFirst()
                 val resp: SMB2ReadResponse? = try {
-                    fut.get()
+                    awaitPending(sessionId, fut)
                 } catch (e: SMBApiException) {
                     // 读到文件尾（STATUS_END_OF_FILE）时 readAsync 可能抛此异常
                     eof = true
@@ -1622,15 +1831,34 @@ class SmbService {
                     downloaded += d.size
                     transferProgress[sessionId] = downloaded
                 }
-                // 短读说明已到文件尾（SMB2 READ 仅在 EOF 才返回不足请求长度的数据）
-                if (dataLen < chunkSize) eof = true
+                if (endOffset >= 0) {
+                    // 终点已知：以「已落盘 ≥ 终点」为准，不靠短读猜 EOF
+                    if (nextOffset >= endOffset) eof = true
+                    else if (dataLen < reqLen) {
+                        // 个别固件对大块请求会中途短读（不是 EOF）：丢弃已越界的
+                        // 在途读，从实际落盘偏移重发，避免漏数据/错位。
+                        pending.clear()
+                        readOffset = nextOffset
+                    }
+                } else if (dataLen < reqLen) {
+                    // 短读说明已到文件尾（SMB2 READ 仅在 EOF 才返回不足请求长度的数据）
+                    eof = true
+                }
                 if (isCancelled(sessionId)) { ok = false; break }
             }
-            // 排空剩余在途读，再按 offset 排序写出尾部
+            // 排空剩余在途读，再按 offset 排序写出尾部。
+            //
+            // 已知终点时正常走向是「读完终点内所有块」后自然退出（pending 已空）；
+            // 未知终点（靠短读判 EOF）时，队列里剩的都是 EOF 之后的越界读，
+            // 服务端可能永不应答 —— 因此只给一个很短的收尾预算，绝不按 20s
+            // 在途超时逐个白等（这是「小文件几 KB 也卡几分钟」的直接原因）。
+            val drainDeadline = System.currentTimeMillis() + 2_000L
             while (pending.isNotEmpty()) {
-                val (fut, off) = pending.removeFirst()
+                val (fut, off, _) = pending.removeFirst()
+                val remaining = drainDeadline - System.currentTimeMillis()
+                if (remaining <= 0) continue // 不再等待，交给后台 close 清理
                 try {
-                    val resp = fut.get()
+                    val resp = fut.get(remaining, TimeUnit.MILLISECONDS)
                     val dataLen = resp.getDataLength()
                     if (dataLen > 0) completed.add(off to resp.getData().copyOf(dataLen))
                 } catch (_: Exception) {}
@@ -1640,11 +1868,15 @@ class SmbService {
                 downloaded += d.size
                 transferProgress[sessionId] = downloaded
             }
+            if (endOffset >= 0 && nextOffset < endOffset) {
+                // 终点已知却没写满：视为传输未完成，交给上层重连+断点续传
+                throw Exception("SMB download incomplete: $nextOffset/$endOffset")
+            }
             out.flush()
             return ok && !isCancelled(sessionId)
         } finally {
             try { out.close() } catch (_: Exception) {}
-            try { file.close() } catch (_: Exception) {}
+            closeInBackground(entry, file)
             if (!ok) try { localFile.delete() } catch (_: Exception) {}
         }
     }
@@ -1706,7 +1938,7 @@ class SmbService {
                     }
                 }
             } finally {
-                try { file.close() } catch (_: Exception) {}
+                closeInBackground(entry, file)
             }
             success
         } catch (e: Exception) {
@@ -1768,7 +2000,7 @@ class SmbService {
                     }
                 }
             } finally {
-                file.close()
+                closeInBackground(entry, file)
             }
             true
         } catch (e: Exception) {
@@ -1845,7 +2077,7 @@ class SmbService {
                     }
                 }
             } finally {
-                try { file.close() } catch (_: Exception) {}
+                closeWithWatchdog(entry, file)
             }
             // 取消时删除远端残留的半截文件（best-effort，避免留下无法使用的碎片）
             if (cancelled) {
@@ -1977,6 +2209,143 @@ class SmbService {
      * disconnected flag that triggers the "already been closed" error) and
      * transparently rebuild the tree connect when it is stale.
      */
+    /**
+     * 传输中断线自动重连：用建立会话时保留的认证上下文重建 Connection/Session，
+     * 原地替换 entry（sessionId 不变，Dart 侧无感知），并清空 share 缓存
+     * （旧 tree connect 已随连接失效）。synchronized(entry) 串行化并发重连。
+     */
+    private fun reconnectSession(sessionId: String, force: Boolean = false) {
+        val entry = sessions[sessionId] ?: throw Exception("Invalid or disconnected session id")
+        synchronized(entry) {
+            val conn = entry.connection
+            val alive = try { conn.isConnected } catch (_: Throwable) { false }
+            // force=true：调用方检测到服务器停滞（在途响应超时）——此时 TCP 往往
+            // 仍然存活（isConnected=true），但旧连接已被服务器"晾住"，必须强制
+            // 重建；否则重试会继续复用卡住的连接，一次又一次白等到超时
+            // （2026-12-17 用户实测：轻 NAS 尾段停滞，同连接重试始终无效）。
+            if (alive && !force) return
+            Log.w("SmbService", "Reconnecting SMB session (force=$force) to ${entry.host}:${entry.port}")
+            try { conn.close() } catch (_: Throwable) {}
+            val fresh = entry.client.connect(entry.host, entry.port)
+            val session = fresh.authenticate(entry.auth)
+            entry.connection = fresh
+            entry.session = session
+            entry.shares.clear()
+        }
+    }
+
+    /**
+     * 带看门狗的远端句柄关闭：部分轻 NAS 固件对流水线传输后的 SMB2 CLOSE
+     * 不回响应（数据已全部落盘，仅收尾确认丢失），smbj 的 close() 同步等待
+     * 响应会永远挂死 —— 表现为「本地文件已完整保存，进度框却卡在 99% 不动」
+     * （外部用户实测：下载 310MB 卡在 99%，取消后刷新文件完整）。
+     * 超时后强制断开连接解锁挂死的 close()；后续操作由 reconnectSession
+     * 自动重建会话（sessionId 不变），Dart 侧无感知。
+     */
+    private fun closeWithWatchdog(entry: SmbSessionEntry, file: File) {
+        val fut = closeWatchdogExecutor.submit(java.lang.Runnable {
+            try { file.close() } catch (_: Throwable) {}
+        })
+        try {
+            fut.get(SMB_CLOSE_WATCHDOG_MS, TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            Log.w("SmbService", "SMB close() timed out; forcing connection down to unblock")
+            try { entry.connection.close() } catch (_: Throwable) {}
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * 下载收尾专用：后台线程执行 close + 看门狗，不阻塞「传输完成」的返回。
+     *
+     * 下载场景下数据已全部写入本地文件（TCP 已确认收齐全部字节），远端
+     * SMB2 CLOSE 响应只是协议清理，与本地文件完整性无关。部分轻 NAS 固件
+     * （路由器一体机等）在流水线传输结束后长时间不回 CLOSE，同步等待会让
+     * 进度框卡在 99% 直到看门狗超时才关闭（终端用户实测 48MB 卡约 1 分钟）。
+     *
+     * 超时后 closeWithWatchdog 会自行强断连接解锁；若后续操作恰好赶上
+     * 连接被断，走既有的重连+续传链路，无一致性风险。
+     * 上传不使用此函数：上传必须等 CLOSE 确认服务器已把数据落盘。
+     */
+    private fun closeInBackground(entry: SmbSessionEntry, file: File) {
+        Thread {
+            try { closeWithWatchdog(entry, file) } catch (_: Throwable) {}
+        }.apply { isDaemon = true; name = "smb-close-bg" }.start()
+    }
+
+    /**
+     * 可取消的在途等待：把总超时切成 500ms 小片轮询，取消请求能在亚秒级
+     * 生效。此前 fut.get(20s) 整段阻塞——用户点取消后要等当前在途等待
+     * 甚至整轮重试循环走完才返回（用户实测取消后进度条还挂约一分钟）。
+     * 超时语义不变：总等待仍为 [timeoutMs]，超时抛 TimeoutException（与
+     * fut.get 超时同型，停滞检测 rootCauseIsTimeout / 重试链路不受影响）。
+     */
+    private fun <T> awaitPending(sessionId: String, fut: java.util.concurrent.Future<T>, timeoutMs: Long = SMB_PENDING_TIMEOUT_MS): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            if (isCancelled(sessionId)) throw Exception("Cancelled")
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) throw java.util.concurrent.TimeoutException("SMB pending response timeout (${timeoutMs}ms)")
+            try {
+                return fut.get(minOf(500L, remaining), TimeUnit.MILLISECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                if (System.currentTimeMillis() >= deadline) throw e
+                // 未到总超时：继续下一片（期间可能已被用户取消）
+            }
+        }
+    }
+
+    /**
+     * 判断异常链里是否为传输层断开（TCP 断开 / 读超时 / 连接关闭），而非协议或
+     * 路径错误。只有这类错误才值得断线重连 + 断点续传；SMBApiException
+     * （STATUS_* 协议级错误，如路径不存在、权限不足）重试也不会成功。
+     */
+    private fun isTransportFailure(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            when (cur) {
+                is com.hierynomus.protocol.transport.TransportException -> return true
+                is java.net.SocketException -> return true
+                is java.net.SocketTimeoutException -> return true
+                is java.io.EOFException -> return true
+                // 在途请求等待响应超时（SMB_PENDING_TIMEOUT_MS）：服务器对某条
+                // 请求停止回响应，属于传输层异常，走重连+续传。
+                is java.util.concurrent.TimeoutException -> return true
+            }
+            val m = cur.message ?: ""
+            if (m.contains("Broken pipe", ignoreCase = true) ||
+                m.contains("Connection reset", ignoreCase = true) ||
+                m.contains("Connection closed", ignoreCase = true) ||
+                m.contains("connection is closed", ignoreCase = true) ||
+                m.contains("transport is closed", ignoreCase = true) ||
+                m.contains("session is no longer valid", ignoreCase = true) ||
+                m.contains("Failed to send", ignoreCase = true) ||
+                // smbj 在服务器停止发放 SMB2 credits 时抛 SMBRuntimeException
+                // （"waiting for N credits to be available"）——服务器停滞症状，
+                // 与在途超时同类，值得走重连+续传。
+                (cur is com.hierynomus.smbj.common.SMBRuntimeException &&
+                    m.contains("credit", ignoreCase = true))
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    /** 异常链中是否存在在途响应超时（服务器停滞症状，区别于真断线）。 */
+    private fun rootCauseIsTimeout(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            if (cur is java.util.concurrent.TimeoutException) return true
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
     private fun getShare(entry: SmbSessionEntry, shareName: String): DiskShare {
         val existing = entry.shares[shareName]
         if (existing != null) {

@@ -50,6 +50,11 @@ class FavoritesSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // 关掉框架自带的面板下滑关闭手势：它在标题 / 提示 / 开关一带（handle +
+      // header，约 100px 高）会**立刻**关面板而不先滚列表 → 误触。改为由
+      // FavoritesSheet 内部的 GestureDetector + ScrollController 统一协调：
+      // 下滑先把列表滚到顶，到顶后累计下滑量超过阈值才关面板。
+      enableDrag: false,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -73,10 +78,94 @@ class FavoritesSheet extends StatefulWidget {
 class _FavoritesSheetState extends State<FavoritesSheet> {
   late Set<String> _collapsedGroups;
 
+  /// 列表滚动控制器：面板自带的手势关闭后，由本类统一驱动滚动 + 关闭协调。
+  final ScrollController _scrollController = ScrollController();
+
+  /// 下滑到顶后累计的「关闭用」位移（逻辑像素）。超过阈值才真正 pop，
+  /// 避免轻滑一下就关。每次新手势归零。
+  double _dismissDrag = 0;
+
+  /// 本次手势是否已触发关闭，防止 pop 后仍收到 drag 回调。
+  bool _dismissed = false;
+
+  /// 到顶后再下滑多少逻辑像素即关闭面板。
+  static const double _kDismissThreshold = 64.0;
+
   @override
   void initState() {
     super.initState();
     _collapsedGroups = PreferencesService.getFavoritesGroupCollapsed();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // ── 面板下滑协调：先滚动列表到顶，到顶后继续下滑才关闭面板 ──
+
+  void _onPanelDragStart(DragStartDetails _) {
+    _dismissDrag = 0;
+    _dismissed = false;
+  }
+
+  void _onPanelDragUpdate(DragUpdateDetails details) {
+    if (_dismissed) return;
+    final delta = details.primaryDelta ?? 0;
+    if (delta == 0) return;
+    final pos = _scrollController.position;
+    final offset = pos.pixels;
+
+    if (delta > 0) {
+      // 下滑：先把列表滚到顶。
+      if (offset > 0) {
+        final consumed = delta < offset ? delta : offset;
+        _scrollController.jumpTo(offset - consumed);
+        final leftover = delta - consumed;
+        if (leftover > 0) _dismissDrag += leftover;
+      } else {
+        // 已到顶：累计关闭量。
+        _dismissDrag += delta;
+      }
+      if (_dismissDrag > _kDismissThreshold) {
+        _dismissed = true;
+        Navigator.of(context).maybePop();
+      }
+    } else {
+      // 上滑：往下滚列表；任何上滑都重置关闭累计。
+      _dismissDrag = 0;
+      final maxExtent = pos.maxScrollExtent;
+      if (offset < maxExtent) {
+        final room = maxExtent - offset;
+        final consumed = (-delta) < room ? (-delta) : room;
+        _scrollController.jumpTo(offset + consumed);
+      }
+    }
+  }
+
+  void _onPanelDragEnd(DragEndDetails details) {
+    if (_dismissed) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 200) return; // 非甩动：交给位移逻辑
+    final pos = _scrollController.position;
+    final offset = pos.pixels;
+    if (velocity < 0 && offset < pos.maxScrollExtent) {
+      // 上滑甩动：列表向下滚（估算目标，简单 fling）。
+      final target = (offset + (-velocity) * 0.4).clamp(
+        0.0,
+        pos.maxScrollExtent,
+      );
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.decelerate,
+      );
+    } else if (velocity > 0 && _dismissDrag > 0) {
+      // 到顶后下滑甩动：直接关。
+      _dismissed = true;
+      Navigator.of(context).maybePop();
+    }
   }
 
   @override
@@ -88,10 +177,14 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     // 面板最高约屏高 68%；内容不足时按实际内容收矮（见下方 Flexible）。
     final maxHeight = MediaQuery.of(context).size.height * 0.68;
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      alignment: Alignment.bottomCenter,
+    return GestureDetector(
+      // 整个面板的垂直拖拽由本类协调（见 _onPanelDragUpdate）：下滑先把列表
+      // 滚到顶，到顶后累计下滑超过阈值才关面板；上滑正常往下滚列表。只识别
+      // 垂直拖拽，点击 / 长按（收藏项、分组、开关）不受影响。
+      onVerticalDragStart: _onPanelDragStart,
+      onVerticalDragUpdate: _onPanelDragUpdate,
+      onVerticalDragEnd: _onPanelDragEnd,
+      behavior: HitTestBehavior.opaque,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Column(
@@ -103,7 +196,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
             // maxHeight 后由内部 SingleChildScrollView 滚动。
             Flexible(
               child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
+                // 滚动由外层 GestureDetector 统一驱动（_scrollController），
+                // 这里不再让滚动视图自己响应手势，避免与面板协调逻辑抢手势。
+                controller: _scrollController,
+                physics: const NeverScrollableScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -114,14 +210,19 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                           l10n.msg551f98ba,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
                         ),
                       )
                     else
-                      ..._buildGroupedFavorites(context),
+                      _buildGroupedFavorites(context),
 
                     // 底部留白含手势条高度，避免最后一项贴住系统导航栏。
-                    SizedBox(height: 12 + MediaQuery.of(context).padding.bottom),
+                    SizedBox(
+                      height: 12 + MediaQuery.of(context).padding.bottom,
+                    ),
                   ],
                 ),
               ),
@@ -159,7 +260,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         children: [
           Row(
             children: [
-              Icon(Broken.folder_favorite, color: theme.colorScheme.primary, size: 26),
+              Icon(
+                Broken.folder_favorite,
+                color: theme.colorScheme.primary,
+                size: 26,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -173,7 +278,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                 ),
               ),
               IconButton(
-                icon: Icon(Broken.add_circle, color: theme.colorScheme.primary, size: 26),
+                icon: Icon(
+                  Broken.add_circle,
+                  color: theme.colorScheme.primary,
+                  size: 26,
+                ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 tooltip: l10n.ui_new_favorite,
@@ -193,7 +302,9 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                       child: Text(
                         l10n.ui_favorites_swipe_hint,
                         style: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.55,
+                          ),
                           fontSize: 12,
                         ),
                       ),
@@ -250,7 +361,6 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     final isRemote = fav['isRemote'] == true;
     final theme = Theme.of(context);
     return Padding(
-      key: _favoriteItemKey(fav),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Material(
         color: Colors.transparent,
@@ -266,7 +376,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   child: Row(
                     children: [
                       Stack(
@@ -275,7 +388,11 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                           Icon(
                             isDirectory ? Broken.folder : Broken.document,
                             size: 22,
-                            color: isDirectory ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                            color: isDirectory
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.7,
+                                  ),
                           ),
                           if (isRemote)
                             Positioned(
@@ -300,7 +417,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
                       Expanded(
                         child: Text(
                           name,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -391,9 +511,25 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     widget.onNavigateToBrowse?.call();
   }
 
-  /// 按分组渲染收藏列表。
-  /// 无 group 字段的收藏会归入「默认分组」。
-  List<Widget> _buildGroupedFavorites(BuildContext context) {
+  /// 扁平化列表条目：分组标题（不可拖动）或收藏项（可拖动）。
+  /// 整张收藏表用**一个** ReorderableListView 承载，标题作为分隔项占位，
+  /// 从而实现「长按拖动到任意分组」（旧版每组一个 ReorderableListView，
+  /// 只能组内排序）。
+  ({String groupKey, String? name, Map<String, dynamic>? fav}) _headerEntry(
+    String groupKey,
+    String name,
+  ) =>
+      (groupKey: groupKey, name: name, fav: null);
+
+  ({String groupKey, String? name, Map<String, dynamic>? fav}) _favEntry(
+    String groupKey,
+    Map<String, dynamic> fav,
+  ) =>
+      (groupKey: groupKey, name: null, fav: fav);
+
+  /// 按分组渲染收藏列表（统一可拖动列表）。
+  /// 无 group 字段的收藏归入「默认分组」；折叠分组只渲染标题，不渲染其收藏项。
+  Widget _buildGroupedFavorites(BuildContext context) {
     final l10n = L10n.of(context);
     final favorites = widget.provider.favorites;
 
@@ -411,27 +547,129 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         return a.compareTo(b);
       });
 
-    return [
-      for (final key in sortedKeys)
-        _buildGroupSection(
-          context,
-          key,
-          key.isEmpty ? l10n.ui_default_group : key,
-          groups[key]!,
-        ),
-    ];
+    // 扁平化：分组标题 + 未折叠分组的收藏项
+    final entries = <({String groupKey, String? name, Map<String, dynamic>? fav})>[];
+    for (final key in sortedKeys) {
+      entries.add(_headerEntry(key, key.isEmpty ? l10n.ui_default_group : key));
+      if (!_collapsedGroups.contains(key)) {
+        for (final fav in groups[key]!) {
+          entries.add(_favEntry(key, fav));
+        }
+      }
+    }
+
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      primary: false,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      // 关闭默认拖动手柄：只给收藏项挂 ReorderableDelayedDragStartListener，
+      // 分组标题不可拖动（仍可点击折叠 / 长按菜单）。
+      buildDefaultDragHandles: false,
+      itemCount: entries.length,
+      // onReorderItem（而非已废弃的 onReorder）：回调给的 newIndex 已按「先移除
+      // 再插入」换算好，这里基于扁平列表反推目标分组与组内序号。
+      onReorderItem: (oldIndex, newIndex) =>
+          _onFavoriteReorder(entries, oldIndex, newIndex),
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final fav = entry.fav;
+        if (fav == null) {
+          return _buildGroupHeader(
+            context,
+            entry.groupKey,
+            entry.name ?? entry.groupKey,
+            groups[entry.groupKey]!.length,
+          );
+        }
+        return ReorderableDelayedDragStartListener(
+          // 长按 500ms 才起拖：点击打开 / 三点菜单不受影响。
+          key: _favoriteItemKey(fav),
+          index: index,
+          child: _buildFavoriteItem(
+            context,
+            fav: fav,
+            onTap: () {
+              Navigator.pop(context);
+              _openFavorite(fav, context);
+            },
+          ),
+        );
+      },
+    );
   }
 
-  /// 单个收藏分组的折叠区块：标题靠左，支持折叠/展开，状态持久化。
-  Widget _buildGroupSection(BuildContext context, String key, String groupName, List<Map<String, dynamic>> favs) {
+  /// 拖动结束：把扁平列表的 [oldIndex] 移到 [newIndex]，反推目标分组及组内序号。
+  void _onFavoriteReorder(
+    List<({String groupKey, String? name, Map<String, dynamic>? fav})> entries,
+    int oldIndex,
+    int newIndex,
+  ) {
+    if (oldIndex == newIndex) return;
+    if (oldIndex < 0 || oldIndex >= entries.length) return;
+    final movedFav = entries[oldIndex].fav;
+    if (movedFav == null) return; // 标题不可拖，防御性判断
+
+    // 模拟「先移除再插入」后的扁平顺序，据此确定落点分组。
+    final after = <({String groupKey, String? name, Map<String, dynamic>? fav})>[
+      ...entries,
+    ]..removeAt(oldIndex);
+    final insertAt = newIndex.clamp(0, after.length);
+
+    // 目标分组判定（分组标题是占位项，不承载收藏）：
+    // * 落点是收藏项 → 归该项所在分组；
+    // * 落点是分组标题 → 插在标题「上方」，再看它前一个元素：
+    //   - 前一个也是标题（说明中间夹着一个折叠分组）→ 归该折叠分组；
+    //   - 前一个是收藏项 → 归到上一组末尾（即标题上方的那个分组）；
+    // * 落点在末尾 → 归最后一个条目的分组。
+    String targetGroup;
+    if (insertAt >= after.length) {
+      targetGroup = after.isNotEmpty
+          ? after.last.groupKey
+          : entries[oldIndex].groupKey;
+    } else if (after[insertAt].fav != null) {
+      targetGroup = after[insertAt].groupKey;
+    } else if (insertAt > 0 && after[insertAt - 1].fav == null) {
+      targetGroup = after[insertAt - 1].groupKey;
+    } else {
+      var prevGroup = entries[oldIndex].groupKey;
+      for (var i = insertAt - 1; i >= 0; i--) {
+        if (after[i].fav != null) {
+          prevGroup = after[i].groupKey;
+          break;
+        }
+      }
+      targetGroup = prevGroup;
+    }
+
+    // 目标组内序号 = 插入位置之前、同属目标分组的收藏项个数。
+    var indexInGroup = 0;
+    for (var i = 0; i < insertAt; i++) {
+      if (after[i].fav != null && after[i].groupKey == targetGroup) {
+        indexInGroup++;
+      }
+    }
+    widget.provider.moveFavoriteToGroup(
+      movedFav,
+      targetGroupKey: targetGroup,
+      insertIndexInGroup: indexInGroup,
+    );
+  }
+
+  /// 分组标题行：点击折叠 / 展开（状态持久化），长按非空分组弹重命名/删除菜单。
+  Widget _buildGroupHeader(
+    BuildContext context,
+    String key,
+    String groupName,
+    int count,
+  ) {
     final theme = Theme.of(context);
     final collapsed = _collapsedGroups.contains(key);
-    return ExpansionTile(
+    return GestureDetector(
       key: ValueKey('fav_group_$key'),
-      initiallyExpanded: !collapsed,
-      onExpansionChanged: (expanded) {
+      onTap: () {
         setState(() {
-          if (expanded) {
+          if (collapsed) {
             _collapsedGroups.remove(key);
           } else {
             _collapsedGroups.add(key);
@@ -439,11 +677,19 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
         });
         PreferencesService.saveFavoritesGroupCollapsed(_collapsedGroups);
       },
-      tilePadding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-      title: GestureDetector(
-        onLongPress: key.isEmpty ? null : () => _showGroupMenu(context, key, groupName),
+      onLongPress: key.isEmpty
+          ? null
+          : () => _showGroupMenu(context, key, groupName),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Row(
           children: [
+            Icon(
+              collapsed ? Broken.arrow_right_1 : Broken.arrow_down_1,
+              size: 14,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 4),
             Expanded(
               child: Text(
                 groupName,
@@ -456,7 +702,7 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
               ),
             ),
             Text(
-              '${favs.length}',
+              '$count',
               style: TextStyle(
                 fontSize: 11,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -465,68 +711,15 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
           ],
         ),
       ),
-      childrenPadding: const EdgeInsets.only(bottom: 4),
-      children: [
-        // 只有一项时拖动没有意义，直接渲染，省掉一层 reorder view。
-        if (favs.length < 2)
-          for (final fav in favs)
-            _buildFavoriteItem(
-              context,
-              fav: fav,
-              onTap: () {
-                Navigator.pop(context);
-                _openFavorite(fav, context);
-              },
-            )
-        else
-          _buildReorderableGroup(context, key, favs),
-      ],
-    );
-  }
-
-  /// 分组内的可拖动收藏列表。
-  ///
-  /// ⚠️ 在「底部面板 → SingleChildScrollView → ExpansionTile」这条链路里，
-  /// 以下三处必须照写，否则不是崩就是滚不动：
-  ///   1. `shrinkWrap + NeverScrollableScrollPhysics`：本列表不自滚、高度按内容
-  ///      撑开，滚动统一交给外层 ScrollView（否则两层都能滚，手势互相抢）；
-  ///   2. `primary: false`：shrinkWrap 的滚动视图不显式关 primary 会去绑定主滚动
-  ///      控制器，和外层冲突；
-  ///   3. item key 必须稳定且跟随条目（见 [_favoriteItemKey]），否则重排动画
-  ///      会把行认错。
-  Widget _buildReorderableGroup(
-    BuildContext context,
-    String groupKey,
-    List<Map<String, dynamic>> favs,
-  ) {
-    return ReorderableListView.builder(
-      shrinkWrap: true,
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      itemCount: favs.length,
-      // onReorderItem（而非已废弃的 onReorder）：回调给的 newIndex 已按「先移除
-      // 再插入」换算好，原样交给 provider，不要在 UI 侧再补 -1。
-      onReorderItem: (oldIndex, newIndex) =>
-          widget.provider.reorderFavoriteInGroup(groupKey, oldIndex, newIndex),
-      itemBuilder: (context, index) {
-        final fav = favs[index];
-        return _buildFavoriteItem(
-          context,
-          fav: fav,
-          onTap: () {
-            Navigator.pop(context);
-            _openFavorite(fav, context);
-          },
-        );
-      },
     );
   }
 
   /// 编辑已有收藏：弹出对话框修改名称 / 路径 / 分组，再写回。
   Future<void> _editFavorite(Map<String, dynamic> fav) async {
     final provider = widget.provider;
-    final initialGroup = (fav['group'] as String?)?.trim().isNotEmpty == true ? fav['group'] as String : null;
+    final initialGroup = (fav['group'] as String?)?.trim().isNotEmpty == true
+        ? fav['group'] as String
+        : null;
     final result = await FileActionDialogs.showFavoriteEditor(
       context,
       existingGroups: _existingGroups(),
@@ -633,7 +826,10 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.ui_delete, style: const TextStyle(color: Colors.redAccent)),
+            child: Text(
+              l10n.ui_delete,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
           ),
         ],
       ),
@@ -665,7 +861,12 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
               title: Text(l10n.ui_delete),
               onTap: () {
                 Navigator.pop(ctx);
-                widget.provider.removeFavorite(fav['path'] as String);
+                // 带 connectionId：避免同路径（如两台服务器的根目录 "/"）
+                // 的其它远程收藏被一起误删
+                widget.provider.removeFavorite(
+                  fav['path'] as String,
+                  connectionId: fav['connectionId'] as String?,
+                );
               },
             ),
           ],
@@ -674,118 +875,30 @@ class _FavoritesSheetState extends State<FavoritesSheet> {
     );
   }
 
-  /// 弹出「添加为收藏」对话框：自定义路径、名称、分组（含新建分组）。
+  /// 弹出「添加收藏」对话框：与编辑收藏共用同一编辑器（路径 / 名称 / 分组，
+  /// 含新建分组），仅标题不同；确认后查重再写入。
   Future<void> _showAddFavoriteDialog(BuildContext context) async {
     final l10n = L10n.of(context);
-    final pathController = TextEditingController();
-    final nameController = TextEditingController();
-    final newGroupController = TextEditingController();
-
-    final existingGroups = _existingGroups();
-    const newGroupValue = '__new__';
-    String? selectedGroup;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          return AlertDialog(
-            title: Text(l10n.ui_add_to_favorites),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: pathController,
-                    decoration: InputDecoration(labelText: l10n.ui_path),
-                    keyboardType: TextInputType.text,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nameController,
-                    decoration: InputDecoration(labelText: l10n.ui_name),
-                    keyboardType: TextInputType.text,
-                  ),
-                  const SizedBox(height: 12),
-                  InputDecorator(
-                    decoration: InputDecoration(labelText: l10n.ui_group),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String?>(
-                        value: selectedGroup,
-                        isDense: true,
-                        isExpanded: true,
-                        items: [
-                          DropdownMenuItem(value: null, child: Text(l10n.ui_default_group)),
-                          ...existingGroups.map(
-                            (g) => DropdownMenuItem(value: g, child: Text(g)),
-                          ),
-                          DropdownMenuItem(value: newGroupValue, child: Text(l10n.ui_new_group)),
-                        ],
-                        onChanged: (value) => setState(() => selectedGroup = value),
-                      ),
-                    ),
-                  ),
-                  if (selectedGroup == newGroupValue) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: newGroupController,
-                      decoration: InputDecoration(labelText: l10n.ui_group_name),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(l10n.ui_cancel),
-              ),
-              TextButton(
-                onPressed: () {
-                  final path = pathController.text.trim();
-                  final name = nameController.text.trim();
-                  if (path.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_please_enter_path)),
-                    );
-                    return;
-                  }
-                  if (name.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_please_enter_name)),
-                    );
-                    return;
-                  }
-
-                  String? group;
-                  if (selectedGroup == newGroupValue) {
-                    group = newGroupController.text.trim();
-                    if (group.isEmpty) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text(l10n.msg_please_enter_group_name)),
-                      );
-                      return;
-                    }
-                  } else {
-                    group = selectedGroup;
-                  }
-
-                  if (widget.provider.isFavorite(path)) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(l10n.msg_favorite_exists)),
-                    );
-                    return;
-                  }
-
-                  widget.provider.addFavorite(path, name, true, group: group);
-                  Navigator.of(ctx).pop();
-                },
-                child: Text(l10n.ui_add),
-              ),
-            ],
-          );
-        },
-      ),
+    final result = await FileActionDialogs.showFavoriteEditor(
+      context,
+      existingGroups: _existingGroups(),
+      initialPath: '',
+      initialName: '',
+      title: l10n.ui_add_favorite,
+    );
+    if (result == null) return;
+    if (widget.provider.isFavorite(result.path)) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).msg_favorite_exists)),
+      );
+      return;
+    }
+    widget.provider.addFavorite(
+      result.path,
+      result.name,
+      true,
+      group: (result.group ?? '').isEmpty ? null : result.group,
     );
   }
 

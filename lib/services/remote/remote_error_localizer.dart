@@ -15,6 +15,17 @@ String localizeRemoteError(dynamic error, L10n l10n) {
   // 1) 用户主动取消（最具体，优先）
   if (s.contains('cancelled')) return l10n.remote_err_cancelled;
 
+  // 1b) SMB STATUS_ACCESS_DENIED / STATUS_NETWORK_ACCESS_DENIED：
+  //     已登录成功但目录/共享权限不足（用户反馈：点 System Volume
+  //     Information 弹原始英文错误）。必须放在 2) 之前 —— 泛化的
+  //     "access denied" 关键词会把它误归为登录失败。
+  if (s.contains('0xc0000022') ||
+      s.contains('status_access_denied') ||
+      s.contains('0xc00000ca') ||
+      s.contains('network_access_denied')) {
+    return l10n.remote_err_access_denied;
+  }
+
   // 2) 认证失败：登录 / 密钥 / 权限被拒
   //    SMB : "Authentication failed for 'root'" / STATUS_LOGON_FAILURE(0xC000006D)
   //    FTP : 530 / "login incorrect"

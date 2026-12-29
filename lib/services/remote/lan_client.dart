@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../preferences_service.dart';
 import '../webdav_debug_log.dart';
 import 'remote_client.dart';
 import 'remote_session_recovery.dart';
@@ -744,6 +745,11 @@ class LanClient extends RemoteClient {
 
     if (result == null) return <RemoteFileItem>[];
 
+    // Windows 系统隐藏目录过滤（用户反馈：System Volume Information /
+    // $RECYCLE.BIN 直接出现在列表里，进入即 STATUS_ACCESS_DENIED 报错弹窗）。
+    // 原生侧为每个条目附带 FILE_ATTRIBUTE_HIDDEN，这里与 dot 文件同一裁判：
+    // 「显示隐藏文件」关闭时一律滤掉。
+    final showHidden = PreferencesService.getShowHiddenFiles();
     final items = <RemoteFileItem>[];
     for (final entry in result) {
       if (entry is! Map) continue;
@@ -751,6 +757,10 @@ class LanClient extends RemoteClient {
         final map = Map<String, dynamic>.from(entry);
         final name = map['name'] as String? ?? '';
         if (name.isEmpty || name == '.' || name == '..') continue;
+        if (!showHidden &&
+            (name.startsWith('.') || map['hidden'] == true)) {
+          continue;
+        }
         final itemPath = map['path'] as String? ?? '/$name';
         final isDir = map['isDirectory'] as bool? ?? false;
         final size = (map['size'] as num?)?.toInt() ?? 0;
@@ -833,11 +843,14 @@ class LanClient extends RemoteClient {
     Exception? lastError;
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       try {
+        // 超时需大于原生 smbj 单次 SO 超时（60s）：旧版 30s 总先于原生炸断，
+        // 导致原生侧重连重试（见 SmbService.delete）根本没机会跑完。原生现已有
+        // 3 次传输失败强制重连，这里放宽到 75s 仅作最终兜底。
         await _channel.invokeMethod<bool>('delete', {
           'sessionId': session,
           'path': _normalizePath(path),
           'isDir': isDir,
-        }).timeout(const Duration(seconds: 30));
+        }).timeout(const Duration(seconds: 75));
         return; // 成功则直接返回
       } on PlatformException catch (e) {
         // 连接/会话类失效：会话假死时每次内部重试都要白耗满 30s 超时，
@@ -915,6 +928,8 @@ class LanClient extends RemoteClient {
       'sessionId': session,
       'remotePath': _normalizePath(remotePath),
       'localPath': localPath,
+      // 逐连接「多线程传输」开关：关闭时原生走单连接 streamed。
+      'pipelined': multiThreadEnabled,
     });
 
     if (sizeQuery != null) {
@@ -924,6 +939,10 @@ class LanClient extends RemoteClient {
         totalSize = -1;
       }
     }
+
+    // 传输耗时与停滞诊断：配合原生层「重连+续传」日志定位「卡 99%」类问题
+    final sw = Stopwatch()..start();
+    WebdavDebugLog.log('[smb] download start $remotePath (size=$totalSize)');
 
     // Poll progress until the download completes.
     Timer? progressTimer;
@@ -948,8 +967,23 @@ class LanClient extends RemoteClient {
         throw Exception('SMB download returned false');
       }
       onProgress(1.0);
+      WebdavDebugLog.log(
+        '[smb] download OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
     } on TimeoutException {
+      // 2026-12-17 logAlways → log：停滞根因已闭环（降级记忆 + 越界读收敛），
+      // 不再无条件落盘；需要时在应用内开诊断开关即可恢复。
+      WebdavDebugLog.log(
+        '[smb] download TIMEOUT(30min) $remotePath ${sw.elapsed.inMilliseconds}ms',
+      );
       throw Exception('SMB download timed out');
+    } catch (e) {
+      // 传输失败/超时诊断：受诊断开关控制（2026-12-17 由 logAlways 降级），
+      // 「卡 99%」类问题需取证时在应用内开启 WebdavDebugLog 开关即可。
+      WebdavDebugLog.log(
+        '[smb] download FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
+      );
+      rethrow;
     } finally {
       progressTimer?.cancel();
     }
@@ -999,6 +1033,9 @@ class LanClient extends RemoteClient {
       'remotePath': _normalizePath(remotePath),
     });
 
+    final sw = Stopwatch()..start();
+    WebdavDebugLog.log('[smb] upload start $remotePath (size=$totalSize)');
+
     // 轮询「原生侧维护的上传字节计数」来显示进度。
     // 注意：不要在此轮询 getFileSize(remotePath) —— 它会与正在进行的上传
     // 争用同一个 smbj 会话，可能阻塞/死锁会话导致上传 future 永不返回（卡在 100%）。
@@ -1027,8 +1064,19 @@ class LanClient extends RemoteClient {
         throw Exception('SMB upload returned false');
       }
       onProgress(1.0);
+      WebdavDebugLog.log(
+        '[smb] upload OK $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
     } on TimeoutException {
+      WebdavDebugLog.log(
+        '[smb] upload TIMEOUT $remotePath ${sw.elapsed.inMilliseconds}ms size=$totalSize',
+      );
       throw Exception('SMB upload timed out');
+    } catch (e) {
+      WebdavDebugLog.log(
+        '[smb] upload FAIL $remotePath ${sw.elapsed.inMilliseconds}ms err=$e',
+      );
+      rethrow;
     } finally {
       progressTimer?.cancel();
     }

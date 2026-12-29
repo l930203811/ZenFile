@@ -1577,7 +1577,7 @@ class _LyricsViewWidgetState extends State<LyricsViewWidget>
   /// 整行暗色 painter（与 base 同字重/字号，保证裁剪边界对齐）。
   TextPainter _pvDimPainter(String text) {
     final sig =
-        '${_lastProfile.fontSize}|${_lastProfile.weight}|${_baseColor.toARGB32()}';
+        '${_lastProfile.fontSize}|${_lastProfile.weight}|${_baseColor.toARGB32()}|${_lastMaxWidth.round()}';
     if (_pvDimSig != sig) {
       _pvDimCache.clear();
       _pvDimSig = sig;
@@ -2077,8 +2077,14 @@ class _LyricsViewWidgetState extends State<LyricsViewWidget>
           TextSelection(baseOffset: off, extentOffset: offsets[i + 1]),
         );
         if (boxes.isNotEmpty) {
-          lastX = boxes.first.left;
-          lastLine = _lineIndexForTop(boxes.first.top, lineTops);
+          final box = boxes.first;
+          lastX = box.left;
+          lastLine = _lineIndexForBox(
+            box.top,
+            box.bottom,
+            lineTops,
+            lineBottoms,
+          );
         }
       } else if (off > 0) {
         // 末尾哨兵：取最后一个字盒的右缘，供"整行唱完"判满用。
@@ -2086,8 +2092,14 @@ class _LyricsViewWidgetState extends State<LyricsViewWidget>
           TextSelection(baseOffset: offsets[i - 1], extentOffset: off),
         );
         if (boxes.isNotEmpty) {
-          lastX = boxes.last.right;
-          lastLine = _lineIndexForTop(boxes.last.top, lineTops);
+          final box = boxes.last;
+          lastX = box.right;
+          lastLine = _lineIndexForBox(
+            box.top,
+            box.bottom,
+            lineTops,
+            lineBottoms,
+          );
         }
       }
       boundaries.add(_Boundary(lastX, lastLine));
@@ -2123,17 +2135,32 @@ class _LyricsViewWidgetState extends State<LyricsViewWidget>
     );
   }
 
-  /// 由视觉行累计 top 反推给定 y 所属行号。
-  int _lineIndexForTop(double top, List<double> lineTops) {
-    var idx = 0;
+  /// 由一个字盒的上下边界反推它所属的视觉行号。
+  ///
+  /// 不能直接用 `top >= lineTops[l]`：不同厂商字体引擎（尤其华为 EMUI /
+  /// HarmonyOS）对 `height` 倍行距的 leading 分配、tight 字盒 top 与
+  /// `LineMetrics.height` 累计值可能有数像素偏差，导致换行后第二视觉行的字
+  /// 被误判到第一行，动画画在第一行文字上。改用「字盒中心距视觉行中心最近」
+  /// 不受 leading 分布影响。
+  int _lineIndexForBox(
+    double top,
+    double bottom,
+    List<double> lineTops,
+    List<double> lineBottoms,
+  ) {
+    if (lineTops.isEmpty) return 0;
+    final center = (top + bottom) / 2;
+    var best = 0;
+    var bestDist = double.infinity;
     for (var l = 0; l < lineTops.length; l++) {
-      if (lineTops[l] <= top + 0.5) {
-        idx = l;
-      } else {
-        break;
+      final lineCenter = (lineTops[l] + lineBottoms[l]) / 2;
+      final d = (center - lineCenter).abs();
+      if (d < bestDist) {
+        bestDist = d;
+        best = l;
       }
     }
-    return idx;
+    return best;
   }
 
   // ── 构建 ──────────────────────────────────────────────────────────────
@@ -2830,12 +2857,14 @@ class _PvPainter extends CustomPainter {
         final x = originX + measured.boundaries[i].x;
         if (x < edges[l]) edges[l] = x;
       }
-      canvas.save();
+      // 多个视觉行必须合成一条 Path 做「并集」裁剪；连续调用 clipRect
+      // 会取交集，换行后区间不相交 ⇒ 暗底整句消失。
+      final clip = Path();
       for (var l = 0; l < measured.metrics.length; l++) {
         final left = originX + measured.metrics[l].left;
         if (edges[l] <= left) continue;
         // 注意 +originY：dim 绘制在 (originX, originY)，裁剪带须同坐标系。
-        canvas.clipRect(
+        clip.addRect(
           Rect.fromLTRB(
             left,
             originY + measured.lineTops[l],
@@ -2844,6 +2873,8 @@ class _PvPainter extends CustomPainter {
           ),
         );
       }
+      canvas.save();
+      canvas.clipPath(clip);
       dim.paint(canvas, Offset(originX, originY));
       canvas.restore();
     } else {
@@ -2868,8 +2899,9 @@ class _PvPainter extends CustomPainter {
             Paint()..color = Colors.white.withValues(alpha: ramp),
           );
         }
+        final clip = Path();
         for (var l = 0; l < measured.metrics.length; l++) {
-          canvas.clipRect(
+          clip.addRect(
             Rect.fromLTRB(
               originX + measured.metrics[l].left,
               originY + measured.lineTops[l],
@@ -2878,6 +2910,7 @@ class _PvPainter extends CustomPainter {
             ),
           );
         }
+        canvas.clipPath(clip);
         measured.highlight.paint(canvas, Offset(originX, originY));
         canvas.restore();
         // ⚠️ `ramp < 1` 时上面多压了一层 saveLayer，必须再弹一次：此前只

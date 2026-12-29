@@ -33,7 +33,7 @@ class L10nJa extends L10n {
   String get msg05d3c93c => 'アイテムの移動に成功しました';
 
   @override
-  String get msgb7e3a1c2 => '成功复制项目';
+  String get msgb7e3a1c2 => 'アイテムのコピーに成功しました';
 
   @override
   String e1(Object e) {
@@ -570,7 +570,7 @@ class L10nJa extends L10n {
   String get msgb7c87215 => 'サウンドエフェクトとイコライザー';
 
   @override
-  String get msgfc449780 => 'オーディオファイル情報';
+  String get msgfc449780 => 'プロパティ';
 
   @override
   String get msgb4fbc92c => 'バックアップと復元';
@@ -717,6 +717,9 @@ class L10nJa extends L10n {
   String get ui_new_favorite => 'お気に入りに追加';
 
   @override
+  String get ui_bookmark_this_page => 'このページをブックマーク';
+
+  @override
   String get ui_favorite => 'お気に入り';
 
   @override
@@ -744,6 +747,9 @@ class L10nJa extends L10n {
 
   @override
   String get ui_edit_favorite => 'お気に入りを編集';
+
+  @override
+  String get ui_add_favorite => 'お気に入りに追加';
 
   @override
   String get ui_select_group => 'グループを選択';
@@ -1050,7 +1056,7 @@ class L10nJa extends L10n {
   String get msgea9ecb93 => '合計サイズ';
 
   @override
-  String get msg5556baa3 => '長押しで開く方法...';
+  String get msg5556baa3 => '長押しで開く方法';
 
   @override
   String get msg631cd220 => '削除の確認';
@@ -1061,10 +1067,10 @@ class L10nJa extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => '保存先を表示';
+  String get msgcd8264f1 => '場所を表示';
 
   @override
-  String get msg2a4cfb07 => '開く方法...';
+  String get msg2a4cfb07 => '開く方法';
 
   @override
   String get msg8bf52387 => 'ファイルが見つからないか、共有できません。';
@@ -1123,7 +1129,7 @@ class L10nJa extends L10n {
   String get msg26e4c5d6 => 'アドレスバーを表示';
 
   @override
-  String get windows1 => 'ファイルリストの上部に編集可能なWindowsエクスプローラースタイルのアドレスバーを表示';
+  String get windows1 => 'ファイルリストの上部に現在のパスのパンくずナビゲーションを表示し、任意の階層をタップして移動できます';
 
   @override
   String get msg74e86197 => 'フォルダ（ギャラリー）優先ビューで画像/動画のショートカットカテゴリを直接開く';
@@ -1147,7 +1153,7 @@ class L10nJa extends L10n {
   String get msge1157984 => '起動時にカテゴリページまたはブラウズページに入るかを選択';
 
   @override
-  String get msgae1854a2 => '一本指または二本指の左右スワイプでページを切り替えるかを選択';
+  String get msgae1854a2 => '二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く';
 
   @override
   String get msg11b1ec65 => 'ブラウズページに操作バー（戻る、進む、新規、タブ複製、上へ）を表示';
@@ -1208,10 +1214,10 @@ class L10nJa extends L10n {
   String get msgc7196afd => 'フォルダとファイルの横の三点メニューボタンを隠す';
 
   @override
-  String get msgad54815d => 'フォルダまたはファイルを長押ししてドラッグし、別のフォルダに移動';
+  String get msgad54815d => 'ファイルを長押ししてドラッグ：同じストレージ内では移動、異なるストレージ間ではコピー';
 
   @override
-  String get msg5dff8f2d => 'ファイルのドラッグ＆ドロップ時にオプションダイアログを表示（コピー、移動、圧縮）';
+  String get msg5dff8f2d => 'ファイルをドロップ時にコピー／移動のオプションダイアログを表示';
 
   @override
   String get msg4b0a7063 => '複数のフォルダを別のタブで開いて素早くナビゲーション';
@@ -1295,7 +1301,7 @@ class L10nJa extends L10n {
   String get msg226fc6ae => 'カテゴリページ';
 
   @override
-  String get msgd48a082d => 'スワイプでページ切替';
+  String get msgd48a082d => '二本指スワイプでページ切替';
 
   @override
   String get msgaac01f32 => '一本指スワイプ';
@@ -1352,6 +1358,22 @@ class L10nJa extends L10n {
 
   @override
   String get msgac7687d9 => 'リモートサーバーのキャッシュファイルがあるディレクトリを表示';
+
+  @override
+  String get msg_remote_thumb_cache => 'リモートメディアのサムネイル';
+
+  @override
+  String get msg_zip_thumb_cache => 'アーカイブ内のサムネイル';
+
+  @override
+  String get msg_temp_download_cache => '一時ダウンロードファイル';
+
+  @override
+  String get msg_public_cache_dir => '共有ストレージ診断ディレクトリ';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
 
   @override
   String get msg225f6249 => 'ネットワークサーバー上の画像と動画のサムネイルプレビューを表示';
@@ -1482,7 +1504,7 @@ class L10nJa extends L10n {
   String get msg245c3258 => '起動時にファイルブラウズページを表示';
 
   @override
-  String get msg4439669d => '一本指または二本指の左右スワイプでページを切り替えるかを選択';
+  String get msg4439669d => '二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く';
 
   @override
   String get msg46978666 => '一本指の左右スワイプでカテゴリページ、ブラウズページを切り替え、またはドロワーを開く';
@@ -2871,6 +2893,9 @@ class L10nJa extends L10n {
       'バックアップ内の機密情報（リモート接続のパスワード、保管庫のパスワードなど）を暗号化するパスワードを入力してください。空欄の場合、機密情報はバックアップされず、復元後に手動で再設定が必要です。';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '任意（空欄の場合は暗号化されません）';
+
+  @override
   String get ui_backup_encrypt_option => 'このバックアップを暗号化する（パスフレーズを設定、復元時に必須）';
 
   @override
@@ -2995,6 +3020,9 @@ class L10nJa extends L10n {
 
   @override
   String get ui_select_all => '全て選択';
+
+  @override
+  String get ui_invert_selection => '選択を反転';
 
   @override
   String get ui_cancel => 'キャンセル';
@@ -4605,6 +4633,24 @@ class L10nJa extends L10n {
       'ローカルに歌詞がない場合は自動でオンライン検索し、逐字表示に対応した歌詞を優先します';
 
   @override
+  String get ui_lyric_priority => '歌詞の表示優先順位';
+
+  @override
+  String get ui_lyric_priority_desc => '埋め込み歌詞とローカル .lrc が両方ある場合の読み込み順';
+
+  @override
+  String get ui_lyric_priority_embedded => '埋め込み歌詞を優先';
+
+  @override
+  String get ui_lyric_priority_local => 'ローカル .lrc を優先';
+
+  @override
+  String get ui_search_history => '検索履歴';
+
+  @override
+  String get ui_clear_search_history => 'クリア';
+
+  @override
   String get ui_lyrics_auto_downloaded => '歌詞を自動でダウンロードしました';
 
   @override
@@ -5814,7 +5860,7 @@ class L10nJa extends L10n {
   }
 
   @override
-  String get ui_app_open_location => '場所を開く';
+  String get ui_app_open_location => '場所を表示';
 
   @override
   String get img_dimensions => 'サイズ';
@@ -6241,6 +6287,18 @@ class L10nJa extends L10n {
 
   @override
   String get quick_transfer_nearby_devices => '近くのデバイス';
+
+  @override
+  String get quick_transfer_pair_show => 'ペアリングコードを表示';
+
+  @override
+  String get quick_transfer_pair_scan => 'ペアリングコードを読み取る';
+
+  @override
+  String get quick_transfer_pair_hint => 'もう一方の端末でスキャンすると自動的にペアリングします';
+
+  @override
+  String get quick_transfer_pair_invalid => 'ペアリングコードが無効または期限切れです。再生成してください。';
 
   @override
   String get quick_transfer_scanning => '近くのデバイスをスキャン中…';
@@ -7049,11 +7107,27 @@ class L10nJa extends L10n {
   String get dual_host_test_fallback => '代替回線';
 
   @override
-  String get transfer_mode_title => '逐次転送（1ファイルずつ）';
+  String get transfer_mode_title => '並行ファイル転送';
 
   @override
   String get transfer_mode_desc =>
-      '有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します';
+      '有効にすると複数のファイルを並行転送し最大速度を発揮します。無効時は1つずつ順番に転送し、完了したものから即座にサーバーへ保存するため、回線が途切れても完了済みファイルは失われません（モバイル回線 / VPN トンネルに最適）';
+
+  @override
+  String get more_transfer_short => '並行転送';
+
+  @override
+  String get more_summary_none => 'なし';
+
+  @override
+  String get multi_thread_title => 'マルチスレッド転送';
+
+  @override
+  String get multi_thread_desc =>
+      '大きな1ファイルを複数のセグメントに分割し、複数の接続で並列ダウンロードします。高遅延や接続単位の速度制限があるサーバーで高速化。WebDAV/FTPは分割非対応の場合は自動的に単一接続へ戻ります。';
+
+  @override
+  String get multi_thread_short => 'マルチスレッド';
 
   @override
   String get remote_download_progress => 'ローカルキャッシュへダウンロード中';
@@ -7079,7 +7153,7 @@ class L10nJa extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中';
+      '接続状態インジケーターはナビゲーションバーの作成済みデュアル接続アイコンに表示されます - 緑の家（LAN）、青いトンネル（SOCKS5）、黄色の検索（未接続）。';
 
   @override
   String get dual_host_vpn_indicator => 'システム VPN 有効時に VPN バッジを表示';
@@ -8382,6 +8456,9 @@ class L10nJa extends L10n {
   String get ui_image_fit_mode => '表示モード';
 
   @override
+  String get ui_image_seamless => 'シームレス表示';
+
+  @override
   String get ui_text_editor_new_file => 'テキストファイルを新規作成';
 
   @override
@@ -8435,6 +8512,12 @@ class L10nJa extends L10n {
   String get cut_to_other_window => '別のウィンドウへ切り取り';
 
   @override
+  String get copy_to_clipboard => 'クリップボードへコピー';
+
+  @override
+  String get copy_to_other_window => '別のウィンドウへコピー';
+
+  @override
   String get auto_open_created_folder => '作成したフォルダーを自動で開く';
 
   @override
@@ -8478,6 +8561,13 @@ class L10nJa extends L10n {
 
   @override
   String get netdisk_unsupported => 'この操作はこのネットドライブではサポートされていません';
+
+  @override
+  String get share_quick_transfer => 'クイック共有QR';
+
+  @override
+  String get share_quick_transfer_hint =>
+      '元ファイルをそのまま送信。QRコードを表示して相手にスキャンしてもらいます。大容量ファイル/フォルダに最適';
 
   @override
   String get share_normal_share => '通常共有';
@@ -8698,6 +8788,16 @@ class L10nJa extends L10n {
 
   @override
   String get lyric_offset_desc => '歌詞全体のタイミングを調整（負値＝早く、正値＝遅く）';
+
+  @override
+  String get lyric_offset_swipe_hint =>
+      'プレイヤーの歌詞エリアで左右にスワイプしても調整できます：右スワイプで早く、左スワイプで遅く、調整後は「リセット」で元に戻せます';
+
+  @override
+  String get lyric_offset_earlier => '早める';
+
+  @override
+  String get lyric_offset_later => '遅める';
 
   @override
   String get lyric_offset_scope_current => '現在の曲';
@@ -9122,5 +9222,447 @@ class L10nJa extends L10n {
   @override
   String docSheetPreviewTruncated(int shown) {
     return 'このシートは大きいため、先頭の $shown 行のみ表示しています。完全な内容を表示するには右上のボタンから外部アプリで開いてください';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '合計 $total、空き $free';
+  }
+
+  @override
+  String get path_alias_mapped => '標準パスにマッピングして開きました';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'このパスは他のアプリの内部プライベートディレクトリ内にあるため、対応する外部ディレクトリのビューを開きました（存在しない場合は読み取れません）';
+
+  @override
+  String get ui_category_page_enable => 'カテゴリページを有効化';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'オフにすると起動時にブラウズページを表示し、下部ナビゲーションにもカテゴリページを表示しません';
+
+  @override
+  String get ui_time_date_off => 'オフ（日付と時刻を非表示）';
+
+  @override
+  String get cancelling_operation => '操作をキャンセルしています…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 をインポートしました: $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'SagerNet / SOCKS5 リンクをインポート';
+
+  @override
+  String get sagernet_link_invalid =>
+      'リンク形式が無効です。socks5://user:pass@host:port 形式で指定してください';
+
+  @override
+  String get paste_sagernet_link => 'SagerNet リンクを貼り付け (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：ユーザー名またはパスワードが正しくありません';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：プロキシのアドレスまたはポートが無効です';
+
+  @override
+  String get remote_err_access_denied =>
+      'アクセスが拒否されました：サーバーがこのディレクトリへのアクセスを拒否しました（共有権限が不足しています）。';
+
+  @override
+  String get editor_toc => '章一覧';
+
+  @override
+  String get editor_toc_empty => '章が見つかりません';
+
+  @override
+  String get editor_prev_match => '前の一致';
+
+  @override
+  String get editor_next_match => '次の一致';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi ダイレクト';
+
+  @override
+  String get qt_mode_lan => 'LAN';
+
+  @override
+  String get qt_lan_discovered_devices => '検出されたデバイス';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Wi-Fi ダイレクトのペアリングコードを検出：Wi-Fi ダイレクトページに切り替えました。もう一度スキャンしてください';
+
+  @override
+  String get qt_lan_manual_connect => '手動接続';
+
+  @override
+  String get qt_lan_manual_hint => '相手の IP を入力（ポート任意、既定 8989）';
+
+  @override
+  String get qt_lan_favorites => 'お気に入り';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      '同じ Wi-Fi のデバイスは自動的に表示されます。別セグメントは QR コードのスキャンまたは IP 入力で接続してください';
+
+  @override
+  String get qt_auto_save => '自動保存';
+
+  @override
+  String get qt_auto_save_desc => '有効にすると受信確認なしで自動受信します';
+
+  @override
+  String get qt_lan_favorite_hint => '長押しでお気に入りを削除できます';
+
+  @override
+  String get qt_lan_connect_failed => '接続に失敗しました。IP とネットワーク到達性を確認してください';
+
+  @override
+  String get qt_pair_code_title => 'マイペアリングコード';
+
+  @override
+  String get qt_pair_code_input_hint => '相手の 6 桁ペアリングコードを入力';
+
+  @override
+  String get qt_pair_code_connect => 'ペアリング接続';
+
+  @override
+  String get qt_pair_code_not_found =>
+      '一致するデバイスが見つかりません。相手が LAN タブにいることと同じネットワークにいることを確認してください';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分間有効、期限切れで自動更新';
+
+  @override
+  String get audioSourceTitle => '音源プラグイン';
+
+  @override
+  String get audioSourceSubtitle => 'JS 音源スクリプトを読み込み、検索・再生・ダウンロード';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '楽曲をオンライン検索';
+
+  @override
+  String get audioSourceImportFile => '.js を読み込む';
+
+  @override
+  String get audioSourceImportPaste => 'スクリプトを貼り付け';
+
+  @override
+  String get audioSourceLoadExample => 'サンプルを読み込む';
+
+  @override
+  String get audioSourceGuide => 'スクリプト仕様';
+
+  @override
+  String get audioSourceGuideBody =>
+      'LX Music のカスタムソース仕様に準拠した JS スクリプトを読み込めます：@name コメントで名前を宣言し、lx.send(EVENT_NAMES.inited, sources) でソースを登録、lx.on(EVENT_NAMES.request, ...) で search / musicUrl / lyric / pic を処理し、lx.request で HTTP 要求を行います。ZenFile はオンライン曲庫を内蔵せず、ソースの合法性・正確性は利用者自身の責任です。';
+
+  @override
+  String get audioSourceNoScripts => '音源スクリプトがありません。.js を読み込むかサンプルを読み込んでください';
+
+  @override
+  String get audioSourceSelectSource => '音源を選択';
+
+  @override
+  String get audioSourceSearchHint => 'キーワードを入力して検索';
+
+  @override
+  String get audioSourceSearchButton => '検索';
+
+  @override
+  String get audioSourceNoResults => '検索結果がありません';
+
+  @override
+  String get audioSourceDownload => 'ダウンロード';
+
+  @override
+  String get audioSourceDownloading => 'ダウンロード中';
+
+  @override
+  String get audioSourceDownloadDone => '保存しました';
+
+  @override
+  String get audioSourcePasteTitle => '音源スクリプトを貼り付け';
+
+  @override
+  String get audioSourcePasteHint => 'JS 音源スクリプト全体を貼り付け';
+
+  @override
+  String get audioSourceImportUrl => 'URL から読み込む';
+
+  @override
+  String get audioSourceImportUrlTitle => 'URL から音源を読み込む';
+
+  @override
+  String get audioSourceImportUrlHint => '音源スクリプトの http(s) URL を入力';
+
+  @override
+  String get audioSourceNeedSource => '少なくとも1つの音源を選択してください';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      '選択した音源は検索非対応（再生URL取得のみ）です。検索対応の音源を選択してください';
+
+  @override
+  String get audioSourceChipSearchTip => '検索と再生URL取得に対応';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '再生URL取得のみ';
+
+  @override
+  String get audioSourcePreview => 'オンライン試聴';
+
+  @override
+  String get audioSourceDownloadDir => 'ダウンロード保存先';
+
+  @override
+  String get audioSourceDownloadDirPick => 'ダウンロード先ディレクトリを選択';
+
+  @override
+  String get audioSourceDownloadDirReset => 'デフォルトに戻す';
+
+  @override
+  String get audioSourceSearchEmpty => '音源プラグインが未追加です。先に音源プラグインページで追加してください';
+
+  @override
+  String get audioSourceGoAdd => '音源を追加';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。';
+
+  @override
+  String get ui_queue_local => 'ローカル音楽';
+
+  @override
+  String get ui_queue_online => 'オンライン試聴';
+
+  @override
+  String get ui_queue_new => '新しいキュー';
+
+  @override
+  String get ui_queue_delete => 'キューを削除';
+
+  @override
+  String get ui_queue_rename => 'キュー名を変更';
+
+  @override
+  String get ui_queue_empty => 'キューは空です';
+
+  @override
+  String get ui_queue_name_hint => 'キュー名を入力';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '「$name」キューを削除しますか？';
+  }
+
+  @override
+  String get ui_queue_import_songs => '既存のキューから曲をインポート';
+
+  @override
+  String get ui_queue_add_to => 'キューに追加';
+
+  @override
+  String get ui_queue_added => 'キューに追加しました';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count 曲選択中';
+  }
+
+  @override
+  String get ui_file_name_lines => 'ファイル名の表示行数';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（コンパクト）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自動全文（最大 8 行）';
+
+  @override
+  String get dup_settings_title => 'スキャン設定';
+
+  @override
+  String get dup_scope => 'スキャン範囲';
+
+  @override
+  String get dup_scope_all => '内部ストレージ全体';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'カスタムフォルダー（$count 件）';
+  }
+
+  @override
+  String get dup_scope_pick => 'スキャンフォルダーを選択';
+
+  @override
+  String get dup_min_size => '最小ファイルサイズ';
+
+  @override
+  String get dup_ext_filter => 'ファイル種別フィルター';
+
+  @override
+  String get dup_ext_hint => '例: .mp4,.mkv,.jpg（空欄はすべて）';
+
+  @override
+  String get dup_exclude_keywords => '除外パスキーワード';
+
+  @override
+  String get dup_exclude_hint => '例: Android,DCIM/.thumb（カンマ区切り）';
+
+  @override
+  String get dup_match_mode => '判定方法';
+
+  @override
+  String get dup_match_strict => '内容が完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名・同サイズ（高速）';
+
+  @override
+  String get dup_keep_strategy => '既定で保持';
+
+  @override
+  String get dup_keep_newest => '新しい方';
+
+  @override
+  String get dup_keep_oldest => '古い方';
+
+  @override
+  String get dup_keep_manual => '手動選択のみ';
+
+  @override
+  String get dup_settings_saved => '設定を保存しました。再スキャン中…';
+
+  @override
+  String get analyzer_title => 'ファイルアナライザー';
+
+  @override
+  String get analyzer_desc => '大容量ファイル・重複・空ファイル・不要パッケージを観点別にスキャンして整理';
+
+  @override
+  String get analyzer_open_button => '解析を開始';
+
+  @override
+  String get analyzer_start_scan => 'スキャンを開始';
+
+  @override
+  String get analyzer_scope => 'スキャン対象';
+
+  @override
+  String get analyzer_scope_all => '内部ストレージ全体';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'カスタムフォルダー（$count 件）';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'フォルダーを選択';
+
+  @override
+  String get analyzer_scanning => 'ファイルを解析中…';
+
+  @override
+  String get analyzer_empty => 'この項目にファイルはありません';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count 件、合計 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '全解除';
+
+  @override
+  String get analyzer_delete => '選択を削除';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '$count 個のファイルを削除して $size を解放しますか？ごみ箱が有効なら元に戻せます。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '$count 件を削除し $size を解放しました';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'サイズ：大きい順';
+
+  @override
+  String get analyzer_sort_size_asc => 'サイズ：小さい順';
+
+  @override
+  String get analyzer_sort_name => '名前';
+
+  @override
+  String get analyzer_sort_date => '更新日時';
+
+  @override
+  String get analyzer_dim_large => '大容量ファイル';
+
+  @override
+  String get analyzer_dim_large_threshold => '大容量の閾値';
+
+  @override
+  String get analyzer_dim_duplicate => '重複ファイル';
+
+  @override
+  String get analyzer_dim_empty_file => '空ファイル';
+
+  @override
+  String get analyzer_dim_empty_folder => '空フォルダー';
+
+  @override
+  String get analyzer_dim_apk => 'インストーラー';
+
+  @override
+  String get analyzer_dim_archive => 'アーカイブ';
+
+  @override
+  String get analyzer_dim_temp => '一時ファイル';
+
+  @override
+  String get analyzer_dim_similar_image => '類似画像';
+
+  @override
+  String get analyzer_dim_similar_video => '類似動画';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '類似グループ（$count 件）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '類似は完全一致ではありません。確認してから削除してください';
+
+  @override
+  String get analyzer_rescan => '再解析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count 個のファイルをスキャン';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '$count 個の空フォルダーを削除しますか？';
   }
 }

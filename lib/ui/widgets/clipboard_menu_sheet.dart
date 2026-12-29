@@ -53,12 +53,14 @@ Future<void> showClipboardMenuSheet(
               onTap: () => Navigator.pop(sheetContext),
               child: Container(color: Colors.transparent),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            // 面板居中显示（屏幕中间），不再固定在顶部。
+            // width: double.maxFinite 保持原来的「占满屏宽减左右边距」行为，
+            // 否则 Center 的松约束会让面板按内容收缩变窄。
+            Positioned.fill(
+              child: Center(
+                child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                width: double.maxFinite,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(16),
@@ -109,7 +111,15 @@ Future<void> showClipboardMenuSheet(
                                   },
                                   onRemoveTask: () {
                                     provider.removeClipboardTask(i);
-                                    setSheetState(() {});
+                                    // 移除最后一个任务后直接关闭面板：
+                                    // 否则面板留在「空列表 + 底部清除/粘贴」
+                                    // 的残缺状态（用户反馈：右上角 ✕ 关不完，
+                                    // 系统返回键反而正常——它关的是整个弹窗）。
+                                    if (provider.clipboardTasks.isEmpty) {
+                                      Navigator.pop(sheetContext);
+                                    } else {
+                                      setSheetState(() {});
+                                    }
                                   },
                                 ),
                                 // 任务间的分割线（最后一项不显示）
@@ -208,6 +218,7 @@ Future<void> showClipboardMenuSheet(
                   ],
                 ),
               ),
+            ),
             ),
           ],
         );

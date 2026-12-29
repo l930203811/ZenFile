@@ -77,7 +77,10 @@ android {
     }
 
     packaging {
-        jniLibs.useLegacyPackaging = false
+        // useLegacyPackaging = true：so 以压缩方式打入 APK（extractNativeLibs=true），
+        // APK 下载体积显著减小（v3.9.9 实测 70MB→40MB）。代价是安装时系统解压
+        // so 到 /data，安装后磁盘占用与 mmap 方案相同，运行性能不受影响。
+        jniLibs.useLegacyPackaging = true
         // OSGi 元数据与 Android 运行时无关，多个依赖重复携带时直接排除即可。
         // mwiede/jsch(2.28.7) 与项目已有的 bcprov-jdk18on 都带有这些文件，
         // 不排除会让 mergeReleaseJavaResource 因「同路径多来源」而失败。

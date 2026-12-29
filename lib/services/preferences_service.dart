@@ -6,6 +6,8 @@ import '../providers/file_manager_provider.dart';
 import '../models/custom_shortcut_model.dart';
 import '../models/category_filter_type.dart';
 import '../services/mpv_audio_output_service.dart';
+import 'duplicate_scan_config.dart';
+import 'file_analyzer_config.dart';
 
 class PreferencesService {
   static const String _keyThemeMode = 'theme_mode';
@@ -22,6 +24,8 @@ class PreferencesService {
   static const String _keyCategoryFilter = 'category_filter';
   static const String _keyRememberCategoryFilter = 'remember_category_filter';
   static const String _keyDefaultToBrowseScreen = 'default_to_browse_screen';
+  /// 分类页总开关：false = 启动进浏览页、不显示分类页、底部导航隐藏分类入口。
+  static const String _keyEnableCategoryPage = 'enable_category_page';
   static const String _keyIsGridView = 'is_grid_view';
   static const String _keyIconScale = 'icon_scale';
   static const String _keyItemPaddingMultiplier = 'item_padding_multiplier';
@@ -34,10 +38,11 @@ class PreferencesService {
   // 旧版本(< 当前版本)的用户启动时才补全新分类到 active，
   // 之后不再干预用户主动关闭的分类，避免重启后被重新启用。
   static const int kCurrentCategoriesMigratedVersion = 8;
-  static const String _keyShowFolderFileCount = 'show_folder_file_count';
   static const String _keyShowBottomActionBar = 'show_bottom_action_bar';
   static const String _keyEnableMultipleTabs = 'enable_multiple_tabs';
   static const String _keyEnableSplitScreen = 'enable_split_screen';
+  /// 双窗口布局方向：false=左右分屏，true=上下分屏（上半区/下半区）。
+  static const String _keySplitPaneVertical = 'split_pane_vertical';
   // 多标签页的适用范围：singleOnly / splitOnly / all
   static const String _keyMultiTabPaneMode = 'multi_tab_pane_mode';
   static const String _keyShowAddressBar = 'show_address_bar';
@@ -105,6 +110,15 @@ class PreferencesService {
 
   static Future<void> saveDefaultToBrowseScreen(bool val) async {
     await _prefs?.setBool(_keyDefaultToBrowseScreen, val);
+  }
+
+  /// 分类页总开关，默认开启。
+  static bool getEnableCategoryPage() {
+    return _prefs?.getBool(_keyEnableCategoryPage) ?? true;
+  }
+
+  static Future<void> saveEnableCategoryPage(bool val) async {
+    await _prefs?.setBool(_keyEnableCategoryPage, val);
   }
 
   /// 「记住上次打开的文件夹」：**默认关闭**。
@@ -221,15 +235,6 @@ class PreferencesService {
     await _prefs?.setBool(_keyRememberCategoryFilter, val);
   }
 
-  /// 列表与布局样式：文件夹 / 文件计数标题（默认开启）。
-  static bool getShowFolderFileCount() {
-    return _prefs?.getBool(_keyShowFolderFileCount) ?? true;
-  }
-
-  static Future<void> saveShowFolderFileCount(bool val) async {
-    await _prefs?.setBool(_keyShowFolderFileCount, val);
-  }
-
   static bool getShowBottomActionBar() {
     return _prefs?.getBool(_keyShowBottomActionBar) ?? true;
   }
@@ -313,6 +318,14 @@ class PreferencesService {
 
   static Future<void> saveEnableSplitScreen(bool val) async {
     await _prefs?.setBool(_keyEnableSplitScreen, val);
+  }
+
+  static bool getSplitPaneVertical() {
+    return _prefs?.getBool(_keySplitPaneVertical) ?? false;
+  }
+
+  static Future<void> saveSplitPaneVertical(bool val) async {
+    await _prefs?.setBool(_keySplitPaneVertical, val);
   }
 
   /// 多标签页的适用范围，默认 'all'（单窗口与双窗口均启用多标签页）。
@@ -417,6 +430,29 @@ class PreferencesService {
 
   static Future<void> saveItemPaddingMultiplier(double val) async {
     await _prefs?.setDouble(_keyItemPaddingMultiplier, val);
+  }
+
+  // ===== 浏览页双指缩放比例（单 / 双窗口各一份，互不影响）=====
+  // 旧版「查看和排序 → 大小和间距选项」的两个滑块已移除，改为浏览页双指
+  // 捏合直接缩放；比例单独持久化，旧 icon_scale 仅作首次迁移基准（见
+  // FileManagerProvider 初始化）。
+  static const String _keySingleWindowZoom = 'single_window_zoom';
+  static const String _keyDualWindowZoom = 'dual_window_zoom';
+
+  static double getSingleWindowZoom() {
+    return _prefs?.getDouble(_keySingleWindowZoom) ?? 1.0;
+  }
+
+  static Future<void> saveSingleWindowZoom(double val) async {
+    await _prefs?.setDouble(_keySingleWindowZoom, val);
+  }
+
+  static double getDualWindowZoom() {
+    return _prefs?.getDouble(_keyDualWindowZoom) ?? 1.0;
+  }
+
+  static Future<void> saveDualWindowZoom(double val) async {
+    await _prefs?.setDouble(_keyDualWindowZoom, val);
   }
 
   static FileSortType getSortType() {
@@ -668,6 +704,8 @@ class PreferencesService {
   static const String _keyPreferFoldersInMedia = 'prefer_folders_in_media_';
   static const String _keyHideNavigationBar = 'hide_navigation_bar';
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
+  /// 「打开方式」选「仅此一次」的外部应用按扩展名记忆，用于下次弹窗默认勾选并置顶。
+  static const String _keyLastOnceOpenWithPrefix = 'last_once_open_with_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
   static bool getPreferFoldersInMedia(
@@ -754,10 +792,30 @@ class PreferencesService {
     await _prefs?.setBool('pdf_reset_done_v1', true);
   }
 
+  static String? getLastOnceOpenWithApp(String ext) {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    return _prefs?.getString('$_keyLastOnceOpenWithPrefix$sanitizedExt');
+  }
+
+  static Future<void> saveLastOnceOpenWithApp(String ext, String packageName) async {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    await _prefs?.setString(
+      '$_keyLastOnceOpenWithPrefix$sanitizedExt',
+      packageName,
+    );
+  }
+
+  static Future<void> clearLastOnceOpenWithApp(String ext) async {
+    final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
+    await _prefs?.remove('$_keyLastOnceOpenWithPrefix$sanitizedExt');
+  }
+
   static Future<void> clearAllDefaultOpenActions() async {
     final keys = _prefs?.getKeys() ?? {};
     final keysToRemove = keys
-        .where((k) => k.startsWith(_keyDefaultOpenActionPrefix))
+        .where((k) =>
+            k.startsWith(_keyDefaultOpenActionPrefix) ||
+            k.startsWith(_keyLastOnceOpenWithPrefix))
         .toList();
     for (final key in keysToRemove) {
       await _prefs?.remove(key);
@@ -773,26 +831,18 @@ class PreferencesService {
     await _prefs?.setBool(_keyShowAddressBar, val);
   }
 
-  // --- Dual Finger Swipe Settings ---
-  static const String _keyEnableDualFingerSwipe = 'enable_dual_finger_swipe';
-
-  static bool getEnableDualFingerSwipe() {
-    return _prefs?.getBool(_keyEnableDualFingerSwipe) ?? false;
-  }
-
-  static Future<void> saveEnableDualFingerSwipe(bool val) async {
-    await _prefs?.setBool(_keyEnableDualFingerSwipe, val);
-  }
-
   // --- Swipe Mode Settings ---
-  static const String _keySwipeMode = 'swipe_mode'; // 'single' or 'dual'
+  // 2026-12-19：单指滑动切页已移除，仅保留 'dual'（双指切页）/'none'（关闭）。
+  // 历史值 'single' 一律按 'dual' 处理，老用户升级后自动切到新的默认行为。
+  static const String _keySwipeMode = 'swipe_mode';
 
   static String getSwipeMode() {
-    return _prefs?.getString(_keySwipeMode) ?? 'single';
+    final value = _prefs?.getString(_keySwipeMode);
+    return value == 'none' ? 'none' : 'dual';
   }
 
   static Future<void> saveSwipeMode(String val) async {
-    await _prefs?.setString(_keySwipeMode, val);
+    await _prefs?.setString(_keySwipeMode, val == 'none' ? 'none' : 'dual');
   }
 
   static const String _keyShowRecentFiles = 'show_recent_files';
@@ -818,7 +868,7 @@ class PreferencesService {
   static const String _keyShowDragDropDialog = 'show_drag_drop_dialog';
 
   static bool getEnableDragDrop() {
-    return _prefs?.getBool(_keyEnableDragDrop) ?? false;
+    return _prefs?.getBool(_keyEnableDragDrop) ?? true;
   }
 
   static Future<void> saveEnableDragDrop(bool val) async {
@@ -826,7 +876,7 @@ class PreferencesService {
   }
 
   static bool getShowDragDropDialog() {
-    return _prefs?.getBool(_keyShowDragDropDialog) ?? true;
+    return _prefs?.getBool(_keyShowDragDropDialog) ?? false;
   }
 
   static Future<void> saveShowDragDropDialog(bool val) async {
@@ -1029,19 +1079,6 @@ class PreferencesService {
     await _prefs?.setString(_keyApkOpenMode, mode);
   }
 
-  // --- 传输模式：true = 单文件顺序上传（默认，稳定性优先：每个文件传完立即落盘到服务器，
-  //     网络中断时已完成的文件不丢失，适合移动网络 / VPN / SOCKS5 隧道）；
-  //     false = 多文件并发上传（峰值速度优先） ---
-  static const String _keyTransferSequentialMode = 'transfer_sequential_mode';
-
-  static bool getTransferSequentialMode() {
-    return _prefs?.getBool(_keyTransferSequentialMode) ?? true;
-  }
-
-  static Future<void> saveTransferSequentialMode(bool val) async {
-    await _prefs?.setBool(_keyTransferSequentialMode, val);
-  }
-
   // --- 指纹解锁总开关（默认关闭；与凭据是否登记解耦，确保新用户默认关闭） ---
   static const String _keyBiometricUnlockEnabled = 'biometric_unlock_enabled';
 
@@ -1218,13 +1255,33 @@ class PreferencesService {
   }
 
   static const String _keyAdaptiveMultiLineNames = 'adaptive_multiline_names';
+  static const String _keyFileNameMaxLines = 'file_name_max_lines';
 
+  /// 旧版布尔开关的兼容读取（1 = 关闭多行，8 = 开启自动完整）。
   static bool getAdaptiveMultiLineNames() {
     return _prefs?.getBool(_keyAdaptiveMultiLineNames) ?? true;
   }
 
   static Future<void> saveAdaptiveMultiLineNames(bool val) async {
     await _prefs?.setBool(_keyAdaptiveMultiLineNames, val);
+  }
+
+  /// 文件名最大显示行数：1（紧凑）/ 3 / 8（自动完整，对标 MT 管理器）。
+  /// 从旧版布尔开关平滑迁移：旧「开启」→ 8，旧「关闭」→ 1。
+  static int getFileNameMaxLines() {
+    final saved = _prefs?.getInt(_keyFileNameMaxLines);
+    if (saved != null) {
+      if (saved >= 8) return 8;
+      if (saved >= 3) return 3;
+      return 1;
+    }
+    return getAdaptiveMultiLineNames() ? 8 : 1;
+  }
+
+  static Future<void> saveFileNameMaxLines(int lines) async {
+    final clamped = lines >= 8 ? 8 : (lines >= 3 ? 3 : 1);
+    await _prefs?.setInt(_keyFileNameMaxLines, clamped);
+    await _prefs?.setBool(_keyAdaptiveMultiLineNames, clamped > 1);
   }
 
   static const String _keyHideActionMenuButtons = 'hide_action_menu_buttons';
@@ -1324,7 +1381,7 @@ class PreferencesService {
   static const String _keyAutoDownloadLyrics = 'auto_download_lyrics';
 
   static bool getAutoDownloadLyrics() {
-    return _prefs?.getBool(_keyAutoDownloadLyrics) ?? true;
+    return _prefs?.getBool(_keyAutoDownloadLyrics) ?? false;
   }
 
   static Future<void> saveAutoDownloadLyrics(bool val) async {
@@ -1771,6 +1828,55 @@ class PreferencesService {
   static const String _keyQuickTransferKnownPeers =
       'quick_transfer_known_peers';
 
+  // --- 快传「自动保存」开关 ---
+  static const String _keyQuickTransferAutoSave = 'quick_transfer_auto_save';
+
+  /// 快传自动保存：开启后接收方无需手动点「接收」，收到文件清单直接自动接受落盘。
+  static bool getQuickTransferAutoSave() {
+    return _prefs?.getBool(_keyQuickTransferAutoSave) ?? false;
+  }
+
+  static Future<void> saveQuickTransferAutoSave(bool val) async {
+    await _prefs?.setBool(_keyQuickTransferAutoSave, val);
+  }
+
+  // --- 快传局域网模式收藏设备（参考 LocalSend Favorite devices） ---
+  static const String _keyQuickTransferLanFavorites =
+      'quick_transfer_lan_favorites';
+
+  /// 局域网模式收藏设备列表（JSON 数组：[{name, host, port}]）。
+  /// 收藏的设备跨网段可达（VPN / 路由可达）即可直连——跨局域网传输入口。
+  static List<Map<String, dynamic>> getQuickTransferLanFavorites() {
+    final raw = _prefs?.getString(_keyQuickTransferLanFavorites);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return list
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveQuickTransferLanFavorites(
+      List<Map<String, dynamic>> favorites) async {
+    await _prefs?.setString(
+        _keyQuickTransferLanFavorites, jsonEncode(favorites));
+  }
+
+  // --- 快传局域网模式设备指纹（UDP 报文去重） ---
+  static const String _keyQuickTransferLanFingerprint =
+      'quick_transfer_lan_fingerprint';
+
+  static String getQuickTransferLanFingerprint() {
+    return _prefs?.getString(_keyQuickTransferLanFingerprint) ?? '';
+  }
+
+  static Future<void> saveQuickTransferLanFingerprint(String val) async {
+    await _prefs?.setString(_keyQuickTransferLanFingerprint, val);
+  }
+
   static const String _keyHasSelectedLanguage = 'has_selected_language';
 
   /// 已同意的《隐私政策》版本（0 = 从未同意）。
@@ -1864,14 +1970,33 @@ class PreferencesService {
   static Future<void> saveLyricAnimationStyleName(String styleName) async =>
       _prefs?.setString(_keyLyricAnimationStyle, styleName) ?? Future.value();
 
+  // --- Lyric Source Priority ---
+  /// 内嵌歌词与本地同名 .lrc 同时存在时的读取优先级：
+  /// [lyricPriorityEmbedded] 内嵌优先（默认，沿用既有行为，避免自动下载残留的
+  /// .lrc 盖掉内嵌歌词）；[lyricPriorityLocal] 本地优先（issue #125 建议：
+  /// 同名 .lrc 更可控，WAV 等格式内嵌歌词兼容性弱）。
+  static const String _keyLyricPriority = 'lyric_priority';
+  static const String lyricPriorityEmbedded = 'embedded';
+  static const String lyricPriorityLocal = 'local';
+
+  static String getLyricPriority() {
+    final v = _prefs?.getString(_keyLyricPriority);
+    return v == lyricPriorityLocal ? lyricPriorityLocal : lyricPriorityEmbedded;
+  }
+
+  static Future<void> saveLyricPriority(String priority) async =>
+      _prefs?.setString(_keyLyricPriority, priority) ?? Future.value();
+
   // --- Lyrics Display Mode ---
   /// 歌词显示模式：0=关闭, 1=单行, 2=多行内联（半屏）。
-  /// 全屏（3）为瞬时态，不落盘。读取时钳制在 0..2，异常值回落 2（默认半屏）。
+  /// 全屏（3）为瞬时态，不落盘。读取时钳制在 0..2，异常值回落 1（默认单行）。
+  /// 2026-12-17：默认由半屏改为单行——单行会显示封面卡片，符合 #110 反馈；
+  /// 仅影响首次安装/无历史偏好的用户，老用户已保存的模式不受影响。
   static const String _keyLyricsDisplayMode = 'lyrics_display_mode';
 
   static int getLyricsDisplayMode() {
-    final v = _prefs?.getInt(_keyLyricsDisplayMode) ?? 2;
-    return (v >= 0 && v <= 2) ? v : 2;
+    final v = _prefs?.getInt(_keyLyricsDisplayMode) ?? 1;
+    return (v >= 0 && v <= 2) ? v : 1;
   }
 
   static Future<void> saveLyricsDisplayMode(int mode) async =>
@@ -2125,6 +2250,8 @@ class PreferencesService {
   static const String _keyVideoVolume = 'video_volume';
   static const String _keyImageFitMode =
       'image_fit_mode'; // 0=适应宽度(contained) 1=适应高度 2=原始大小
+  static const String _keyImageSeamlessMode =
+      'image_seamless_mode'; // 图片查看器无缝浏览（纵向连续滚动）开关
   static const String _keyVideoBackgroundMode = 'video_background_mode';
 
   /// 获取视频解码方式：true=硬解, false=软解，默认 true（硬解）
@@ -2367,6 +2494,16 @@ class PreferencesService {
   /// 保存图片显示模式
   static Future<void> saveImageFitMode(int value) async {
     await _prefs?.setInt(_keyImageFitMode, value);
+  }
+
+  /// 获取图片查看器无缝浏览模式开关，默认 false（左右翻页）
+  static bool getImageSeamlessMode() {
+    return _prefs?.getBool(_keyImageSeamlessMode) ?? false;
+  }
+
+  /// 保存图片查看器无缝浏览模式开关
+  static Future<void> saveImageSeamlessMode(bool value) async {
+    await _prefs?.setBool(_keyImageSeamlessMode, value);
   }
 
   /// 获取视频后台播放偏好（记住上次选择），默认 false
@@ -2758,5 +2895,178 @@ class PreferencesService {
 
   static Future<void> saveFavorites(List<Map<String, dynamic>> list) async {
     await _prefs?.setString(_keyFavorites, jsonEncode(list));
+  }
+
+  // --- Search History (issue #125) ---
+  /// 全局搜索的历史关键词（最近优先，最多 8 条）。
+  static const String _keySearchHistory = 'search_history';
+  static const int maxSearchHistory = 8;
+
+  static List<String> getSearchHistory() {
+    final list = _prefs?.getStringList(_keySearchHistory);
+    if (list == null) return const <String>[];
+    return list.where((s) => s.trim().isNotEmpty).toList();
+  }
+
+  static Future<void> addSearchHistory(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    final list = getSearchHistory().where((s) => s != q).toList();
+    list.insert(0, q);
+    if (list.length > maxSearchHistory) {
+      list.removeRange(maxSearchHistory, list.length);
+    }
+    await _prefs?.setStringList(_keySearchHistory, list);
+  }
+
+  static Future<void> clearSearchHistory() async {
+    await _prefs?.remove(_keySearchHistory);
+  }
+
+  // --- 音源插件索引（脚本正文单独存 .js 文件，这里只存元信息索引） ---
+  static const String _keyAudioSourceScripts = 'audio_source_scripts';
+  static const String _keyAudioSourceActiveSpec = 'audio_source_active_spec';
+  static const String _keyAudioSourceActiveSpecs = 'audio_source_active_specs';
+  static const String _keyAudioSourceDownloadDir = 'audio_source_download_dir';
+
+  /// 音源下载默认保存目录。
+  static const String kDefaultAudioSourceDownloadDir =
+      '/storage/emulated/0/Music';
+
+  /// 音源插件在线搜索下载的保存目录（持久化，默认 Music）。
+  static String getAudioSourceDownloadDir() =>
+      _prefs?.getString(_keyAudioSourceDownloadDir) ??
+      kDefaultAudioSourceDownloadDir;
+
+  static Future<void> saveAudioSourceDownloadDir(String? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceDownloadDir);
+    } else {
+      await _prefs?.setString(_keyAudioSourceDownloadDir, value);
+    }
+  }
+
+  static List<Map<String, dynamic>> getAudioSourceScripts() {
+    final str = _prefs?.getString(_keyAudioSourceScripts);
+    if (str == null || str.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(str) as List<dynamic>;
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveAudioSourceScripts(
+      List<Map<String, dynamic>> list) async {
+    await _prefs?.setString(_keyAudioSourceScripts, jsonEncode(list));
+  }
+
+  /// 当前选中的「脚本 id + 源 key」，用于记住上次使用的音源。
+  static String? getAudioSourceActiveSpec() =>
+      _prefs?.getString(_keyAudioSourceActiveSpec);
+
+  static Future<void> saveAudioSourceActiveSpec(String? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceActiveSpec);
+    } else {
+      await _prefs?.setString(_keyAudioSourceActiveSpec, value);
+    }
+  }
+
+  /// 多选的「脚本 id + 源 key」列表；兼容旧的单值键。
+  static List<String> getAudioSourceActiveSpecs() {
+    final str = _prefs?.getString(_keyAudioSourceActiveSpecs);
+    if (str != null && str.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(str);
+        if (decoded is List) {
+          return decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+      return const [];
+    }
+    final legacy = getAudioSourceActiveSpec();
+    return legacy == null || legacy.isEmpty ? const [] : [legacy];
+  }
+
+  static Future<void> saveAudioSourceActiveSpecs(List<String>? value) async {
+    if (value == null || value.isEmpty) {
+      await _prefs?.remove(_keyAudioSourceActiveSpecs);
+    } else {
+      await _prefs?.setString(_keyAudioSourceActiveSpecs, jsonEncode(value));
+    }
+  }
+
+  // --- 音频多队列持久化（本地 / 在线试听 / 自定义队列） ---
+  static const String _keyAudioPlayQueues = 'audio_play_queues';
+  static const String _keyAudioPlayQueueActiveId = 'audio_play_queue_active_id';
+  static const String _keyAudioPlayQueueCurrentPath =
+      'audio_play_queue_current_path';
+
+  static List<Map<String, dynamic>> getAudioPlayQueues() {
+    final str = _prefs?.getString(_keyAudioPlayQueues);
+    if (str == null || str.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(str) as List<dynamic>;
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveAudioPlayQueues(
+      List<Map<String, dynamic>> queues) async {
+    await _prefs?.setString(_keyAudioPlayQueues, jsonEncode(queues));
+  }
+
+  static String? getAudioPlayQueueActiveId() =>
+      _prefs?.getString(_keyAudioPlayQueueActiveId);
+
+  static Future<void> saveAudioPlayQueueActiveId(String? id) async {
+    if (id == null || id.isEmpty) {
+      await _prefs?.remove(_keyAudioPlayQueueActiveId);
+    } else {
+      await _prefs?.setString(_keyAudioPlayQueueActiveId, id);
+    }
+  }
+
+  static String? getAudioPlayQueueCurrentPath() =>
+      _prefs?.getString(_keyAudioPlayQueueCurrentPath);
+
+  static Future<void> saveAudioPlayQueueCurrentPath(String? path) async {
+    if (path == null || path.isEmpty) {
+      await _prefs?.remove(_keyAudioPlayQueueCurrentPath);
+    } else {
+      await _prefs?.setString(_keyAudioPlayQueueCurrentPath, path);
+    }
+  }
+
+  static const String _keyDupScanConfig = 'dup_scan_config';
+
+  static DupScanConfig getDupScanConfig() {
+    final raw = _prefs?.getString(_keyDupScanConfig);
+    return raw == null ? DupScanConfig.defaults : DupScanConfig.fromJsonString(raw);
+  }
+
+  static Future<void> saveDupScanConfig(DupScanConfig config) async {
+    await _prefs?.setString(_keyDupScanConfig, config.toJsonString());
+  }
+
+  static const String _keyAnalyzerConfig = 'file_analyzer_config';
+
+  static AnalyzerConfig getAnalyzerConfig() {
+    final raw = _prefs?.getString(_keyAnalyzerConfig);
+    return raw == null ? AnalyzerConfig.defaults : AnalyzerConfig.fromJsonString(raw);
+  }
+
+  static Future<void> saveAnalyzerConfig(AnalyzerConfig config) async {
+    await _prefs?.setString(_keyAnalyzerConfig, config.toJsonString());
   }
 }

@@ -639,7 +639,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "Audio File Info",
+  "msgfc449780": "Properties",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -820,6 +820,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "Add to Favorites",
+  "ui_bookmark_this_page": "Bookmark This Page",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },
@@ -859,6 +860,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "Edit Favorite",
+  "ui_add_favorite": "Add Favorite",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },
@@ -1249,7 +1251,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "Long press to open with...",
+  "msg5556baa3": "Long press to open with",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1261,11 +1263,11 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "Show in Location",
+  "msgcd8264f1": "Locate",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "Open with...",
+  "msg2a4cfb07": "Open with",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1349,7 +1351,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Show editable Windows Explorer-style address bar at top of file list",
+  "windows1": "Show a breadcrumb bar of the current path at the top of the file list; tap any segment to jump to that folder",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1381,7 +1383,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Choose single or two-finger swipe to switch pages",
+  "msgae1854a2": "Two-finger left/right swipe to switch category/browse page or open drawer",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1461,11 +1463,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Long press and drag folders or files to move them to other folders",
+  "msgad54815d": "Long press and drag files: move within the same storage, copy across storages",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Show options popup when dragging and dropping files (copy, move, compress)",
+  "msg5dff8f2d": "Show a copy/move options popup when dropping files",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1577,7 +1579,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Swipe to Switch Pages",
+  "msgd48a082d": "Two-Finger Swipe to Switch Pages",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1650,6 +1652,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "Browse remote server cache file directory",
+  "msg_remote_thumb_cache": "Remote media thumbnails",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "Archive entry thumbnails",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "Temporary downloads",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "Public storage diagnostics",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1821,7 +1843,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Choose single or two-finger swipe to switch pages",
+  "msg4439669d": "Two-finger left/right swipe to switch category/browse page or open drawer",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3398,6 +3420,7 @@
   },
   "ui_backup_passphrase_title": "Backup passphrase",
   "ui_backup_passphrase_hint": "Enter a passphrase to encrypt sensitive data in the backup (remote connection passwords, vault passwords, etc.). Leave empty to exclude sensitive data; you will need to reconfigure it after restore.",
+  "ui_backup_passphrase_optional_hint": "Optional — leave empty for an unencrypted backup",
   "ui_backup_encrypt_option": "Encrypt this backup (set a passphrase)",
   "ui_backup_passphrase_empty": "Passphrase cannot be empty. Please enter one or uncheck encryption.",
   "ui_restore_passphrase_title": "Enter backup passphrase",
@@ -3463,6 +3486,7 @@
   },
   "ui_delete": "Delete",
   "ui_select_all": "Select All",
+  "ui_invert_selection": "Invert Selection",
   "ui_cancel": "Cancel",
   "ui_confirm": "Confirm",
   "ui_move_here": "Move Here",
@@ -4675,6 +4699,12 @@
   },
   "ui_auto_download_lyrics": "Auto-download Lyrics",
   "ui_auto_download_lyrics_desc": "Search online automatically when no local lyrics are found, preferring word-by-word lyrics",
+  "ui_lyric_priority": "Lyric Display Priority",
+  "ui_lyric_priority_desc": "Reading order when both embedded lyrics and a local .lrc exist",
+  "ui_lyric_priority_embedded": "Embedded Lyrics First",
+  "ui_lyric_priority_local": "Local .lrc First",
+  "ui_search_history": "Search History",
+  "ui_clear_search_history": "Clear",
   "ui_lyrics_auto_downloaded": "Lyrics downloaded automatically",
   "msg_overlay_permission_required": "Overlay permission is required to show desktop lyrics. Please grant it in Settings and retry.",
   "@msg_overlay_permission_required": {
@@ -5831,7 +5861,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "Open in Location",
+  "ui_app_open_location": "Locate",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },
@@ -6387,6 +6417,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Nearby devices",
+  "quick_transfer_pair_show": "Show pair code",
+  "quick_transfer_pair_scan": "Scan pair code",
+  "quick_transfer_pair_hint": "Have the other device scan this code with Scan to pair automatically",
+  "quick_transfer_pair_invalid": "Invalid or expired pairing code. Please generate a new one.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -7286,7 +7320,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "Green home = LAN direct, blue tunnel = SOCKS5, yellow sync = probing",
+  "dual_host_route_indicator_desc": "Connection status indicator is shown in the navigation bar on the created dual connection icon - green house (LAN), blue tunnel (SOCKS5), yellow search (no connection).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -7353,14 +7387,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Sequential file transfer",
+  "transfer_mode_title": "Concurrent file transfer",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "When enabled, files are uploaded one by one and each is committed to the server immediately, so files already finished survive a dropped connection (great on mobile data / VPN tunnels); disabled = concurrent uploads for maximum speed",
+  "transfer_mode_desc": "When enabled, multiple files are uploaded concurrently for maximum speed; when disabled, files are uploaded one by one and each is committed to the server immediately, so finished files survive a dropped connection (great on mobile data / VPN tunnels)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Concurrent",
+  "more_summary_none": "None",
+  "multi_thread_title": "Multi-threaded Transfer",
+  "multi_thread_desc": "Split a single large file into segments and download them over parallel connections; faster on high latency or per-connection throttled servers. WebDAV/FTP fall back to single connection if segmented download is unsupported.",
+  "multi_thread_short": "Multi-thread",
   "remote_download_progress": "Downloading to local cache",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"
@@ -8734,6 +8773,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "Seamless browsing",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "New text file",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"
@@ -8784,6 +8827,14 @@
   },
   "cut_to_other_window": "Cut to other window",
   "@cut_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_clipboard": "Copy to clipboard",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "Copy to other window",
+  "@copy_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
   "auto_open_created_folder": "Auto-open created folders",
@@ -8845,6 +8896,14 @@
   "netdisk_unsupported": "This operation is not supported for this netdisk",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "Quick Share QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Send original files as-is; show a QR code for the receiver to scan. Best for large files/folders",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Normal share",
   "@share_normal_share": {
@@ -9006,6 +9065,9 @@
   "lyric_color_reset": "Reset to default",
   "lyric_offset": "Lyric offset",
   "lyric_offset_desc": "Shift the timing of all lyrics: negative = earlier, positive = later",
+  "lyric_offset_swipe_hint": "You can also swipe on the player's lyrics area: swipe right for earlier lyrics, swipe left for later lyrics, then tap Reset to restore",
+  "lyric_offset_earlier": "Earlier",
+  "lyric_offset_later": "Later",
   "lyric_offset_scope_current": "Current song",
   "lyric_offset_scope_global": "Global",
   "lyric_offset_effective": "Effective",
@@ -9145,5 +9207,176 @@
   "smb_share_input_cancel": "Cancel",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "This sheet is large; only the first {shown} rows are previewed. Tap the button in the top-right corner to open it in an external app for the full content",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "{total} total, {free} free",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  },
+  "path_alias_mapped": "Opened via the mapped standard path",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "This path is inside another app's private internal storage; the mapped external directory view was opened (unreadable if it does not exist there)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Enable category page",
+  "ui_category_page_enable_desc": "When off, the app starts on the browse page and the category page is hidden from the bottom navigation",
+  "ui_time_date_off": "Off (hide time and date)",
+  "cancelling_operation": "Cancelling operation…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 imported: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "Import SagerNet / SOCKS5 Link",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "Invalid link format. Expected socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "Paste SagerNet link (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: invalid username or password",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: invalid proxy host or port",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "Access denied: the server rejected access to this directory (insufficient share permissions).",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
+  },
+  "editor_toc": "Chapters",
+  "editor_toc_empty": "No chapters detected",
+  "editor_prev_match": "Previous match",
+  "editor_next_match": "Next match",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "LAN",
+  "qt_lan_discovered_devices": "Discovered devices",
+  "qt_scan_p2p_hint": "Wi-Fi Direct pair code detected: switched to the Wi-Fi Direct page, please scan again",
+  "qt_lan_manual_connect": "Connect manually",
+  "qt_lan_manual_hint": "Enter peer IP, optionally with port (default 8989)",
+  "qt_lan_favorites": "Favorites",
+  "qt_lan_scanning_hint": "Devices on the same Wi-Fi appear automatically; for other networks scan the QR code or connect by IP",
+  "qt_auto_save": "Auto-save",
+  "qt_auto_save_desc": "Receive files without manual confirmation",
+  "qt_lan_favorite_hint": "Long-press to remove a favorite",
+  "qt_lan_connect_failed": "Connection failed. Check the IP and network reachability",
+  "qt_pair_code_title": "My pairing code",
+  "qt_pair_code_input_hint": "Enter the 6-digit pairing code",
+  "qt_pair_code_connect": "Pair & connect",
+  "qt_pair_code_not_found": "No matching device found. Make sure the peer is on the LAN tab and both devices are on the same network",
+  "qt_pair_code_expires_hint": "Valid for 5 minutes, auto-refreshed on expiry",
+  "audioSourceTitle": "Audio Sources",
+  "audioSourceSubtitle": "Import JS audio sources to search, play and download",
+  "audioSourceTabSources": "Sources",
+  "audioSourceTabSearch": "Search songs online",
+  "audioSourceImportFile": "Import .js",
+  "audioSourceImportPaste": "Paste script",
+  "audioSourceLoadExample": "Load example",
+  "audioSourceGuide": "Script guide",
+  "audioSourceGuideBody": "Import JS scripts following the LX Music custom-source event model: declare a name with an @name comment, register sources via lx.send(EVENT_NAMES.inited, sources), and handle search, musicUrl, lyric and pic with lx.on(EVENT_NAMES.request, ...); use lx.request for HTTP. ZenFile ships no online catalog — sources are user-provided and you are responsible for their legality and accuracy.",
+  "audioSourceNoScripts": "No source scripts yet. Import a .js file or load the example",
+  "audioSourceSelectSource": "Select source",
+  "audioSourceSearchHint": "Enter keywords to search audio",
+  "audioSourceSearchButton": "Search",
+  "audioSourceNoResults": "No results",
+  "audioSourceDownload": "Download",
+  "audioSourceDownloading": "Downloading",
+  "audioSourceDownloadDone": "Saved to",
+  "audioSourcePasteTitle": "Paste source script",
+  "audioSourcePasteHint": "Paste the full JS source script",
+  "audioSourceImportUrl": "Import from URL",
+  "audioSourceImportUrlTitle": "Import audio source from URL",
+  "audioSourceImportUrlHint": "Enter the http(s) URL of the source script",
+  "audioSourceNeedSource": "Keep at least one source selected",
+  "audioSourceNoSearchSupport": "Selected sources do not support search (playback URL only). Select sources that support search.",
+  "audioSourceChipSearchTip": "Supports search and playback URL",
+  "audioSourceChipUrlOnlyTip": "Playback URL only",
+  "audioSourcePreview": "Preview online",
+  "audioSourceDownloadDir": "Download location",
+  "audioSourceDownloadDirPick": "Choose download directory",
+  "audioSourceDownloadDirReset": "Reset to default",
+  "audioSourceSearchEmpty": "No audio source plugin added yet. Add sources on the plugin page first.",
+  "audioSourceGoAdd": "Add a source",
+  "sevenz_size_warning": "Creating 7z archives buffers compressed data in memory and uses significant RAM; optimized for files under 600MB. Use ZIP or TAR for larger files.",
+  "ui_queue_local": "Local music",
+  "ui_queue_online": "Online preview",
+  "ui_queue_new": "New queue",
+  "ui_queue_delete": "Delete queue",
+  "ui_queue_rename": "Rename queue",
+  "ui_queue_empty": "Queue is empty",
+  "ui_queue_name_hint": "Enter queue name",
+  "ui_queue_delete_confirm": "Delete queue \"{name}\"?",
+  "ui_queue_import_songs": "Import songs from existing queues",
+  "ui_queue_add_to": "Add to queue",
+  "ui_queue_added": "Added to queue",
+  "ui_queue_selected_count": "{count} selected",
+  "ui_file_name_lines": "Filename display lines",
+  "ui_file_name_lines_1": "1 line (compact)",
+  "ui_file_name_lines_3": "3 lines",
+  "ui_file_name_lines_auto": "Auto full (up to 8 lines)",
+  "dup_settings_title": "Scan settings",
+  "dup_scope": "Scan scope",
+  "dup_scope_all": "Entire internal storage",
+  "dup_scope_custom": "Custom folders ({count})",
+  "dup_scope_pick": "Choose scan folders",
+  "dup_min_size": "Minimum file size",
+  "dup_ext_filter": "File type filter",
+  "dup_ext_hint": "e.g. .mp4,.mkv,.jpg (empty = all)",
+  "dup_exclude_keywords": "Exclude path keywords",
+  "dup_exclude_hint": "e.g. Android,DCIM/.thumb (comma separated)",
+  "dup_match_mode": "Match method",
+  "dup_match_strict": "Exact content (SHA-256)",
+  "dup_match_quick": "Same name and size (fast)",
+  "dup_keep_strategy": "Keep by default",
+  "dup_keep_newest": "Newest",
+  "dup_keep_oldest": "Oldest",
+  "dup_keep_manual": "Manual selection only",
+  "dup_settings_saved": "Settings saved, rescanning",
+  "analyzer_title": "File analyzer",
+  "analyzer_desc": "Scan and clean large files, duplicates, empty files and redundant packages by dimension",
+  "analyzer_open_button": "Start analysis",
+  "analyzer_start_scan": "Start scan",
+  "analyzer_scope": "Scan folders",
+  "analyzer_scope_all": "Entire internal storage",
+  "analyzer_scope_custom": "Custom folders ({count})",
+  "analyzer_scope_pick": "Choose folders",
+  "analyzer_scanning": "Analyzing files…",
+  "analyzer_empty": "No files found in this category",
+  "analyzer_found": "{count} items, {size} total",
+  "analyzer_deselect_all": "Deselect all",
+  "analyzer_delete": "Clean selected",
+  "analyzer_delete_confirm": "Clean {count} files and free {size}? Can be undone when Recycle Bin is enabled.",
+  "analyzer_done": "Cleaned {count} items, freed {size}",
+  "analyzer_sort_size_desc": "Size: largest first",
+  "analyzer_sort_size_asc": "Size: smallest first",
+  "analyzer_sort_name": "Name",
+  "analyzer_sort_date": "Modified date",
+  "analyzer_dim_large": "Large files",
+  "analyzer_dim_large_threshold": "Large file threshold",
+  "analyzer_dim_duplicate": "Duplicate files",
+  "analyzer_dim_empty_file": "Empty files",
+  "analyzer_dim_empty_folder": "Empty folders",
+  "analyzer_dim_apk": "Installers",
+  "analyzer_dim_archive": "Archives",
+  "analyzer_dim_temp": "Temporary files",
+  "analyzer_dim_similar_image": "Similar images",
+  "analyzer_dim_similar_video": "Similar videos",
+  "analyzer_similar_group": "Similar group ({count} items)",
+  "analyzer_similar_hint": "Similar does not mean identical; review before cleaning",
+  "analyzer_rescan": "Rescan",
+  "analyzer_scanned_files": "{count} files scanned",
+  "analyzer_delete_folder_confirm": "Delete {count} empty folders?"
 }

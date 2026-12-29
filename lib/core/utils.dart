@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:lpinyin/lpinyin.dart';
 import 'package:mime/mime.dart';
 import 'icon_fonts/broken_icons.dart';
 import 'im_suffix.dart' as im_suffix;
+import 'path_alias.dart';
 
 class FileUtils {
   static String formatBytes(int bytes, int decimals) {
@@ -273,6 +275,7 @@ class FileUtils {
     '.ass',
     '.ssa',
     '.lrc',
+    '.lrcx', // 酷我逐字歌词：纯文本，MIME 库不识别，需与 .lrc 一视同仁
     '.cue',
   ];
 
@@ -340,6 +343,68 @@ class FileUtils {
   /// 是否为 SVG。`isImage` 刻意把 SVG 排除在外，所以各处都需要单独判一次；
   /// 已忽略 IM 追加后缀（`icon.svg.1` → true）。
   static bool isSvg(String path) => effectiveExtensionWithDot(path) == '.svg';
+
+  // ---- 网格视图图标/缩略图框统一口径（GitHub issue #116）----
+  // 文件夹（FolderGridItem）与文件缩略图（FileGridItem）必须共用同一尺寸，
+  // 否则同一网格里参差不齐。宽度铺满卡片（double.infinity，随格宽自适应），
+  // 高度统一由这里给出并收窄（原 76dp → 64dp），把纵向空间让给下方的
+  // 文件名与日期；仍随「查看和排序 → 图标大小」滑块 iconScale 等比缩放。
+  /// 网格项图标/缩略图框高度（dp）。宽度铺满卡片内宽。
+  static double gridIconBoxHeight(double iconScale) => 64.0 * iconScale;
+
+  /// 框内图标相对 28dp 基准的放大系数（≈1.58×）：宽扁框里图标保持
+  /// 上轮放大量级，视觉饱满不显小。
+  static double gridIconScale(double iconScale) => iconScale * (76.0 / 48.0);
+
+  // ---- 拖放同盘/跨盘判定（2026-12-19）----
+  // 不依赖挂载点 IO（云电脑/真机均无稳定接口），按已知存储卷根路径 + 路径别名
+  // 归一化判断：同一根路径（内部存储 /storage/emulated/0、各 SD 卡 /storage/XXXX-XXXX）
+  // 视为同盘；其他情况（含本地 ↔ 远程）一律按跨盘处理，避免误删源。
+  static String _normalizedLocalPath(String path) =>
+      mapAliasToStandard(path) ?? path;
+
+  static String _trimTrailingSeparator(String path) =>
+      path.length > 1 && path.endsWith('/')
+          ? path.substring(0, path.length - 1)
+          : path;
+
+  static String _volumeRootOf(String path, List<String> roots) {
+    final normalized = _normalizedLocalPath(
+      _trimTrailingSeparator(path),
+    );
+    final sortedRoots = roots
+        .map(_trimTrailingSeparator)
+        .where((r) => r.isNotEmpty)
+        .toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+    for (final root in sortedRoots) {
+      final mappedRoot = _normalizedLocalPath(root);
+      if (normalized == mappedRoot ||
+          normalized.startsWith('$mappedRoot/')) {
+        return mappedRoot;
+      }
+    }
+    // 未知卷：内部存储固定按 /storage/emulated/0 收敛（emulated 是中间层，
+    // 不能当卷根），其余按 /storage/<卷> 区分不同的 SD 卡。
+    if (normalized == '/storage/emulated' ||
+        normalized.startsWith('/storage/emulated/')) {
+      return '/storage/emulated/0';
+    }
+    final storageMatch = RegExp(r'^/storage/[^/]+').firstMatch(normalized);
+    if (storageMatch != null) return storageMatch.group(0)!;
+    return normalized.split('/').take(2).join('/');
+  }
+
+  /// 拖放源与目标是否位于同一存储卷。调用方只应对「本地 ↔ 本地」调用此方法。
+  static bool isSameStorageVolume(
+    String sourcePath,
+    String targetPath, {
+    Iterable<String>? volumeRoots,
+  }) {
+    final roots = volumeRoots?.toList() ?? const <String>[];
+    return _volumeRootOf(sourcePath, roots) ==
+        _volumeRootOf(targetPath, roots);
+  }
 
   static bool isVideo(String path) {
     final normalized = stripImAppendedSuffix(path);
@@ -681,6 +746,37 @@ class FileUtils {
 
   static int compareNatural(String a, String b) =>
       compareNaturalLower(a, b, a.toLowerCase(), b.toLowerCase());
+
+  /// 名称排序键（中文按拼音首字母混排 A-Z）：
+  /// 含汉字的名字把每个汉字替换为其拼音首字母（无声调、原样保留非汉字字符），
+  /// 不含汉字直接返回原名（零开销快路径）。键经 [compareNaturalKeys] 比较，
+  /// 中文名即可与英文/数字统一按 A-Z（或 Z-A）排序，而不是旧实现的
+  /// 「按 UTF-16 码点排、全部中文堆在英文后面且互为乱序」。
+  ///
+  /// 实现走 lpinyin 的 getShortPinyin（纯 Dart 内置字典，无声调输出）；
+  /// 字典外生僻字它会抛 PinyinException——捕获后回退原名（该名退回码点序，
+  /// 不影响其余项）。CJK 扩展区字符在字典中基本缺失，同样走该兜底。
+  static String pinyinSortKey(String name) {
+    var hasCjk = false;
+    for (var i = 0; i < name.length; i++) {
+      final c = name.codeUnitAt(i);
+      if ((c >= 0x3400 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)) {
+        hasCjk = true;
+        break;
+      }
+    }
+    if (!hasCjk) return name;
+    try {
+      return PinyinHelper.getShortPinyin(name);
+    } catch (_) {
+      return name;
+    }
+  }
+
+  /// 对 [pinyinSortKey] 产出的排序键做自然序比较（数字段按数值、其余按码点）。
+  /// 键已是小写无声调形态，直接复用 [compareNaturalLower] 的零分配实现。
+  static int compareNaturalKeys(String keyA, String keyB) =>
+      compareNaturalLower(keyA, keyB, keyA, keyB);
 
   /// 与 [compareNatural] 完全同语义，但小写串由调用方预计算传入：
   /// 大目录排序时省掉 O(n log n) 次 toLowerCase 字符串分配。

@@ -568,7 +568,7 @@ class L10nZh extends L10n {
   String get msgb7c87215 => '音效与均衡器';
 
   @override
-  String get msgfc449780 => '音频文件信息';
+  String get msgfc449780 => '属性';
 
   @override
   String get msgb4fbc92c => '备份与恢复';
@@ -715,6 +715,9 @@ class L10nZh extends L10n {
   String get ui_new_favorite => '新建收藏';
 
   @override
+  String get ui_bookmark_this_page => '收藏此页面';
+
+  @override
   String get ui_favorite => '收藏';
 
   @override
@@ -742,6 +745,9 @@ class L10nZh extends L10n {
 
   @override
   String get ui_edit_favorite => '编辑收藏';
+
+  @override
+  String get ui_add_favorite => '添加收藏';
 
   @override
   String get ui_select_group => '选择分组';
@@ -1048,7 +1054,7 @@ class L10nZh extends L10n {
   String get msgea9ecb93 => '总大小';
 
   @override
-  String get msg5556baa3 => '长按打开方式...';
+  String get msg5556baa3 => '长按打开方式';
 
   @override
   String get msg631cd220 => '确认删除';
@@ -1059,10 +1065,10 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => '在位置中显示';
+  String get msgcd8264f1 => '定位';
 
   @override
-  String get msg2a4cfb07 => '打开方式...';
+  String get msg2a4cfb07 => '打开方式';
 
   @override
   String get msg8bf52387 => '文件未找到或不可分享。';
@@ -1121,7 +1127,7 @@ class L10nZh extends L10n {
   String get msg26e4c5d6 => '显示地址栏';
 
   @override
-  String get windows1 => '在文件列表顶部显示可编辑的Windows资源管理器风格地址栏';
+  String get windows1 => '在文件列表顶部显示当前路径的面包屑导航条，可点击快速返回任意上级目录';
 
   @override
   String get msg74e86197 => '直接以文件夹（相册）首选视图打开图片/视频快捷分类';
@@ -1145,7 +1151,7 @@ class L10nZh extends L10n {
   String get msge1157984 => '选择启动时进入分类页或浏览页';
 
   @override
-  String get msgae1854a2 => '选择单指或双指左右滑动切换页面';
+  String get msgae1854a2 => '双指左右滑动切换分类页、浏览页或打开抽屉';
 
   @override
   String get msg11b1ec65 => '在浏览页显示操作按钮栏，含后退、前进、新建、复制标签页、向上';
@@ -1205,10 +1211,10 @@ class L10nZh extends L10n {
   String get msgc7196afd => '隐藏文件夹和文件旁边的三点菜单按钮';
 
   @override
-  String get msgad54815d => '长按并拖动文件夹或文件将其移动到其他文件夹';
+  String get msgad54815d => '长按并拖动文件：同盘移动，跨盘复制';
 
   @override
-  String get msg5dff8f2d => '拖放文件时显示选项弹窗（复制、移动、压缩）';
+  String get msg5dff8f2d => '拖放文件时显示复制或移动选项弹窗';
 
   @override
   String get msg4b0a7063 => '允许在单独的标签页中打开多个文件夹以便快速导航';
@@ -1292,7 +1298,7 @@ class L10nZh extends L10n {
   String get msg226fc6ae => '分类页';
 
   @override
-  String get msgd48a082d => '滑动切换页面';
+  String get msgd48a082d => '双指滑动切换页面';
 
   @override
   String get msgaac01f32 => '单指滑动';
@@ -1349,6 +1355,22 @@ class L10nZh extends L10n {
 
   @override
   String get msgac7687d9 => '浏览远程服务器缓存文件所在目录';
+
+  @override
+  String get msg_remote_thumb_cache => '远程媒体缩略图';
+
+  @override
+  String get msg_zip_thumb_cache => '压缩包内缩略图';
+
+  @override
+  String get msg_temp_download_cache => '临时下载文件';
+
+  @override
+  String get msg_public_cache_dir => '公共存储诊断目录';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      '应用私有缓存由系统在存储不足时自动回收，无需手动清理；点击「立即清除」可清空全部缓存并重新生成。';
 
   @override
   String get msg225f6249 => '为网络服务器上的图片和视频显示缩略图预览';
@@ -1479,7 +1501,7 @@ class L10nZh extends L10n {
   String get msg245c3258 => '启动时显示文件浏览页面';
 
   @override
-  String get msg4439669d => '选择用单指或双指左右滑动切换页面';
+  String get msg4439669d => '双指左右滑动切换分类页、浏览页或打开抽屉';
 
   @override
   String get msg46978666 => '单指左右滑动切换分类页、浏览页或打开抽屉';
@@ -2861,6 +2883,9 @@ class L10nZh extends L10n {
       '输入备份口令以加密备份中的敏感信息（远程连接密码、保险箱密码等）。留空则不备份敏感信息，恢复后需手动重新配置。';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '选填，留空则不加密备份';
+
+  @override
   String get ui_backup_encrypt_option => '加密此备份（设置口令，恢复时必须输入）';
 
   @override
@@ -2981,6 +3006,9 @@ class L10nZh extends L10n {
 
   @override
   String get ui_select_all => '全选';
+
+  @override
+  String get ui_invert_selection => '反选';
 
   @override
   String get ui_cancel => '取消';
@@ -4564,6 +4592,24 @@ class L10nZh extends L10n {
   String get ui_auto_download_lyrics_desc => '本地没有歌词时自动在线搜索，优先逐字歌词';
 
   @override
+  String get ui_lyric_priority => '歌词显示优先级';
+
+  @override
+  String get ui_lyric_priority_desc => '内嵌歌词与本地 .lrc 同时存在时的读取顺序';
+
+  @override
+  String get ui_lyric_priority_embedded => '内嵌歌词优先';
+
+  @override
+  String get ui_lyric_priority_local => '本地歌词优先';
+
+  @override
+  String get ui_search_history => '搜索历史';
+
+  @override
+  String get ui_clear_search_history => '清除';
+
+  @override
   String get ui_lyrics_auto_downloaded => '已自动下载歌词';
 
   @override
@@ -5718,7 +5764,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get ui_app_open_location => '打开所在位置';
+  String get ui_app_open_location => '定位';
 
   @override
   String get img_dimensions => '尺寸';
@@ -6143,6 +6189,18 @@ class L10nZh extends L10n {
 
   @override
   String get quick_transfer_nearby_devices => '附近设备';
+
+  @override
+  String get quick_transfer_pair_show => '生成配对码';
+
+  @override
+  String get quick_transfer_pair_scan => '扫描配对码';
+
+  @override
+  String get quick_transfer_pair_hint => '让对方用扫一扫扫描此码，即可自动配对直连';
+
+  @override
+  String get quick_transfer_pair_invalid => '配对码无效或已过期，请重新生成';
 
   @override
   String get quick_transfer_scanning => '正在扫描附近设备…';
@@ -6926,11 +6984,27 @@ class L10nZh extends L10n {
   String get dual_host_test_fallback => '备用线路';
 
   @override
-  String get transfer_mode_title => '单文件顺序传输';
+  String get transfer_mode_title => '多文件并发传输';
 
   @override
   String get transfer_mode_desc =>
-      '开启后多个文件逐个顺序上传，每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）；关闭为多文件并发，峰值速度更快';
+      '开启后多个文件并发上传，峰值速度更快；关闭则逐个顺序上传、每个传完立即保存到服务器，网络中断时已完成的文件不丢失（适合移动网络 / VPN 隧道）';
+
+  @override
+  String get more_transfer_short => '并发传输';
+
+  @override
+  String get more_summary_none => '无';
+
+  @override
+  String get multi_thread_title => '多线程传输';
+
+  @override
+  String get multi_thread_desc =>
+      '单个大文件切成多段、多连接并行下载，高延迟或服务端单连接限速时更快；WebDAV/FTP 若不支持分段会自动回退单连接';
+
+  @override
+  String get multi_thread_short => '多线程';
 
   @override
   String get remote_download_progress => '正在下载到本地缓存';
@@ -6956,7 +7030,7 @@ class L10nZh extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '绿色房子 = 局域网直连，蓝色隧道 = SOCKS5，黄色转动 = 探测中';
+      '连接状态指示器显示在导航栏已创建的双线路连接图标上 - 绿色房子（LAN）、蓝色隧道（SOCKS5）、黄色搜索（无连接）。';
 
   @override
   String get dual_host_vpn_indicator => '系统 VPN 激活时显示 VPN 徽标';
@@ -8204,6 +8278,9 @@ class L10nZh extends L10n {
   String get ui_image_fit_mode => '显示模式';
 
   @override
+  String get ui_image_seamless => '无缝浏览';
+
+  @override
   String get ui_text_editor_new_file => '新建文本文件';
 
   @override
@@ -8257,6 +8334,12 @@ class L10nZh extends L10n {
   String get cut_to_other_window => '剪切到另一窗口';
 
   @override
+  String get copy_to_clipboard => '复制到剪贴板';
+
+  @override
+  String get copy_to_other_window => '复制到另一窗口';
+
+  @override
   String get auto_open_created_folder => '新建文件夹自动打开';
 
   @override
@@ -8300,6 +8383,12 @@ class L10nZh extends L10n {
 
   @override
   String get netdisk_unsupported => '该网盘暂不支持此操作';
+
+  @override
+  String get share_quick_transfer => '快传二维码';
+
+  @override
+  String get share_quick_transfer_hint => '发送原文件，不脱敏；生成二维码后让对方扫码接收，适合大文件/文件夹';
 
   @override
   String get share_normal_share => '普通分享';
@@ -8512,6 +8601,16 @@ class L10nZh extends L10n {
 
   @override
   String get lyric_offset_desc => '调整整首歌词的时间：负值提前，正值延后';
+
+  @override
+  String get lyric_offset_swipe_hint =>
+      '也可在播放器歌词区域左右滑动快速调整偏移：右滑提前、左滑延后，滑动后点「重置」恢复';
+
+  @override
+  String get lyric_offset_earlier => '提前';
+
+  @override
+  String get lyric_offset_later => '延后';
 
   @override
   String get lyric_offset_scope_current => '当前歌曲';
@@ -8926,6 +9025,441 @@ class L10nZh extends L10n {
   @override
   String docSheetPreviewTruncated(int shown) {
     return '表格内容较多，仅预览前 $shown 行；完整内容请点右上角按钮在外部应用打开';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '共 $total，剩余 $free';
+  }
+
+  @override
+  String get path_alias_mapped => '已映射为标准路径打开';
+
+  @override
+  String get path_alias_internal_mapped =>
+      '该路径在其他应用的内部私有目录中，已尝试打开对应的外部目录视图（若不存在则无法读取）';
+
+  @override
+  String get ui_category_page_enable => '启用分类页';
+
+  @override
+  String get ui_category_page_enable_desc => '关闭后启动应用直接进入浏览页，且底部导航不显示分类页入口';
+
+  @override
+  String get ui_time_date_off => '关闭（不显示时间和日期）';
+
+  @override
+  String get cancelling_operation => '正在取消操作…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 已导入：$tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => '导入 SagerNet / SOCKS5 链接';
+
+  @override
+  String get sagernet_link_invalid => '链接格式无效，应为 socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => '粘贴 SagerNet 链接 (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：用户名或密码错误';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：代理地址或端口无效';
+
+  @override
+  String get remote_err_access_denied => '没有访问权限：服务器拒绝了该目录的访问请求（共享权限不足）。';
+
+  @override
+  String get editor_toc => '章节目录';
+
+  @override
+  String get editor_toc_empty => '未识别到章节';
+
+  @override
+  String get editor_prev_match => '上一个匹配';
+
+  @override
+  String get editor_next_match => '下一个匹配';
+
+  @override
+  String get qt_mode_p2p => 'WiFi 直连';
+
+  @override
+  String get qt_mode_lan => '局域网';
+
+  @override
+  String get qt_lan_discovered_devices => '发现设备';
+
+  @override
+  String get qt_scan_p2p_hint => '检测到 WiFi 直连配对码：已切换到 WiFi 直连页，请重新扫码';
+
+  @override
+  String get qt_lan_manual_connect => '手动连接';
+
+  @override
+  String get qt_lan_manual_hint => '输入对端 IP，可带端口（默认 8989）';
+
+  @override
+  String get qt_lan_favorites => '收藏设备';
+
+  @override
+  String get qt_lan_scanning_hint => '同一 WiFi 下的设备会自动出现；跨网段请扫二维码或手动输入 IP 直连';
+
+  @override
+  String get qt_auto_save => '自动保存';
+
+  @override
+  String get qt_auto_save_desc => '开启后接收文件无需手动确认';
+
+  @override
+  String get qt_lan_favorite_hint => '长按可删除收藏';
+
+  @override
+  String get qt_lan_connect_failed => '连接失败，请检查 IP 与网络可达性';
+
+  @override
+  String get qt_pair_code_title => '我的配对码';
+
+  @override
+  String get qt_pair_code_input_hint => '输入对方 6 位配对码';
+
+  @override
+  String get qt_pair_code_connect => '配对连接';
+
+  @override
+  String get qt_pair_code_not_found => '未找到匹配设备：请确认对方在快传「局域网」页，且双方处于同一网络';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分钟有效，超时自动刷新';
+
+  @override
+  String get audioSourceTitle => '音源插件';
+
+  @override
+  String get audioSourceSubtitle => '导入 JS 音源脚本，搜索、播放与下载音频';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '在线搜索歌曲';
+
+  @override
+  String get audioSourceImportFile => '导入 .js 文件';
+
+  @override
+  String get audioSourceImportPaste => '粘贴脚本';
+
+  @override
+  String get audioSourceLoadExample => '加载示例脚本';
+
+  @override
+  String get audioSourceGuide => '脚本规范';
+
+  @override
+  String get audioSourceGuideBody =>
+      '支持导入遵循洛雪音乐自定义源事件模型的 JS 脚本：用 @name 注释声明名称，通过 lx.send(EVENT_NAMES.inited, sources) 声明源，用 lx.on(EVENT_NAMES.request, ...) 响应 search（搜索）、musicUrl（播放地址）、lyric（歌词）、pic（封面），lx.request 发 HTTP 请求。ZenFile 不内置任何在线曲库，音源由您自行导入并负责其合法性与内容准确性。';
+
+  @override
+  String get audioSourceNoScripts => '尚未导入音源脚本，可导入 .js 文件或加载示例脚本';
+
+  @override
+  String get audioSourceSelectSource => '选择音源';
+
+  @override
+  String get audioSourceSearchHint => '输入关键词搜索音频';
+
+  @override
+  String get audioSourceSearchButton => '搜索';
+
+  @override
+  String get audioSourceNoResults => '暂无搜索结果';
+
+  @override
+  String get audioSourceDownload => '下载';
+
+  @override
+  String get audioSourceDownloading => '下载中';
+
+  @override
+  String get audioSourceDownloadDone => '已保存';
+
+  @override
+  String get audioSourcePasteTitle => '粘贴音源脚本';
+
+  @override
+  String get audioSourcePasteHint => '粘贴完整的 JS 音源脚本文本';
+
+  @override
+  String get audioSourceImportUrl => '在线导入';
+
+  @override
+  String get audioSourceImportUrlTitle => '在线导入音源';
+
+  @override
+  String get audioSourceImportUrlHint => '输入音源脚本的 http(s) 链接';
+
+  @override
+  String get audioSourceNeedSource => '至少保留一个音源';
+
+  @override
+  String get audioSourceNoSearchSupport => '所选音源暂不支持搜索（仅支持播放取链），请勾选支持搜索的音源';
+
+  @override
+  String get audioSourceChipSearchTip => '支持搜索与播放取链';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '仅支持播放取链';
+
+  @override
+  String get audioSourcePreview => '在线试听';
+
+  @override
+  String get audioSourceDownloadDir => '下载保存位置';
+
+  @override
+  String get audioSourceDownloadDirPick => '选择下载保存目录';
+
+  @override
+  String get audioSourceDownloadDirReset => '恢复默认';
+
+  @override
+  String get audioSourceSearchEmpty => '尚未添加音源插件，请先到音源插件页面添加音源';
+
+  @override
+  String get audioSourceGoAdd => '去添加音源';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 格式压缩时需要将压缩数据暂存在内存中，内存占用较高，仅针对 600MB 以下的文件做了优化。更大的文件请改用 ZIP 或 TAR 格式。';
+
+  @override
+  String get ui_queue_local => '本地音乐';
+
+  @override
+  String get ui_queue_online => '在线试听';
+
+  @override
+  String get ui_queue_new => '新建队列';
+
+  @override
+  String get ui_queue_delete => '删除队列';
+
+  @override
+  String get ui_queue_rename => '重命名队列';
+
+  @override
+  String get ui_queue_empty => '队列为空';
+
+  @override
+  String get ui_queue_name_hint => '输入队列名称';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '确定删除队列「$name」吗？';
+  }
+
+  @override
+  String get ui_queue_import_songs => '从现有队列导入歌曲';
+
+  @override
+  String get ui_queue_add_to => '添加到队列';
+
+  @override
+  String get ui_queue_added => '已添加到队列';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '已选 $count 首';
+  }
+
+  @override
+  String get ui_file_name_lines => '文件名显示行数';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（紧凑）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自动完整（最多 8 行）';
+
+  @override
+  String get dup_settings_title => '扫描设置';
+
+  @override
+  String get dup_scope => '扫描范围';
+
+  @override
+  String get dup_scope_all => '内部存储全盘';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return '自定义目录（$count 个）';
+  }
+
+  @override
+  String get dup_scope_pick => '选择扫描目录';
+
+  @override
+  String get dup_min_size => '最小文件大小';
+
+  @override
+  String get dup_ext_filter => '文件类型过滤';
+
+  @override
+  String get dup_ext_hint => '如 .mp4,.mkv,.jpg（留空为全部）';
+
+  @override
+  String get dup_exclude_keywords => '排除路径关键字';
+
+  @override
+  String get dup_exclude_hint => '如 Android,DCIM/.thumb（逗号分隔）';
+
+  @override
+  String get dup_match_mode => '判定方式';
+
+  @override
+  String get dup_match_strict => '内容完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名同大小（快速）';
+
+  @override
+  String get dup_keep_strategy => '默认保留';
+
+  @override
+  String get dup_keep_newest => '最新文件';
+
+  @override
+  String get dup_keep_oldest => '最旧文件';
+
+  @override
+  String get dup_keep_manual => '全部手动勾选';
+
+  @override
+  String get dup_settings_saved => '扫描设置已保存，正在重新扫描';
+
+  @override
+  String get analyzer_title => '文件分析器';
+
+  @override
+  String get analyzer_desc => '按维度扫描并清理大文件、重复文件、空白文件与冗余包';
+
+  @override
+  String get analyzer_open_button => '开始分析';
+
+  @override
+  String get analyzer_start_scan => '开始扫描分析';
+
+  @override
+  String get analyzer_scope => '扫描目录';
+
+  @override
+  String get analyzer_scope_all => '内部存储全盘';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return '自定义目录（$count 个）';
+  }
+
+  @override
+  String get analyzer_scope_pick => '选择目录';
+
+  @override
+  String get analyzer_scanning => '正在分析文件…';
+
+  @override
+  String get analyzer_empty => '该维度没有找到文件';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '发现 $count 项，共 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '取消全选';
+
+  @override
+  String get analyzer_delete => '清理所选';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '确定清理 $count 个文件，释放 $size？开启回收站时可撤销。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '已清理 $count 项，释放 $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => '体积从大到小';
+
+  @override
+  String get analyzer_sort_size_asc => '体积从小到大';
+
+  @override
+  String get analyzer_sort_name => '名称';
+
+  @override
+  String get analyzer_sort_date => '修改时间';
+
+  @override
+  String get analyzer_dim_large => '大文件';
+
+  @override
+  String get analyzer_dim_large_threshold => '大文件阈值';
+
+  @override
+  String get analyzer_dim_duplicate => '重复文件';
+
+  @override
+  String get analyzer_dim_empty_file => '空文件';
+
+  @override
+  String get analyzer_dim_empty_folder => '空文件夹';
+
+  @override
+  String get analyzer_dim_apk => '安装包';
+
+  @override
+  String get analyzer_dim_archive => '压缩包';
+
+  @override
+  String get analyzer_dim_temp => '临时文件';
+
+  @override
+  String get analyzer_dim_similar_image => '相似图片';
+
+  @override
+  String get analyzer_dim_similar_video => '相似视频';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '相似组（$count 项）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '相似不等于完全相同，请勾选确认后再清理';
+
+  @override
+  String get analyzer_rescan => '重新分析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '已扫描 $count 个文件';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '确定删除 $count 个空文件夹？';
   }
 }
 
@@ -9493,7 +10027,7 @@ class L10nZhTw extends L10nZh {
   String get msgb7c87215 => '音效與均衡器';
 
   @override
-  String get msgfc449780 => '音訊檔案資訊';
+  String get msgfc449780 => '屬性';
 
   @override
   String get msgb4fbc92c => '備份與恢復';
@@ -9640,6 +10174,9 @@ class L10nZhTw extends L10nZh {
   String get ui_new_favorite => '新增收藏';
 
   @override
+  String get ui_bookmark_this_page => '收藏此頁面';
+
+  @override
   String get ui_favorite => '收藏';
 
   @override
@@ -9667,6 +10204,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_edit_favorite => '編輯收藏';
+
+  @override
+  String get ui_add_favorite => '新增收藏';
 
   @override
   String get ui_select_group => '選擇分組';
@@ -9973,7 +10513,7 @@ class L10nZhTw extends L10nZh {
   String get msgea9ecb93 => '總大小';
 
   @override
-  String get msg5556baa3 => '長按開啟方式...';
+  String get msg5556baa3 => '長按開啟方式';
 
   @override
   String get msg631cd220 => '確認刪除';
@@ -9984,10 +10524,10 @@ class L10nZhTw extends L10nZh {
   }
 
   @override
-  String get msgcd8264f1 => '在位置中顯示';
+  String get msgcd8264f1 => '定位';
 
   @override
-  String get msg2a4cfb07 => '開啟方式...';
+  String get msg2a4cfb07 => '開啟方式';
 
   @override
   String get msg8bf52387 => '檔案未找到或不可分享。';
@@ -10046,7 +10586,7 @@ class L10nZhTw extends L10nZh {
   String get msg26e4c5d6 => '顯示位址列';
 
   @override
-  String get windows1 => '在檔案列表頂部顯示可編輯的Windows資源管理器風格位址列';
+  String get windows1 => '在檔案列表頂部顯示當前路徑的麵包屑導覽列，可點擊快速返回任一上層目錄';
 
   @override
   String get msg74e86197 => '直接以資料夾（相簿）首選檢視開啟圖片/影片快捷分類';
@@ -10070,7 +10610,7 @@ class L10nZhTw extends L10nZh {
   String get msge1157984 => '選擇啟動時進入分類頁或瀏覽頁';
 
   @override
-  String get msgae1854a2 => '選擇單指或雙指左右滑動切換頁面';
+  String get msgae1854a2 => '雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜';
 
   @override
   String get msg11b1ec65 => '在瀏覽頁顯示操作按鈕欄，含後退、前進、新建、複製標籤頁、向上';
@@ -10130,10 +10670,10 @@ class L10nZhTw extends L10nZh {
   String get msgc7196afd => '隱藏資料夾和檔案旁邊的三點選單按鈕';
 
   @override
-  String get msgad54815d => '長按並拖動資料夾或檔案將其移動到其他資料夾';
+  String get msgad54815d => '長按並拖動檔案或資料夾：同磁碟移動，跨磁碟複製';
 
   @override
-  String get msg5dff8f2d => '拖放檔案時顯示選項彈窗（複製、移動、壓縮）';
+  String get msg5dff8f2d => '拖放檔案時顯示複製或移動選項彈窗';
 
   @override
   String get msg4b0a7063 => '允許在單獨的標籤頁中開啟多個資料夾以便快速導航';
@@ -10217,7 +10757,7 @@ class L10nZhTw extends L10nZh {
   String get msg226fc6ae => '分類頁';
 
   @override
-  String get msgd48a082d => '滑動切換頁面';
+  String get msgd48a082d => '雙指滑動切換頁面';
 
   @override
   String get msgaac01f32 => '單指滑動';
@@ -10274,6 +10814,22 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get msgac7687d9 => '瀏覽遠端伺服器快取檔案所在目錄';
+
+  @override
+  String get msg_remote_thumb_cache => '遠端媒體縮圖';
+
+  @override
+  String get msg_zip_thumb_cache => '壓縮檔內縮圖';
+
+  @override
+  String get msg_temp_download_cache => '暫時下載檔案';
+
+  @override
+  String get msg_public_cache_dir => '公共儲存診斷目錄';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.';
 
   @override
   String get msg225f6249 => '為網路伺服器上的圖片和影片顯示縮圖預覽';
@@ -10404,7 +10960,7 @@ class L10nZhTw extends L10nZh {
   String get msg245c3258 => '啟動時顯示檔案瀏覽頁面';
 
   @override
-  String get msg4439669d => '選擇用單指或雙指左右滑動切換頁面';
+  String get msg4439669d => '雙指左右滑動切換分類頁、瀏覽頁或開啟抽屜';
 
   @override
   String get msg46978666 => '單指左右滑動切換分類頁、瀏覽頁或開啟抽屜';
@@ -11777,6 +12333,9 @@ class L10nZhTw extends L10nZh {
       '輸入備份密碼以加密備份中的敏感資訊（遠端連線密碼、保險箱密碼等）。留空則不備份敏感資訊，還原後需手動重新設定。';
 
   @override
+  String get ui_backup_passphrase_optional_hint => '選填，留空則不加密備份';
+
+  @override
   String get ui_backup_encrypt_option => '加密此備份（設定密碼，還原時必須輸入）';
 
   @override
@@ -11897,6 +12456,9 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get ui_select_all => '全選';
+
+  @override
+  String get ui_invert_selection => '反選';
 
   @override
   String get ui_cancel => '取消';
@@ -13439,6 +14001,24 @@ class L10nZhTw extends L10nZh {
   String get ui_auto_download_lyrics_desc => '本機沒有歌詞時自動線上搜尋，優先逐字歌詞';
 
   @override
+  String get ui_lyric_priority => '歌詞顯示優先級';
+
+  @override
+  String get ui_lyric_priority_desc => '內嵌歌詞與本機 .lrc 同時存在時的讀取順序';
+
+  @override
+  String get ui_lyric_priority_embedded => '內嵌歌詞優先';
+
+  @override
+  String get ui_lyric_priority_local => '本機歌詞優先';
+
+  @override
+  String get ui_search_history => '搜尋歷史';
+
+  @override
+  String get ui_clear_search_history => '清除';
+
+  @override
   String get ui_lyrics_auto_downloaded => '已自動下載歌詞';
 
   @override
@@ -14614,7 +15194,7 @@ class L10nZhTw extends L10nZh {
   }
 
   @override
-  String get ui_app_open_location => '開啟所在位置';
+  String get ui_app_open_location => '定位';
 
   @override
   String get img_dimensions => '尺寸';
@@ -15039,6 +15619,18 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get quick_transfer_nearby_devices => '附近裝置';
+
+  @override
+  String get quick_transfer_pair_show => '產生配對碼';
+
+  @override
+  String get quick_transfer_pair_scan => '掃描配對碼';
+
+  @override
+  String get quick_transfer_pair_hint => '讓對方用掃一掃掃描此碼，即可自動配對直連';
+
+  @override
+  String get quick_transfer_pair_invalid => '配對碼無效或已過期，請重新產生';
 
   @override
   String get quick_transfer_scanning => '正在掃描附近裝置…';
@@ -15822,11 +16414,27 @@ class L10nZhTw extends L10nZh {
   String get dual_host_test_fallback => '備用線路';
 
   @override
-  String get transfer_mode_title => '單檔案順序傳輸';
+  String get transfer_mode_title => '多檔案並行傳輸';
 
   @override
   String get transfer_mode_desc =>
-      '開啟後多個檔案逐個順序上傳，每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）；關閉為多檔案並行，峰值速度更快';
+      '開啟後多個檔案並行上傳，峰值速度更快；關閉則逐個順序上傳、每個傳完立即儲存到伺服器，網路中斷時已完成的檔案不會遺失（適合行動網路 / VPN 隧道）';
+
+  @override
+  String get more_transfer_short => '並行傳輸';
+
+  @override
+  String get more_summary_none => '無';
+
+  @override
+  String get multi_thread_title => '多執行緒傳輸';
+
+  @override
+  String get multi_thread_desc =>
+      '單一大檔案切成多段、多連線並行下載，高延遲或伺服器單連線限速時更快；WebDAV/FTP 若不支援分段會自動回退單連線';
+
+  @override
+  String get multi_thread_short => '多執行緒';
 
   @override
   String get remote_download_progress => '正在下載到本機快取';
@@ -15852,7 +16460,7 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get dual_host_route_indicator_desc =>
-      '綠色房子 = 區網直連，藍色隧道 = SOCKS5，黃色轉動 = 探測中';
+      '連線狀態指示器顯示在導覽列已建立的雙線路連線圖示上 - 綠色房子（LAN）、藍色隧道（SOCKS5）、黃色搜尋（無連線）。';
 
   @override
   String get dual_host_vpn_indicator => '系統 VPN 作用中時顯示 VPN 徽章';
@@ -17099,6 +17707,9 @@ class L10nZhTw extends L10nZh {
   String get ui_image_fit_mode => '顯示模式';
 
   @override
+  String get ui_image_seamless => '無縫瀏覽';
+
+  @override
   String get ui_text_editor_new_file => '新增文字檔';
 
   @override
@@ -17152,6 +17763,12 @@ class L10nZhTw extends L10nZh {
   String get cut_to_other_window => '剪下到另一視窗';
 
   @override
+  String get copy_to_clipboard => '複製到剪貼簿';
+
+  @override
+  String get copy_to_other_window => '複製到另一視窗';
+
+  @override
   String get auto_open_created_folder => '新建資料夾自動開啟';
 
   @override
@@ -17195,6 +17812,12 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get netdisk_unsupported => '此網盤暫不支援此操作';
+
+  @override
+  String get share_quick_transfer => '快傳二維碼';
+
+  @override
+  String get share_quick_transfer_hint => '傳送原檔，不去敏；產生二維碼後讓對方掃碼接收，適合大檔案/資料夾';
 
   @override
   String get share_normal_share => '一般分享';
@@ -17407,6 +18030,16 @@ class L10nZhTw extends L10nZh {
 
   @override
   String get lyric_offset_desc => '調整整首歌詞的時間：負值提前，正值延後';
+
+  @override
+  String get lyric_offset_swipe_hint =>
+      '也可在播放器歌詞區域左右滑動快速調整偏移：右滑提前、左滑延後，滑動後點「重設」恢復';
+
+  @override
+  String get lyric_offset_earlier => '提前';
+
+  @override
+  String get lyric_offset_later => '延後';
 
   @override
   String get lyric_offset_scope_current => '目前歌曲';
@@ -17821,5 +18454,441 @@ class L10nZhTw extends L10nZh {
   @override
   String docSheetPreviewTruncated(int shown) {
     return '表格內容較多，僅預覽前 $shown 列；完整內容請點右上角按鈕在外部應用開啟';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '共 $total，剩餘 $free';
+  }
+
+  @override
+  String get path_alias_mapped => '已對應為標準路徑開啟';
+
+  @override
+  String get path_alias_internal_mapped =>
+      '該路徑在其他應用程式的內部私人目錄中，已嘗試開啟對應的外部目錄檢視（若不存在則無法讀取）';
+
+  @override
+  String get ui_category_page_enable => '啟用分類頁';
+
+  @override
+  String get ui_category_page_enable_desc => '關閉後啟動應用直接進入瀏覽頁，且底部導航不顯示分類頁入口';
+
+  @override
+  String get ui_time_date_off => '關閉（不顯示時間和日期）';
+
+  @override
+  String get cancelling_operation => '正在取消操作…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 已匯入：$tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => '匯入 SagerNet / SOCKS5 連結';
+
+  @override
+  String get sagernet_link_invalid => '連結格式無效，應為 socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => '貼上 SagerNet 連結 (socks5://...)';
+
+  @override
+  String get socks5_auth_failed => 'SOCKS5：使用者名稱或密碼錯誤';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5：Proxy 位址或連接埠無效';
+
+  @override
+  String get remote_err_access_denied => '沒有存取權限：伺服器拒絕了該目錄的存取請求（共用權限不足）。';
+
+  @override
+  String get editor_toc => '章節目錄';
+
+  @override
+  String get editor_toc_empty => '未識別到章節';
+
+  @override
+  String get editor_prev_match => '上一個匹配';
+
+  @override
+  String get editor_next_match => '下一個匹配';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi 直連';
+
+  @override
+  String get qt_mode_lan => '區域網路';
+
+  @override
+  String get qt_lan_discovered_devices => '發現裝置';
+
+  @override
+  String get qt_scan_p2p_hint => '偵測到 WiFi 直連配對碼：已切換到 WiFi 直連頁，請重新掃碼';
+
+  @override
+  String get qt_lan_manual_connect => '手動連線';
+
+  @override
+  String get qt_lan_manual_hint => '輸入對端 IP，可帶連接埠（預設 8989）';
+
+  @override
+  String get qt_lan_favorites => '收藏裝置';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      '同一 Wi-Fi 下的裝置會自動出現；跨網段請掃描 QR 碼或手動輸入 IP 直連';
+
+  @override
+  String get qt_auto_save => '自動儲存';
+
+  @override
+  String get qt_auto_save_desc => '開啟後接收檔案無需手動確認';
+
+  @override
+  String get qt_lan_favorite_hint => '長按可刪除收藏';
+
+  @override
+  String get qt_lan_connect_failed => '連線失敗，請檢查 IP 與網路可達性';
+
+  @override
+  String get qt_pair_code_title => '我的配對碼';
+
+  @override
+  String get qt_pair_code_input_hint => '輸入對方 6 位配對碼';
+
+  @override
+  String get qt_pair_code_connect => '配對連線';
+
+  @override
+  String get qt_pair_code_not_found => '未找到匹配裝置：請確認對方在快傳「區域網路」頁，且雙方處於同一網路';
+
+  @override
+  String get qt_pair_code_expires_hint => '5 分鐘有效，超時自動重新整理';
+
+  @override
+  String get audioSourceTitle => '音源外掛';
+
+  @override
+  String get audioSourceSubtitle => '匯入 JS 音源腳本，搜尋、播放與下載音訊';
+
+  @override
+  String get audioSourceTabSources => '音源管理';
+
+  @override
+  String get audioSourceTabSearch => '線上搜尋歌曲';
+
+  @override
+  String get audioSourceImportFile => '匯入 .js 檔案';
+
+  @override
+  String get audioSourceImportPaste => '貼上腳本';
+
+  @override
+  String get audioSourceLoadExample => '載入範例腳本';
+
+  @override
+  String get audioSourceGuide => '腳本規範';
+
+  @override
+  String get audioSourceGuideBody =>
+      '支援匯入遵循洛雪音樂自訂源事件模型的 JS 腳本：以 @name 註解宣告名稱，透過 lx.send(EVENT_NAMES.inited, sources) 宣告源，用 lx.on(EVENT_NAMES.request, ...) 回應 search、musicUrl、lyric、pic，並以 lx.request 發送 HTTP 請求。ZenFile 不內建任何線上曲庫，音源由您自行匯入並負責其合法性與內容準確性。';
+
+  @override
+  String get audioSourceNoScripts => '尚未匯入音源腳本，可匯入 .js 檔案或載入範例';
+
+  @override
+  String get audioSourceSelectSource => '選擇音源';
+
+  @override
+  String get audioSourceSearchHint => '輸入關鍵字搜尋音訊';
+
+  @override
+  String get audioSourceSearchButton => '搜尋';
+
+  @override
+  String get audioSourceNoResults => '暫無搜尋結果';
+
+  @override
+  String get audioSourceDownload => '下載';
+
+  @override
+  String get audioSourceDownloading => '下載中';
+
+  @override
+  String get audioSourceDownloadDone => '已儲存';
+
+  @override
+  String get audioSourcePasteTitle => '貼上音源腳本';
+
+  @override
+  String get audioSourcePasteHint => '貼上完整的 JS 音源腳本';
+
+  @override
+  String get audioSourceImportUrl => '線上匯入';
+
+  @override
+  String get audioSourceImportUrlTitle => '線上匯入音源';
+
+  @override
+  String get audioSourceImportUrlHint => '輸入音源腳本的 http(s) 連結';
+
+  @override
+  String get audioSourceNeedSource => '至少保留一個音源';
+
+  @override
+  String get audioSourceNoSearchSupport => '所選音源暫不支援搜尋（僅支援播放取鏈），請勾選支援搜尋的音源';
+
+  @override
+  String get audioSourceChipSearchTip => '支援搜尋與播放取鏈';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => '僅支援播放取鏈';
+
+  @override
+  String get audioSourcePreview => '線上試聽';
+
+  @override
+  String get audioSourceDownloadDir => '下載儲存位置';
+
+  @override
+  String get audioSourceDownloadDirPick => '選擇下載儲存目錄';
+
+  @override
+  String get audioSourceDownloadDirReset => '恢復預設';
+
+  @override
+  String get audioSourceSearchEmpty => '尚未新增音源外掛，請先到音源外掛頁面新增音源';
+
+  @override
+  String get audioSourceGoAdd => '去新增音源';
+
+  @override
+  String get sevenz_size_warning =>
+      '7Z 格式壓縮時需要將壓縮資料暫存在記憶體中，記憶體佔用較高，僅針對 600MB 以下的檔案做了最佳化。更大的檔案請改用 ZIP 或 TAR 格式。';
+
+  @override
+  String get ui_queue_local => '本地音樂';
+
+  @override
+  String get ui_queue_online => '線上試聽';
+
+  @override
+  String get ui_queue_new => '新建佇列';
+
+  @override
+  String get ui_queue_delete => '刪除佇列';
+
+  @override
+  String get ui_queue_rename => '重新命名佇列';
+
+  @override
+  String get ui_queue_empty => '佇列為空';
+
+  @override
+  String get ui_queue_name_hint => '輸入佇列名稱';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return '確定刪除佇列「$name」嗎？';
+  }
+
+  @override
+  String get ui_queue_import_songs => '從現有佇列匯入歌曲';
+
+  @override
+  String get ui_queue_add_to => '新增至佇列';
+
+  @override
+  String get ui_queue_added => '已新增至佇列';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '已選 $count 首';
+  }
+
+  @override
+  String get ui_file_name_lines => '檔案名稱顯示行數';
+
+  @override
+  String get ui_file_name_lines_1 => '1 行（緊湊）';
+
+  @override
+  String get ui_file_name_lines_3 => '3 行';
+
+  @override
+  String get ui_file_name_lines_auto => '自動完整（最多 8 行）';
+
+  @override
+  String get dup_settings_title => '掃描設定';
+
+  @override
+  String get dup_scope => '掃描範圍';
+
+  @override
+  String get dup_scope_all => '內部儲存全盤';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return '自訂目錄（$count 個）';
+  }
+
+  @override
+  String get dup_scope_pick => '選擇掃描目錄';
+
+  @override
+  String get dup_min_size => '最小檔案大小';
+
+  @override
+  String get dup_ext_filter => '檔案類型過濾';
+
+  @override
+  String get dup_ext_hint => '如 .mp4,.mkv,.jpg（留空為全部）';
+
+  @override
+  String get dup_exclude_keywords => '排除路徑關鍵字';
+
+  @override
+  String get dup_exclude_hint => '如 Android,DCIM/.thumb（逗號分隔）';
+
+  @override
+  String get dup_match_mode => '判定方式';
+
+  @override
+  String get dup_match_strict => '內容完全一致（SHA-256）';
+
+  @override
+  String get dup_match_quick => '同名同大小（快速）';
+
+  @override
+  String get dup_keep_strategy => '預設保留';
+
+  @override
+  String get dup_keep_newest => '最新檔案';
+
+  @override
+  String get dup_keep_oldest => '最舊檔案';
+
+  @override
+  String get dup_keep_manual => '全部手動勾選';
+
+  @override
+  String get dup_settings_saved => '掃描設定已儲存，正在重新掃描';
+
+  @override
+  String get analyzer_title => '檔案分析器';
+
+  @override
+  String get analyzer_desc => '按維度掃描並清理大檔案、重複檔案、空白檔案與冗餘套件';
+
+  @override
+  String get analyzer_open_button => '開始分析';
+
+  @override
+  String get analyzer_start_scan => '開始掃描分析';
+
+  @override
+  String get analyzer_scope => '掃描目錄';
+
+  @override
+  String get analyzer_scope_all => '內部儲存全盤';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return '自訂目錄（$count 個）';
+  }
+
+  @override
+  String get analyzer_scope_pick => '選擇目錄';
+
+  @override
+  String get analyzer_scanning => '正在分析檔案…';
+
+  @override
+  String get analyzer_empty => '該維度沒有找到檔案';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '發現 $count 項，共 $size';
+  }
+
+  @override
+  String get analyzer_deselect_all => '取消全選';
+
+  @override
+  String get analyzer_delete => '清理所選';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return '確定清理 $count 個檔案，釋放 $size？開啟回收站時可復原。';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '已清理 $count 項，釋放 $size';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => '體積從大到小';
+
+  @override
+  String get analyzer_sort_size_asc => '體積從小到大';
+
+  @override
+  String get analyzer_sort_name => '名稱';
+
+  @override
+  String get analyzer_sort_date => '修改時間';
+
+  @override
+  String get analyzer_dim_large => '大檔案';
+
+  @override
+  String get analyzer_dim_large_threshold => '大檔案閾值';
+
+  @override
+  String get analyzer_dim_duplicate => '重複檔案';
+
+  @override
+  String get analyzer_dim_empty_file => '空檔案';
+
+  @override
+  String get analyzer_dim_empty_folder => '空資料夾';
+
+  @override
+  String get analyzer_dim_apk => '安裝包';
+
+  @override
+  String get analyzer_dim_archive => '壓縮檔';
+
+  @override
+  String get analyzer_dim_temp => '暫存檔';
+
+  @override
+  String get analyzer_dim_similar_image => '相似圖片';
+
+  @override
+  String get analyzer_dim_similar_video => '相似影片';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return '相似組（$count 項）';
+  }
+
+  @override
+  String get analyzer_similar_hint => '相似不等於完全相同，請勾選確認後再清理';
+
+  @override
+  String get analyzer_rescan => '重新分析';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '已掃描 $count 個檔案';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return '確定刪除 $count 個空資料夾？';
   }
 }

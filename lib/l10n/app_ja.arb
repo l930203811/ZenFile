@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "アイテムの移動に成功しました",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "アイテムのコピーに成功しました",
   "@e1": {
     "type": "text"
   },
@@ -636,7 +640,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "オーディオファイル情報",
+  "msgfc449780": "プロパティ",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -817,6 +821,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "お気に入りに追加",
+  "ui_bookmark_this_page": "このページをブックマーク",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },
@@ -856,6 +861,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "お気に入りを編集",
+  "ui_add_favorite": "お気に入りに追加",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },
@@ -1246,7 +1252,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "長押しで開く方法...",
+  "msg5556baa3": "長押しで開く方法",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1258,11 +1264,11 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "保存先を表示",
+  "msgcd8264f1": "場所を表示",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "開く方法...",
+  "msg2a4cfb07": "開く方法",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1346,7 +1352,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "ファイルリストの上部に編集可能なWindowsエクスプローラースタイルのアドレスバーを表示",
+  "windows1": "ファイルリストの上部に現在のパスのパンくずナビゲーションを表示し、任意の階層をタップして移動できます",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1378,7 +1384,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "一本指または二本指の左右スワイプでページを切り替えるかを選択",
+  "msgae1854a2": "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1458,11 +1464,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "フォルダまたはファイルを長押ししてドラッグし、別のフォルダに移動",
+  "msgad54815d": "ファイルを長押ししてドラッグ：同じストレージ内では移動、異なるストレージ間ではコピー",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "ファイルのドラッグ＆ドロップ時にオプションダイアログを表示（コピー、移動、圧縮）",
+  "msg5dff8f2d": "ファイルをドロップ時にコピー／移動のオプションダイアログを表示",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1574,7 +1580,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "スワイプでページ切替",
+  "msgd48a082d": "二本指スワイプでページ切替",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1647,6 +1653,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "リモートサーバーのキャッシュファイルがあるディレクトリを表示",
+  "msg_remote_thumb_cache": "リモートメディアのサムネイル",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "アーカイブ内のサムネイル",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "一時ダウンロードファイル",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "共有ストレージ診断ディレクトリ",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "App-private cache is automatically reclaimed by the system when storage is low. Tap \"Clear now\" to wipe all caches and regenerate them.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1818,7 +1844,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "一本指または二本指の左右スワイプでページを切り替えるかを選択",
+  "msg4439669d": "二本指で左右にスワイプしてカテゴリーページ／ブラウズページの切り替えまたはドロワーを開く",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3395,6 +3421,7 @@
   },
   "ui_backup_passphrase_title": "バックアップパスワード",
   "ui_backup_passphrase_hint": "バックアップ内の機密情報（リモート接続のパスワード、保管庫のパスワードなど）を暗号化するパスワードを入力してください。空欄の場合、機密情報はバックアップされず、復元後に手動で再設定が必要です。",
+  "ui_backup_passphrase_optional_hint": "任意（空欄の場合は暗号化されません）",
   "ui_backup_encrypt_option": "このバックアップを暗号化する（パスフレーズを設定、復元時に必須）",
   "ui_backup_passphrase_empty": "パスフレーズを入力してください。入力するか暗号化のチェックを外してください。",
   "ui_restore_passphrase_title": "バックアップパスワードを入力",
@@ -3460,6 +3487,7 @@
   },
   "ui_delete": "削除",
   "ui_select_all": "全て選択",
+  "ui_invert_selection": "選択を反転",
   "ui_cancel": "キャンセル",
   "ui_confirm": "確認",
   "ui_move_here": "ここに移動",
@@ -4653,6 +4681,12 @@
   },
   "ui_auto_download_lyrics": "歌詞を自動ダウンロード",
   "ui_auto_download_lyrics_desc": "ローカルに歌詞がない場合は自動でオンライン検索し、逐字表示に対応した歌詞を優先します",
+  "ui_lyric_priority": "歌詞の表示優先順位",
+  "ui_lyric_priority_desc": "埋め込み歌詞とローカル .lrc が両方ある場合の読み込み順",
+  "ui_lyric_priority_embedded": "埋め込み歌詞を優先",
+  "ui_lyric_priority_local": "ローカル .lrc を優先",
+  "ui_search_history": "検索履歴",
+  "ui_clear_search_history": "クリア",
   "ui_lyrics_auto_downloaded": "歌詞を自動でダウンロードしました",
   "msg_overlay_permission_required": "デスクトップ歌詞を表示するにはオーバーレイ権限が必要です。設定で許可してから再試行してください。",
   "@msg_overlay_permission_required": {
@@ -5775,7 +5809,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "場所を開く",
+  "ui_app_open_location": "場所を表示",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },
@@ -6331,6 +6365,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "近くのデバイス",
+  "quick_transfer_pair_show": "ペアリングコードを表示",
+  "quick_transfer_pair_scan": "ペアリングコードを読み取る",
+  "quick_transfer_pair_hint": "もう一方の端末でスキャンすると自動的にペアリングします",
+  "quick_transfer_pair_invalid": "ペアリングコードが無効または期限切れです。再生成してください。",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -7224,7 +7262,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "緑の家 = LAN 直接、青いトンネル = SOCKS5、黄色の同期 = 探索中",
+  "dual_host_route_indicator_desc": "\u63a5\u7d9a\u72b6\u614b\u30a4\u30f3\u30b8\u30b1\u30fc\u30bf\u30fc\u306f\u30ca\u30d3\u30b2\u30fc\u30b7\u30e7\u30f3\u30d0\u30fc\u306e\u4f5c\u6210\u6e08\u307f\u30c7\u30e5\u30a2\u30eb\u63a5\u7d9a\u30a2\u30a4\u30b3\u30f3\u306b\u8868\u793a\u3055\u308c\u307e\u3059 - \u7dd1\u306e\u5bb6\uff08LAN\uff09\u3001\u9752\u3044\u30c8\u30f3\u30cd\u30eb\uff08SOCKS5\uff09\u3001\u9ec4\u8272\u306e\u691c\u7d22\uff08\u672a\u63a5\u7d9a\uff09\u3002",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -7291,14 +7329,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "逐次転送（1ファイルずつ）",
+  "transfer_mode_title": "並行ファイル転送",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "有効にするとファイルを1つずつ順番にアップロードし、完了したものから即座にサーバーへ保存します。回線が途切れても完了済みのファイルは失われません（モバイル回線 / VPN トンネルに最適）。無効時は並行転送で最大速度を発揮します",
+  "transfer_mode_desc": "有効にすると複数のファイルを並行転送し最大速度を発揮します。無効時は1つずつ順番に転送し、完了したものから即座にサーバーへ保存するため、回線が途切れても完了済みファイルは失われません（モバイル回線 / VPN トンネルに最適）",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "並行転送",
+  "more_summary_none": "なし",
+  "multi_thread_title": "マルチスレッド転送",
+  "multi_thread_desc": "大きな1ファイルを複数のセグメントに分割し、複数の接続で並列ダウンロードします。高遅延や接続単位の速度制限があるサーバーで高速化。WebDAV/FTPは分割非対応の場合は自動的に単一接続へ戻ります。",
+  "multi_thread_short": "マルチスレッド",
   "remote_download_progress": "ローカルキャッシュへダウンロード中",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"
@@ -8672,6 +8715,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "シームレス表示",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "テキストファイルを新規作成",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"
@@ -8722,6 +8769,14 @@
   },
   "cut_to_other_window": "別のウィンドウへ切り取り",
   "@cut_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_clipboard": "クリップボードへコピー",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "別のウィンドウへコピー",
+  "@copy_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
   "auto_open_created_folder": "作成したフォルダーを自動で開く",
@@ -8783,6 +8838,14 @@
   "netdisk_unsupported": "この操作はこのネットドライブではサポートされていません",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "クイック共有QR",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "元ファイルをそのまま送信。QRコードを表示して相手にスキャンしてもらいます。大容量ファイル/フォルダに最適",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "通常共有",
   "@share_normal_share": {
@@ -8944,6 +9007,9 @@
   "lyric_color_reset": "デフォルトに戻す",
   "lyric_offset": "歌詞のオフセット",
   "lyric_offset_desc": "歌詞全体のタイミングを調整（負値＝早く、正値＝遅く）",
+  "lyric_offset_swipe_hint": "プレイヤーの歌詞エリアで左右にスワイプしても調整できます：右スワイプで早く、左スワイプで遅く、調整後は「リセット」で元に戻せます",
+  "lyric_offset_earlier": "早める",
+  "lyric_offset_later": "遅める",
   "lyric_offset_scope_current": "現在の曲",
   "lyric_offset_scope_global": "全体",
   "lyric_offset_effective": "適用値",
@@ -9083,5 +9149,176 @@
   "smb_share_input_cancel": "キャンセル",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "このシートは大きいため、先頭の {shown} 行のみ表示しています。完全な内容を表示するには右上のボタンから外部アプリで開いてください",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "合計 {total}、空き {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  },
+  "path_alias_mapped": "標準パスにマッピングして開きました",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "このパスは他のアプリの内部プライベートディレクトリ内にあるため、対応する外部ディレクトリのビューを開きました（存在しない場合は読み取れません）",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "カテゴリページを有効化",
+  "ui_category_page_enable_desc": "オフにすると起動時にブラウズページを表示し、下部ナビゲーションにもカテゴリページを表示しません",
+  "ui_time_date_off": "オフ（日付と時刻を非表示）",
+  "cancelling_operation": "操作をキャンセルしています…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 をインポートしました: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "SagerNet / SOCKS5 リンクをインポート",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "リンク形式が無効です。socks5://user:pass@host:port 形式で指定してください",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "SagerNet リンクを貼り付け (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5：ユーザー名またはパスワードが正しくありません",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5：プロキシのアドレスまたはポートが無効です",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "アクセスが拒否されました：サーバーがこのディレクトリへのアクセスを拒否しました（共有権限が不足しています）。",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
+  },
+  "editor_toc": "章一覧",
+  "editor_toc_empty": "章が見つかりません",
+  "editor_prev_match": "前の一致",
+  "editor_next_match": "次の一致",
+  "qt_mode_p2p": "Wi-Fi ダイレクト",
+  "qt_mode_lan": "LAN",
+  "qt_lan_discovered_devices": "検出されたデバイス",
+  "qt_scan_p2p_hint": "Wi-Fi ダイレクトのペアリングコードを検出：Wi-Fi ダイレクトページに切り替えました。もう一度スキャンしてください",
+  "qt_lan_manual_connect": "手動接続",
+  "qt_lan_manual_hint": "相手の IP を入力（ポート任意、既定 8989）",
+  "qt_lan_favorites": "お気に入り",
+  "qt_lan_scanning_hint": "同じ Wi-Fi のデバイスは自動的に表示されます。別セグメントは QR コードのスキャンまたは IP 入力で接続してください",
+  "qt_auto_save": "自動保存",
+  "qt_auto_save_desc": "有効にすると受信確認なしで自動受信します",
+  "qt_lan_favorite_hint": "長押しでお気に入りを削除できます",
+  "qt_lan_connect_failed": "接続に失敗しました。IP とネットワーク到達性を確認してください",
+  "qt_pair_code_title": "マイペアリングコード",
+  "qt_pair_code_input_hint": "相手の 6 桁ペアリングコードを入力",
+  "qt_pair_code_connect": "ペアリング接続",
+  "qt_pair_code_not_found": "一致するデバイスが見つかりません。相手が LAN タブにいることと同じネットワークにいることを確認してください",
+  "qt_pair_code_expires_hint": "5 分間有効、期限切れで自動更新",
+  "audioSourceTitle": "音源プラグイン",
+  "audioSourceSubtitle": "JS 音源スクリプトを読み込み、検索・再生・ダウンロード",
+  "audioSourceTabSources": "音源管理",
+  "audioSourceTabSearch": "楽曲をオンライン検索",
+  "audioSourceImportFile": ".js を読み込む",
+  "audioSourceImportPaste": "スクリプトを貼り付け",
+  "audioSourceLoadExample": "サンプルを読み込む",
+  "audioSourceGuide": "スクリプト仕様",
+  "audioSourceGuideBody": "LX Music のカスタムソース仕様に準拠した JS スクリプトを読み込めます：@name コメントで名前を宣言し、lx.send(EVENT_NAMES.inited, sources) でソースを登録、lx.on(EVENT_NAMES.request, ...) で search / musicUrl / lyric / pic を処理し、lx.request で HTTP 要求を行います。ZenFile はオンライン曲庫を内蔵せず、ソースの合法性・正確性は利用者自身の責任です。",
+  "audioSourceNoScripts": "音源スクリプトがありません。.js を読み込むかサンプルを読み込んでください",
+  "audioSourceSelectSource": "音源を選択",
+  "audioSourceSearchHint": "キーワードを入力して検索",
+  "audioSourceSearchButton": "検索",
+  "audioSourceNoResults": "検索結果がありません",
+  "audioSourceDownload": "ダウンロード",
+  "audioSourceDownloading": "ダウンロード中",
+  "audioSourceDownloadDone": "保存しました",
+  "audioSourcePasteTitle": "音源スクリプトを貼り付け",
+  "audioSourcePasteHint": "JS 音源スクリプト全体を貼り付け",
+  "audioSourceImportUrl": "URL から読み込む",
+  "audioSourceImportUrlTitle": "URL から音源を読み込む",
+  "audioSourceImportUrlHint": "音源スクリプトの http(s) URL を入力",
+  "audioSourceNeedSource": "少なくとも1つの音源を選択してください",
+  "audioSourceNoSearchSupport": "選択した音源は検索非対応（再生URL取得のみ）です。検索対応の音源を選択してください",
+  "audioSourceChipSearchTip": "検索と再生URL取得に対応",
+  "audioSourceChipUrlOnlyTip": "再生URL取得のみ",
+  "audioSourcePreview": "オンライン試聴",
+  "audioSourceDownloadDir": "ダウンロード保存先",
+  "audioSourceDownloadDirPick": "ダウンロード先ディレクトリを選択",
+  "audioSourceDownloadDirReset": "デフォルトに戻す",
+  "audioSourceSearchEmpty": "音源プラグインが未追加です。先に音源プラグインページで追加してください",
+  "audioSourceGoAdd": "音源を追加",
+  "sevenz_size_warning": "7Z 形式は圧縮データをメモリに保持するためメモリ使用量が多く、600MB 未満のファイル向けに最適化されています。大きなファイルは ZIP または TAR 形式をご利用ください。",
+  "ui_queue_local": "ローカル音楽",
+  "ui_queue_online": "オンライン試聴",
+  "ui_queue_new": "新しいキュー",
+  "ui_queue_delete": "キューを削除",
+  "ui_queue_rename": "キュー名を変更",
+  "ui_queue_empty": "キューは空です",
+  "ui_queue_name_hint": "キュー名を入力",
+  "ui_queue_delete_confirm": "「{name}」キューを削除しますか？",
+  "ui_queue_import_songs": "既存のキューから曲をインポート",
+  "ui_queue_add_to": "キューに追加",
+  "ui_queue_added": "キューに追加しました",
+  "ui_queue_selected_count": "{count} 曲選択中",
+  "ui_file_name_lines": "ファイル名の表示行数",
+  "ui_file_name_lines_1": "1 行（コンパクト）",
+  "ui_file_name_lines_3": "3 行",
+  "ui_file_name_lines_auto": "自動全文（最大 8 行）",
+  "dup_settings_title": "スキャン設定",
+  "dup_scope": "スキャン範囲",
+  "dup_scope_all": "内部ストレージ全体",
+  "dup_scope_custom": "カスタムフォルダー（{count} 件）",
+  "dup_scope_pick": "スキャンフォルダーを選択",
+  "dup_min_size": "最小ファイルサイズ",
+  "dup_ext_filter": "ファイル種別フィルター",
+  "dup_ext_hint": "例: .mp4,.mkv,.jpg（空欄はすべて）",
+  "dup_exclude_keywords": "除外パスキーワード",
+  "dup_exclude_hint": "例: Android,DCIM/.thumb（カンマ区切り）",
+  "dup_match_mode": "判定方法",
+  "dup_match_strict": "内容が完全一致（SHA-256）",
+  "dup_match_quick": "同名・同サイズ（高速）",
+  "dup_keep_strategy": "既定で保持",
+  "dup_keep_newest": "新しい方",
+  "dup_keep_oldest": "古い方",
+  "dup_keep_manual": "手動選択のみ",
+  "dup_settings_saved": "設定を保存しました。再スキャン中…",
+  "analyzer_title": "ファイルアナライザー",
+  "analyzer_desc": "大容量ファイル・重複・空ファイル・不要パッケージを観点別にスキャンして整理",
+  "analyzer_open_button": "解析を開始",
+  "analyzer_start_scan": "スキャンを開始",
+  "analyzer_scope": "スキャン対象",
+  "analyzer_scope_all": "内部ストレージ全体",
+  "analyzer_scope_custom": "カスタムフォルダー（{count} 件）",
+  "analyzer_scope_pick": "フォルダーを選択",
+  "analyzer_scanning": "ファイルを解析中…",
+  "analyzer_empty": "この項目にファイルはありません",
+  "analyzer_found": "{count} 件、合計 {size}",
+  "analyzer_deselect_all": "全解除",
+  "analyzer_delete": "選択を削除",
+  "analyzer_delete_confirm": "{count} 個のファイルを削除して {size} を解放しますか？ごみ箱が有効なら元に戻せます。",
+  "analyzer_done": "{count} 件を削除し {size} を解放しました",
+  "analyzer_sort_size_desc": "サイズ：大きい順",
+  "analyzer_sort_size_asc": "サイズ：小さい順",
+  "analyzer_sort_name": "名前",
+  "analyzer_sort_date": "更新日時",
+  "analyzer_dim_large": "大容量ファイル",
+  "analyzer_dim_large_threshold": "大容量の閾値",
+  "analyzer_dim_duplicate": "重複ファイル",
+  "analyzer_dim_empty_file": "空ファイル",
+  "analyzer_dim_empty_folder": "空フォルダー",
+  "analyzer_dim_apk": "インストーラー",
+  "analyzer_dim_archive": "アーカイブ",
+  "analyzer_dim_temp": "一時ファイル",
+  "analyzer_dim_similar_image": "類似画像",
+  "analyzer_dim_similar_video": "類似動画",
+  "analyzer_similar_group": "類似グループ（{count} 件）",
+  "analyzer_similar_hint": "類似は完全一致ではありません。確認してから削除してください",
+  "analyzer_rescan": "再解析",
+  "analyzer_scanned_files": "{count} 個のファイルをスキャン",
+  "analyzer_delete_folder_confirm": "{count} 個の空フォルダーを削除しますか？"
 }

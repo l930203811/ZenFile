@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "تم نقل العناصر بنجاح",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "تم نسخ العناصر بنجاح",
   "@e1": {
     "type": "text"
   },
@@ -632,7 +636,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "معلومات ملف الصوت",
+  "msgfc449780": "الخصائص",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -813,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "إضافة إلى المفضلات",
+  "ui_bookmark_this_page": "إضافة هذه الصفحة إلى المفضلات",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },
@@ -852,6 +857,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "تعديل المفضلة",
+  "ui_add_favorite": "إضافة إلى المفضلة",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },
@@ -1242,7 +1248,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "اضغط مطولاً للفتح باستخدام...",
+  "msg5556baa3": "اضغط مطولاً للفتح باستخدام",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1254,11 +1260,11 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "إظهار في الموقع",
+  "msgcd8264f1": "تحديد الموقع",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "فتح باستخدام...",
+  "msg2a4cfb07": "فتح باستخدام",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1342,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "إظهار شريط عناوين قابل للتعديل بأسلوب مستكشف Windows في أعلى قائمة الملفات",
+  "windows1": "إظهار شريط تنقل (فتات الخبز) للمسار الحالي في أعلى قائمة الملفات؛ اضغط على أي جزء للانتقال إلى ذلك المجلد",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1374,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات",
+  "msgae1854a2": "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1454,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "اضغط مطولاً واسحب المجلدات أو الملفات لنقلها إلى مجلدات أخرى",
+  "msgad54815d": "اضغط مطولاً واسحب الملفات: نقل داخل وحدة التخزين نفسها، نسخ بين وحدات التخزين",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "إظهار نافذة خيارات عند السحب والإفلات للملفات (نسخ، نقل، ضغط)",
+  "msg5dff8f2d": "إظهار نافذة خيارات النسخ أو النقل عند إفلات الملفات",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1570,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "السحب لتبديل الصفحات",
+  "msgd48a082d": "السحب بإصبعين لتبديل الصفحات",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1643,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "تصفح دليل ملفات ذاكرة التخزين المؤقت للخادم البعيد",
+  "msg_remote_thumb_cache": "مصغرات الوسائط البعيدة",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "مصغرات عناصر الأرشيف",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "تنزيلات مؤقتة",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "دليل تشخيص التخزين العام",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "يتم استرداد ذاكرة التخزين المؤقت الخاصة بالتطبيق تلقائيًا بواسطة النظام عند انخفاض مساحة التخزين. انقر «مسح الآن» لمسح جميع ذاكرات التخزين المؤقت وإعادة إنشائها.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1814,7 +1840,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "اختر السحب بإصبع واحد أو اثنين لتبديل الصفحات",
+  "msg4439669d": "اسحب بإصبعين لليسار أو اليمين لتبديل صفحة التصنيف أو التصفح أو فتح الدرج",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3391,6 +3417,7 @@
   },
   "ui_backup_passphrase_title": "كلمة مرور النسخ الاحتياطي",
   "ui_backup_passphrase_hint": "أدخل كلمة المرور لتشفير البيانات الحساسة في النسخة الاحتياطية (كلمات مرور الاتصالات البعيدة والخزنة وما إلى ذلك). اتركها فارغة لاستبعادها؛ وستحتاج إلى إعادة تهيئتها بعد الاستعادة.",
+  "ui_backup_passphrase_optional_hint": "اختياري — اتركه فارغًا لنسخة احتياطية غير مشفرة",
   "ui_backup_encrypt_option": "تشفير هذه النسخة الاحتياطية (تعيين كلمة مرور مطلوبة عند الاستعادة)",
   "ui_backup_passphrase_empty": "لا يمكن أن تكون كلمة المرور فارغة. أدخل كلمة مرور أو ألغِ خيار التشفير.",
   "ui_restore_passphrase_title": "أدخل كلمة مرور النسخة الاحتياطية",
@@ -3456,6 +3483,7 @@
   },
   "ui_delete": "حذف",
   "ui_select_all": "تحديد الكل",
+  "ui_invert_selection": "عكس التحديد",
   "ui_cancel": "إلغاء",
   "ui_confirm": "تأكيد",
   "ui_move_here": "النقل هنا",
@@ -4649,6 +4677,12 @@
   },
   "ui_auto_download_lyrics": "تنزيل الكلمات تلقائيًا",
   "ui_auto_download_lyrics_desc": "البحث تلقائيًا عبر الإنترنت عند عدم وجود كلمات محلية، مع إعطاء الأولوية للكلمات التي تدعم العرض حرفًا بحرف",
+  "ui_lyric_priority": "أولوية عرض كلمات الأغاني",
+  "ui_lyric_priority_desc": "ترتيب القراءة عند وجود كلمات مضمّنة وملف .lrc محلي",
+  "ui_lyric_priority_embedded": "الكلمات المضمّنة أولاً",
+  "ui_lyric_priority_local": "ملف .lrc المحلي أولاً",
+  "ui_search_history": "سجل البحث",
+  "ui_clear_search_history": "مسح",
   "ui_lyrics_auto_downloaded": "تم تنزيل الكلمات تلقائيًا",
   "msg_overlay_permission_required": "يلزم إذن النافذة العائمة لعرض كلمات سطح المكتب. يرجى منحه في الإعدادات وإعادة المحاولة.",
   "@msg_overlay_permission_required": {
@@ -5771,7 +5805,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "فتح في الموقع",
+  "ui_app_open_location": "تحديد الموقع",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },
@@ -6327,6 +6361,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "الأجهزة القريبة",
+  "quick_transfer_pair_show": "إظهار رمز الاقتران",
+  "quick_transfer_pair_scan": "مسح رمز الاقتران",
+  "quick_transfer_pair_hint": "امسح الطرف الآخر هذا الرمز عبر الماسح للاقتران تلقائياً",
+  "quick_transfer_pair_invalid": "رمز الاقتران غير صالح أو منتهي الصلاحية. يُرجى إنشاء رمز جديد.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -7220,7 +7258,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "منزل أخضر = LAN مباشر، نفق أزرق = SOCKS5، مزامنة صفراء = جارٍ الفحص",
+  "dual_host_route_indicator_desc": "\u064a\u0638\u0647\u0631 \u0645\u0624\u0634\u0631 \u062d\u0627\u0644\u0629 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0641\u064a \u0634\u0631\u064a\u0637 \u0627\u0644\u062a\u0646\u0642\u0644 \u0639\u0644\u0649 \u0623\u064a\u0642\u0648\u0646\u0629 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0627\u0644\u0645\u0632\u062f\u0648\u062c \u0627\u0644\u0645\u064f\u0646\u0634\u0623 - \u0645\u0646\u0632\u0644 \u0623\u062e\u0636\u0631 (LAN)\u060c \u0646\u0641\u0642 \u0623\u0632\u0631\u0642 (SOCKS5)\u060c \u0628\u062d\u062b \u0623\u0635\u0641\u0631 (\u0644\u0627 \u064a\u0648\u062c\u062f \u0627\u062a\u0635\u0627\u0644).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -7287,14 +7325,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "نقل تسلسلي للملفات",
+  "transfer_mode_title": "نقل الملفات المتزامن",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "عند التفعيل يتم رفع الملفات واحدا تلو الآخر ويُحفظ كل ملف على الخادم فور اكتماله؛ إذا انقطع الاتصال تبقى الملفات المكتملة محفوظة (مناسب للبيانات الخلوية / أنفاق VPN). عند الإيقاف: رفع متزامن لأقصى سرعة",
+  "transfer_mode_desc": "عند التفعيل تُرفع عدة ملفات بشكل متزامن لأقصى سرعة؛ عند الإيقاف تُرفع الملفات واحدا تلو الآخر ويُحفظ كل ملف فور اكتماله، فتبقى الملفات المكتملة محفوظة عند انقطاع الاتصال (مناسب للبيانات الخلوية / أنفاق VPN)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "متزامن",
+  "more_summary_none": "لا شيء",
+  "multi_thread_title": "نقل متعدد المسارات",
+  "multi_thread_desc": "يقسّم ملفًا كبيرًا واحدًا إلى مقاطع وينزّلها عبر اتصالات متوازية؛ أسرع مع زمن الوصول العالي أو تحديد السرعة لكل اتصال. يعود WebDAV/FTP إلى اتصال واحد تلقائيًا إذا لم يدعم التقسيم.",
+  "multi_thread_short": "متعدد المسارات",
   "remote_download_progress": "جارٍ التنزيل إلى ذاكرة التخزين المؤقت المحلية",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"
@@ -8668,6 +8711,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "تصفح متصل",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "إنشاء ملف نصي",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"
@@ -8718,6 +8765,14 @@
   },
   "cut_to_other_window": "قص إلى النافذة الأخرى",
   "@cut_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_clipboard": "نسخ إلى الحافظة",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "نسخ إلى النافذة الأخرى",
+  "@copy_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
   "auto_open_created_folder": "فتح المجلدات التي تم إنشاؤها تلقائيًا",
@@ -8779,6 +8834,14 @@
   "netdisk_unsupported": "هذه العملية غير مدعومة لهذا القرص",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "رمز المشاركة السريعة",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "إرسال الملفات الأصلية كما هي؛ عرض رمز QR لمسح المستلم له. مناسب للملفات والمجلدات الكبيرة",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "مشاركة عادية",
   "@share_normal_share": {
@@ -8940,6 +9003,9 @@
   "lyric_color_reset": "إعادة تعيين",
   "lyric_offset": "إزاحة كلمات الأغاني",
   "lyric_offset_desc": "تعديل توقيت كل كلمات الأغنية: السالب = أبكر، الموجب = أحدث",
+  "lyric_offset_swipe_hint": "يمكنك أيضًا السحب على منطقة كلمات الأغاني في المشغّل: يمينًا لتقديم الكلمات، ويسارًا لتأخيرها، ثم الضغط على «إعادة تعيين» للاستعادة",
+  "lyric_offset_earlier": "تقديم",
+  "lyric_offset_later": "تأخير",
   "lyric_offset_scope_current": "الأغنية الحالية",
   "lyric_offset_scope_global": "عام",
   "lyric_offset_effective": "القيمة المطبقة",
@@ -9079,5 +9145,176 @@
   "smb_share_input_cancel": "إلغاء",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "الورقة كبيرة؛ يتم عرض أول {shown} صفوف فقط. استخدم الزر في أعلى اليمين لفتح الملف في تطبيق خارجي",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "إجمالي {total}، متاح {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  },
+  "path_alias_mapped": "تم الفتح عبر المسار القياسي المعيّن",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "هذا المسار داخل وحدة التخزين الداخلية الخاصة لتطبيق آخر؛ تم فتح العرض الخارجي المقابل (إذا لم يكن موجودًا فلا يمكن قراءته)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "تفعيل صفحة الفئات",
+  "ui_category_page_enable_desc": "عند الإيقاف، يبدأ التطبيق على صفحة التصفح ولا تظهر صفحة الفئات في شريط التنقل السفلي",
+  "ui_time_date_off": "إيقاف (إخفاء التاريخ والوقت)",
+  "cancelling_operation": "جارٍ إلغاء العملية…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "تم استيراد SOCKS5: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "استيراد رابط SagerNet / SOCKS5",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "تنسيق الرابط غير صالح. المتوقع socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "لصق رابط SagerNet (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: اسم المستخدم أو كلمة المرور غير صحيحة",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: مضيف أو منفذ البروكسي غير صالح",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "تم رفض الوصول: رفض الخادم الوصول إلى هذا الدليل (صلاحيات المشاركة غير كافية).",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
+  },
+  "editor_toc": "الفهرس",
+  "editor_toc_empty": "لم يتم العثور على فصول",
+  "editor_prev_match": "التطابق السابق",
+  "editor_next_match": "التطابق التالي",
+  "qt_mode_p2p": "اتصال Wi-Fi المباشر",
+  "qt_mode_lan": "شبكة محلية",
+  "qt_lan_discovered_devices": "الأجهزة المكتشفة",
+  "qt_scan_p2p_hint": "تم اكتشاف رمز اقتران Wi-Fi المباشر: تم التبديل إلى صفحة Wi-Fi المباشر، يرجى المسح مرة أخرى",
+  "qt_lan_manual_connect": "اتصال يدوي",
+  "qt_lan_manual_hint": "أدخل IP الجهاز، مع المنفذ اختياريًا (8989 افتراضيًا)",
+  "qt_lan_favorites": "المفضلة",
+  "qt_lan_scanning_hint": "تظهر الأجهزة في شبكة Wi-Fi نفسها تلقائيًا؛ للشبكات الأخرى امسح رمز QR أو أدخل IP للاتصال",
+  "qt_auto_save": "حفظ تلقائي",
+  "qt_auto_save_desc": "استلام الملفات دون تأكيد يدوي",
+  "qt_lan_favorite_hint": "اضغط مطولاً لإزالة من المفضلة",
+  "qt_lan_connect_failed": "فشل الاتصال. تحقق من IP وإمكانية الوصول للشبكة",
+  "qt_pair_code_title": "رمز الاقتران الخاص بي",
+  "qt_pair_code_input_hint": "أدخل رمز الاقتران المكون من 6 أرقام",
+  "qt_pair_code_connect": "اقتران واتصال",
+  "qt_pair_code_not_found": "لم يتم العثور على جهاز مطابق. تأكد من أن الطرف الآخر في علامة تبويب الشبكة المحلية وأنكما على نفس الشبكة",
+  "qt_pair_code_expires_hint": "صالح لمدة 5 دقائق، ويتم تحديثه تلقائيًا عند انتهاء الصلاحية",
+  "audioSourceTitle": "مصادر الصوت",
+  "audioSourceSubtitle": "استيراد مصادر JS للبحث والتشغيل والتنزيل",
+  "audioSourceTabSources": "المصادر",
+  "audioSourceTabSearch": "البحث عن الأغاني عبر الإنترنت",
+  "audioSourceImportFile": "استيراد .js",
+  "audioSourceImportPaste": "لصق السكربت",
+  "audioSourceLoadExample": "تحميل المثال",
+  "audioSourceGuide": "دليل السكربت",
+  "audioSourceGuideBody": "استيراد سكربتات JS وفق نموذج أحداث المصادر المخصصة في LX Music: الاسم عبر @name، المصادر عبر lx.send(EVENT_NAMES.inited, sources)، ومعالجة search / musicUrl / lyric / pic عبر lx.on(EVENT_NAMES.request, ...) والطلبات عبر lx.request. لا يتضمن ZenFile أي كتالوج عبر الإنترنت — تقع مسؤولية قانونية ودقة المصادر على عاتقك.",
+  "audioSourceNoScripts": "لا توجد سكربتات بعد. استورد ملف .js أو حمّل المثال",
+  "audioSourceSelectSource": "اختر مصدرًا",
+  "audioSourceSearchHint": "أدخل كلمات البحث",
+  "audioSourceSearchButton": "بحث",
+  "audioSourceNoResults": "لا توجد نتائج",
+  "audioSourceDownload": "تنزيل",
+  "audioSourceDownloading": "جارٍ التنزيل",
+  "audioSourceDownloadDone": "تم الحفظ في",
+  "audioSourcePasteTitle": "لصق سكربت المصدر",
+  "audioSourcePasteHint": "الصق نص سكربت JS الكامل",
+  "audioSourceImportUrl": "استيراد من رابط",
+  "audioSourceImportUrlTitle": "استيراد مصدر من رابط",
+  "audioSourceImportUrlHint": "أدخل رابط http(s) لسكربت المصدر",
+  "audioSourceNeedSource": "الإبقاء على مصدر واحد على الأقل محدداً",
+  "audioSourceNoSearchSupport": "المصادر المحددة لا تدعم البحث (رابط التشغيل فقط). حدد مصادر تدعم البحث.",
+  "audioSourceChipSearchTip": "يدعم البحث ورابط التشغيل",
+  "audioSourceChipUrlOnlyTip": "رابط التشغيل فقط",
+  "audioSourcePreview": "استماع عبر الإنترنت",
+  "audioSourceDownloadDir": "مكان حفظ التنزيلات",
+  "audioSourceDownloadDirPick": "اختيار مجلد التنزيل",
+  "audioSourceDownloadDirReset": "استعادة الافتراضي",
+  "audioSourceSearchEmpty": "لم تتم إضافة أي إضافة مصادر صوتية بعد. أضف المصادر أولاً من صفحة الإضافة.",
+  "audioSourceGoAdd": "إضافة مصدر",
+  "sevenz_size_warning": "يتطلب إنشاء أرشيفات 7z تخزين البيانات المضغوطة في الذاكرة واستهلاكًا عاليًا للرام، وهو محسّن للملفات الأقل من 600 ميجابايت. استخدم ZIP أو TAR للملفات الأكبر.",
+  "ui_queue_local": "موسيقى محلية",
+  "ui_queue_online": "معاينة عبر الإنترنت",
+  "ui_queue_new": "قائمة جديدة",
+  "ui_queue_delete": "حذف القائمة",
+  "ui_queue_rename": "إعادة تسمية القائمة",
+  "ui_queue_empty": "القائمة فارغة",
+  "ui_queue_name_hint": "اسم القائمة",
+  "ui_queue_delete_confirm": "حذف القائمة «{name}»؟",
+  "ui_queue_import_songs": "استيراد الأغاني من قوائم الانتظار الحالية",
+  "ui_queue_add_to": "إضافة إلى القائمة",
+  "ui_queue_added": "تمت الإضافة إلى القائمة",
+  "ui_queue_selected_count": "تم تحديد {count}",
+  "ui_file_name_lines": "عدد أسطر اسم الملف",
+  "ui_file_name_lines_1": "سطر واحد (مضغوط)",
+  "ui_file_name_lines_3": "3 أسطر",
+  "ui_file_name_lines_auto": "كامل تلقائيًا (حتى 8 أسطر)",
+  "dup_settings_title": "إعدادات الفحص",
+  "dup_scope": "نطاق الفحص",
+  "dup_scope_all": "كامل التخزين الداخلي",
+  "dup_scope_custom": "مجلدات مخصصة ({count})",
+  "dup_scope_pick": "اختيار مجلدات الفحص",
+  "dup_min_size": "الحد الأدنى لحجم الملف",
+  "dup_ext_filter": "تصفية حسب النوع",
+  "dup_ext_hint": "مثل .mp4,.mkv,.jpg (اتركه فارغًا للكل)",
+  "dup_exclude_keywords": "استبعاد كلمات في المسار",
+  "dup_exclude_hint": "مثل Android,DCIM/.thumb (مفصولة بفواصل)",
+  "dup_match_mode": "طريقة المقارنة",
+  "dup_match_strict": "تطابق المحتوى تمامًا (SHA-256)",
+  "dup_match_quick": "نفس الاسم والحجم (سريع)",
+  "dup_keep_strategy": "الاحتفاظ افتراضيًا",
+  "dup_keep_newest": "الأحدث",
+  "dup_keep_oldest": "الأقدم",
+  "dup_keep_manual": "تحديد يدوي فقط",
+  "dup_settings_saved": "تم حفظ الإعدادات، جارٍ إعادة الفحص",
+  "analyzer_title": "محلل الملفات",
+  "analyzer_desc": "فحص وتنظيف الملفات الكبيرة والمكررة والفارغة والحزم الزائدة",
+  "analyzer_open_button": "بدء التحليل",
+  "analyzer_start_scan": "ابدأ الفحص",
+  "analyzer_scope": "مجلدات الفحص",
+  "analyzer_scope_all": "كامل التخزين الداخلي",
+  "analyzer_scope_custom": "مجلدات مخصصة ({count})",
+  "analyzer_scope_pick": "اختيار المجلدات",
+  "analyzer_scanning": "جارٍ تحليل الملفات…",
+  "analyzer_empty": "لا توجد ملفات في هذا القسم",
+  "analyzer_found": "{count} عنصر، بإجمالي {size}",
+  "analyzer_deselect_all": "إلغاء تحديد الكل",
+  "analyzer_delete": "تنظيف المحدد",
+  "analyzer_delete_confirm": "حذف {count} ملفات وتحرير {size}؟ يمكن التراجع إذا كانت سلة المحذوفات مفعّلة.",
+  "analyzer_done": "تم تنظيف {count} عنصر وتحرير {size}",
+  "analyzer_sort_size_desc": "الحجم: الأكبر أولًا",
+  "analyzer_sort_size_asc": "الحجم: الأصغر أولًا",
+  "analyzer_sort_name": "الاسم",
+  "analyzer_sort_date": "تاريخ التعديل",
+  "analyzer_dim_large": "ملفات كبيرة",
+  "analyzer_dim_large_threshold": "حد الحجم الكبير",
+  "analyzer_dim_duplicate": "ملفات مكررة",
+  "analyzer_dim_empty_file": "ملفات فارغة",
+  "analyzer_dim_empty_folder": "مجلدات فارغة",
+  "analyzer_dim_apk": "ملفات التثبيت",
+  "analyzer_dim_archive": "ملفات مضغوطة",
+  "analyzer_dim_temp": "ملفات مؤقتة",
+  "analyzer_dim_similar_image": "صور متشابهة",
+  "analyzer_dim_similar_video": "فيديوهات متشابهة",
+  "analyzer_similar_group": "مجموعة متشابهة ({count})",
+  "analyzer_similar_hint": "التشابه لا يعني التطابق، راجع قبل الحذف",
+  "analyzer_rescan": "إعادة التحليل",
+  "analyzer_scanned_files": "تم فحص {count} ملف",
+  "analyzer_delete_folder_confirm": "حذف {count} مجلدات فارغة؟"
 }

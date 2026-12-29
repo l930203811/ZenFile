@@ -53,7 +53,15 @@ class HttpRangeProxyService {
     String? fileName,
     int? fileSize,
   }) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    // 回收上次播放器异常退出（应用被杀 / 页面 dispose 竞态）遗留的会话：
+    // 这些会话的原生远程 client 若一直不断开，会累积占用 SMB/FTP 会话槽位，
+    // 把后续浏览目录的 listDirectory 拖到超时。与 stop() 的释放路径共用。
+    _cleanupStale();
+
+    // 绑定 all interfaces：内置播放器继续用返回的 127.0.0.1 URL；外部播放器
+    // 由调用方换成本机 LAN IP 后走同一端口流式播放（详见 remote_streaming_service
+    // 的同款说明）。0.0.0.0 含 loopback，内置链路零回归。
+    final server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     final name = fileName ?? remotePath.split('/').where((s) => s.isNotEmpty).last;
     final ext = _ext(name);
     final dir = _ensureTempDir(server.port);
@@ -105,19 +113,55 @@ class HttpRangeProxyService {
     }
   }
 
+  /// 清理超过 2 小时无请求的僵尸会话（通常是播放器未走 dispose 就退出）。
+  void _cleanupStale() {
+    final stalePorts = <int>[];
+    _sessions.forEach((port, session) {
+      if (session.isStale) stalePorts.add(port);
+    });
+    for (final port in stalePorts) {
+      final session = _sessions.remove(port);
+      if (session != null) unawaited(_disposeSession(session));
+    }
+  }
+
+  /// 统一释放会话：关闭 HTTP server、断开远程 client、删临时块。
+  /// stop() 与 _cleanupStale() 共用，保证两条路径都释放原生会话。
+  Future<void> _disposeSession(_RangeSession session) async {
+    session.closing = true;
+    try {
+      session.client.cancel();
+    } catch (_) {}
+    try {
+      await session.drain().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    try {
+      await session.server.close(force: true);
+    } catch (_) {}
+    try {
+      await session.client.disconnect();
+    } catch (e) {
+      WebdavDebugLog.log('Range代理清理 client.disconnect 失败: $e');
+    }
+    session.clearTemp();
+  }
+
   Future<void> stop(String url) async {
     try {
       final port = Uri.parse(url).port;
       final session = _sessions.remove(port);
       if (session == null) return;
       WebdavDebugLog.log('Range代理停止 url=$url');
-      session.closing = true;
-      // 等正在进行的请求返回，避免播放器收到「Connection refused」误报。
-      try {
-        await session.drain().timeout(const Duration(seconds: 3));
-      } catch (_) {}
-      await session.server.close(force: true);
-      session.clearTemp();
+      // 【核心修复】必须断开 Range 代理持有的独立远程客户端会话。
+      // 此前只关 HTTP server + 删临时块，从未 disconnect client —— 每播放
+      // 一次远程视频就泄漏一个原生 session（SMB 的 native sessions map 里
+      // socket 永不释放，块预读/后台下载还挂在上面）。用户播放视频后退出
+      // 远程目录、再返回上级目录时，浏览 tab 的 listDirectory 撞上被泄漏
+      // 会话占满的服务器会话槽位/原生线程池，30s 后抛「连接超时」，只有
+      // 重启应用清空 native sessions map 才恢复 —— 与用户反馈完全一致。
+      // 此 client 是播放专用独立连接（见 video/audio_player 的
+      // _resolveRemotePath），断开它不影响浏览 tab 自身的会话。
+      await _disposeSession(session);
     } catch (_) {}
   }
 
@@ -130,6 +174,7 @@ class HttpRangeProxyService {
       return;
     }
 
+    session.lastRequestAt = DateTime.now();
     final range = request.headers.value(HttpHeaders.rangeHeader);
     WebdavDebugLog.log(
         'Range代理收到 ${request.method} ${request.uri.path} range=$range');
@@ -274,6 +319,7 @@ class HttpRangeProxyService {
     var blocksHit = 0;
     var blocksFetched = 0;
     var bytesSent = 0;
+    final retriedBlocks = <int>{};
     RandomAccessFile? raf;
     int? rafBlockStart;
     var pendingFlush = 0;
@@ -295,10 +341,12 @@ class HttpRangeProxyService {
 
         final blockStart = (pos ~/ _blockSize) * _blockSize;
         final wasReady = session.isBlockReady(blockStart);
+        // 按需取块走优先级锁：拖动/起播的目标块插队到一切后台预读之前。
         await session.ensureBlock(
           blockStart,
           total,
           cancelled: () => cancelled || session.closing,
+          priority: true,
         );
         if (cancelled || session.closing) break;
         if (wasReady) {
@@ -306,6 +354,10 @@ class HttpRangeProxyService {
         } else {
           blocksFetched++;
         }
+        // 每块就绪（含缓存命中）后滚动预读下一块，流水线化「远端取块」与
+        // 「播放消费」。命中缓存也要滚：预读使本地始终保有下一块数据，
+        // 消费端从纯网络限速变为磁盘限速，消除「播几秒卡几秒」。
+        session.schedulePrefetch(blockStart + _blockSize, total);
 
         final path = session.blockPath(blockStart);
         final f = File(path);
@@ -319,7 +371,17 @@ class HttpRangeProxyService {
         final inOffset = pos - blockStart;
         if (inOffset >= blockLen) {
           if (total <= 0) break; // 大小未知模式：块短即 EOF
-          // total>0 时块短于预期属异常，避免死循环
+          // total>0 时块短于预期（远端提前断开等）：作废重拉一次，而不是
+          // 按声明的 Content-Length 提前截断响应——截断会让播放器判定
+          // seek 失败 / 空等，正是「拖动后卡在正在缓存中」的直接原因之一。
+          final expected =
+              _blockSize < (total - blockStart) ? _blockSize : (total - blockStart);
+          if (blockLen < expected && !retriedBlocks.contains(blockStart)) {
+            retriedBlocks.add(blockStart);
+            session.invalidateBlock(blockStart);
+            continue;
+          }
+          // 重试后仍短：避免死循环，结束响应（播放器会按需重发 Range）。
           break;
         }
         var segEnd = blockStart + blockLen - 1;
@@ -433,26 +495,42 @@ class HttpRangeProxyService {
 }
 
 /// 简单串行互斥锁（远端读会话非线程安全，且 FTP 需避免并发连接）。
+///
+/// 支持**优先级插队**：播放器的按需取块（起播 / 拖动目标块）用
+/// `priority: true` 排到队列最前，后台预读块排到队尾。这样预读永远不会
+/// 挡住真正的播放请求——按需读最多只等当前在途的一块（2MB）完成。
 class _Mutex {
-  Future<void>? _chain;
+  final List<Future<void> Function()> _queue = [];
+  bool _running = false;
 
-  Future<T> run<T>(Future<T> Function() fn) {
-    final previous = _chain;
+  Future<T> run<T>(Future<T> Function() fn, {bool priority = false}) {
     final completer = Completer<T>();
-    _chain = completer.future.then((_) {});
-    () async {
-      if (previous != null) {
-        try {
-          await previous;
-        } catch (_) {}
-      }
+    Future<void> task() async {
       try {
         completer.complete(await fn());
       } catch (e, st) {
         completer.completeError(e, st);
       }
-    }();
+    }
+
+    if (priority) {
+      _queue.insert(0, task);
+    } else {
+      _queue.add(task);
+    }
+    _drain();
     return completer.future;
+  }
+
+  void _drain() {
+    if (_running || _queue.isEmpty) return;
+    _running = true;
+    final task = _queue.removeAt(0);
+    // task 内部已捕获全部异常，whenComplete 不会收到错误。
+    task().whenComplete(() {
+      _running = false;
+      _drain();
+    });
   }
 }
 
@@ -474,6 +552,11 @@ class _RangeSession {
   bool closing = false;
   int active = 0;
   Completer<void>? _idleWaiter;
+  DateTime lastRequestAt = DateTime.now();
+
+  /// 超过 2 小时没有任何请求视为僵尸会话（播放器异常退出未 stop）。
+  bool get isStale =>
+      DateTime.now().difference(lastRequestAt) > const Duration(hours: 2);
 
   _RangeSession({
     required this.client,
@@ -495,10 +578,15 @@ class _RangeSession {
   bool isBlockReady(int blockStart) => _blockReady.contains(blockStart);
 
   /// 确保块可用：命中立即返回；在途则等待同一 Completer；否则持锁拉取。
+  ///
+  /// [priority]：true 表示播放器的按需取块（起播 / 拖动目标块），插到远端读
+  /// 锁队列最前；后台预读传 false 排队尾。同一时刻最多一个在途远端读，
+  /// 故按需读的等待上限就是当前这块（2MB）的取回时间。
   Future<void> ensureBlock(
     int blockStart,
     int total, {
     required bool Function() cancelled,
+    bool priority = false,
   }) async {
     if (_blockReady.contains(blockStart)) {
       _touch(blockStart);
@@ -529,7 +617,17 @@ class _RangeSession {
         }
         final tmp = '${blockPath(blockStart)}.tmp';
         final sw = Stopwatch()..start();
-        await client.downloadRange(remotePath, tmp, blockStart, len);
+        try {
+          await client.downloadRange(remotePath, tmp, blockStart, len);
+        } catch (e) {
+          // 瞬时网络抖动 / FTP 重连失败：重试一次。旧实现一次偶发异常直接
+          // 抛出 → 整个响应 500 关闭，播放器表现为「正在缓存中」后卡死。
+          // downloadRange 目标文件按截断模式（openWrite）写入，重试安全。
+          if (closing || cancelled()) rethrow;
+          WebdavDebugLog.log('Range块拉取失败重试 @$blockStart: $e');
+          await Future.delayed(const Duration(milliseconds: 200));
+          await client.downloadRange(remotePath, tmp, blockStart, len);
+        }
         sw.stop();
         final f = File(tmp);
         if (!f.existsSync()) {
@@ -545,7 +643,7 @@ class _RangeSession {
         WebdavDebugLog.log(
             'Range块拉取 ${sw.elapsedMilliseconds}ms start=$blockStart len=$len '
             '实际=${File(dst).lengthSync()}');
-      });
+      }, priority: priority);
       if (!completer.isCompleted) completer.complete();
     } catch (e, st) {
       if (!completer.isCompleted) completer.completeError(e, st);
@@ -553,6 +651,50 @@ class _RangeSession {
     } finally {
       _blockFetching.remove(blockStart);
     }
+  }
+
+  /// 作废一块（实际取回的字节比预期短）：从就绪集合移除并删除块文件，
+  /// 下一轮循环重新拉取。用于处理远端提前断开导致的短块——直接沿用短块
+  /// 会按声明的 Content-Length 提前截断响应，播放器判定 seek 失败。
+  void invalidateBlock(int blockStart) {
+    _blockReady.remove(blockStart);
+    try {
+      File(blockPath(blockStart)).deleteSync();
+    } catch (_) {}
+  }
+
+  /// 后台预读链尾。预读任务串行排队（同一时刻最多一个预读在途）且排在
+  /// 远端读锁队列尾部，播放器的按需取块（priority）永远先于预读执行。
+  Future<void>? _prefetchTail;
+
+  /// 顺序播放预读：在当前位置之后预拉下一块，使「远端取块」与「播放消费」
+  /// 流水线化。
+  ///
+  /// 旧实现严格按需取块——每消费完 2MB 才发起下一次远程读（FTP 还要重新
+  /// 登录握手），网络吞吐 ≈ 码率时 mpv 的 demuxer 缓冲被逐块耗干，表现为
+  /// 「播几秒 → 正在缓存中请稍后 → 再播几秒」的循环。预读让本地始终保有
+  /// 下一块数据，消费端从纯网络限速变为磁盘限速。
+  ///
+  /// 设计约束：
+  ///  · 每次只预读**紧邻的下一块**（而非一次排 N 块）：拖动发生时最多只有
+  ///    一个预读在途挡路，且优先级锁保证按需读插队，拖拽延迟不受影响。
+  ///  · 由供给循环在每块就绪后调用（命中缓存也调用），预读自然跟随播放
+  ///    位置滚动；播放暂停/停止后链上最多剩一次 2MB 取块，自动终止。
+  void schedulePrefetch(int nextBlockStart, int total) {
+    // total<=0（大小未知）也预读：短块即 EOF，多取一块后链自然终止。
+    var s = nextBlockStart;
+    while (total > 0 && s < total && _blockReady.contains(s)) {
+      s += HttpRangeProxyService._blockSize;
+    }
+    if (total > 0 && s >= total) return;
+    _prefetchTail = (_prefetchTail ?? Future<void>.value()).then((_) async {
+      if (closing) return;
+      try {
+        await ensureBlock(s, total, cancelled: () => closing);
+      } catch (_) {
+        // 预读失败静默：按需路径会重试真实拉取
+      }
+    });
   }
 
   /// LRU 触达与淘汰（队首最旧）。

@@ -28,6 +28,10 @@
     "description": "providers\\file_manager_provider.dart"
   },
   "msg05d3c93c": "Элементы успешно перемещены",
+  "@msgb7e3a1c2": {
+    "description": "Items copied successfully"
+  },
+  "msgb7e3a1c2": "Элементы успешно скопированы",
   "@e1": {
     "type": "text"
   },
@@ -632,7 +636,7 @@
   "@msgfc449780": {
     "description": "ui\\screens\\audio_player\\audio_player_screen.dart"
   },
-  "msgfc449780": "Информация об Аудиофайле",
+  "msgfc449780": "Свойства",
   "@msgb4fbc92c": {
     "description": "ui\\screens\\backup_settings_screen.dart"
   },
@@ -813,6 +817,7 @@
     "description": "directory_screen.dart"
   },
   "ui_new_favorite": "Добавить в избранное",
+  "ui_bookmark_this_page": "Добавить страницу в избранное",
   "@ui_favorite": {
     "description": "file_action_dialogs.dart"
   },
@@ -852,6 +857,7 @@
     "description": "zenfile_end_drawer.dart"
   },
   "ui_edit_favorite": "Изменить избранное",
+  "ui_add_favorite": "Добавить в избранное",
   "@ui_edit_favorite": {
     "description": "favorites edit"
   },
@@ -1242,7 +1248,7 @@
   "@msg5556baa3": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg5556baa3": "Долгое нажатие для открытия с помощью...",
+  "msg5556baa3": "Долгое нажатие для открытия с помощью",
   "@msg631cd220": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1254,11 +1260,11 @@
   "@msgcd8264f1": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msgcd8264f1": "Показать в Расположении",
+  "msgcd8264f1": "Показать в папке",
   "@msg2a4cfb07": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
-  "msg2a4cfb07": "Открыть с помощью...",
+  "msg2a4cfb07": "Открыть с помощью",
   "@msg8bf52387": {
     "description": "ui\\screens\\media_category_screen.dart"
   },
@@ -1342,7 +1348,7 @@
   "@windows1": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "windows1": "Показать редактируемую адресную строку в стиле Проводника Windows вверху списка файлов",
+  "windows1": "Показывать цепочку переходов текущего пути вверху списка файлов; нажмите на сегмент, чтобы перейти в нужную папку",
   "@msg74e86197": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1374,7 +1380,7 @@
   "@msgae1854a2": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgae1854a2": "Выберите свайп одним или двумя пальцами для переключения страниц",
+  "msgae1854a2": "Свайп двумя пальцами влево/вправо для переключения страниц категорий/обзора или открытия панели",
   "@msg11b1ec65": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1454,11 +1460,11 @@
   "@msgad54815d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgad54815d": "Долгое нажатие и перетаскивание папок или файлов для перемещения в другие папки",
+  "msgad54815d": "Долгое нажатие и перетаскивание файлов: перемещение внутри одного хранилища, копирование между хранилищами",
   "@msg5dff8f2d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg5dff8f2d": "Показывать всплывающее окно параметров при перетаскивании файлов (копировать, перемещать, сжимать)",
+  "msg5dff8f2d": "Показывать всплывающее окно с опциями «Копировать» или «Переместить» при отпускании файлов",
   "@msg4b0a7063": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1570,7 +1576,7 @@
   "@msgd48a082d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msgd48a082d": "Свайп для Переключения Страниц",
+  "msgd48a082d": "Свайп двумя пальцами для переключения страниц",
   "@msgaac01f32": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1643,6 +1649,26 @@
     "description": "ui\\screens\\more_settings_screen.dart"
   },
   "msgac7687d9": "Просмотр каталога кэшированных файлов удалённого сервера",
+  "msg_remote_thumb_cache": "Миниатюры удалённых медиа",
+  "@msg_remote_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_zip_thumb_cache": "Миниатюры элементов архива",
+  "@msg_zip_thumb_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_temp_download_cache": "Временные загрузки",
+  "@msg_temp_download_cache": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_public_cache_dir": "Диагностический каталог во внешнем хранилище",
+  "@msg_public_cache_dir": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
+  "msg_cache_dir_private_hint": "Приватный кэш приложения автоматически очищается системой при нехватке места. Нажмите «Очистить сейчас», чтобы удалить весь кэш и создать его заново.",
+  "@msg_cache_dir_private_hint": {
+    "description": "ui\\screens\\more_settings_screen.dart"
+  },
   "@msg225f6249": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -1814,7 +1840,7 @@
   "@msg4439669d": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
-  "msg4439669d": "Выберите свайп одним или двумя пальцами для переключения страниц",
+  "msg4439669d": "Свайп двумя пальцами влево/вправо для переключения страниц категорий/обзора или открытия панели",
   "@msg46978666": {
     "description": "ui\\screens\\more_settings_screen.dart"
   },
@@ -3391,6 +3417,7 @@
   },
   "ui_backup_passphrase_title": "Пароль резервной копии",
   "ui_backup_passphrase_hint": "Введите пароль для шифрования конфиденциальных данных в резервной копии (пароли удалённых подключений, хранилища и т.д.). Оставьте пустым, чтобы исключить их; после восстановления потребуется ручная настройка.",
+  "ui_backup_passphrase_optional_hint": "Необязательно — оставьте пустым для копии без шифрования",
   "ui_backup_encrypt_option": "Шифровать эту копию (установить пароль, обязателен при восстановлении)",
   "ui_backup_passphrase_empty": "Пароль не может быть пустым. Введите пароль или отключите шифрование.",
   "ui_restore_passphrase_title": "Введите пароль резервной копии",
@@ -3456,6 +3483,7 @@
   },
   "ui_delete": "Удалить",
   "ui_select_all": "Выделить все",
+  "ui_invert_selection": "Инвертировать выбор",
   "ui_cancel": "Отмена",
   "ui_confirm": "Подтвердить",
   "ui_move_here": "Переместить Сюда",
@@ -4649,6 +4677,12 @@
   },
   "ui_auto_download_lyrics": "Автоматически загружать текст",
   "ui_auto_download_lyrics_desc": "Если локального текста нет — автоматический онлайн-поиск, приоритет у текста с отображением по словам",
+  "ui_lyric_priority": "Приоритет отображения текста",
+  "ui_lyric_priority_desc": "Порядок чтения при наличии встроенного текста и локального файла .lrc",
+  "ui_lyric_priority_embedded": "Сначала встроенный текст",
+  "ui_lyric_priority_local": "Сначала локальный файл .lrc",
+  "ui_search_history": "История поиска",
+  "ui_clear_search_history": "Очистить",
   "ui_lyrics_auto_downloaded": "Текст песни загружен автоматически",
   "msg_overlay_permission_required": "Для отображения текста на рабочем столе требуется разрешение на плавающее окно. Предоставьте его в Настройках и повторите попытку.",
   "@msg_overlay_permission_required": {
@@ -5771,7 +5805,7 @@
   "@ui_batch_uninstall_confirm": {
     "description": "ui_batch_uninstall_confirm label"
   },
-  "ui_app_open_location": "Открыть в папке",
+  "ui_app_open_location": "Показать в папке",
   "@ui_app_open_location": {
     "description": "ui_app_open_location label"
   },
@@ -6327,6 +6361,10 @@
     "description": "wol_port_hint label"
   },
   "quick_transfer_nearby_devices": "Ближайшие устройства",
+  "quick_transfer_pair_show": "Показать код сопряжения",
+  "quick_transfer_pair_scan": "Сканировать код сопряжения",
+  "quick_transfer_pair_hint": "Пусть другое устройство отсканирует этот код для автоматического сопряжения",
+  "quick_transfer_pair_invalid": "Недействительный или устаревший код сопряжения. Создайте новый.",
   "@quick_transfer_nearby_devices": {
     "description": "Quick Transfer P2P: quick_transfer_nearby_devices"
   },
@@ -7220,7 +7258,7 @@
   "@dual_host_route_indicator": {
     "description": "issue 83 dual route: dual_host_route_indicator"
   },
-  "dual_host_route_indicator_desc": "Зелёный домик (LAN), синий туннель (SOCKS5), жёлтый поиск (нет связи)",
+  "dual_host_route_indicator_desc": "\u0418\u043d\u0434\u0438\u043a\u0430\u0446\u0438\u044f \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044f \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f \u043e\u0442\u043e\u0431\u0440\u0430\u0436\u0430\u0435\u0442\u0441\u044f \u0432 \u043f\u0430\u043d\u0435\u043b\u0438 \u043d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u0438 \u043d\u0430 \u0438\u043a\u043e\u043d\u043a\u0435 \u0441\u043e\u0437\u0434\u0430\u043d\u043d\u043e\u0433\u043e \u0434\u0432\u043e\u0439\u043d\u043e\u0433\u043e \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f - \u0437\u0435\u043b\u0435\u043d\u044b\u0439 \u0434\u043e\u043c\u0438\u043a (LAN), \u0441\u0438\u043d\u0438\u0439 \u0442\u0443\u043d\u043d\u0435\u043b\u044c (SOCKS5), \u0436\u0435\u043b\u0442\u044b\u0439 \u043f\u043e\u0438\u0441\u043a (\u043d\u0435\u0442 \u0441\u0432\u044f\u0437\u0438).",
   "@dual_host_route_indicator_desc": {
     "description": "issue 83 dual route: dual_host_route_indicator_desc"
   },
@@ -7287,14 +7325,19 @@
       "error": {"type": "String"}
     }
   },
-  "transfer_mode_title": "Последовательная передача",
+  "transfer_mode_title": "Параллельная передача файлов",
   "@transfer_mode_title": {
     "description": "issue 83 feedback: transfer_mode_title"
   },
-  "transfer_mode_desc": "При включении файлы передаются по одному, и каждый сразу сохраняется на сервере; при обрыве связи уже переданные файлы не теряются (удобно для мобильного интернета / VPN-туннелей). Выключено — параллельная передача для максимальной скорости",
+  "transfer_mode_desc": "При включении несколько файлов передаются параллельно для максимальной скорости; при выключении — по одному, и каждый сразу сохраняется на сервере, поэтому уже переданные файлы не теряются при обрыве связи (удобно для мобильного интернета / VPN-туннелей)",
   "@transfer_mode_desc": {
     "description": "issue 83 feedback: transfer_mode_desc"
   },
+  "more_transfer_short": "Параллельно",
+  "more_summary_none": "Нет",
+  "multi_thread_title": "Многопоточная передача",
+  "multi_thread_desc": "Разделяет один большой файл на сегменты и загружает их по параллельным соединениям; быстрее при высокой задержке или ограничении скорости на соединение. WebDAV/FTP автоматически откатываются к одному соединению, если сегментация не поддерживается.",
+  "multi_thread_short": "Многопоточность",
   "remote_download_progress": "Загрузка в локальный кэш",
   "@remote_download_progress": {
     "description": "issue 83 feedback: remote_download_progress"
@@ -8668,6 +8711,10 @@
   "@ui_image_fit_mode": {
     "description": "media settings: ui_image_fit_mode"
   },
+  "ui_image_seamless": "Непрерывный просмотр",
+  "@ui_image_seamless": {
+    "description": "image viewer: seamless vertical browsing mode"
+  },
   "ui_text_editor_new_file": "Создать текстовый файл",
   "@ui_text_editor_new_file": {
     "description": "text editor: new blank text file (plus button menu)"
@@ -8718,6 +8765,14 @@
   },
   "cut_to_other_window": "Вырезать в другое окно",
   "@cut_to_other_window": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_clipboard": "Копировать в буфер обмена",
+  "@copy_to_clipboard": {
+    "description": "ui\\widgets\\cut_destination_sheet.dart"
+  },
+  "copy_to_other_window": "Копировать в другое окно",
+  "@copy_to_other_window": {
     "description": "ui\\widgets\\cut_destination_sheet.dart"
   },
   "auto_open_created_folder": "Автоматически открывать созданные папки",
@@ -8779,6 +8834,14 @@
   "netdisk_unsupported": "Данная операция не поддерживается для этого облачного диска",
   "@netdisk_unsupported": {
     "description": "services\\remote\\netdisk"
+  },
+  "share_quick_transfer": "QR быстрой передачи",
+  "@share_quick_transfer": {
+    "description": "Quick share via QR code title"
+  },
+  "share_quick_transfer_hint": "Отправить исходные файлы без изменений; показать QR-код для сканирования получателем. Для больших файлов/папок",
+  "@share_quick_transfer_hint": {
+    "description": "Quick share sends original files, receiver scans QR"
   },
   "share_normal_share": "Обычная отправка",
   "@share_normal_share": {
@@ -8940,6 +9003,9 @@
   "lyric_color_reset": "Сбросить",
   "lyric_offset": "Смещение текста",
   "lyric_offset_desc": "Сдвиг тайминга всех строк: минус — раньше, плюс — позже",
+  "lyric_offset_swipe_hint": "Также можно провести пальцем по области текста в плеере: вправо — раньше, влево — позже, затем нажать «Сбросить» для возврата",
+  "lyric_offset_earlier": "Раньше",
+  "lyric_offset_later": "Позже",
   "lyric_offset_scope_current": "Текущий трек",
   "lyric_offset_scope_global": "Глобально",
   "lyric_offset_effective": "Применяется",
@@ -9079,5 +9145,176 @@
   "smb_share_input_cancel": "Отмена",
   "@smb_share_input_cancel": {"description":"ui/screens/remote_explorer_screen.dart"},
   "docSheetPreviewTruncated": "Лист большой; показаны только первые {shown} строк. Нажмите кнопку в правом верхнем углу, чтобы открыть файл во внешнем приложении",
-  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}}
+  "@docSheetPreviewTruncated": {"placeholders":{"shown":{"type":"int"}}},
+  "ui_storage_total_free": "Всего {total}, свободно {free}",
+  "@ui_storage_total_free": {
+    "description": "ui\\widgets\\zenfile_drawer.dart",
+    "type": "text"
+  },
+  "path_alias_mapped": "Открыто по сопоставленному стандартному пути",
+  "@path_alias_mapped": {"description": "Path alias mapping notice"},
+  "path_alias_internal_mapped": "Этот путь находится во внутренней приватной папке другого приложения; открыто сопоставленное представление внешнего каталога (если его там нет, чтение невозможно)",
+  "@path_alias_internal_mapped": {"description": "Path alias mapping notice"},
+  "ui_category_page_enable": "Включить страницу категорий",
+  "ui_category_page_enable_desc": "Если выключено, приложение запускается на странице файлов, а страница категорий не отображается в нижней навигации",
+  "ui_time_date_off": "Выключено (скрыть дату и время)",
+  "cancelling_operation": "Операция отменяется…",
+  "@cancelling_operation": {
+    "description": "issue 83 patch: cancelling-operation spinner text"
+  },
+  "socks5_imported": "SOCKS5 импортирован: {tag}",
+  "@socks5_imported": {
+    "description": "issue 83 patch: SOCKS5 proxy imported from SagerNet link",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "import_sagernet_link_title": "Импорт ссылки SagerNet / SOCKS5",
+  "@import_sagernet_link_title": {
+    "description": "issue 83 patch: import SagerNet link dialog title"
+  },
+  "sagernet_link_invalid": "Неверный формат ссылки. Ожидается socks5://user:pass@host:port",
+  "@sagernet_link_invalid": {
+    "description": "issue 83 patch: invalid SagerNet link format"
+  },
+  "paste_sagernet_link": "Вставить ссылку SagerNet (socks5://...)",
+  "@paste_sagernet_link": {
+    "description": "issue 83 patch: paste SagerNet link button"
+  },
+  "socks5_auth_failed": "SOCKS5: неверный логин или пароль",
+  "@socks5_auth_failed": {
+    "description": "issue 83 patch: SOCKS5 auth failed short error"
+  },
+  "socks5_proxy_invalid": "SOCKS5: неверный адрес или порт прокси",
+  "@socks5_proxy_invalid": {
+    "description": "issue 83 patch: SOCKS5 proxy host/port invalid short error"
+  },
+  "remote_err_access_denied": "Доступ запрещён: сервер отклонил запрос на доступ к этому каталогу (недостаточно прав доступа к общему ресурсу).",
+  "@remote_err_access_denied": {
+    "description": "Remote error localization: SMB STATUS_ACCESS_DENIED (share/dir permission denied)"
+  },
+  "editor_toc": "Оглавление",
+  "editor_toc_empty": "Главы не найдены",
+  "editor_prev_match": "Предыдущее совпадение",
+  "editor_next_match": "Следующее совпадение",
+  "qt_mode_p2p": "Wi-Fi Direct",
+  "qt_mode_lan": "Локальная сеть",
+  "qt_lan_discovered_devices": "Обнаруженные устройства",
+  "qt_scan_p2p_hint": "Обнаружен код сопряжения Wi-Fi Direct: выполнен переход на страницу Wi-Fi Direct, отсканируйте снова",
+  "qt_lan_manual_connect": "Подключить вручную",
+  "qt_lan_manual_hint": "Введите IP устройства, при необходимости с портом (по умолчанию 8989)",
+  "qt_lan_favorites": "Избранное",
+  "qt_lan_scanning_hint": "Устройства в той же сети Wi-Fi появляются автоматически; для других сетей отсканируйте QR-код или введите IP",
+  "qt_auto_save": "Автосохранение",
+  "qt_auto_save_desc": "Принимать файлы без подтверждения",
+  "qt_lan_favorite_hint": "Долгое нажатие — удалить из избранного",
+  "qt_lan_connect_failed": "Не удалось подключиться. Проверьте IP и доступность сети",
+  "qt_pair_code_title": "Мой код сопряжения",
+  "qt_pair_code_input_hint": "Введите 6-значный код сопряжения",
+  "qt_pair_code_connect": "Сопряжение и подключение",
+  "qt_pair_code_not_found": "Устройство не найдено. Убедитесь, что у собеседника открыта вкладка «Локальная сеть» и вы в одной сети",
+  "qt_pair_code_expires_hint": "Действителен 5 минут, обновляется автоматически",
+  "audioSourceTitle": "Аудиоисточники",
+  "audioSourceSubtitle": "Импорт JS-источников: поиск, воспроизведение и загрузка",
+  "audioSourceTabSources": "Источники",
+  "audioSourceTabSearch": "Поиск песен онлайн",
+  "audioSourceImportFile": "Импорт .js",
+  "audioSourceImportPaste": "Вставить скрипт",
+  "audioSourceLoadExample": "Загрузить пример",
+  "audioSourceGuide": "Спецификация",
+  "audioSourceGuideBody": "Импорт JS-скриптов по модели событий пользовательских источников LX Music: имя через @name, источники через lx.send(EVENT_NAMES.inited, sources), обработка search / musicUrl / lyric / pic через lx.on(EVENT_NAMES.request, ...), HTTP через lx.request. ZenFile не содержит онлайн-каталогов — законность и точность источников на вашей ответственности.",
+  "audioSourceNoScripts": "Скрипты ещё не импортированы. Импортируйте .js или загрузите пример",
+  "audioSourceSelectSource": "Выбрать источник",
+  "audioSourceSearchHint": "Введите ключевые слова",
+  "audioSourceSearchButton": "Найти",
+  "audioSourceNoResults": "Нет результатов",
+  "audioSourceDownload": "Скачать",
+  "audioSourceDownloading": "Загрузка",
+  "audioSourceDownloadDone": "Сохранено в",
+  "audioSourcePasteTitle": "Вставить скрипт источника",
+  "audioSourcePasteHint": "Вставьте полный JS-скрипт",
+  "audioSourceImportUrl": "Импорт по ссылке",
+  "audioSourceImportUrlTitle": "Импорт источника по ссылке",
+  "audioSourceImportUrlHint": "Введите http(s)-ссылку на скрипт источника",
+  "audioSourceNeedSource": "Оставьте выбранным хотя бы один источник",
+  "audioSourceNoSearchSupport": "Выбранные источники не поддерживают поиск (только ссылка на воспроизведение). Выберите источники с поддержкой поиска.",
+  "audioSourceChipSearchTip": "Поддерживает поиск и ссылку на воспроизведение",
+  "audioSourceChipUrlOnlyTip": "Только ссылка на воспроизведение",
+  "audioSourcePreview": "Прослушать онлайн",
+  "audioSourceDownloadDir": "Папка загрузок",
+  "audioSourceDownloadDirPick": "Выбрать каталог загрузок",
+  "audioSourceDownloadDirReset": "Сбросить по умолчанию",
+  "audioSourceSearchEmpty": "Плагин источников ещё не добавлен. Сначала добавьте источники на странице плагина.",
+  "audioSourceGoAdd": "Добавить источник",
+  "sevenz_size_warning": "Создание архивов 7z буферизует сжатые данные в памяти и требует много ОЗУ; оптимизировано для файлов до 600 МБ. Для больших файлов используйте ZIP или TAR.",
+  "ui_queue_local": "Локальная музыка",
+  "ui_queue_online": "Онлайн-прослушивание",
+  "ui_queue_new": "Новый список",
+  "ui_queue_delete": "Удалить список",
+  "ui_queue_rename": "Переименовать список",
+  "ui_queue_empty": "Список пуст",
+  "ui_queue_name_hint": "Название списка",
+  "ui_queue_delete_confirm": "Удалить список «{name}»?",
+  "ui_queue_import_songs": "Импорт из существующих списков",
+  "ui_queue_add_to": "Добавить в список",
+  "ui_queue_added": "Добавлено в список",
+  "ui_queue_selected_count": "Выбрано: {count}",
+  "ui_file_name_lines": "Строк в имени файла",
+  "ui_file_name_lines_1": "1 строка (компактно)",
+  "ui_file_name_lines_3": "3 строки",
+  "ui_file_name_lines_auto": "Авто полностью (до 8 строк)",
+  "dup_settings_title": "Настройки сканирования",
+  "dup_scope": "Область",
+  "dup_scope_all": "Всё внутреннее хранилище",
+  "dup_scope_custom": "Свои папки ({count})",
+  "dup_scope_pick": "Выбрать папки",
+  "dup_min_size": "Минимальный размер",
+  "dup_ext_filter": "Фильтр по типу",
+  "dup_ext_hint": "напр. .mp4,.mkv,.jpg (пусто = все)",
+  "dup_exclude_keywords": "Исключить по ключевым словам пути",
+  "dup_exclude_hint": "напр. Android,DCIM/.thumb (через запятую)",
+  "dup_match_mode": "Способ сравнения",
+  "dup_match_strict": "Полное совпадение содержимого (SHA-256)",
+  "dup_match_quick": "Одинаковое имя и размер (быстро)",
+  "dup_keep_strategy": "Оставлять по умолчанию",
+  "dup_keep_newest": "Новейший",
+  "dup_keep_oldest": "Старейший",
+  "dup_keep_manual": "Только вручную",
+  "dup_settings_saved": "Настройки сохранены, повторное сканирование…",
+  "analyzer_title": "Анализатор файлов",
+  "analyzer_desc": "Поиск и очистка крупных файлов, дубликатов, пустых файлов и лишних пакетов",
+  "analyzer_open_button": "Начать анализ",
+  "analyzer_start_scan": "Начать сканирование",
+  "analyzer_scope": "Папки",
+  "analyzer_scope_all": "Всё внутреннее хранилище",
+  "analyzer_scope_custom": "Свои папки ({count})",
+  "analyzer_scope_pick": "Выбрать папки",
+  "analyzer_scanning": "Анализ файлов…",
+  "analyzer_empty": "В этой категории файлов не найдено",
+  "analyzer_found": "{count} элементов, всего {size}",
+  "analyzer_deselect_all": "Снять выделение",
+  "analyzer_delete": "Очистить выбранное",
+  "analyzer_delete_confirm": "Удалить {count} файлов и освободить {size}? При включённой корзине можно отменить.",
+  "analyzer_done": "Очищено {count} элементов, освобождено {size}",
+  "analyzer_sort_size_desc": "По размеру: по убыванию",
+  "analyzer_sort_size_asc": "По размеру: по возрастанию",
+  "analyzer_sort_name": "По имени",
+  "analyzer_sort_date": "По дате изменения",
+  "analyzer_dim_large": "Крупные файлы",
+  "analyzer_dim_large_threshold": "Порог",
+  "analyzer_dim_duplicate": "Дубликаты",
+  "analyzer_dim_empty_file": "Пустые файлы",
+  "analyzer_dim_empty_folder": "Пустые папки",
+  "analyzer_dim_apk": "Установочные файлы",
+  "analyzer_dim_archive": "Архивы",
+  "analyzer_dim_temp": "Временные файлы",
+  "analyzer_dim_similar_image": "Похожие изображения",
+  "analyzer_dim_similar_video": "Похожие видео",
+  "analyzer_similar_group": "Похожая группа ({count})",
+  "analyzer_similar_hint": "Похоже не значит одинаково — проверьте перед удалением",
+  "analyzer_rescan": "Повторить анализ",
+  "analyzer_scanned_files": "Просканировано файлов: {count}",
+  "analyzer_delete_folder_confirm": "Удалить {count} пустых папок?"
 }

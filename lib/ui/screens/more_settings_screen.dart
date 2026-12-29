@@ -24,6 +24,7 @@ import 'security_settings_screen.dart';
 import 'category_settings_screen.dart';
 import 'browse_settings_screen.dart';
 import '../widgets/circled_back_button.dart';
+import '../widgets/file_name_lines_picker.dart';
 
 class MoreSettingsScreen extends StatefulWidget {
   /// 是否作为首页 IndexedStack 的**内嵌页面**（底部导航第 4 项）渲染。
@@ -263,10 +264,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       L10n.of(context).apk_open_mode_title,
       apkGroupTitle,
     );
-    final transferModeVis = _shouldShow(
-      L10n.of(context).transfer_mode_title,
-      L10n.of(context).transfer_mode_desc,
-    );
 
     final accentColorVis = _shouldShow(
       L10n.of(context).msg1b9633fe,
@@ -308,7 +305,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       keepApkVis,
       securityScanVis,
       apkOpenModeVis,
-      transferModeVis,
     ];
 
     // —— 分类页设置：主屏幕自定义 ——
@@ -357,10 +353,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
           L10n.of(context).ui_confirm_drag_drop,
           L10n.of(context).msg5dff8f2d,
         );
-    final folderFileCountVis = _shouldShow(
-      L10n.of(context).msg86f3d70f,
-      L10n.of(context).msg40e9c325,
-    );
     final folderContentsVis = _shouldShow(
       L10n.of(context).ui_show_folder_contents_count,
       L10n.of(context).msga517863e,
@@ -370,8 +362,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       L10n.of(context).msg59a24fcb,
     );
     final adaptiveNamesVis = _shouldShow(
-      L10n.of(context).ui_adaptive_multiline_names,
-      L10n.of(context).msg1eda8a50,
+      L10n.of(context).ui_file_name_lines,
+      fileNameLinesLabel(context, context.read<FileManagerProvider>().fileNameMaxLines),
     );
     final hideActionButtonsVis = _shouldShow(
       L10n.of(context).ui_show_action_menu_buttons,
@@ -388,7 +380,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       splitScreenVis,
       dragDropVis,
       confirmDragVis,
-      folderFileCountVis,
       folderContentsVis,
       folderSizesVis,
       adaptiveNamesVis,
@@ -689,20 +680,20 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             ),
                           if (swipeModeVis)
                             SettingsTile(
-                              icon: Broken.arrow_swap,
+                              icon: Broken.arrow_swap_horizontal,
                               title: L10n.of(context).msgd48a082d,
-                              subtitle: fileManager.swipeMode == 'single'
-                                  ? L10n.of(context).msgaac01f32
-                                  : L10n.of(context).msgbc9bf336,
-                              trailing: Icon(
-                                Broken.arrow_right_3,
-                                size: 18,
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.3,
+                              subtitle: L10n.of(context).msg4439669d,
+                              trailing: Transform.scale(
+                                scale: 0.85,
+                                child: Switch(
+                                  value: fileManager.enableDualFingerSwipe,
+                                  activeColor: theme.colorScheme.primary,
+                                  onChanged: (_) =>
+                                      fileManager.toggleDualFingerSwipe(),
                                 ),
                               ),
                               onTap: () =>
-                                  _showSwipeModeDialog(context, fileManager),
+                                  fileManager.toggleDualFingerSwipe(),
                             ),
                           if (rememberLastFolderVis)
                             SettingsTile(
@@ -729,26 +720,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                                 context,
                                 fileManager,
                               ),
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  // 开启=显示时间/日期（即 !hideTimeAndDate），关闭=隐藏
-                                  value: !fileManager.hideTimeAndDate,
-                                  activeColor: theme.colorScheme.primary,
-                                  // 仅在「开启（显示）」时弹出设置面板；关闭不弹。
-                                  onChanged: (val) {
-                                    fileManager.setHideTimeAndDate(!val);
-                                    if (val) {
-                                      _showTimeDateFormatPicker(
-                                        context,
-                                        fileManager,
-                                        theme,
-                                      );
-                                    }
-                                  },
-                                ),
-                              ),
-                              trailingInteractive: true,
+                              // 2026-12-15：右侧开关移除，点按打开下拉选择列表。
                               onTap: () => _showTimeDateFormatPicker(
                                 context,
                                 fileManager,
@@ -1000,33 +972,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                                 setState(() {});
                               },
                             ),
-                          if (transferModeVis)
-                            SettingsTile(
-                              icon: Icons.swap_vert_rounded,
-                              title: L10n.of(context).transfer_mode_title,
-                              subtitle: L10n.of(context).transfer_mode_desc,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value:
-                                      PreferencesService.getTransferSequentialMode(),
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (val) {
-                                    PreferencesService.saveTransferSequentialMode(
-                                      val,
-                                    );
-                                    setState(() {});
-                                  },
-                                ),
-                              ),
-                              trailingInteractive: true,
-                              onTap: () {
-                                PreferencesService.saveTransferSequentialMode(
-                                  !PreferencesService.getTransferSequentialMode(),
-                                );
-                                setState(() {});
-                              },
-                            ),
                         ],
                         // ===== 搜索态分组二：分类页设置 =====
                         if (_shouldShowHeader(categoryGroupList)) ...[
@@ -1221,22 +1166,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             theme,
                             L10n.of(context).ui_list_layout_style,
                           ),
-                          if (folderFileCountVis)
-                            SettingsTile(
-                              icon: Broken.document_text_1,
-                              title: L10n.of(context).msg86f3d70f,
-                              subtitle: L10n.of(context).msg40e9c325,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value: fileManager.showFolderFileCount,
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (_) =>
-                                      fileManager.toggleFolderFileCount(),
-                                ),
-                              ),
-                              onTap: () => fileManager.toggleFolderFileCount(),
-                            ),
                           if (folderContentsVis)
                             SettingsTile(
                               icon: Broken.folder_open,
@@ -1276,21 +1205,15 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           if (adaptiveNamesVis)
                             SettingsTile(
                               icon: Broken.text,
-                              title: L10n.of(
+                              title: L10n.of(context).ui_file_name_lines,
+                              subtitle: fileNameLinesLabel(
                                 context,
-                              ).ui_adaptive_multiline_names,
-                              subtitle: L10n.of(context).msg1eda8a50,
-                              trailing: Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value: fileManager.adaptiveMultiLineNames,
-                                  activeColor: theme.colorScheme.primary,
-                                  onChanged: (_) => fileManager
-                                      .toggleAdaptiveMultiLineNames(),
-                                ),
+                                fileManager.fileNameMaxLines,
                               ),
+                              trailing: const Icon(Icons.chevron_right_rounded,
+                                  size: 18),
                               onTap: () =>
-                                  fileManager.toggleAdaptiveMultiLineNames(),
+                                  showFileNameLinesPicker(context, fileManager),
                             ),
                           if (hideActionButtonsVis) ...[
                             SettingsTile(
@@ -1480,12 +1403,14 @@ Future<bool> _openVirusTotalConfigAndSync(BuildContext context) async {
 // 此处保留时间与日期副标题等「通用设置」仍在用的顶层工具）
 // ----------------------------------------------------
 
-/// 时间与日期格式设置的副标题：当前日期格式 + 12/24 小时制。
+/// 时间与日期格式设置的副标题：当前日期格式 + 12/24 小时制；已关闭时显示关闭提示。
 String _getTimeDateSubtitle(
   BuildContext context,
   FileManagerProvider fileManager,
 ) {
   final l10n = L10n.of(context);
+  // 已通过选择列表里的「关闭」选项隐藏时间与日期。
+  if (fileManager.hideTimeAndDate) return l10n.ui_bottom_tab_slot_disabled;
   final time = fileManager.use24HourFormat
       ? l10n.ui_time_fmt_24h
       : l10n.ui_time_fmt_12h;
@@ -1499,7 +1424,11 @@ String _getTimeDateSubtitle(
 // 时间与日期格式选择弹窗（顶层函数，供多个设置页面复用）
 // ----------------------------------------------------
 
-/// 「时间与日期格式」选择弹窗：日期格式 3 选 + 时间格式 2 选，点选即时生效。
+/// 「时间与日期格式」选择弹窗：关闭选项 + 日期格式 3 选 + 时间格式 2 选，点选即时生效。
+///
+/// 2026-12-15 起「时间与日期显示」条目右侧的开关移除，显示/隐藏统一走本
+/// 列表顶部的「关闭」选项：选中即隐藏（hideTimeAndDate=true），改选任何
+/// 日期/时间格式即恢复显示。
 Future<void> _showTimeDateFormatPicker(
   BuildContext context,
   FileManagerProvider fileManager,
@@ -1532,6 +1461,18 @@ Future<void> _showTimeDateFormatPicker(
                     ),
                   ),
                 ),
+                // 「关闭」选项：选中后整个应用不再显示时间和日期。
+                _buildTimeDateOffOption(
+                  sheetContext,
+                  setSheetState,
+                  theme,
+                  label: l10n.ui_time_date_off,
+                  selected: fileManager.hideTimeAndDate,
+                  onSelect: () {
+                    fileManager.setHideTimeAndDate(true);
+                    setSheetState(() {});
+                  },
+                ),
                 _buildPickerSectionLabel(theme, l10n.ui_date_format),
                 _buildDateFormatOption(
                   sheetContext,
@@ -1543,6 +1484,10 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    // 改选任何格式 = 从「关闭」恢复显示。
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1556,6 +1501,9 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1569,6 +1517,9 @@ Future<void> _showTimeDateFormatPicker(
                   selected: fileManager.dateFormat,
                   onSelect: (v) {
                     fileManager.setDateFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1583,6 +1534,9 @@ Future<void> _showTimeDateFormatPicker(
                   selectedUse24: fileManager.use24HourFormat,
                   onSelect: (v) {
                     fileManager.setUse24HourFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1596,6 +1550,9 @@ Future<void> _showTimeDateFormatPicker(
                   selectedUse24: fileManager.use24HourFormat,
                   onSelect: (v) {
                     fileManager.setUse24HourFormat(v);
+                    if (fileManager.hideTimeAndDate) {
+                      fileManager.setHideTimeAndDate(false);
+                    }
                     setSheetState(() {});
                   },
                 ),
@@ -1616,6 +1573,36 @@ Future<void> _showTimeDateFormatPicker(
         );
       },
     ),
+  );
+}
+
+/// 「关闭」单选选项（选择列表顶部：选中后整个应用不显示时间和日期）。
+Widget _buildTimeDateOffOption(
+  BuildContext sheetContext,
+  StateSetter setSheetState,
+  ThemeData theme, {
+  required String label,
+  required bool selected,
+  required VoidCallback onSelect,
+}) {
+  return ListTile(
+    leading: Icon(
+      Icons.visibility_off_outlined,
+      color: selected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+    ),
+    title: Text(label),
+    trailing: Icon(
+      selected
+          ? Icons.radio_button_checked_rounded
+          : Icons.radio_button_off_rounded,
+      color: selected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+      size: 22,
+    ),
+    onTap: () => onSelect(),
   );
 }
 
@@ -2110,17 +2097,33 @@ class _BehaviorGroupScreen extends StatelessWidget {
                 onTap: () => _showDefaultHomeDialog(context, fileManager),
               ),
               SettingsTile(
-                icon: Broken.arrow_swap,
+                icon: Broken.arrow_swap_horizontal,
                 title: L10n.of(context).msgd48a082d,
-                subtitle: fileManager.swipeMode == 'single'
-                    ? L10n.of(context).msgaac01f32
-                    : L10n.of(context).msgbc9bf336,
+                subtitle: L10n.of(context).msg4439669d,
+                trailing: Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: fileManager.enableDualFingerSwipe,
+                    activeColor: theme.colorScheme.primary,
+                    onChanged: (_) => fileManager.toggleDualFingerSwipe(),
+                  ),
+                ),
+                onTap: () => fileManager.toggleDualFingerSwipe(),
+              ),
+              // —— 时间与日期显示（原「列表与布局样式」迁入）——
+              // 2026-12-15：右侧开关移除，点按弹下拉选择列表（含「关闭」选项）；
+              // 同日调整排序：移到「滑动切换页面」下方。
+              SettingsTile(
+                icon: Icons.access_time_rounded,
+                title: L10n.of(context).ui_time_date_format,
+                subtitle: _getTimeDateSubtitle(context, fileManager),
                 trailing: Icon(
                   Broken.arrow_right_3,
                   size: 18,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
                 ),
-                onTap: () => _showSwipeModeDialog(context, fileManager),
+                onTap: () =>
+                    _showTimeDateFormatPicker(context, fileManager, theme),
               ),
               SettingsTile(
                 icon: Broken.folder_open,
@@ -2135,57 +2138,6 @@ class _BehaviorGroupScreen extends StatelessWidget {
                   ),
                 ),
                 onTap: () => fileManager.toggleRememberLastFolder(),
-              ),
-              // —— 顺序传输（单文件稳定模式）：v3.8.8 新增，与主页搜索态共用词条 ——
-              // 子页是无状态 StatelessWidget，开关自刷新用 StatefulBuilder 局部重建。
-              StatefulBuilder(
-                builder: (ctx, setLocalState) => SettingsTile(
-                  icon: Icons.swap_vert_rounded,
-                  title: L10n.of(ctx).transfer_mode_title,
-                  subtitle: L10n.of(ctx).transfer_mode_desc,
-                  trailing: Transform.scale(
-                    scale: 0.85,
-                    child: Switch(
-                      value: PreferencesService.getTransferSequentialMode(),
-                      activeColor: theme.colorScheme.primary,
-                      onChanged: (val) {
-                        PreferencesService.saveTransferSequentialMode(val);
-                        setLocalState(() {});
-                      },
-                    ),
-                  ),
-                  trailingInteractive: true,
-                  onTap: () {
-                    PreferencesService.saveTransferSequentialMode(
-                      !PreferencesService.getTransferSequentialMode(),
-                    );
-                    setLocalState(() {});
-                  },
-                ),
-              ),
-              // —— 时间与日期显示（原「列表与布局样式」迁入）——
-              SettingsTile(
-                icon: Icons.access_time_rounded,
-                title: L10n.of(context).ui_time_date_format,
-                subtitle: _getTimeDateSubtitle(context, fileManager),
-                trailing: Transform.scale(
-                  scale: 0.85,
-                  child: Switch(
-                    // 开启=显示时间/日期，关闭=隐藏
-                    value: !fileManager.hideTimeAndDate,
-                    activeColor: theme.colorScheme.primary,
-                    // 仅在「开启（显示）」时弹出设置面板；关闭不弹。
-                    onChanged: (val) {
-                      fileManager.setHideTimeAndDate(!val);
-                      if (val) {
-                        _showTimeDateFormatPicker(context, fileManager, theme);
-                      }
-                    },
-                  ),
-                ),
-                trailingInteractive: true,
-                onTap: () =>
-                    _showTimeDateFormatPicker(context, fileManager, theme),
               ),
             ],
           ),
@@ -2259,12 +2211,22 @@ class _MediaDefaultOpsGroupScreenState
       // 绝不动诊断数据与用户数据（Backups / crash / Receive / webdav_debug.log）。
       // 此前这里是逐行重复的第二份拷贝，两处一旦不同步就会把崩溃现场删掉
       // （2026-09-25 事故根因，详见 CacheCleanService 的类注释）。
-      await CacheCleanService.wipe();
+      //
+      // 2026-12-25 起远程缩略图 / zip 缩略图 / 临时下载已迁到应用私有 cache，
+      // 这里同步把应用私有 cache 路径传进去一并清理。
+      String? appCachePath;
+      try {
+        final appCacheDir = await getApplicationCacheDirectory();
+        appCachePath = appCacheDir.path;
+      } catch (_) {}
+      await CacheCleanService.wipe(appCachePath: appCachePath);
 
       // 同时清理旧版残留的缓存位置
       final oldCacheDirs = [
         '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_cache',
         '/storage/emulated/0/Android/data/com.sequl.zenfile/cache/remote_thumbnails',
+        '/storage/emulated/0/ZenFile/.nomedia',
+        '/storage/emulated/0/ZenFile/cache/temp',
       ];
       for (final dir in oldCacheDirs) {
         final d = Directory(dir);
@@ -2291,6 +2253,79 @@ class _MediaDefaultOpsGroupScreenState
         );
       }
     }
+  }
+
+  /// 「查看缓存目录」点击：弹出对话框展示当前缓存位置说明 + 立即清理按钮。
+  ///
+  /// 2026-12-25 起远程缩略图 / zip 缩略图 / 临时下载已迁到应用私有 cache 目录
+  /// （`/Android/data/<包名>/cache/`），用户用普通文件管理器**看不到**这些目录。
+  /// 因此原「跳到 /ZenFile 浏览」的行为已失效，改为展示路径说明 + 提供「立即清理」
+  /// 入口（与「自动清理缓存」共用 [_clearRemoteCache] 实现）。
+  void _showCacheDirDialog() async {
+    String appCachePath = '';
+    try {
+      final appCacheDir = await getApplicationCacheDirectory();
+      appCachePath = appCacheDir.path;
+    } catch (_) {}
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return AlertDialog(
+          title: Text(L10n.of(ctx).ui_view_cache_dir),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                L10n.of(ctx).msgac7687d9,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 12),
+              // 应用私有 cache 路径（远程缩略图 / zip 缩略图 / 临时下载）
+              _CachePathRow(
+                label: L10n.of(ctx).msg_remote_thumb_cache,
+                path: '$appCachePath/thumbnails/remote/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_zip_thumb_cache,
+                path: '$appCachePath/thumbnails/zip/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_temp_download_cache,
+                path: '$appCachePath/temp/',
+              ),
+              const SizedBox(height: 8),
+              _CachePathRow(
+                label: L10n.of(ctx).msg_public_cache_dir,
+                path: CacheCleanService.basePath,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                L10n.of(ctx).msg_cache_dir_private_hint,
+                style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(L10n.of(ctx).ui_cancel),
+            ),
+            FilledButton.tonal(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await _clearRemoteCache();
+              },
+              child: Text(L10n.of(ctx).msg5472ef41),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _showAutoCleanPicker() {
@@ -2738,17 +2773,7 @@ class _MediaDefaultOpsGroupScreenState
                   Icons.chevron_right_rounded,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                 ),
-                onTap: () {
-                  final provider = context.read<FileManagerProvider>();
-                  // 设置待导航路径，让 HomeScreen 切页后加载目录
-                  provider.setPendingBrowseNavigation(
-                    '/storage/emulated/0/ZenFile',
-                    [],
-                  );
-                  provider.setNavigateToBrowseTab(true);
-                  // 关闭所有设置页面回到首页
-                  Navigator.of(context).popUntil((route) => route.isFirst);
-                },
+                onTap: _showCacheDirDialog,
               ),
               SettingsTile(
                 icon: Broken.clock,
@@ -2764,6 +2789,40 @@ class _MediaDefaultOpsGroupScreenState
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 「查看缓存目录」对话框中的单行缓存路径展示。
+class _CachePathRow extends StatelessWidget {
+  final String label;
+  final String path;
+  const _CachePathRow({required this.label, required this.path});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          path,
+          style: TextStyle(
+            fontSize: 11,
+            fontFamily: 'monospace',
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -3145,28 +3204,28 @@ void _showLanguagePickerDialog(BuildContext context) {
   showModalBottomSheet(
     context: context,
     backgroundColor: theme.scaffoldBackgroundColor,
+    // 列表型选项面板：禁用拖拽关闭。默认 enableDrag 会给整个 sheet 包一层
+    // 竖直拖拽识别器，用户上下滑动浏览语言列表时极易误判为下滑手势把面板
+    // 带走；关闭走点击遮罩 / 返回键 / 选中即关。
+    enableDrag: false,
+    // 受控高度：给内容限高，超出的部分由列表内部滚动（列表明细见下方
+    // Flexible + SingleChildScrollView），避免非受控 sheet 默认半屏上限。
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
-      return SafeArea(
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+        ),
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
                 child: Text(
@@ -3280,6 +3339,7 @@ void _showLanguagePickerDialog(BuildContext context) {
             ],
           ),
         ),
+        ),
       );
     },
   );
@@ -3363,80 +3423,6 @@ Widget _buildLanguageOption(
 
 // （「多标签页」开关的范围选择弹窗已随「浏览页设置」迁至
 // browse_settings_screen.dart 的 toggleMultiTabsWithScope。）
-
-void _showSwipeModeDialog(
-  BuildContext context,
-  FileManagerProvider fileManager,
-) {
-  final theme = Theme.of(context);
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: theme.scaffoldBackgroundColor,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              L10n.of(context).msgd48a082d,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              L10n.of(context).msg4439669d,
-              style: TextStyle(
-                fontSize: 13,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildSelectionTile(
-              ctx,
-              theme,
-              Broken.arrow_swap,
-              L10n.of(context).msgaac01f32,
-              L10n.of(context).msg46978666,
-              selected: fileManager.swipeMode == 'single',
-              onTap: () {
-                Navigator.pop(ctx);
-                fileManager.setSwipeMode('single');
-              },
-            ),
-            const SizedBox(height: 8),
-            _buildSelectionTile(
-              ctx,
-              theme,
-              Broken.arrow_swap_horizontal,
-              L10n.of(context).msgbc9bf336,
-              L10n.of(context).msg563871d3,
-              selected: fileManager.swipeMode == 'dual',
-              onTap: () {
-                Navigator.pop(ctx);
-                fileManager.setSwipeMode('dual');
-              },
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
 
 // （原「导航栏」入口函数 _showNavBarDialog 已取消：主列表的顶层
 // 「导航栏与底栏」入口与搜索态条目都直接调用 NavBarSettingsSheet.show。）
@@ -3969,6 +3955,9 @@ void _showCustomColorPickerDialog(
                         if (fileManager.accentColorOption != 'custom') {
                           fileManager.setAccentColorOption('custom');
                         } else {
+                          // 自定义色已选中时仅 notifyListeners：Selector 依赖的
+                          // 字段必须变化才会重建，这里显式自增主题版本号兜底。
+                          fileManager.bumpThemeRevision();
                           fileManager.notifyListeners();
                         }
                         if (ctx.mounted) Navigator.pop(ctx);

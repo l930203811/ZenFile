@@ -449,22 +449,30 @@ class FileActionDialogs {
     );
   }
 
-  /// 显示重命名输入对话框，并在检测到文件后缀名变更时提示用户确认。
+  /// 显示重命名输入对话框，并在检测到**文件**后缀名变更时提示用户确认。
   /// 返回最终确认的新名称；用户取消则返回 null。
+  ///
+  /// [sourcePath] 用于判断条目是否为目录：文件夹名里的 `.apk` 等只是名字的
+  /// 一部分，改名时不该弹「修改后缀名」警告（解压生成的
+  /// `app-arm64-v8a-release.apk/` 就是典型例子）。
   static Future<String?> showRenameDialog(
     BuildContext context, {
     required String currentName,
     required String title,
     required String hint,
     required String actionText,
+    String? sourcePath,
+    bool? isDirectory,
   }) async {
+    final isDir = isDirectory ?? _isDirectoryPathForRename(sourcePath);
     final newName = await showTextInputDialog(
       context,
       title: title,
       hint: hint,
       initialValue: currentName,
       actionText: actionText,
-      selectNameWithoutExtension: true,
+      // 目录名整体选中：点号可能只是名字的一部分，不该按「主名 + 扩展名」选。
+      selectNameWithoutExtension: !isDir,
     );
     if (newName == null || newName.isEmpty || newName == currentName) {
       return newName;
@@ -482,10 +490,9 @@ class FileActionDialogs {
       );
       return null;
     }
-    // 检测后缀名是否变更（针对文件，非目录）
-    final oldExt = _extractExtension(currentName);
-    final newExt = _extractExtension(newName);
-    // 目录通常无后缀或后缀无意义；仅当原文件名存在后缀且发生变更时提示
+    // 检测后缀名是否变更：仅针对文件。文件夹名里的点号不构成后缀。
+    final oldExt = isDir ? '' : _extractExtension(currentName);
+    final newExt = isDir ? '' : _extractExtension(newName);
     if (oldExt.isNotEmpty && oldExt.toLowerCase() != newExt.toLowerCase()) {
       final l10n = L10n.of(context);
       final confirmed = await showDialog<bool>(
@@ -520,6 +527,20 @@ class FileActionDialogs {
       }
     }
     return newName;
+  }
+
+  /// 重命名场景下判断路径是否目录：zip:// 虚拟目录带尾斜杠；本地路径做
+  /// 一次受保护的 isDirectorySync（远程/虚拟/受限路径探测失败按文件处理，
+  /// 最多是多问一次「修改后缀」，不会误改名）。
+  static bool _isDirectoryPathForRename(String? path) {
+    if (path == null || path.isEmpty) return false;
+    if (path.endsWith('/') || path.endsWith('\\')) return true;
+    if (path.contains('://') || path.startsWith('zip:')) return false;
+    try {
+      return FileSystemEntity.isDirectorySync(path);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 提取文件名后缀（不含点），无后缀返回空字符串
@@ -662,12 +683,14 @@ class FileActionDialogs {
 
   /// 编辑已有收藏（名称 / 路径 / 分组）。
   /// 预填 initial* 值；确认返回 [FavoriteEditResult]，取消返回 null。
+  /// [title] 自定义标题（如「添加收藏」复用本编辑器），为空时用「编辑收藏」。
   static Future<FavoriteEditResult?> showFavoriteEditor(
     BuildContext context, {
     required List<String> existingGroups,
     required String initialPath,
     required String initialName,
     String? initialGroup,
+    String? title,
   }) async {
     final l10n = L10n.of(context);
     final pathController = TextEditingController(text: initialPath);
@@ -688,7 +711,7 @@ class FileActionDialogs {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
-          title: Text(l10n.ui_edit_favorite),
+          title: Text(title ?? l10n.ui_edit_favorite),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -817,13 +840,93 @@ class ActionItem {
 }
 
 class ActionGridSheet {
+  /// [centered] 为 true 时用屏幕居中的圆角 Dialog（与多选动作弹窗同一视觉），
+  /// 默认 false 保持旧的底部面板样式（分类页单项菜单仍走此路径）。
   static Future<void> show(
     BuildContext context, {
     String? title,
     required List<ActionItem> items,
+    bool centered = false,
   }) {
     final theme = Theme.of(context);
-    final int cols = items.length > 8 ? 4 : 3;
+    // 居中弹窗固定 3 列（2026-12-19）：4 列时卡片太窄，俄语/德语等长词
+    // 会被挤压截断或按钮不对齐；3 列宽度充裕。底部面板保持旧逻辑。
+    final int cols = centered ? 3 : (items.length > 8 ? 4 : 3);
+
+    // 共用的标题 + 网格内容：底部面板与居中弹窗复用同一套动作格子，
+    // 仅容器外壳（bottom sheet / Dialog）不同。
+    List<Widget> buildBody({required bool withHandle}) => [
+      if (withHandle)
+        Center(
+          child: Container(
+            width: 38,
+            height: 4,
+            margin: const EdgeInsets.only(top: 12, bottom: 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      if (title != null)
+        Padding(
+          padding: withHandle
+              ? const EdgeInsets.fromLTRB(20, 4, 20, 8)
+              : const EdgeInsets.fromLTRB(12, 2, 12, 10),
+          child: Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: withHandle ? null : FontWeight.bold,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      if (title != null)
+        Divider(height: 1, thickness: 1, color: theme.colorScheme.onSurface.withValues(alpha: 0.1)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        child: GridView.count(
+          crossAxisCount: cols,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 0.92,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          children: items
+              .map((a) => _ActionGridTile(item: a, theme: theme))
+              .toList(),
+        ),
+      ),
+    ];
+
+    if (centered) {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          backgroundColor: theme.colorScheme.surface,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            // 3 列后行数变多（12 项 = 4 行），小屏竖屏可能超出可视高度，
+            // 包一层滚动兜底。
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: buildBody(withHandle: false),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -844,46 +947,7 @@ class ActionGridSheet {
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  if (title != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleMedium,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  if (title != null)
-                    Divider(height: 1, thickness: 1, color: theme.colorScheme.onSurface.withValues(alpha: 0.1)),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                    child: GridView.count(
-                      crossAxisCount: cols,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      childAspectRatio: 0.92,
-                      mainAxisSpacing: 4,
-                      crossAxisSpacing: 4,
-                      children: items
-                          .map((a) => _ActionGridTile(item: a, theme: theme))
-                          .toList(),
-                    ),
-                  ),
-                ],
+                children: buildBody(withHandle: true),
               ),
             ),
           ),
@@ -1084,6 +1148,8 @@ class FileActionSheet {
       context,
       items: items,
       title: filePath != null ? p.basename(filePath) : null,
+      // 浏览页文件/文件夹右侧三点菜单：与多选动作弹窗统一为居中显示。
+      centered: true,
     );
   }
 }

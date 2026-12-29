@@ -329,6 +329,10 @@ class MainActivity : AudioServiceFragmentActivity() {
     // ⚠️ **绝不能在 dispatchTouchEvent 里直接写文件** —— 那是主线程，
     //    同步写 FUSE 外部存储会**自己制造卡顿**（这正是第七轮修掉的坑）。
     //    所以这里只往内存队列里塞字符串，由独立的写盘线程批量落盘。
+    // 2026-12-17 触摸/按键取证停用（SMB 与输入问题均已闭环，[touch]/[back-key]
+    // 持续落盘 webdav_debug.log 属纯噪音）。需要取证时改回 true 并重装即可。
+    private val touchDiagEnabled = false
+
     private val touchLogQueue = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     private fun startTouchLogger() {
@@ -368,8 +372,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val action = ev.actionMasked
         try {
-            // 只记 down / up / cancel：MOVE 太密集，会把日志冲爆。
-            if (action != MotionEvent.ACTION_MOVE) {
+            if (touchDiagEnabled && action != MotionEvent.ACTION_MOVE) {
                 val name = when (action) {
                     MotionEvent.ACTION_DOWN -> "DOWN"
                     MotionEvent.ACTION_UP -> "UP"
@@ -391,9 +394,9 @@ class MainActivity : AudioServiceFragmentActivity() {
             // 诊断绝不能影响主流程
         }
         val handled = super.dispatchTouchEvent(ev)
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP ||
+        if (touchDiagEnabled && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP ||
             action == MotionEvent.ACTION_CANCEL
-        ) {
+        )) {
             touchLogQueue.add(
                 "[touch] dispatch结果 action=$action handled=$handled " +
                     "wall=${System.currentTimeMillis()}\n"
@@ -403,9 +406,9 @@ class MainActivity : AudioServiceFragmentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK ||
+        if (touchDiagEnabled && (event.keyCode == KeyEvent.KEYCODE_BACK ||
             event.keyCode == KeyEvent.KEYCODE_ESCAPE
-        ) {
+        )) {
             val action = when (event.action) {
                 KeyEvent.ACTION_DOWN -> "DOWN"
                 KeyEvent.ACTION_UP -> "UP"
@@ -422,11 +425,13 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        touchLogQueue.add(
-            "[back] onBackPressed wall=${System.currentTimeMillis()} " +
-                "uptime=${SystemClock.uptimeMillis()}\n" +
-                Thread.currentThread().stackTrace.take(12).joinToString("\n") + "\n"
-        )
+        if (touchDiagEnabled) {
+            touchLogQueue.add(
+                "[back] onBackPressed wall=${System.currentTimeMillis()} " +
+                    "uptime=${SystemClock.uptimeMillis()}\n" +
+                    Thread.currentThread().stackTrace.take(12).joinToString("\n") + "\n"
+            )
+        }
         super.onBackPressed()
     }
 
@@ -513,11 +518,14 @@ class MainActivity : AudioServiceFragmentActivity() {
         // 这里能直接看到「堵在哪个栈帧」）。详见 [startMainThreadWatchdog]。
         startMainThreadWatchdog()
         // 触摸事件取证：只入队，落盘由独立线程做（绝不在主线程写文件）。
-        startTouchLogger()
-        touchLogQueue.add(
-            "[input] 原生输入取证启动 device=${Build.MANUFACTURER}/${Build.MODEL} " +
-                "sdk=${Build.VERSION.SDK_INT} wall=${System.currentTimeMillis()}\n"
-        )
+        // 2026-12-17 停用（touchDiagEnabled=false）：[touch] 日志持续落盘已无必要。
+        if (touchDiagEnabled) {
+            startTouchLogger()
+            touchLogQueue.add(
+                "[input] 原生输入取证启动 device=${Build.MANUFACTURER}/${Build.MODEL} " +
+                    "sdk=${Build.VERSION.SDK_INT} wall=${System.currentTimeMillis()}\n"
+            )
+        }
         try {
             Shizuku.addBinderReceivedListenerSticky {
                 // Binder ready
@@ -1097,12 +1105,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                             }
 
                             // 优先解析文件原始真实路径，避免复制到应用私有缓存（占用额外空间、且“打开所在位置”会错乱）。
-                            // 两条解析路径：
+                            // 三条解析路径：
                             //  ① DocumentsContract：外部存储文档 URI（其它文件管理器分享的
                             //     content://com.android.externalstorage.documents/...）可从
                             //     document id 精确反解出 /storage/emulated/0/... 路径，
                             //     MediaStore 的 DATA 列对这类 provider 常返回 null；
-                            //  ② MediaStore DATA 列：媒体库 URI 的经典路径。
+                            //  ② MediaStore DATA 列：媒体库 URI 的经典路径；
+                            //  ③ FileProvider 启发式重建：QQ/微信等私有 provider 的 URI
+                            //     （content://<pkg>.fileprovider/<root>/<相对路径>）两条都
+                            //     不命中，按「URI 相对路径 + provider 包名」拼出候选真实路径
+                            //     逐一验证存在性 —— 真机实测（2026-12-15）：QQ 传的
+                            //     .apk.1 经此解析回
+                            //     /storage/emulated/0/Android/data/com.tencent.mobileqq/
+                            //     Tencent/QQfile_recv/原名，与 NP/ES 行为一致。
                             // 解析结果可读 ⇒ 直接用；不可读但路径明确（典型：Android/data，
                             // MANAGE_EXTERNAL_STORAGE 也过不了 FUSE）⇒ 标记 restricted，
                             // 由 Dart 决定「定位」走受限目录通道、「打开」才按需复制；
@@ -1123,6 +1138,9 @@ class MainActivity : AudioServiceFragmentActivity() {
                                             }
                                         }
                                     }
+                                }
+                                if (realPath == null) {
+                                    realPath = reconstructPathFromFileProvider(uri, fileName)
                                 }
                             } catch (e: Exception) {
                                 realPath = null
@@ -1639,6 +1657,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                     // 为什么不交给系统解析器记默认：裸 ACTION_VIEW 在视频/音频/图片上普遍
                     // 被系统**预置的默认应用**直接接管，用户根本没机会选第三方应用（2026-11-04）。
                     val targetPackage = call.argument<String>("packageName")
+                    // 媒体真实文件名：本地反代 URL 形如 /stream.mp3，不带真实名字，
+                    // 外部播放器会拿 URL 路径当标题（用户截图：.168.100.1:5244/dav/%）。
+                    // VLC 官方认 "title"，Android 标准 extra 是 EXTRA_TITLE，两者都设。
+                    val mediaTitle = call.argument<String>("mediaTitle")
                     executor.execute {
                         try {
                             val intent = Intent(Intent.ACTION_VIEW)
@@ -1646,6 +1668,11 @@ class MainActivity : AudioServiceFragmentActivity() {
                             if (path.startsWith("http://") || path.startsWith("https://")) {
                                 // HTTP(S) URL — 用于远程流式播放（VLC 等播放器可直接流式播放）
                                 uri = Uri.parse(path)
+                                // VLC 等播放器的「网络流」Activity 的 intent-filter 声明了
+                                // CATEGORY_BROWSABLE；不带它时部分版本匹配不到网络流入口，
+                                // 表现为视频能播、音频流（audio/* + http）直接失败。
+                                // 该 category 只影响 http(s) URL，本地文件/content 链路不变。
+                                intent.addCategory(Intent.CATEGORY_BROWSABLE)
                             } else if (path.startsWith("content://")) {
                                 uri = Uri.parse(path)
                             } else {
@@ -1664,6 +1691,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                                 intent.setDataAndType(uri, mimeType)
                             } else {
                                 intent.data = uri
+                            }
+                            if (!mediaTitle.isNullOrEmpty()) {
+                                intent.putExtra(Intent.EXTRA_TITLE, mediaTitle)
+                                intent.putExtra("title", mediaTitle)
                             }
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -2481,7 +2512,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                             val sessionId = call.argument<String>("sessionId") ?: ""
                             val remotePath = call.argument<String>("remotePath") ?: ""
                             val localPath = call.argument<String>("localPath") ?: ""
-                            val res = smb.downloadFile(sessionId, remotePath, localPath)
+                            val pipelined = call.argument<Boolean>("pipelined") ?: true
+                            val res = smb.downloadFile(sessionId, remotePath, localPath, pipelined)
                             runOnUiThread { result.success(res) }
                         }
                         "downloadRange" -> {
@@ -3786,7 +3818,28 @@ class MainActivity : AudioServiceFragmentActivity() {
     private fun decodeThumbnailBytes(filePath: String, isVideo: Boolean): ByteArray? {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(filePath)
+            try {
+                retriever.setDataSource(filePath)
+            } catch (e: Exception) {
+                // 部分 ROM 对个别容器（实测 FLAC）setDataSource 直接抛异常 →
+                // 提取器链路整体不可用，连 embeddedPicture 都拿不到。音频此时
+                // 直接走容器手动解析兜底；视频保持原语义（异常上抛 → null）。
+                if (!isVideo) {
+                    val containerCover = parseFlacCoverArt(filePath)
+                        ?: parseOggCoverArt(filePath)
+                    if (containerCover != null) {
+                        val bmp = decodeSampled(containerCover, thumbMaxSize)
+                        if (bmp != null) {
+                            val stream = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                            bmp.recycle()
+                            return stream.toByteArray()
+                        }
+                    }
+                    return null
+                }
+                throw e
+            }
             val bitmap: Bitmap? = if (isVideo) {
                 // 视频容器封面优先：MP4（moov/udta/covr 原子）与 MKV（Attachments
                 // 附件）常内嵌海报图。有封面（如电影海报）用封面，无封面回退首帧
@@ -3808,7 +3861,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                 cover ?: decodeVideoFrame(retriever)
             } else {
                 val embedded = retriever.embeddedPicture
-                if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                var cover = if (embedded == null) null else decodeSampled(embedded, thumbMaxSize)
+                // MediaMetadataRetriever.embeddedPicture 对 FLAC 的 PICTURE 块
+                // 与 OGG/Opus 的 Vorbis Comment(METADATA_BLOCK_PICTURE) 支持残缺，
+                // 基本只对 MP3(APIC)/M4A(covr) 生效 → 这两类内嵌封面读出来恒为 null。
+                // 按容器手动解析兜底（同视频侧的 MP4/MKV 兜底思路）。
+                if (cover == null) {
+                    val containerCover = parseFlacCoverArt(filePath)
+                        ?: parseOggCoverArt(filePath)
+                    if (containerCover != null) {
+                        cover = decodeSampled(containerCover, thumbMaxSize)
+                    }
+                }
+                cover
             }
             if (bitmap == null) return null
             try {
@@ -3822,6 +3887,138 @@ class MainActivity : AudioServiceFragmentActivity() {
         } finally {
             retriever.release()
         }
+    }
+
+    // ── FLAC / OGG 容器内嵌封面手动解析 ──────────────────────────────────
+    //
+    // MediaMetadataRetriever.embeddedPicture 对 FLAC 的 PICTURE 元数据块与
+    // OGG/Opus 的 Vorbis Comment `METADATA_BLOCK_PICTURE`（base64）支持残缺，
+    // 内嵌封面恒返回 null。这里按容器格式手动读封面字节，让播放页背景与
+    // 系统媒体通知都能显示内嵌封面。
+    //
+    // 只读文件头部的 metadata 区（FLAC）或页首 OggS 页（OGG），不搬运整段
+    // 音频数据；RandomAccessFile 按需 seek，内存占用与封面图大小同阶。
+
+    /** 从字节数组 [b] 的 [off] 处读 big-endian 无符号 32 位整数。 */
+    private fun be32(b: ByteArray, off: Int): Long =
+        ((b[off].toLong() and 0xFF) shl 24) or ((b[off + 1].toLong() and 0xFF) shl 16) or
+            ((b[off + 2].toLong() and 0xFF) shl 8) or (b[off + 3].toLong() and 0xFF)
+
+    /**
+     * FLAC 内嵌封面：遍历 metadata blocks，找 PICTURE(type=6) 且 picture
+     * type=3(front cover) 的块，返回其图片字节（JPEG/PNG 原样，交给
+     * BitmapFactory 解码）。
+     */
+    private fun parseFlacCoverArt(filePath: String): ByteArray? {
+        val raf = RandomAccessFile(filePath, "r")
+        try {
+            if (raf.length() < 4) return null
+            val magic = ByteArray(4)
+            raf.readFully(magic)
+            if (!magic.contentEquals(byteArrayOf(0x66, 0x4C, 0x61, 0x43))) return null // "fLaC"
+
+            var fallback: ByteArray? = null
+            while (true) {
+                val header = ByteArray(4)
+                if (raf.read(header) < 4) return fallback
+                val isLast = (header[0].toInt() and 0x80) != 0
+                val type = header[0].toInt() and 0x7F
+                val len = ((header[1].toInt() and 0xFF) shl 16) or
+                    ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
+                if (len <= 0 || len > 64 * 1024 * 1024) return fallback
+
+                if (type == 6) { // PICTURE block
+                    val body = ByteArray(len)
+                    raf.readFully(body)
+                    var off = 0
+                    if (off + 4 > body.size) return fallback
+                    val pictureType = be32(body, off).toInt(); off += 4
+                    if (off + 4 > body.size) return fallback
+                    val mimeLen = be32(body, off).toInt(); off += 4
+                    if (mimeLen < 0 || off + mimeLen > body.size) return fallback
+                    off += mimeLen // MIME type (image/jpeg 等)
+                    if (off + 4 > body.size) return fallback
+                    val descLen = be32(body, off).toInt(); off += 4
+                    if (descLen < 0 || off + descLen > body.size) return fallback
+                    off += descLen // description
+                    off += 16 // width(4) + height(4) + depth(4) + colors(4)
+                    if (off + 4 > body.size) return fallback
+                    val imgLen = be32(body, off).toInt(); off += 4
+                    if (imgLen <= 0 || off + imgLen > body.size) return fallback
+                    val img = body.copyOfRange(off, off + imgLen)
+                    if (pictureType == 3) return img // front cover 优先
+                    if (fallback == null) fallback = img
+                } else {
+                    raf.seek(raf.filePointer + len) // 跳过其它块，不读入内存
+                }
+                if (isLast) break
+            }
+            return fallback
+        } catch (e: Exception) {
+            return null
+        } finally {
+            raf.close()
+        }
+    }
+
+    /**
+     * OGG / Opus 内嵌封面：`METADATA_BLOCK_PICTURE=<base64>` 位于 Vorbis
+     * Comment 里。这里不逐页解析 Ogg 容器，直接在文件头部窗口内搜索该
+     * key 与其 base64 值；封面数据通常写在第一、二页（几十 KB 内）。
+     */
+    private fun parseOggCoverArt(filePath: String): ByteArray? {
+        val raf = RandomAccessFile(filePath, "r")
+        try {
+            val windowSize = minOf(raf.length(), 1024 * 1024L).toInt() // 头 1MB
+            if (windowSize < 32) return null
+            val head = ByteArray(windowSize)
+            raf.readFully(head)
+            val key = "METADATA_BLOCK_PICTURE=".toByteArray(Charsets.US_ASCII)
+            // 在头部窗口里找 key（ASCII，大小写敏感，Vorbis Comment 规范固定大写）
+            outer@ for (i in 0..(head.size - key.size)) {
+                for (j in key.indices) if (head[i + j] != key[j]) continue@outer
+                var e = i + key.size
+                while (e < head.size && head[e] != '\n'.code.toByte() &&
+                    head[e] != '\r'.code.toByte() && head[e] != 0.toByte()
+                ) e++
+                if (e <= i + key.size) continue@outer
+                val b64 = String(head, i + key.size, e - (i + key.size), Charsets.US_ASCII).trim()
+                if (b64.isEmpty()) continue@outer
+                return try {
+                    val pic = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    // 解码结果即 FLAC PICTURE block body（同结构）：type/mime/desc/.../img
+                    if (pic.size < 32) null else extractFlacPictureBody(pic)
+                } catch (e2: Exception) {
+                    null
+                }
+            }
+            return null
+        } catch (e: Exception) {
+            return null
+        } finally {
+            raf.close()
+        }
+    }
+
+    /** 从一段 FLAC PICTURE block body（base64 解码结果）里取图片字节。 */
+    private fun extractFlacPictureBody(body: ByteArray): ByteArray? {
+        var off = 0
+        if (off + 4 > body.size) return null
+        val pictureType = be32(body, off).toInt(); off += 4
+        if (off + 4 > body.size) return null
+        val mimeLen = be32(body, off).toInt(); off += 4
+        if (mimeLen < 0 || off + mimeLen > body.size) return null
+        off += mimeLen
+        if (off + 4 > body.size) return null
+        val descLen = be32(body, off).toInt(); off += 4
+        if (descLen < 0 || off + descLen > body.size) return null
+        off += descLen
+        off += 16 // width/height/depth/colors
+        if (off + 4 > body.size) return null
+        val imgLen = be32(body, off).toInt(); off += 4
+        if (imgLen <= 0 || off + imgLen > body.size) return null
+        if (pictureType != 3) return null // 仅 front cover
+        return body.copyOfRange(off, off + imgLen)
     }
 
     // ── MP4 容器内嵌封面（covr 原子）手动解析 ───────────────────────────
@@ -4097,7 +4294,15 @@ class MainActivity : AudioServiceFragmentActivity() {
     /** [end]-[start] 的安全差值（负数归零）。 */
     private fun Long.subLength(start: Long): Long = (this - start).coerceAtLeast(0)
 
-    /** 取出视频的一帧并缩到 [thumbMaxSize]。 */
+    /**
+     * 取出视频的一帧并缩到 [thumbMaxSize]。
+     *
+     * 旧实现固定取 1 秒处的帧，用户实测「大部分视频缩略图黑屏」——开头的
+     * 淡入/黑场在 1 秒处仍是纯黑。这里改为多时间点采样：1/2/3 秒、时长
+     * 10%/25%/50%，逐个解码并检测亮度，取第一张「非近黑」的帧；全部都是
+     * 黑场（例如真正的黑屏视频）时返回第一张，避免缩略图彻底消失。
+     * 被丢弃的帧立即 recycle，避免多次采样累积原生堆内存。
+     */
     private fun decodeVideoFrame(retriever: MediaMetadataRetriever): Bitmap? {
         val w = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
@@ -4105,23 +4310,62 @@ class MainActivity : AudioServiceFragmentActivity() {
         val h = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
         )?.toIntOrNull() ?: 0
+        val tw: Int
+        val th: Int
+        if (w > 0 && h > 0) {
+            val scale = thumbMaxSize.toFloat() / maxOf(w, h)
+            tw = (w * scale).toInt().coerceAtLeast(1)
+            th = (h * scale).toInt().coerceAtLeast(1)
+        } else {
+            tw = thumbMaxSize
+            th = thumbMaxSize
+        }
+
+        val durationMs = retriever.extractMetadata(
+            MediaMetadataRetriever.METADATA_KEY_DURATION
+        )?.toLongOrNull() ?: 0L
+        val durationUs = durationMs * 1000L
+        val candidates = LinkedHashSet<Long>()
+        candidates.add(1_000_000L)
+        candidates.add(2_000_000L)
+        candidates.add(3_000_000L)
+        if (durationUs > 0) {
+            candidates.add(durationUs / 10)
+            candidates.add(durationUs / 4)
+            candidates.add(durationUs / 2)
+        }
+        // 最后兜底取 0s 首帧：远程视频缩略图只下载前 8MB 头部，高码率
+        // faststart 视频的头部可能只覆盖 0.x 秒，1s 起点会全部取不到帧而
+        // 退回占位图标。0s 放在最后，不影响本地完整视频的非黑帧采样策略。
+        candidates.add(0L)
+
+        var firstValid: Bitmap? = null
+        for (timeUs in candidates) {
+            if (timeUs <= 0 || (durationUs > 0 && timeUs >= durationUs)) continue
+            val frame = decodeFrameAt(retriever, timeUs, tw, th) ?: continue
+            if (!isFrameMostlyBlack(frame)) {
+                firstValid?.recycle()
+                return frame
+            }
+            if (firstValid == null) firstValid = frame else frame.recycle()
+        }
+        return firstValid
+    }
+
+    /** 在指定时间点取一帧，按目标宽高解码并控制内存。 */
+    private fun decodeFrameAt(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        tw: Int,
+        th: Int,
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             // API 27+：按目标宽高**直接解码**，不分配全分辨率帧。
             // 宽高按视频自身比例换算，避免 getScaledFrameAtTime 的宽高约束
             // 导致画面变形。
-            val tw: Int
-            val th: Int
-            if (w > 0 && h > 0) {
-                val scale = thumbMaxSize.toFloat() / maxOf(w, h)
-                tw = (w * scale).toInt().coerceAtLeast(1)
-                th = (h * scale).toInt().coerceAtLeast(1)
-            } else {
-                tw = thumbMaxSize
-                th = thumbMaxSize
-            }
             val scaled: Bitmap? = try {
                 retriever.getScaledFrameAtTime(
-                    1000000,
+                    timeUs,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     tw,
                     th,
@@ -4135,7 +4379,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             // 保证缩略图**不会因为优化而彻底消失**（老实现能出图，这里就必须能出图）。
             val full: Bitmap? = try {
                 retriever.getFrameAtTime(
-                    1000000,
+                    timeUs,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 )
             } catch (e2: Throwable) {
@@ -4146,11 +4390,43 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         // API 24~26：只能取全分辨率帧 —— 取完立刻缩放并**回收原图**，
         // 不能像老实现那样把 8~33MB 的原图留给 GC。
-        val full = retriever.getFrameAtTime(
-            1000000,
-            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-        ) ?: return null
+        val full = try {
+            retriever.getFrameAtTime(
+                timeUs,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            )
+        } catch (e: Throwable) {
+            null
+        } ?: return null
         return scaleAndRecycle(full, thumbMaxSize)
+    }
+
+    /** 是否近似全黑：网格抽样亮度，超过 4% 像素明显亮于黑场即判定为有效画面。 */
+    private fun isFrameMostlyBlack(bitmap: Bitmap): Boolean {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return false
+        val sampleStep = maxOf(1, minOf(width, height) / 24)
+        var sampled = 0
+        var bright = 0
+        try {
+            for (y in 0 until height step sampleStep) {
+                for (x in 0 until width step sampleStep) {
+                    val color = bitmap.getPixel(x, y)
+                    val lum = (
+                        ((color shr 16) and 0xFF) * 299 +
+                            ((color shr 8) and 0xFF) * 587 +
+                            (color and 0xFF) * 114
+                        ) / 1000
+                    sampled++
+                    if (lum > 28) bright++
+                }
+            }
+        } catch (e: Throwable) {
+            return false
+        }
+        if (sampled == 0) return false
+        return bright * 100 < sampled * 4
     }
 
     /** 缩到最长边 [maxSize]，并**立即回收**原图（原图可达 33MB，不能等 GC）。 */
@@ -4680,6 +4956,125 @@ class MainActivity : AudioServiceFragmentActivity() {
         decibelChannel = null
     }
 
+    /** support-v4 FileProvider 与常见自定义 provider 的虚拟根目录名。 */
+    private val FILE_PROVIDER_VIRTUAL_ROOTS = setOf(
+        "external", "external_files", "external-files", "external_path", "external-path",
+        "external_storage", "external-storage", "externalstorage", "files", "file",
+        "root", "cache", "media", "download", "downloads", "docs", "doc", "shared",
+        "images", "videos", "audio", "data", "internal", "internal_cache", "internal_files"
+    )
+
+    /** 从 provider authority 推导候选应用包名（com.tencent.mobileqq.fileprovider → com.tencent.mobileqq 等）。 */
+    private fun authorityPackageCandidates(authority: String): List<String> {
+        val out = linkedSetOf<String>()
+        val suffixes = listOf(
+            ".fileprovider", ".fileprovider2", ".FileProvider", ".file_provider",
+            ".provider", ".providers", ".files", ".file", ".share", ".sharing",
+            ".documents", ".externalstorage"
+        )
+        val lower = authority.lowercase()
+        for (s in suffixes) {
+            if (lower.endsWith(s)) {
+                out.add(authority.substring(0, authority.length - s.length))
+            }
+        }
+        // 取前三段（com.tencent.mobileqq）
+        val parts = authority.split('.')
+        if (parts.size > 3) out.add(parts.take(3).joinToString("."))
+        // authority 本身只有在「看起来就是包名」（不含 provider/file/share/doc 等词）
+        // 时才作为包名候选 —— 否则会拼出 Android/data/com.tencent.mobileqq.fileprovider/
+        // 这类不存在的目录（真机实测 2026-12-15：曾因此产生双重路径）。
+        if (!lower.contains("provider") && !lower.contains("file") &&
+            !lower.contains("share") && !lower.contains("doc")
+        ) {
+            out.add(authority)
+        }
+        return out.filter { it.contains('.') }
+    }
+
+    /// FileProvider 启发式真实路径重建（解析链第 ③ 条）。
+    ///
+    /// QQ/微信等应用用自家 FileProvider 分享（content://<pkg>.fileprovider/<root>/<相对路径>），
+    /// DocumentsContract 与 MediaStore DATA 列都解析不到。文件管理器通用的做法是：
+    /// 把 URI 相对路径与「provider 包名对应的常见真实目录」拼成候选逐一验证存在性 ——
+    /// NP/ES 定位到 QQ 下载目录（Android/data/com.tencent.mobileqq/Tencent/QQfile_recv）
+    /// 正是这一招。三层验证从强到弱：
+    ///  ① 存在且可读 → 直接用；
+    ///  ② 存在但不可读（受限目录）→ 用，由 Dart 走受限目录通道；
+    ///  ③ 不存在但路径落在 Android/data/<pkg> 下、且末段与 provider 报告的
+    ///     DISPLAY_NAME 完全一致 → 仍视为命中（FUSE 下 exists() 也可能 false，
+    ///     定位失败无副作用，比复制进缓存更贴近 NP/ES 行为）。
+    private fun reconstructPathFromFileProvider(uri: Uri, displayName: String?): String? {
+        val authority = uri.authority ?: return null
+        if (authority == "com.android.externalstorage.documents") return null // ① 已处理
+        val segments = uri.pathSegments
+        if (segments.isEmpty()) return null
+        val extRoot = Environment.getExternalStorageDirectory().absolutePath
+
+        // 候选相对路径：
+        //  · 去掉虚拟根后的部分（support-v4 FileProvider 风格）；
+        //  · URI 自带绝对路径（QQ 实测 2026-12-15：content://com.tencent.mobileqq.
+        //    fileprovider/storage/emulated/0/Android/data/... ，首段就是 "storage"）
+        //    —— 直接补一个「加前导斜杠还原」的候选，这是 QQ 场景的精确解；
+        //  · 完整 path（自定义根可能本就是真实子目录名）。
+        val joined = segments.joinToString("/")
+        val first = segments[0].lowercase()
+        val rests = mutableListOf<String>()
+        if (segments.size > 1 && first in FILE_PROVIDER_VIRTUAL_ROOTS) {
+            rests.add(segments.drop(1).joinToString("/"))
+        }
+        if (first == "storage" || first == "sdcard" || first == "sdcard0" || first == "emulated") {
+            rests.add(joined)
+        }
+        rests.add(joined)
+
+        val pkgs = authorityPackageCandidates(authority)
+        val candidates = linkedSetOf<String>()
+        for (rest in rests) {
+            if (rest.isEmpty()) continue
+            if (rest.startsWith("storage/") || rest.startsWith("sdcard")) {
+                candidates.add("/$rest") // URI 自带绝对路径：加前导斜杠直接还原
+            }
+            candidates.add("$extRoot/$rest")
+            for (pkg in pkgs) {
+                candidates.add("/storage/emulated/0/Android/data/$pkg/$rest")
+                candidates.add("/storage/emulated/0/Android/data/$pkg/files/$rest")
+                candidates.add("/storage/emulated/0/Android/media/$pkg/$rest")
+                candidates.add("/data/data/$pkg/$rest")
+                candidates.add("/data/user/0/$pkg/$rest")
+            }
+        }
+        // 过滤拼接出「双重路径」的候选（真机实测曾出现
+        // /storage/emulated/0/Android/data/com.tencent.mobileqq.fileprovider/
+        // storage/emulated/0/Android/data/... —— 绝对路径又被套了一层基座）。
+        candidates.removeAll { !isPlausibleResolvedPath(it) }
+
+        for (p in candidates) {
+            val f = File(p)
+            if (f.exists() && f.canRead()) return p
+        }
+        for (p in candidates) {
+            if (File(p).exists()) return p
+        }
+        if (displayName != null) {
+            for (p in candidates) {
+                if (p.startsWith("/storage/emulated/0/Android/data/") &&
+                    p.substringAfterLast('/') == displayName
+                ) return p
+            }
+        }
+        return null
+    }
+
+    /** 过滤双重路径候选（storage/emulated 或 Android/data 出现两次即为拼接错误）。 */
+    private fun isPlausibleResolvedPath(p: String): Boolean {
+        var idx = p.indexOf("storage/emulated")
+        if (idx != -1 && p.indexOf("storage/emulated", idx + 1) != -1) return false
+        idx = p.indexOf("Android/data")
+        if (idx != -1 && p.indexOf("Android/data", idx + 4) != -1) return false
+        return true
+    }
+
     /// 从外部存储文档 URI 反解真实文件路径。
     ///
     /// 只处理 `com.android.externalstorage.documents`（系统文件选择器 / 其它文件
@@ -4711,13 +5106,22 @@ class MainActivity : AudioServiceFragmentActivity() {
     /// 输入流打不开时返回 null（调用方回报 RESOLVE_ERROR）。
     private fun copyContentUriToCache(uri: Uri, fileName: String): File? {
         val cacheDir = applicationContext.cacheDir
-        val prefix = "incoming_" + System.currentTimeMillis() + "_"
-        val ext = if (fileName.contains(".")) {
-            "." + fileName.substringAfterLast(".")
+        val ts = System.currentTimeMillis()
+        // 保留原始文件名（incoming_<ts>_<原名>），只清洗文件系统非法字符；
+        // 原名不可用时退化为旧的「仅扩展名」命名。此前 .apk.1 的扩展名取
+        // substringAfterLast('.') 只剩 ".1"，缓存里看到 incoming_..._.1 难以辨认。
+        val safeName = fileName.replace('/', '_').replace('\\', '_').replace('\u0000', '_').trim()
+        val tempFile = if (safeName.isNotEmpty() && safeName != "temp_file" && safeName != ".") {
+            File(cacheDir, "incoming_" + ts + "_" + safeName)
         } else {
-            ""
+            val prefix = "incoming_" + ts + "_"
+            val ext = if (fileName.contains(".")) {
+                "." + fileName.substringAfterLast(".")
+            } else {
+                ""
+            }
+            File.createTempFile(prefix, ext, cacheDir)
         }
-        val tempFile = File.createTempFile(prefix, ext, cacheDir)
         val inputStream = applicationContext.contentResolver.openInputStream(uri)
             ?: return null
         inputStream.use { stream ->

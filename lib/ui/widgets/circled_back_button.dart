@@ -31,7 +31,13 @@ class CircledBackButton extends StatelessWidget {
         ),
         child: IconButton(
           icon: Icon(Broken.arrow_left, size: iconSize),
-          onPressed: onPressed,
+          // v3.9.5 回归修复：各设置子页用 `const CircledBackButton()`（不传
+          // onPressed）替换原 AppBar 默认返回按钮，而一旦 AppBar 显式给了
+          // leading，就不会再自动 imply 返回按钮 ⇒ onPressed=null 的
+          // IconButton 处于禁用态，左上角返回「看得见点不动」。
+          // 未显式指定动作时统一回落到 maybePop：有路由就返回、内嵌页无路由
+          // 则安全地什么都不做（不影响 home_screen/wizard 等显式 onPressed）。
+          onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
         ),
       ),
     );

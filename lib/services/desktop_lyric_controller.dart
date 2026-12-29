@@ -42,8 +42,19 @@ class DesktopLyricController {
   static const int _heartbeatInterval = 20;
   bool _recovering = false;
 
+  /// 是否挂起悬浮窗显示（issue #110：播放页可见时隐藏桌面歌词）。
+  ///
+  /// 挂起期间**保留位置监听**（歌词数据持续同步），只抑制悬浮窗的
+  /// show/updateLyric 与心跳自动恢复；离开播放页 / App 退到后台时
+  /// [resumeDisplay] 立即按当前位置重建悬浮窗。这样「开关仍开着、只是
+  /// 播放页内不显示」，不会被心跳误判成「悬浮窗被系统回收」而反复拉起。
+  bool _suspendDisplay = false;
+
   /// 是否正在运行（已 start 且未 stop）
   bool get isRunning => _positionSub != null;
+
+  /// 是否处于「播放页内挂起显示」状态（供页面状态同步判断是否跳过自动恢复）
+  bool get isSuspended => _suspendDisplay;
 
   /// 更新歌词数据（在歌词加载完成或切换歌曲时调用）
   void setLyrics(List<LyricLine>? lyrics) {
@@ -76,10 +87,43 @@ class DesktopLyricController {
   /// 在 widget 启用桌面歌词或恢复桌面歌词时调用。
   /// 若已在运行，会先取消旧监听再创建新的。
   void start(Player player) {
+    // 重新 start 意味着用户明确要显示：解除播放页内的临时挂起。
+    _suspendDisplay = false;
     if (_player == player && _positionSub != null) return;
     stop();
     _player = player;
     _positionSub = player.stream.position.listen(_onPositionChanged);
+  }
+
+  /// 播放页可见时挂起悬浮窗显示（保留位置监听，仅隐藏窗口）。
+  ///
+  /// issue #110：用户在播放页内使用时，桌面歌词悬浮窗与播放页内联歌词
+  /// 重复显示。挂起期间仍跟踪位置，离开播放页调用 [resumeDisplay] 即可
+  /// 按最新歌词位置无缝恢复，不会「歌词跳回开头」。
+  void suspendDisplay() {
+    if (_suspendDisplay) return;
+    _suspendDisplay = true;
+    DesktopLyricService.instance.hide();
+  }
+
+  /// 离开播放页 / App 退到后台时恢复悬浮窗显示。
+  ///
+  /// 仅在「用户开关仍开启（本控制器在跟踪）」时有意义；若已 stop（用户
+  /// 主动关闭桌面歌词）则不做任何事，避免误把已关闭的悬浮窗拉起。
+  void resumeDisplay() {
+    if (!_suspendDisplay || _player == null) return;
+    _suspendDisplay = false;
+    final pos = _applyOffset(_player!.state.position);
+    final line = _getCurrentLyricLine(pos);
+    final text = line?.text ?? '';
+    // 重置节流缓存，确保恢复瞬间立即推送一次最新歌词
+    _lastText = null;
+    _lastHighlightLen = -1;
+    unawaited(DesktopLyricService.instance.show(
+      text,
+      highlightColor: _highlightColor,
+      normalColor: _normalColor,
+    ));
   }
 
   /// 停止位置监听（不隐藏悬浮窗）
@@ -117,6 +161,8 @@ class DesktopLyricController {
 
   /// 根据当前位置更新桌面歌词
   void _update(Duration position) {
+    // 播放页内挂起：不推送歌词、不跑心跳恢复（否则 hide 会被心跳重新 show）
+    if (_suspendDisplay) return;
     final pos = _applyOffset(position);
     final line = _getCurrentLyricLine(pos);
     final text = line?.text ?? '';
@@ -143,7 +189,7 @@ class DesktopLyricController {
 
   /// 检查悬浮窗是否仍显示，若已消失则自动恢复
   Future<void> _checkAndRecover() async {
-    if (_recovering) return;
+    if (_recovering || _suspendDisplay) return;
     final stillShowing = await DesktopLyricService.instance.isShowing();
     if (!stillShowing && _player != null) {
       _recovering = true;

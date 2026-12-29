@@ -933,7 +933,118 @@ class LyricSearchService {
     return null;
   }
 
-  /// 多源搜索并自动下载第一首可用歌词，保存为 .lrc 文件。
+  // ================================================================
+  //  自动下载匹配评分（歌名 + 时长 + 歌手 + 逐字加分）
+  // ================================================================
+
+  /// 匹配用归一化：剥括号内容（feat / live / remix 等注释）、标点与空白，
+  /// 转小写。只用于相似度比较，不影响搜索关键词。
+  static String _normalizeForMatch(String s) {
+    var t = s
+        .replaceAll(RegExp(r'\([^)]*\)'), '')
+        .replaceAll(RegExp(r'（[^）]*）'), '')
+        .replaceAll(RegExp(r'\[[^\]]*\]'), '')
+        .replaceAll(RegExp(r'【[^】]*】'), '')
+        .toLowerCase();
+    t = t.replaceAll(RegExp(r'[\s\p{P}]+', unicode: true), '');
+    return t;
+  }
+
+  /// 字符二元组 Dice 相似度（0~1）。中英文通用，对语序不敏感。
+  static double _diceSim(String a, String b) {
+    if (a.isEmpty || b.isEmpty) return 0;
+    if (a == b) return 1;
+    if (a.length == 1 || b.length == 1) {
+      return (a.contains(b) || b.contains(a)) ? 1.0 : 0.0;
+    }
+    final gramsA = <String>{
+      for (var i = 0; i < a.length - 1; i++) a.substring(i, i + 2),
+    };
+    final gramsB = <String>{
+      for (var i = 0; i < b.length - 1; i++) b.substring(i, i + 2),
+    };
+    var inter = 0;
+    for (final g in gramsA) {
+      if (gramsB.contains(g)) inter++;
+    }
+    return (2 * inter) / (gramsA.length + gramsB.length);
+  }
+
+  /// 名称相似度：归一化后完全相等 1.0；包含关系按 0.85 起步（互为子串
+  /// 通常是同一首歌的不同命名）；否则取 Dice 值。
+  static double _nameSim(String query, String result) {
+    final a = _normalizeForMatch(query);
+    final b = _normalizeForMatch(result);
+    if (a.isEmpty || b.isEmpty) return 0;
+    if (a == b) return 1;
+    if (a.contains(b) || b.contains(a)) {
+      return _diceSim(a, b).clamp(0.85, 1.0);
+    }
+    return _diceSim(a, b);
+  }
+
+  /// 时长匹配分：与歌曲时长差 ≤3s 满分、逐级衰减、>30s 记 0；
+  /// 任一方未知时中性 0.5（不奖不罚）。
+  static double _durationScore(int? resultSec, int? songSec) {
+    if (resultSec == null ||
+        resultSec <= 0 ||
+        songSec == null ||
+        songSec <= 0) {
+      return 0.5;
+    }
+    final diff = (resultSec - songSec).abs();
+    if (diff <= 3) return 1.0;
+    if (diff <= 8) return 0.8;
+    if (diff <= 15) return 0.5;
+    if (diff <= 30) return 0.2;
+    return 0.0;
+  }
+
+  /// 综合评分：歌名 0.35 + 时长 0.35 + 歌手 0.2 + 逐字 0.1。
+  /// 歌手任一方缺失时按中性 0.5 处理；逐字仅作小幅加权（tiebreaker），
+  /// 不再像旧版那样压过时长 / 歌名。
+  static double _matchScore(
+    LyricSearchResult r,
+    String title,
+    String artist,
+    int? songSec,
+  ) {
+    final t = _nameSim(title, r.title);
+    final a = (artist.trim().isEmpty || r.singer.trim().isEmpty)
+        ? 0.5
+        : _nameSim(artist, r.singer);
+    final d = _durationScore(r.duration, songSec);
+    return t * 0.35 + d * 0.35 + a * 0.2 + (r.enhanced ? 0.1 : 0.0);
+  }
+
+  /// 歌词内容时长合理性：取全部行时间戳（含逐字标签所在行）的最大值，
+  /// 与歌曲时长比对——晚于歌曲结尾 15s 以上，或（歌曲 ≥60s 时）不足歌曲
+  /// 时长的 25%，视为错配。纯文本歌词（无时间戳）不判断，恒通过。
+  /// 仅在歌曲时长已知时调用。
+  static bool _lyricSpanPlausible(String lrc, int songSec) {
+    var maxMs = 0;
+    final ts = RegExp(r'\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]');
+    for (final m in ts.allMatches(lrc)) {
+      final mm = int.tryParse(m.group(1)!) ?? 0;
+      final ss = int.tryParse(m.group(2)!) ?? 0;
+      final frac = m.group(3);
+      final ms = (mm * 60 + ss) * 1000 +
+          (frac == null ? 0 : int.parse(frac.padRight(3, '0').substring(0, 3)));
+      if (ms > maxMs) maxMs = ms;
+    }
+    if (maxMs <= 0) return true;
+    final lastSec = maxMs / 1000.0;
+    if (lastSec > songSec + 15) return false;
+    if (songSec >= 60 && lastSec < songSec * 0.25) return false;
+    return true;
+  }
+
+  /// 多源搜索并按「多维评分」自动下载最佳匹配歌词，保存为 .lrc 文件。
+  ///
+  /// 匹配评分 = 歌名相似度 0.35 + 时长匹配 0.35 + 歌手相似度 0.2 + 逐字 0.1，
+  /// 按分数从高到低逐个尝试下载，第一个通过内容时长校验的即用。
+  /// [songDuration] 传当前歌曲时长（媒体库元数据或播放器时长），未知传 null
+  ///（时长项按中性分处理，且跳过下载后的内容时长校验）。
   ///
   /// 返回解析后的歌词和文件路径，失败返回 null。
   static Future<({List<LyricLine> lyrics, String sourcePath})?> searchAndDownload({
@@ -941,6 +1052,7 @@ class LyricSearchService {
     required String artist,
     required String audioPath,
     String? saveDir,
+    Duration? songDuration,
   }) async {
     if (kDebugMode) {
       debugPrint('[LyricSearch] Searching: $title - $artist');
@@ -968,26 +1080,66 @@ class LyricSearchService {
       return null;
     }
 
-    // 尝试下载所有结果的歌词，优先取有增强 LRC 的
+    // 多维评分排序后逐个尝试下载：第一个「下载成功且内容时长校验通过」
+    // 的即用；全部校验失败时退回第一个下载成功的结果（行为不差于旧版
+    // 顺序优先）。评分纯本地计算（结果元数据已带 duration/title/singer），
+    // 不产生额外网络请求。
+    final songSec = (songDuration != null && songDuration.inSeconds > 0)
+        ? songDuration.inSeconds
+        : null;
+    final scored = <({LyricSearchResult r, double score, int order})>[
+      for (var i = 0; i < results.length; i++)
+        (
+          r: results[i],
+          score: _matchScore(results[i], title, artist, songSec),
+          order: i,
+        ),
+    ];
+    scored.sort((a, b) {
+      final c = b.score.compareTo(a.score);
+      if (c != 0) return c;
+      return a.order.compareTo(b.order);
+    });
+    if (kDebugMode) {
+      for (final t in scored.take(5)) {
+        debugPrint('[LyricSearch] score=${t.score.toStringAsFixed(2)} '
+            '${t.r.title} - ${t.r.singer} (${t.r.duration}s, '
+            '${t.r.source.name}${t.r.enhanced ? ", enhanced" : ""})');
+      }
+    }
+
+    LyricDownloadResult? fallbackResult;
+    LyricSearchResult? fallbackSong;
     LyricDownloadResult? bestResult;
     LyricSearchResult? bestSong;
 
-    for (final song in results) {
+    for (final t in scored) {
+      final song = t.r;
       final lyricResult = await _downloadFrom(song);
       if (lyricResult == null) continue;
+      final content = lyricResult.best;
+      if (content == null) continue;
 
-      if (lyricResult.hasEnhanced) {
-        bestResult = lyricResult;
-        bestSong = song;
-        break; // 找到增强 LRC 就直接用了
+      // 内容时长校验：歌词最后一行时间戳应落在歌曲时长附近——歌词晚于
+      // 歌曲结尾 15s 以上（Live/加长版错配）或不足歌曲前 25%（长曲配了
+      // 短版歌词）均视为错配，跳过换下一个。
+      if (songSec != null && !_lyricSpanPlausible(content, songSec)) {
+        debugPrint('[LyricSearch] span mismatch, skip: ${song.title} '
+            '(song=${songSec}s)');
+        fallbackResult ??= lyricResult;
+        fallbackSong ??= song;
+        continue;
       }
 
-      // 退而求其次：普通 LRC
-      if (bestResult == null && lyricResult.plainLrc != null) {
-        bestResult = lyricResult;
-        bestSong = song;
-      }
+      bestResult = lyricResult;
+      bestSong = song;
+      break;
     }
+
+    // 全部因校验失败被跳过：退回第一个下载成功的（无时长信息时不校验，
+    // 此分支只在 songSec 已知且全部不匹配时进入）。
+    bestResult ??= fallbackResult;
+    bestSong ??= fallbackSong;
 
     if (bestResult == null) {
       debugPrint('[LyricSearch] No usable lyric found');

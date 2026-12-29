@@ -1033,10 +1033,19 @@ class _UpdateScreenState extends State<UpdateScreen> {
   // ② 把 [_latestChangelogVersion] 改成新版本号。其余卡片会自动变为折叠态。
 
   /// 当前版本（那张始终展开、不可折叠的卡片）的版本号。
-  static const String _latestChangelogVersion = 'v3.9.2';
+  static const String _latestChangelogVersion = 'v3.9.11';
 
   /// 全部版本的更新日志，**最新在最前**。
   static const List<_Changelog> _changelogs = <_Changelog>[
+    _v3911,
+    _v3910,
+    _v399,
+    _v398,
+    _v397,
+    _v396,
+    _v395,
+    _v394,
+    _v393,
     _v392,
     _v391,
     _v390,
@@ -1085,7 +1094,409 @@ class _UpdateScreenState extends State<UpdateScreen> {
     _v320,
   ];
 
-  /// ── 当前版本：v3.9.2 ────────────────────────────────────────────────
+  /// ── 当前版本：v3.9.11 ──────────────────────────────────────────────
+  static const _Changelog _v3911 = _Changelog(
+    version: 'v3.9.11',
+    date: '2026-12-29',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '存储分析全面升级（对标 ES 文件分析器）：新增「文件分析器」，一次扫描即可查出大文件、重复文件、空文件、空文件夹、安装包、压缩包、临时文件、相似图片、相似视频九类结果，切换类别不再重复扫描；容量总览改为按分类占比显示的扇形图，图例与扇形颜色一一对应；「分类明细」收进可折叠面板并移到顶部',
+        '垃圾清理并入存储分析：新增雷达式扫描入口，点击一次「开始扫描分析」即可同时完成垃圾文件、大文件、重复文件等全部检测，垃圾清理与其它维度并列成标签页，扫描完成后可直接勾选清理',
+        '重复文件扫描范围与判定方式完全可自定义：可指定扫描目录、最小文件体积、包含的扩展名、排除的关键词，并在「严格比对」与「快速判定」两种判定口径间选择，还原「保留最新 / 保留最旧 / 手动选择」三种保留策略',
+        '文件名显示行数可调：在浏览与分类页设置中可选择单行、三行或最多八行显示，长文件名不再被过早截断',
+        '音源插件新增：支持洛雪风格的事件模型音源脚本，可自定义搜索源并在线搜索歌曲与歌词',
+        '播放队列全面升级：队列持久化保存、重启应用不丢；按文件夹自动拆分为多个队列并高亮当前队列；支持新建自定义队列、勾选导入现有队列歌曲、单曲「添加到队列」，清空当前队列会立即停止播放',
+        '在线试听队列与本地队列彻底隔离，可直接下载在线试听歌曲到本地；定时关闭改为底部弹窗并自动避开软键盘',
+        '7z 压缩：新增 7z 格式创建与带密码解压，密码错误时给出提示且不强制关闭解压界面',
+        '压缩与备份支持双密码校验：备份加密勾选后才展示「密码 + 确认密码」两行输入，压缩的密码项也收进「更多」下拉菜单',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复查看超大 HEIC / HEIF 照片时因内存不足导致应用闪退的问题',
+        '修复存储分析中大文件列表显示为空白的问题',
+        '修复后台播放后重新进入播放器时音频频谱消失的问题',
+        '修复快传配对码输入框与按钮未对齐的问题',
+        '修复定时关闭、压缩与备份等弹窗的输入框被软键盘遮挡的问题',
+        '修复复制 / 剪切任务完成后剪贴板面板未自动关闭的问题',
+      ]),
+      _ChangeSection('📦 其他', [
+        '「打开方式」记住上次选择：选过「仅一次」的外部应用会置顶并默认勾选，本应用排在第二行',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Storage analysis overhauled (modeled on ES File Analyzer): a new File Analyzer scans once and reports nine categories — large files, duplicates, empty files, empty folders, APKs, archives, temp files, similar images and similar videos — so switching categories no longer rescans; the capacity overview is now a segmented ring where each slice color matches its legend entry; "Category details" collapses into a foldable panel moved to the top',
+        'Junk cleanup folded into storage analysis: a radar-style scan entry point analyzes junk files, large files, duplicates and more in a single pass; junk cleanup now sits alongside the other dimensions as a tab, and scanned items can be selected and cleaned up right away',
+        'Duplicate scanning is fully customizable: choose the scan directory, minimum file size, included extensions, excluded keywords, pick between strict comparison and quick matching, and choose whether to keep the newest, the oldest, or select manually',
+        'Filename line count is adjustable: browsing and category pages can show one line, three lines, or up to eight lines, so long names are no longer truncated too early',
+        'New audio-source plugin: supports LX-style event-model source scripts, with customizable search providers for finding songs and lyrics online',
+        'Play queue overhauled: queues persist across restarts and are split per folder with the active queue highlighted; you can create custom queues, tick songs to import from existing queues, add a single track to a queue, and clearing the current queue stops playback immediately',
+        'The online-preview queue is fully separated from local queues and its songs can be downloaded directly; the sleep timer now opens as a bottom sheet that automatically avoids the soft keyboard',
+        '7z archives: creating 7z archives and extracting password-protected ones are now supported; a wrong password shows a hint instead of force-closing the extraction screen',
+        'Two-password validation for compression and backup: the backup encryption option reveals "password + confirm password" fields, and the compression password entry moves into the "More" menu',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed app crashes when viewing very large HEIC / HEIF photos due to running out of memory',
+        'Fixed the large-files list showing up blank in storage analysis',
+        'Fixed the audio spectrum disappearing when re-entering the player after background playback',
+        'Fixed the quick-share pairing code field not aligning with its button',
+        'Fixed input fields being covered by the soft keyboard in the sleep timer, compression and backup dialogs',
+        'Fixed the clipboard panel not closing automatically after the last copy / cut task finished',
+      ]),
+      _ChangeSection('📦 Other', [
+        '"Open with" remembers your last choice: an external app previously used "just once" is pinned to the top and pre-selected, with this app listed second',
+      ]),
+    ],
+  );
+
+  /// ── 当前版本：v3.9.10 ──────────────────────────────────────────────
+  static const _Changelog _v3910 = _Changelog(
+    version: 'v3.9.10',
+    date: '2026-12-26',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '快传全面升级（参考 LocalSend）：新增「局域网」模式，与「WiFi 直连」并列，支持同一 WiFi 下自动发现附近设备、点按直连；支持二维码与 6 位配对码配对（生成 / 扫描 / 输入）、收藏常用设备、自动保存接收文件、选文件后自动发送与对端断连实时提示；WiFi 直连同样支持 6 位配对码输入配对，面对面与同网传输都更省心',
+        '浏览页双指捏合缩放：单 / 双窗口各自独立记忆缩放比例，纵向捏合调整图标大小、横向双指切页，两种手势互不干扰，并大幅缓解大量文件下的卡顿（#127）；原「大小和间距选项」滑块随之移除',
+        '收藏夹长按拖动到任意分组：收藏项可长按拖入其他分组，折叠分组与列表边界均正确处理',
+        '远程视频缩略图与播放增强：远程缩略图缓存迁至应用私有目录并顺序加载（滑出可视区自动取消下载），修复 mpv 截帧竞态导致的「同格式视频随机不显示缩略图」，修复 RMVB / RM / ASF / F4V 等格式的远程流式播放，并新增远程字幕（.srt / .ass / .vtt 等）与歌词（.lrc / .lrcx）加载',
+        '菜单与设置精简：「在位置中显示」统一命名为「定位」，图片查看器更多菜单改为 3 列网格并移除重复的「分享」，分类页设置重排，播放器「属性」移除路径副标题',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复编辑远程连接后列表顺序被打乱的问题：按原位置锚定，返回后保持原有排序',
+        '修复 SMB 传输 / 删除超时偏短的问题：加固重连重试并放宽删除超时',
+      ]),
+      _ChangeSection('📦 其他', [
+        'APK 体积进一步减小：启用 so 压缩打包，下载体积约 70MB → 42MB（安装后占用与运行性能不变）',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Quick Share overhaul (inspired by LocalSend): added a "LAN" mode alongside "Wi-Fi Direct" — nearby devices on the same Wi-Fi are discovered automatically for one-tap connection without scanning, plus 6-digit PIN / QR pairing (show, scan or enter a code), favorite devices, auto-save incoming files, automatic sending once files are selected, and real-time disconnect detection. Wi-Fi Direct also gains 6-digit PIN entry pairing, making both face-to-face and same-network transfers effortless',
+        'Two-finger pinch-to-zoom in the browse page: single- and dual-pane keep independent remembered zoom levels; vertical pinch resizes icons while horizontal two-finger swipes switch pages, with the two gestures no longer interfering and much less lag on large folders (#127). The old "Size & spacing" slider is removed',
+        'Drag favorites into any group: long-press a favorite to move it into another group, with collapsed groups and list boundaries handled correctly',
+        'Remote video thumbnails & playback enhanced: thumbnail cache moved to the app-private directory and loaded sequentially (in-flight downloads cancel when scrolled off-screen), fixing randomly missing thumbnails for videos of the same format caused by an mpv frame-capture race; fixed remote streaming playback for RMVB / RM / ASF / F4V and other formats, and added remote subtitle (.srt / .ass / .vtt, etc.) and lyric (.lrc / .lrcx) loading',
+        'Menu & settings cleanup: "Show in location" is consistently named "Locate", the image viewer\'s More menu becomes a 3-column grid with the duplicate "Share" removed, category settings are reordered, and the player\'s Properties no longer shows a path subtitle',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed remote connection list order being scrambled after editing a connection: entries are now anchored to their original position',
+        'Fixed overly short SMB transfer / delete timeouts: strengthened reconnect retries and raised the delete timeout',
+      ]),
+      _ChangeSection('📦 Other', [
+        'Smaller APK: enabled compressed native libraries, cutting the download from ~70 MB to ~42 MB (installed footprint and runtime performance unchanged)',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.9 ──────────────────────────────────────────────────
+  static const _Changelog _v399 = _Changelog(
+    version: 'v3.9.9',
+    date: '2026-12-24',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '逐连接传输模式：连接向导「更多」菜单可为每个远程连接单独配置多文件并发与多线程分段下载；WebDAV / FTP 支持单文件分段并行下载（探测失败自动回退单连接），大文件传输明显提速；同时修复并发上传失败级联取消、EMUI 机型软键盘遮挡输入框的问题',
+        '快传传输进度双环：双环分别展示当前文件与整体进度，进度界面与复制 / 剪切样式统一，完成态判定更准',
+        '歌词偏移滑动调节：在播放器歌词上半区左右滑动即可实时微调——右滑提前、左滑延后，松手自动保存并短暂显示「重置」按钮；偏移弹窗同步显示方向提示',
+        '歌词显示优先级设置（#125）：可设置内嵌歌词 / 本地 .lrc 优先，WAV 也支持读取同名 .lrc 歌词',
+        '全局搜索历史（#125）：记录最近 8 条搜索词，进入搜索页保留上次关键词，支持点选历史词条与一键清除',
+        'WAV 内嵌封面（#125）：解析 RIFF id3 chunk 中的 ID3v2 APIC 帧，WAV 文件也能显示内嵌专辑封面',
+        '文件选择器焕新：顶部路径改为与浏览页同款的 V 形面包屑，独立显示在顶部第二行，点击任意一级即可跳转对应目录；选择器统一全屏显示，悬浮按钮不再与常驻导航栏重叠',
+        '浏览页设置精简：原「文件浏览器与导航」「列表与布局样式」两个分组子页合并为单一平铺页面，分类页设置（呈现方式、类别开关等）也一并迁入，一页看完所有选项',
+        '4-tab 自定义入口增强：工具箱 / 连接的子功能可加入 4-tab 并作为独立 Tab；动作项固定在标题下方吸顶显示，入口列表改为两列可滚动',
+        '文本编辑器返回保护：编辑未保存时按系统返回键弹确认框（保存 / 放弃 / 取消），新建文件的报错提示补全多语言',
+        '#125 与 #126 的每一条建议都已逐条落地——你们把问题描述得足够清楚，我们才能把修复做得足够准确，这份默契比任何致谢都珍贵',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复深色 / AMOLED 模式下近黑自选主题色「黑对黑」的问题（#126）：自选色自动翻转为保留色相的柔白，且切换主题色即时生效无需重启',
+        '修复华为机型全屏长歌词换行动画错位到第一行的问题：视觉行判定改为按字盒中心就近匹配，兼容系统字体度量差异',
+        '修复深色模式下通知栏无封面时白底的问题：媒体通知卡片兼容深色配色',
+        '修复 FLAC 通知栏进度条无法拖动的问题（#125）：时长缺失时改用播放器实时时长补齐',
+        '修复退出重进同一音频后频谱消失的问题（#125）：等待播放会话就绪后再挂载可视化器',
+        '修复音频网格瓦片重叠的问题：占位图标上移缩小，格式 / 文件名 / 艺术家不再互相压叠',
+        '修复音视频卡片串显最后播放记录的问题：视频后台播放不再被误记为音频记录，历史脏数据按扩展名兜底清理',
+        '修复音频分类删除文件后记录仍残留的问题：路径归一化兼容多种前缀，删除后强制刷新',
+        '修复搜索历史把防抖过程中的中间输入词逐个入库的问题：现在只在明确提交搜索时记录',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Per-connection transfer mode: configure concurrent multi-file transfer and multi-threaded segmented download individually for each remote connection from the wizard\'s "More" menu; WebDAV / FTP support single-file segmented parallel downloads (automatic fallback to a single connection when probing fails), significantly speeding up large-file transfers. Also fixes cascading cancellation of concurrent uploads and the soft keyboard covering input fields on EMUI devices',
+        'Dual-ring quick-share progress: two rings show current-file and overall progress separately, unified with the copy / cut progress style, with more accurate completion detection',
+        'Swipe to adjust lyric offset: swipe left / right on the upper half of the lyrics in the player for real-time fine-tuning — swipe right to advance, left to delay; released offsets are saved automatically with a brief "Reset" button, and the offset dialog now shows directional hints',
+        'Lyric source priority setting (#125): choose between embedded lyrics / local .lrc first; WAV files now support matching .lrc lyrics too',
+        'Global search history (#125): keeps the last 8 search terms, restores the previous keyword when reopening the search page, supports tapping history entries and one-tap clearing',
+        'Embedded artwork for WAV (#125): parses the ID3v2 APIC frame inside RIFF id3 chunks so WAV files can display embedded album covers',
+        'File picker refresh: the top path is now the same V-shaped breadcrumb as the browse page, shown on its own second row — tap any level to jump straight to that directory; the picker always opens fullscreen and the floating button no longer overlaps the persistent nav bar',
+        'Streamlined browse settings: the "Files & navigation" and "List & layout style" sub-pages are merged into a single flat page, and category-page settings (presentation, category toggles, etc.) move in as well — everything on one page',
+        '4-tab custom entries enhanced: toolbox / connection sub-features can be added to the 4-tab as standalone tabs; action entries are pinned below the title, and the entry list becomes a two-column scrollable layout',
+        'Text editor back protection: pressing the system back button with unsaved changes now asks (Save / Discard / Cancel), and the new-file error message is fully localized',
+        'Every suggestion from #125 and #126 has been implemented item by item — your clear problem reports are what make precise fixes possible, and that trust means more than any words of thanks',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed near-black custom theme colors being "black on black" in dark / AMOLED mode (#126): custom colors are automatically flipped to a soft light tone that keeps the hue, and theme changes now apply instantly without restart',
+        'Fixed full-screen wrapped-lyrics animation mis-aligning to the first line on Huawei devices: visual line detection now matches by nearest glyph-box center, tolerating system font metric differences',
+        'Fixed the media notification showing a white background without artwork in dark mode: the notification card now adapts to dark colors',
+        'Fixed FLAC notification progress bar not being draggable (#125): falls back to the player\'s real-time duration when MediaStore duration is missing',
+        'Fixed the visualizer disappearing after leaving and re-entering the same audio (#125): the visualizer now attaches only after the playback session is ready',
+        'Fixed overlapping text in audio grid tiles: the placeholder icon is smaller and raised, so format / filename / artist no longer collide',
+        'Fixed audio/video cards showing stale last-played records: background video playback is no longer mis-recorded as audio, and legacy dirty records are cleaned by extension',
+        'Fixed deleted audio files still appearing in category pages: path normalization handles multiple prefixes and forces a refresh after deletion',
+        'Fixed search history recording every debounce intermediate input: history is now written only on an explicit search submission',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.8 ────────────────────────────────────────────────
+  static const _Changelog _v398 = _Changelog(
+    version: 'v3.9.8',
+    date: '2026-12-20',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '恢复多选批量拖放：多选后可整体拖放移动 / 复制；长按已选中项直接弹多选操作弹窗——按住不动弹菜单、拖动即拖放，互不冲突',
+        '多选滑动取消勾选：已勾选条目再次左右滑即可取消该项勾选（浏览页 + 分类页）',
+        '拖放悬停自动导航：拖动悬停在子文件夹或「…」父目录上会自动打开该目录，松手即完成移动 / 复制；支持拖入其他子目录、向上拖到父目录，双窗口模式下可直接拖到另一窗口',
+        '双窗口剪切 / 复制出口改为居中弹窗：复制时支持「复制到另一窗口」，一次完成跨窗口复制',
+        '大存储多文件浏览卡顿优化：分类页数据记忆化、点击路径零分配、分组缓存恢复、stat 限流，大量文件下浏览更流畅',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复远程播放视频退出后返回目录报「连接超时」甚至白屏的问题：Range 播放代理停止时未释放播放专用远程会话，会话泄漏累积拖垮浏览连接；现统一释放并自动回收僵尸会话（SMB / FTP / SFTP 均覆盖）',
+        '修复 FTP「测试连接成功但保存后打开失败」的问题：全面兼容老式 FTP 服务器——不支持 FEAT/MLSD 时自动降级 LIST、GBK 编码文件名兜底、PASV 无括号响应兼容、带空格路径、FTPES 明文失败自动升级 TLS',
+        '修复 WebDAV 文件名含 # ? 空格 & 等保留字符时目录打不开、无法重命名 / 删除 / 播放的问题',
+        '修复 SMB 重命名报 STATUS_ACCESS_DENIED 的问题：SMB2 改名要求句柄带 DELETE 访问权，与账号权限无关',
+        '修复远程连接「测试成功但保存后点击无响应」的问题：点击后显示加载指示并加总超时，失败给出明确错误提示（WebDAV / FTP）',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Restored multi-select batch drag & drop: drag a whole multi-selection to move / copy; long-pressing a selected item opens the multi-select dialog directly — hold still for the menu, drag to drop, no more conflicts',
+        'Swipe to deselect: swiping an already-selected item again unchecks it (browse page + category pages)',
+        'Hover auto-navigation for drag & drop: hovering over a subfolder or the ".." parent entry opens it automatically; release to move / copy there. Supports dropping into other subfolders, up to the parent directory, and across the two panes in dual-pane mode',
+        'Dual-pane cut / copy exit redesigned as a centered dialog: copying now offers "copy to the other pane" for one-step cross-pane copy',
+        'Smoother browsing of large storages with many files: category data memoization, allocation-free tap paths, group cache restore and throttled stat calls',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed "connection timeout" or even a blank screen when returning to a directory after playing a remote video: the range streaming proxy never released its dedicated remote session on stop; sessions leaked and eventually stalled directory browsing. Sessions are now fully released and stale ones recycled (covers SMB / FTP / SFTP)',
+        'Fixed FTP "connection test succeeds but opening the saved connection fails": full compatibility with legacy FTP servers — automatic LIST fallback when FEAT/MLSD is unsupported, GBK filename decoding, PASV responses without parentheses, paths with spaces, and automatic FTPES (TLS) upgrade on plaintext failure',
+        'Fixed WebDAV failing to open / rename / delete / play items whose names contain reserved characters like # ? space &',
+        'Fixed SMB rename failing with STATUS_ACCESS_DENIED: SMB2 rename requires the DELETE access right on the opened handle — unrelated to account permissions',
+        'Fixed remote connections "testing successfully but doing nothing when tapped": a loading indicator with an overall timeout and clear error messages were added (WebDAV / FTP)',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.7 ────────────────────────────────────────────────
+  static const _Changelog _v397 = _Changelog(
+    version: 'v3.9.7',
+    date: '2026-12-19',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        'MT 管理器式滑动多选：在文件/文件夹上左右滑动即可触发多选，多选状态下再滑动其他条目会自动选中两者之间的全部文件，并伴随滑中高亮动画；浏览页与分类页行为一致',
+        '长按直达菜单：长按未选中的文件/文件夹直接弹出居中三点菜单，长按已选中项弹出多选操作弹窗；多选状态下仍可长按拖动进行批量拖放（按住不动弹菜单、拖动即拖放）',
+        '居中操作菜单统一：浏览页与分类页的文件三点菜单与多选操作弹窗统一为居中样式，各语言长标签完整显示',
+        '分类页操作与浏览页对齐：多选底栏（全选 / 反选 / 退出多选 / 更多）与动作弹窗和浏览页完全一致',
+        '拖放体验优化：默认开启拖放且免确认——同盘拖放直接移动、跨盘拖放直接复制，可在设置中恢复确认弹窗',
+        '双指滑动切换页面：默认双指滑动手势切页并可在设置中开关；单指滑动切页已移除',
+        '特别鸣谢：感谢 tempisd1234-svg 以细致的对比测试帮助定位 SMB 共享列表为空的问题，感谢 ي霖漉✿҉ 对项目的支持',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复部分服务器 / NAS 上 SMB 连接成功后共享目录列表为空的问题：DCE/RPC 枚举事务缓冲区超过服务端上限导致枚举退化为逐名硬编码探测，现限制缓冲大小后完整列出全部共享（#122）',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'MT-Manager-style swipe multi-select: swipe left/right on a file or folder to start multi-selection; while selecting, swiping other items automatically selects everything in between, with a flash highlight animation. Works the same on the browse page and category pages',
+        'Long-press goes straight to the menu: long-pressing an unselected file/folder opens the centered context menu directly, while long-pressing a selected item opens the multi-select action dialog; batch drag & drop still works in multi-select (hold still for the menu, drag to drop)',
+        'Unified centered menus: single-item context menus and multi-select action dialogs on the browse page and category pages now share the same centered style, with long labels fully visible in all languages',
+        'Category pages aligned with the browse page: the selection bottom bar (Select all / Invert / Exit / More) and the action dialog are identical everywhere',
+        'Drag & drop improvements: enabled by default and confirmation-free — same-volume drops move, cross-volume drops copy; the confirmation dialog can be re-enabled in Settings',
+        'Two-finger swipe to switch pages: enabled by default with a Settings toggle; single-finger swipe paging has been removed',
+        'Special thanks: tempisd1234-svg for the detailed comparison testing that pinpointed the empty SMB share list, and ي霖漉✿҉ for supporting the project',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the SMB share list appearing empty after a successful connection on some servers / NAS devices: the DCE/RPC enumeration transaction buffer exceeded the server limit, falling back to hard-coded per-name probing; the buffer size is now capped so all shares are listed (#122)',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.6 ────────────────────────────────────────────────
+  static const _Changelog _v396 = _Changelog(
+    version: 'v3.9.6',
+    date: '2026-12-16',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '在线歌词匹配升级为多维评分：综合时长、歌名、歌手匹配度并在下载后校验内容，命中更准',
+        '新增酷我 .lrcx 逐字歌词支持',
+        '「自动下载歌词」改为默认关闭，避免未经确认的网络下载',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复设置页左上角返回按钮无响应，只能靠系统导航栏返回的问题',
+        '修复通知栏 / 系统媒体控制点「上一首 / 下一首」重播当前曲而非真正切歌，以及切歌后封面 / 小图标异常的问题（单曲与视频场景不再显示无效切歌按钮）',
+        '修复音频列表页与播放页封面全部丢失的问题：封面数组为空或未收录媒体库时按文件路径回退读取内嵌封面',
+        '修复音频 / 视频切歌时崩溃（JNI mid == null 与「Too many elements」两类，增加多实例音频输出兜底与滚动位置安全访问）',
+        '修复音频分类页总大小严重偏小的问题：MediaStore SIZE 列异常时改从文件描述符读取真实字节数，并对全量音频求和（如 453 项从 8.0MB 恢复为约 8.5GB）',
+        '修复歌词区错误诊断信息外显、在线搜索 / 导入按钮无响应、内嵌歌词加载异常的问题',
+        '修复酷我 .lrcx 逐字歌词变成「一句话平均分配给每个字」的问题：字戳单位是 0.1 毫秒，此前误当毫秒解析导致越界、退化为均分；现按真实逐字时间轴显示',
+        '修复分类页关闭后浏览页滑动直接弹出左抽屉、双窗口顶栏拖拽误触左右滑切页的问题',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Online lyric matching upgraded to multi-factor scoring: duration, title and artist similarity plus post-download content validation for more accurate hits',
+        'Added support for Kugou .lrcx word-by-word lyrics',
+        '"Auto-download lyrics" is now off by default to avoid unsolicited network downloads',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the top-left back button on the settings page being unresponsive (only the system navigation bar worked)',
+        'Fixed "previous / next" in the notification and system media controls replaying the current track instead of actually skipping, plus abnormal artwork / small icon after skipping (invalid skip buttons are no longer shown for single tracks and videos)',
+        'Fixed all cover art disappearing in the audio list and player: when the artwork array is empty or the file is not in the media library, embedded cover art is now read from the file path as a fallback',
+        'Fixed crashes when skipping audio / video (JNI mid == null and "Too many elements" — added a fallback for multiple audio-output instances and safer scroll-position access)',
+        'Fixed the audio category total size being far too small: when the MediaStore SIZE column is inaccurate, the real byte count is read via a file descriptor and all audio is summed (e.g. 453 items restored from 8.0 MB to about 8.5 GB)',
+        'Fixed lyric error diagnostics showing on screen, the online search / import buttons being unresponsive, and embedded lyric loading errors',
+        'Fixed Kugou .lrcx word-by-word lyrics being evenly split across a line: word stamps use 0.1 ms units but were read as milliseconds, causing out-of-window fallback to even spacing; they now follow the real per-word timeline',
+        'Fixed the browse page popping open the left drawer with one swipe after closing the category page, and top-bar dragging accidentally switching panes in dual-window mode',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.5 ──────────────────────────────────────────────────
+  static const _Changelog _v395 = _Changelog(
+    version: 'v3.9.5',
+    date: '2026-12-15',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '图片查看器新增「无缝浏览」：同一目录下的图片可上下连续滚动浏览，适合漫画 / 长图场景，开关状态自动记住（感谢 issue #109 用户建议）',
+        '文件选择器补齐浏览页能力：支持搜索（勾选搜索结果即可带回所选文件）、按名称 / 日期 / 大小 / 类型排序，以及按文件夹 / 图片 / 视频 / 音频 / 文档分类筛选（感谢 issue #110 用户建议）',
+        '双窗口顶栏新增手势：按住顶栏左右拖动可互换两个窗口，向下拖切换为上下分屏、向上拖切回左右分屏；拖动时窗口跟手位移预览、松手缓动回弹',
+        '单 / 双窗口切换按钮移到窗口顶栏右上角：单窗口顶部新增计数栏并常驻切换按钮，双窗口下两个窗口右上角各有一个按钮，点按即可切回单窗口',
+        '恢复远程拖放：双窗口下远程文件可直接拖到本地窗口互传，本地文件也可拖到远程，带进度提示',
+        'QQ 等第三方「用其他应用打开」.apk.1 等特殊格式时不再弹确认框：选 ZenFile 后直接定位到文件所在目录并高亮，冷启动也能准确定位',
+        '音频播放页背景改用音频内嵌封面做模糊铺底（无封面时保持原渐变）；锁屏 / 通知栏媒体控制封面现在对未被媒体库收录、直接从文件管理器或快传打开的音视频也能正常显示',
+        '远程音频选择外部播放器（VLC / 系统音乐等）改为本地流式播放、不下载到本地，且播放器标题显示真实文件名；收藏远程根目录时自动填入客户端名称',
+        '顶栏文件夹 / 文件计数改为默认常驻显示：单窗口计数栏居中展示、移除「显示计数标题」开关；双窗口计数靠左排布，大位数计数更不容易被截断',
+        '「时间与日期显示」设置改为下拉选择，新增「关闭（不显示时间和日期）」选项，条目位置移到「滑动切换页面」下方',
+        '分类页设置新增「启用分类页」总开关：关闭后启动直接进入浏览页，底部导航不再显示分类页入口',
+        '音频播放页封面背景观感调校：降低模糊强度并改用黑色渐变蒙层压暗，封面照片细节更清晰、不再发灰发闷',
+        '其他细节优化：抽屉远程列表与分类列表的三点按钮对齐；取消传输后不再长时间显示底部提示条遮挡操作栏',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复本地 / 远程音视频点击打开后不自动播放的问题',
+        '修复远程音频用 VLC / 系统音乐等外部播放器播放失败、标题显示成网址的问题',
+        '修复远程拖放到本地后弹窗点确定无响应、无进度的问题',
+        '修复远程条目长按误触拖放的问题：未选中时长按仅选中，选中后才可拖拽',
+        '修复拖放时划过远程目录被误导航、误弹拖放弹窗的问题',
+        '修复 FLAC / OGG 格式内嵌封面不显示的问题：此前播放页背景与锁屏 / 通知栏均读不出这两类封面，现已支持',
+        '修复音频分类页总大小统计偏小的问题：部分音频文件的大小此前未被计入统计',
+        '修复单行歌词被下方歌曲信息区遮挡一半的问题：播放页下方区域收紧、空间不足时封面自动缩小，歌词始终完整可见',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'New "Seamless browsing" in the image viewer: scroll continuously through all images in a folder, ideal for comics and long images; the toggle is remembered (thanks to the issue #109 suggestion)',
+        'The file picker now matches the browser: search (tick results to bring the selected files back), sort by name / date / size / type, and filter by folders / images / videos / audio / documents (thanks to the issue #110 suggestion)',
+        'New gestures for the dual-pane top bar: drag it left / right to swap the two panes, drag down for a top-bottom split and up to return to a left-right split, with follow-the-finger preview and a smooth spring-back on release',
+        'The single / dual-pane toggle moved to the top-right of the window bar: the single pane now has a count bar with a permanent toggle button, and in dual-pane mode each window has its own top-right button to switch back to a single pane',
+        'Restored drag and drop for remote files: in dual-pane mode drag remote files straight into the local pane and vice versa, with progress feedback',
+        'When QQ and other apps "open with" special formats such as .apk.1, choosing ZenFile no longer shows a confirmation dialog: it jumps straight to the file\'s folder and highlights it, even on a cold start',
+        'The audio player background now uses the embedded cover art as a blurred backdrop (files without artwork keep the original gradient); media-control artwork in the lock screen and notification now also works for audio and video opened directly from the file manager or quick transfer that are not in the media library',
+        'Opening remote audio in an external player (VLC / system music, etc.) now streams locally instead of downloading, and shows the real file name as the title; favoriting a remote root folder now pre-fills the client name',
+        'Folder / file counts in the top bar are now always visible: the single-pane count bar is centered and the show-counts toggle was removed; in dual-pane mode the counts sit at the left so large numbers are less likely to be truncated',
+        'The "Time & date display" setting is now a dropdown with a new "Off (hide time and date)" option, and the entry moved right below "Swipe to switch pages"',
+        'The category page settings gained an "Enable category page" master switch: when off, the app starts straight into the browse page and the bottom navigation no longer shows the category page',
+        'Tuned the audio player cover backdrop: reduced blur and switched to a black gradient scrim, so cover photo details stay crisp instead of looking washed out',
+        'Other refinements: aligned the three-dot menus in the drawer\'s remote and category lists, and removed the bottom banner that used to linger after cancelling a transfer and cover the action bar',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed local / remote audio and video not starting to play when opened',
+        'Fixed remote audio failing to play in VLC / system music and showing a URL as the title',
+        'Fixed remote drag-and-drop doing nothing with no progress after tapping OK in the dialog',
+        'Fixed accidental drag when long-pressing remote items: a long press on an unselected item now only selects it, and dragging is enabled once selected',
+        'Fixed dragging over a remote folder navigating into it by mistake and popping up the drop dialog',
+        'Fixed embedded cover art not showing for FLAC / OGG files: previously neither the player background nor the lock-screen / notification artwork could read these formats',
+        'Fixed the audio category total size being far too small: the sizes of some audio files were not counted',
+        'Fixed the single-line lyric being half covered by the song info area below: the player\'s bottom area was tightened and the cover now shrinks automatically when space is tight, keeping lyrics fully visible',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.4 ──────────────────────────────────────────────────
+  static const _Changelog _v394 = _Changelog(
+    version: 'v3.9.4',
+    date: '2026-12-14',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '分享新增「快传二维码」：分享文件时直接弹出快传配对二维码，对方扫码连接后自动发送、确认后即可接收；快传发送原始文件（不做元数据脱敏），适合大文件与文件夹。分享时统一先弹出选择面板（图片 / ZIP / PDF 额外提供安全分享）',
+        '工具箱新增「扫一扫」：基于 zxing-cpp 的内置扫码，不依赖 Google 移动服务，并用于快传的扫码配对',
+        '收藏入口统一：文件「收藏」与「收藏此页」改用统一的「添加收藏」编辑弹窗，保存前可确认名称 / 路径 / 分组',
+        '部分设备上访问 /Android/data、/Android/obb 受限目录的兼容性增强：按设备探测可用路径变体，全部失败时自动回退原有通道',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复压缩包解压 / 压缩过程中点「取消」导致整个应用黑屏的问题（感谢用户「哈哈哈哈」反馈）',
+        '修复部分用户看不到音频文件内嵌歌词的问题：歌词加载优先级改为内嵌歌词 → 本地 .lrc → 在线搜索（此前自动下载残留的本地 .lrc 会盖掉可正常识别的内嵌歌词）',
+        '修复收藏夹面板下滑有时误触关闭的问题：下滑时先滚动列表到顶部，到顶后继续下滑超过阈值才关闭面板（不再被标题 / 开关一带的下滑手势直接关掉）',
+        '修复快传扫码配对偶发连接失败的问题：二维码地址与系统实际发现的地址不一致时，改为按设备名 / 唯一设备自动匹配并持续重试发现',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'New "Quick Transfer QR" in Share: sharing files now opens a quick-transfer pairing QR code; the other device scans it, connects, and the files are sent automatically after the receiver confirms. Quick transfer sends the original files (no metadata stripping), ideal for large files and folders. Sharing now always opens a chooser first (images / ZIP / PDF additionally offer safe share)',
+        'New "Scan" tool in the toolbox: built-in scanning based on zxing-cpp without Google mobile services, also used for quick-transfer pairing',
+        'Unified favorite entries: "Favorite" and "Favorite this page" now use the same "Add favorite" editor so you can confirm the name / path / group before saving',
+        'Improved compatibility for accessing restricted folders (/Android/data, /Android/obb) on some devices: usable path variants are probed per device and the original channel is used as a fallback',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed the whole app going black when tapping "Cancel" during archive extraction / compression (thanks to user "哈哈哈哈" for the report)',
+        'Fixed some users not seeing lyrics embedded in audio files: the lyric loading order is now embedded → local .lrc → online (previously a leftover auto-downloaded .lrc could shadow correctly readable embedded lyrics)',
+        'Fixed the favorites panel sometimes closing by accident when swiping down: swiping down now scrolls the list to the top first, and only closes the panel after continued downward swipe past a threshold (the title / switch area no longer closes it immediately)',
+        'Fixed occasional quick-transfer pairing failures: when the address in the QR code mismatches the one discovered by the system, it now matches by device name / sole device and keeps re-discovering',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.3（已发布，日志保持发布时的内容，勿改） ───────────
+  static const _Changelog _v393 = _Changelog(
+    version: 'v3.9.3',
+    date: '2026-12-12',
+    zh: [
+      _ChangeSection('✨ 新增 / 优化', [
+        '进度弹窗内容区补齐透明 Material，"后台 / 取消"按钮在缺少 Material 祖先的页面也能正常点击',
+        '同一服务器内的 WebDAV 文件复制改为服务端直拷（HTTP COPY），无需先下载到本机再上传，速度更快；处理中显示转圈与当前文件大小',
+        '取消上传 / 复制后可立即中断 WebDAV 服务端操作并在后台清理残留文件、刷新目录；针对 423 Locked 增加重试，减少残留',
+        '点击底栏远程连接或快捷方式时复用已有标签页；标签高亮与活动面板同步；冷启动恢复双窗口内容与左右顺序',
+        '长按路径栏面包屑改为弹出「跳转」窗口：自动填入并全选当前地址，点「确定」直接跳转；面包屑显示保持原样，移除了多余的跳转按钮',
+        '抽屉本地栏的存储位置与根目录下新增容量显示，一眼看到总容量与剩余空间',
+        '移除「扫一扫」工具：使用频率低，且各系统一般都自带扫码能力',
+      ]),
+      _ChangeSection('✨ 修复', [
+        '修复局域网 / SMB 连接只显示固定两个共享文件夹的问题：共享枚举改用规范的 srvsvc 接口与标准 NDR 编解码，完整列出所有共享',
+        '修复后台播放视频时进入音频页可能触发的 native 崩溃（多个播放器同时使用 audiotrack 导致的 JNI 竞态）',
+        '修复在已保存的远程客户端列表点击连接后落到本地根目录、且远程目录恒为空的问题（打开远程标签页时的导航竞态 + 跳转被误切到本地页）',
+        '修复若干其他问题',
+      ]),
+    ],
+    en: [
+      _ChangeSection('✨ New / Improvements', [
+        'Added a transparent Material wrapper to the progress dialog content so the "Background / Cancel" buttons respond even on pages without a Material ancestor',
+        'File copies within the same WebDAV server now use server-side COPY (HTTP COPY) instead of download-then-upload, which is much faster; a spinner and the current file size are shown while the server works',
+        'Cancelling an upload / copy can now immediately abort the WebDAV server-side operation and clean up leftovers in the background; added retries for 423 Locked to reduce residue',
+        'Tapping a remote connection or shortcut in the bottom bar reuses an existing tab; tab highlight stays in sync with the active pane; dual-pane content and order are restored on cold start',
+        'Long-pressing the path breadcrumb now opens a "Jump to" dialog that pre-fills and selects the current address, and jumps straight away when you tap "OK"; the breadcrumb itself stays unchanged and the redundant jump button was removed',
+        'Storage locations and the root folder in the local section of the drawer now show their capacity (total and free space) at a glance',
+        'Removed the QR scanner tool: rarely used, and most systems already provide a built-in scanner',
+      ]),
+      _ChangeSection('✨ Fixes', [
+        'Fixed LAN / SMB connections showing only two fixed shared folders: share enumeration now uses the canonical srvsvc interface with standard NDR encoding to list every share',
+        'Fixed a native crash when opening the audio page while a video plays in the background (JNI race from multiple players using audiotrack at once)',
+        'Fixed tapping a saved remote client landing on the local root folder with the remote directory always empty (a navigation race while opening the remote tab, plus the jump being wrongly redirected to the local page)',
+        'Fixed several other issues',
+      ]),
+    ],
+  );
+
+  /// ── 上一版：v3.9.2（已发布，日志保持发布时的内容，勿改） ───────────
   static const _Changelog _v392 = _Changelog(
     version: 'v3.9.2',
     date: '2026-12-11',

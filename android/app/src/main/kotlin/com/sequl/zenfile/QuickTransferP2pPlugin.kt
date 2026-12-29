@@ -43,6 +43,9 @@ object QuickTransferP2pPlugin {
     private var peersSink: EventChannel.EventSink? = null
     private var connectionSink: EventChannel.EventSink? = null
 
+    /// 快传局域网模式 UDP 发现用的组播锁（广播包接收）。
+    private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+
     private val peers = mutableMapOf<String, WifiP2pDevice>()
 
     private var lastGroupOwnerAddress: String? = null
@@ -74,6 +77,15 @@ object QuickTransferP2pPlugin {
                     }
                     val ownerAddr = info?.groupOwnerAddress?.hostAddress
                     if (ownerAddr != null) lastGroupOwnerAddress = ownerAddr
+                    val localDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE, WifiP2pDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE) as? WifiP2pDevice
+                    }
+                    if (!localDevice?.deviceAddress.isNullOrEmpty()) {
+                        lastP2pDeviceAddress = localDevice.deviceAddress
+                    }
                     val connected = info?.groupFormed == true
                     val isOwner = info?.isGroupOwner == true
                     val map = mapOf(
@@ -104,7 +116,7 @@ object QuickTransferP2pPlugin {
             when (call.method) {
                 "isSupported" -> result.success(manager != null)
                 "getDeviceName" -> result.success(getDeviceName())
-                "getDeviceAddress" -> result.success(getDeviceAddress())
+                "getDeviceAddress" -> result.success(getP2pDeviceAddress())
                 "isWifiEnabled" -> result.success(isWifiEnabled())
                 "startDiscovery" -> startDiscovery(result)
                 "stopDiscovery" -> stopDiscovery(result)
@@ -120,7 +132,33 @@ object QuickTransferP2pPlugin {
                 "createGroup" -> createGroup(result)
                 "disconnect" -> disconnect(result)
                 "getGroupOwnerAddress" -> result.success(lastGroupOwnerAddress)
+                "awaitP2pDeviceAddress" -> awaitValue(result, 3000L) { getP2pDeviceAddress() }
+                "awaitGroupOwnerAddress" -> awaitGroupOwnerAddress(result)
                 "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                // 快传局域网模式：UDP 广播发现需要 MulticastLock 才能稳定收到
+                // 广播/组播包（WifiManager 默认过滤）。持锁/放锁幂等，失败不抛。
+                "acquireMulticastLock" -> {
+                    val wifi = activity?.applicationContext
+                        ?.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                    if (wifi != null) {
+                        if (multicastLock?.isHeld != true) {
+                            multicastLock = wifi.createMulticastLock("zenfile_quick_transfer").apply {
+                                setReferenceCounted(false)
+                                acquire()
+                            }
+                        }
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "releaseMulticastLock" -> {
+                    try {
+                        multicastLock?.takeIf { it.isHeld }?.release()
+                    } catch (_: Exception) {
+                    }
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -163,16 +201,33 @@ object QuickTransferP2pPlugin {
         return Build.MODEL?.takeIf { it.isNotBlank() } ?: activity?.packageName
     }
 
+    private var lastP2pDeviceAddress: String? = null
+
+    /**
+     * P2P 设备地址必须是 WifiP2pDevice.deviceAddress（`02:00:00:00:00:00` 系列），
+     * 不能用 WLAN MAC：Android 6+ 返回随机化 MAC，且不是 WiFi Direct connect()
+     * 认的 P2P 地址。同步调用拿缓存；缓存为空则触发 requestDeviceInfo 异步刷新，
+     * 由 Dart 侧 awaitP2pDeviceAddress 轮询等待。
+     */
     @SuppressLint("HardwareIds")
-    private fun getDeviceAddress(): String? {
-        return try {
-            val wifi = activity?.applicationContext?.getSystemService(Context.WIFI_SERVICE)
-                as? android.net.wifi.WifiManager
-            val addr = wifi?.connectionInfo?.macAddress
-            addr
-        } catch (_: Exception) {
-            null
-        }
+    private fun getP2pDeviceAddress(): String? {
+        // requestPeers 返回的列表不含本机，WifiP2pDevice 也没有 isSelf，
+        // 本机 P2P 地址只能来自 requestDeviceInfo 回调或连接广播。
+        val cached = lastP2pDeviceAddress
+        if (!cached.isNullOrEmpty()) return cached
+        refreshP2pDeviceAddress()
+        return lastP2pDeviceAddress
+    }
+
+    private fun refreshP2pDeviceAddress() {
+        val m = manager ?: return
+        val ch = channel ?: return
+        try {
+            m.requestDeviceInfo(ch) { device: WifiP2pDevice? ->
+                val address = device?.deviceAddress
+                if (!address.isNullOrEmpty()) lastP2pDeviceAddress = address
+            }
+        } catch (_: Exception) { }
     }
 
     private fun startDiscovery(result: MethodChannel.Result) {
@@ -225,7 +280,10 @@ object QuickTransferP2pPlugin {
         val doCreate = {
             m.createGroup(channel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
-                    // GO IP 由 CONNECTION_CHANGED 广播填充 lastGroupOwnerAddress
+                    lastGroupOwnerAddress = null
+                    // 不依赖广播时序：建组成功后主动请求连接信息补 GO IP。
+                    requestConnectionInfo()
+                    refreshP2pDeviceAddress()
                     result.success(true)
                 }
                 override fun onFailure(reason: Int) {
@@ -237,6 +295,45 @@ object QuickTransferP2pPlugin {
             override fun onSuccess() = doCreate()
             override fun onFailure(reason: Int) = doCreate()
         })
+    }
+
+    private fun requestConnectionInfo() {
+        val m = manager ?: return
+        val ch = channel ?: return
+        try {
+            m.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
+                val ownerAddr = info?.groupOwnerAddress?.hostAddress
+                if (!ownerAddr.isNullOrEmpty()) lastGroupOwnerAddress = ownerAddr
+            }
+        } catch (_: Exception) { }
+    }
+
+    /** 轮询等待某个值就绪，避免只依赖广播或异步回调的时序。 */
+    private fun awaitValue(
+        result: MethodChannel.Result,
+        timeoutMs: Long,
+        supplier: () -> String?,
+    ) {
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = System.currentTimeMillis() + timeoutMs
+        fun poll() {
+            val value = supplier()
+            if (!value.isNullOrEmpty()) {
+                result.success(value)
+                return
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                result.success(null)
+                return
+            }
+            handler.postDelayed({ poll() }, 100L)
+        }
+        poll()
+    }
+
+    private fun awaitGroupOwnerAddress(result: MethodChannel.Result) {
+        requestConnectionInfo()
+        awaitValue(result, 4000L) { lastGroupOwnerAddress }
     }
 
     private fun isWifiEnabled(): Boolean {

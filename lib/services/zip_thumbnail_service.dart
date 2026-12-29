@@ -31,9 +31,6 @@ class ZipThumbnailService {
   /// 大视频解压耗时长、临时文件大，为一张缩略图不划算。
   static const int kZipVideoThumbMaxBytes = 50 * 1024 * 1024;
 
-  /// 缩略图缓存基目录（与远程缩略图同一 .nomedia 体系，目录级别区分）。
-  static const String _thumbBasePath = '/storage/emulated/0/ZenFile/.nomedia';
-
   /// 内存缓存：key -> 缩略图字节（null = 已知失败，负缓存防重复解压）。
   static final Map<String, Uint8List?> _memCache = {};
 
@@ -258,28 +255,45 @@ class ZipThumbnailService {
     });
   }
 
-  static Future<Directory> _getThumbDir() async {
-    try {
-      final dir = Directory('$_thumbBasePath/thumbnails/zip');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      _ensureNoMediaMarker();
-      return dir;
-    } catch (_) {
-      final appDir = await getApplicationDocumentsDirectory();
-      final base = p.join(appDir.path, 'ZenFile', '.nomedia');
-      final dir = Directory(p.join(base, 'thumbnails', 'zip'));
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      _ensureNoMediaMarker(base: base);
-      return dir;
-    }
-  }
+  /// 缩略图缓存旧路径（公共存储，仅用于一次性迁移）。
+  ///
+  /// 历史遗留：与远程缩略图同一 `.nomedia` 体系。2026-12-25 起迁到
+  /// 应用私有 cache 目录（[ _getThumbDir]），与远程缩略图同源。
+  static const String _legacyThumbBasePath =
+      '/storage/emulated/0/ZenFile/.nomedia';
 
-  /// 在基目录写入 `.nomedia` 标记文件（阻止 MediaStore 索引，与远程缩略图一致）。
-  static void _ensureNoMediaMarker({String? base}) {
+  /// 缩略图缓存目录（应用私有 cache/thumbnails/zip）。
+  ///
+  /// 与远程缩略图同源迁到应用私有 cache：系统可自动回收，天然不被
+  /// MediaStore 索引，卸载无残留。
+  static Future<Directory> _getThumbDir() async {
+    final appCache = await getApplicationCacheDirectory();
+    final dir = Directory(p.join(appCache.path, 'thumbnails', 'zip'));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    // 一次性迁移老公共存储缓存（幂等，失败静默）。
     try {
-      final marker = File(p.join(base ?? _thumbBasePath, '.nomedia'));
-      if (!marker.existsSync()) marker.createSync();
+      final legacy = Directory('$_legacyThumbBasePath/thumbnails/zip');
+      if (legacy.existsSync()) {
+        for (final e in legacy.listSync()) {
+          if (e is! File) continue;
+          final target = File(p.join(dir.path, p.basename(e.path)));
+          if (target.existsSync()) continue;
+          try {
+            e.copySync(target.path);
+          } catch (_) {}
+        }
+        // 搬完后清空老目录
+        try {
+          for (final e in legacy.listSync()) {
+            try {
+              e.deleteSync(recursive: true);
+            } catch (_) {}
+          }
+          legacy.deleteSync();
+        } catch (_) {}
+      }
     } catch (_) {}
+    return dir;
   }
 
   /// 缩略图磁盘缓存文件名（双射编码防串图，与远程缩略图同一策略）：

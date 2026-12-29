@@ -16,6 +16,7 @@ import 'package:zenfile/services/remote_streaming_service.dart';
 import 'package:zenfile/services/webdav_debug_log.dart';
 import 'package:zenfile/services/network_connections_service.dart';
 import 'package:zenfile/services/subtitle_parser.dart';
+import 'package:zenfile/services/remote_media_text_service.dart';
 import 'package:zenfile/services/audio_background_handler.dart';
 import 'package:zenfile/services/background_play_permission.dart';
 import 'package:zenfile/services/audio_equalizer_service.dart';
@@ -43,8 +44,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final int? initialIndex;
   final bool isRemote;
 
-  /// 进场时是否保持暂停。默认 true（沿用旧行为：打开停在首帧/记忆进度）。
-  /// 分类页「继续播放」控制器的左侧播放按钮传 false，进场即自动播放。
+  /// 进场时是否保持暂停。默认 false：点击文件/分类页卡片打开即自动播放。
+  /// 仅分类页「继续播放」卡片显式传 true（停在记忆进度、不自动出声）。
   final bool startPaused;
 
   const VideoPlayerScreen({
@@ -55,7 +56,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.assetPlaylist,
     this.initialIndex,
     this.isRemote = false,
-    this.startPaused = true,
+    this.startPaused = false,
   });
 
   @override
@@ -287,6 +288,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void initState() {
     super.initState();
+    // 视频播放器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 始终收起底部 4-tab，避免导航栏与播放器控制条重叠、挤压画面。dispose 复位。
+    ShellNavigator.setChildImmersive(true);
     // 「播放信息」的 Flutter UI 帧统计（见 _onFrameTimings）；dispose 里成对摘除。
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _currentIndex = widget.initialIndex ?? 0;
@@ -595,6 +599,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _currentStreamUrl = resolved;
       player.open(Media(resolved), play: false);
       if (mounted) setState(() => _isBuffering = false);
+      // 远程视频同样尝试自动加载同目录/已映射的外挂字幕（下载到本地缓存后
+      // 走既有 _applySubtitle 流程），此前 remote:// 分支直接 return 跳过。
+      _autoMatchSubtitle();
       return;
     }
 
@@ -651,8 +658,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
     _startBlackScreenCheck();
     player.open(Media(widget.videoPath), play: false);
-    // startPaused=false（「继续播放」控制器的左侧播放键）→ 进场即自动播放；
-    // 其余入口默认 true，保持「打开停在首帧」的原行为不变。
+    // startPaused=false（默认 / 分类页卡片 / 各打开入口）→ 进场即自动播放；
+    // 仅「继续播放」卡片显式传 true，停在记忆进度保持暂停。
     if (!widget.startPaused) player.play();
     // 崩溃定位哨兵：`open()` 之后紧邻的一段没有任何日志，若进程崩在这里，上面那行
     // 「打开视频」就是日志最后一行 —— 用它把「崩在 open 里」和「崩在之后」分开。
@@ -845,6 +852,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     if (widget.videoPath.startsWith('remote://')) {
+      await _autoMatchRemoteSubtitle();
       return;
     }
     try {
@@ -900,6 +908,81 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
     } catch (e) {
       debugPrint('自动匹配字幕失败: $e');
+    }
+  }
+
+  /// 远程视频（remote://）自动匹配外挂字幕。
+  /// 优先恢复用户手动映射（可指向 remote:// 或本地文件），否则在远程同目录按
+  /// 扩展名优先级查找与视频同名的字幕文件；下载到本地缓存后复用 [_applySubtitle]。
+  Future<void> _autoMatchRemoteSubtitle() async {
+    try {
+      final videoUri = widget.videoPath;
+      final parsed = RemoteMediaTextService.parse(videoUri);
+      if (parsed == null) return;
+      final videoBase = p.posix
+          .basenameWithoutExtension(parsed.remoteFilePath)
+          .toLowerCase();
+
+      // 1) 用户手动映射优先（持久化的是远程字幕虚拟路径或本地路径）
+      final saved = PreferencesService.getSubtitleMapping(videoUri);
+      if (saved != null) {
+        String? localPath;
+        if (saved.startsWith('remote://')) {
+          localPath = await RemoteMediaTextService.downloadSubtitlePairToCache(
+            saved,
+          );
+        } else if (await File(saved).exists()) {
+          localPath = saved;
+        }
+        if (localPath != null && mounted) {
+          setState(() {
+            _subtitlePath = localPath;
+            _subtitleEnabled = true;
+          });
+          await Future.delayed(const Duration(milliseconds: 500));
+          if (mounted) _applySubtitle(localPath);
+          return;
+        }
+      }
+
+      // 2) 同目录同名自动匹配（.srt/.ass/.ssa/.vtt 优先，位图 .sub/.idx 兜底）
+      const subtitleExtensions = [
+        '.srt',
+        '.ass',
+        '.ssa',
+        '.vtt',
+        '.sub',
+        '.idx',
+      ];
+      final siblings = await RemoteMediaTextService.listSiblingFiles(
+        videoUri,
+        extensions: subtitleExtensions.toSet(),
+      );
+      String? matchedUri;
+      for (final ext in subtitleExtensions) {
+        for (final s in siblings) {
+          if (p.posix.extension(s.name).toLowerCase() == ext &&
+              p.posix.basenameWithoutExtension(s.name).toLowerCase() ==
+                  videoBase) {
+            matchedUri = s.remoteUri;
+            break;
+          }
+        }
+        if (matchedUri != null) break;
+      }
+      if (matchedUri == null) return;
+      final localPath = await RemoteMediaTextService.downloadSubtitlePairToCache(
+        matchedUri,
+      );
+      if (localPath == null || !mounted) return;
+      setState(() {
+        _subtitlePath = localPath;
+        _subtitleEnabled = true;
+      });
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted) _applySubtitle(localPath);
+    } catch (e) {
+      debugPrint('自动匹配远程字幕失败: $e');
     }
   }
 
@@ -1240,6 +1323,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _addSubtitle() async {
+    if (widget.videoPath.startsWith('remote://')) {
+      await _showRemoteSubtitlePicker();
+      return;
+    }
+    await _addLocalSubtitle();
+  }
+
+  Future<void> _addLocalSubtitle() async {
     try {
       final provider = context.read<FileManagerProvider>();
       final pickedPaths = await InternalFilePickerScreen.show(
@@ -1264,8 +1355,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         });
         // 持久化该视频手动指定的字幕路径，退出重播后自动恢复。
         if (!widget.videoPath.startsWith('http://') &&
-            !widget.videoPath.startsWith('https://') &&
-            !widget.videoPath.startsWith('remote://')) {
+            !widget.videoPath.startsWith('https://')) {
           await PreferencesService.saveSubtitleMapping(
             widget.videoPath,
             subtitlePath,
@@ -1276,6 +1366,129 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } catch (e) {
       debugPrint('选择字幕文件失败: $e');
     }
+  }
+
+  /// 远程视频的「添加字幕」面板：列出远程同目录的字幕文件供选择，
+  /// 另提供「本地」入口沿用原有本地文件选择器。
+  Future<void> _showRemoteSubtitlePicker() async {
+    const subtitleExtensions = {
+      '.srt',
+      '.ass',
+      '.ssa',
+      '.vtt',
+      '.sub',
+      '.idx',
+    };
+    final siblings = await RemoteMediaTextService.listSiblingFiles(
+      widget.videoPath,
+      extensions: subtitleExtensions,
+    );
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final l10n = L10n.of(ctx);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.subtitles_rounded, color: Colors.orange),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.msg_add_subtitle,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_open, color: Colors.white70),
+                title: Text(
+                  l10n.ui_local,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _addLocalSubtitle();
+                },
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.ui_remote,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ),
+              if (siblings.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: Text(
+                    l10n.msg_no_subtitle,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: siblings.length,
+                    itemBuilder: (_, i) {
+                      final s = siblings[i];
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.subtitles_rounded,
+                          color: Colors.orange,
+                        ),
+                        title: Text(
+                          s.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          final local =
+                              await RemoteMediaTextService
+                                  .downloadSubtitlePairToCache(
+                                    s.remoteUri,
+                                    expectedSize: s.size > 0 ? s.size : null,
+                                  );
+                          if (local == null || !mounted) return;
+                          setState(() {
+                            _subtitlePath = local;
+                            _subtitleEnabled = true;
+                          });
+                          await PreferencesService.saveSubtitleMapping(
+                            widget.videoPath,
+                            s.remoteUri,
+                          );
+                          _applySubtitle(local);
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _showSubtitleSettings() {
@@ -1804,6 +2017,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   MpvAoMode _resolveVideoAoMode() {
     final handler = getAudioHandler();
     if (handler.hasActivePlayer && !handler.videoSession) {
+      return MpvAoMode.openSlEs;
+    }
+    // issue #110 追复：对称兜底——多个 mpv 实例并存时统一避开 audiotrack
+    // 的进程级 JNI 方法缓存竞态（mid==null / CallIntMethod，SIGABRT）。
+    if (MpvAudioOutputService.livePlayers > 1) {
       return MpvAoMode.openSlEs;
     }
     return PreferencesService.getAudioOutputMode();
@@ -2371,10 +2589,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
       _startProgressSaveTimer();
     }
-    // 修复：这里原先无条件 play()，是视频所有入口「打开即自动播放」的真正
-    // 来源（open(play:false) 之后由 duration 事件走到本方法起播）。
-    // startPaused（「继续播放」卡片）进场保持暂停；默认入口（点文件即播）
-    // 或本会话已开播过（切下一集 / 完播连播 / 后台接管）才自动起播。
+    // startPaused=true（仅分类页「继续播放」卡片）进场保持暂停、停在记忆进度；
+    // 默认入口（点文件/卡片即播）或本会话已开播过（切下一集 / 完播连播 /
+    // 后台接管）都自动起播。
     if (!widget.startPaused || _everPlayed) {
       await player.play();
     }
@@ -2766,13 +2983,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _syncShellImmersive();
   }
 
-  /// 把「本页是否沉浸」上报给壳层：沉浸时整条导航栏一并收起（视频真正铺满屏幕），
-  /// 控制条被唤出后重新显示。
+  /// 把「本页是否沉浸」上报给壳层：视频播放器整页沉浸，导航栏全程收起
+  /// （#110 / 用户 2026-12-17 要求：视频播放器界面不显示导航栏）。
   ///
-  /// 锁定（`_isLocked`）不需要单独上报 —— 两个锁定入口都是「先改 `_isLocked`
-  /// 再调 `_hideControls()`/`_showControls()`」，这里能直接读到新值。
+  /// 因此这里恒为 true，不再随控制条显隐切换 —— 避免控制条唤出时底部 4-tab
+  /// 又冒出来与控制条重叠。锁定时同理。
   void _syncShellImmersive() {
-    ShellNavigator.setChildImmersive(!_controlsVisible || _isLocked);
+    ShellNavigator.setChildImmersive(true);
   }
 
   void _toggleControls() {
@@ -4341,13 +4558,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final handler = getAudioHandler();
     final currentPath = _currentStreamUrl ?? widget.videoPath;
     if (currentPath.isEmpty) return;
+    // 用**源路径**取封面（流地址可能是本地代理 URL，不是真实文件）。
+    // 异步生成不阻塞 attach；拿到后单独更新 mediaItem，不影响播放器挂载。
+    unawaited(() async {
+      final artUri = await getVideoArtworkUri(widget.videoPath);
+      if (artUri == null || !mounted || !handler.videoSession) return;
+      final item = handler.currentMediaItem;
+      if (item == null) return;
+      handler.updateCurrentItem(item.copyWith(artUri: artUri));
+    }());
 
     // 后台播放保持当前播放状态：视频暂停着就暂停着进后台，播放中就继续播放，
     // 不再强制 player.play()（避免点击后台播放导致暂停中的视频被重新拉起）。
     handler.attach(
       player: player,
       queue: [
-        MediaItem(id: currentPath, title: _displayTitle, duration: _duration),
+        MediaItem(
+          id: currentPath,
+          title: _displayTitle,
+          // 进后台瞬间 duration 流可能还没解析完（_duration 仍是 Duration.zero），
+          // 用 player.state.duration 兜底；否则通知栏进度轴拿到 0 时长会显示错乱，
+          // 出现白色的异常方块、点击后播放状态错乱（报告者 issue #110 追复）。
+          duration: _duration == Duration.zero
+              ? (player.state.duration == Duration.zero ? null : player.state.duration)
+              : _duration,
+        ),
       ],
       currentIndex: 0,
       // 视频后台播放不写入音频"上次播放"记录

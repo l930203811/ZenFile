@@ -790,6 +790,52 @@ class RootShizukuService {
     return rawSize;
   }
 
+  /// 文件夹整树统计兜底（受限路径 Dart IO 被 FUSE 拦截时）：
+  /// 返回 `[文件数, 子目录数, 总字节]`，与 `_dirTreeStatsIsolate` 的顺序一致。
+  /// 与 [getFolderSizeShell] 同样走「底层路径 → FUSE 直达路径」双试，
+  /// 避免在部分 ROM 上底层路径被 SELinux 拦截返回「假 0」。
+  static Future<List<int>?> getFolderStatsShell(
+    String path, {
+    required bool useRoot,
+  }) async {
+    final fuse = _normalize(path);
+    final raw = _toFuseBypassPath(fuse);
+
+    Future<List<int>?> run(String p) async {
+      try {
+        final fileOut = await runCommand(
+          'find "$p" -type f 2>/dev/null | wc -l',
+          useRoot: useRoot,
+        );
+        final dirOut = await runCommand(
+          'find "$p" -mindepth 1 -type d 2>/dev/null | wc -l',
+          useRoot: useRoot,
+        );
+        final files = int.tryParse(fileOut?.trim() ?? '');
+        final dirs = int.tryParse(dirOut?.trim() ?? '');
+        if (files == null || dirs == null) return null;
+        final bytes = await getFolderSizeShell(p, useRoot: useRoot) ?? 0;
+        if (files == 0 && bytes == 0) return null;
+        return [files, dirs, bytes];
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final rawStats = await run(raw);
+    if (rawStats != null && (rawStats[0] > 0 || rawStats[2] > 0)) {
+      return rawStats;
+    }
+    if (raw != fuse) {
+      final fuseStats = await run(fuse);
+      if (fuseStats != null && (fuseStats[0] > 0 || fuseStats[2] > 0)) {
+        return fuseStats;
+      }
+      return rawStats;
+    }
+    return rawStats;
+  }
+
   /// 静默安装单个 APK（root 或 shizuku 执行 pm install）。
   /// 返回 true 表示安装成功，false 表示失败。
   static Future<bool> installApkSilently(String path, {required bool useRoot}) async {

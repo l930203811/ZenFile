@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xml/xml.dart' as xml;
 import 'remote_client.dart';
 import 'socks5_socket.dart';
@@ -45,6 +46,7 @@ class WebDavRemoteClient extends RemoteClient {
       proxyPort! > 0;
 
   late HttpClient _httpClient;
+  HttpClientRequest? _activeServerOpReq;
 
   /// 是否支持直接流式播放（无 302 重定向）。
   /// 在 connect() 时通过 HEAD 请求检测一次：
@@ -53,10 +55,10 @@ class WebDavRemoteClient extends RemoteClient {
   ///   （302 重定向到网盘直链后，media_kit 无法正常播放：防盗链/有效期/Range 不支持等）
   bool _supportsDirectStreaming = true;
 
-  /// 当前正在进行的上传请求（PUT），用于在取消时立即中断底层 socket。
-  /// 若不中断，request.add 的数据会在后台继续发送，导致取消后仍传输十几秒，
-  /// 且挂起的连接会污染连接池，使后续 DELETE 复用坏连接而失败。
-  HttpClientRequest? _activeUploadRequest;
+  /// 当前正在进行的上传请求（PUT）集合，用于在取消时立即中断底层 socket。
+  /// 多文件并发上传时会有多个 PUT 在途，用集合而非单字段，cancel() 才能逐个
+  /// 精确 abort；单字段会互相覆盖，导致部分连接悬挂、取消不彻底。
+  final Set<HttpClientRequest> _activeUploadRequests = <HttpClientRequest>{};
 
   WebDavRemoteClient({
     required this.host,
@@ -133,6 +135,19 @@ class WebDavRemoteClient extends RemoteClient {
     return '$protocol://$sanitizedHost:$port';
   }
 
+  /// 按 / 分段对路径做 percent 编码（每段 encodeComponent）。
+  /// 不能用 Uri.encodeFull：它不编码 # 和 ?（RFC 2396 保留字符原样放行），
+  /// 文件名含这些字符会被解析成 fragment/query，PROPFIND/GET/DELETE 等请求
+  /// 直接打到错误路径（与 FTP「CWD 空格路径」同类问题）。encodeComponent
+  /// 会编码 # ? & = 空格等全部保留字符，仅保留 / 分隔符，服务端可正确还原。
+  static String _encodeUrlPath(String path) {
+    if (path.isEmpty) return path;
+    return path
+        .split('/')
+        .map((seg) => seg.isEmpty ? '' : Uri.encodeComponent(seg))
+        .join('/');
+  }
+
   String _authHeader() {
     if (username.isEmpty && password.isEmpty) return '';
     final bytes = utf8.encode('$username:$password');
@@ -149,7 +164,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedRoot.endsWith('/')) {
       normalizedRoot = '$normalizedRoot/';
     }
-    final url = Uri.parse('$_baseUrl$normalizedRoot');
+    final url = Uri.parse('$_baseUrl${_encodeUrlPath(normalizedRoot)}');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '0');
     final auth = _authHeader();
@@ -166,6 +181,7 @@ class WebDavRemoteClient extends RemoteClient {
       throw Exception('Failed to connect to WebDAV: ${response.statusCode}');
     }
     await response.drain();
+    unawaited(_flushPendingCleanups());
 
     // 检测是否支持直接流式播放（无 302 重定向）
     // 使用单独的 HttpClient（followRedirects: false）发送 HEAD 请求，
@@ -214,15 +230,18 @@ class WebDavRemoteClient extends RemoteClient {
     // 立即中断正在进行的 PUT 请求：否则请求体仍会在后台发送，取消后上传仍持续
     // 十几秒；且挂起的连接会污染 HttpClient 连接池，导致后续 DELETE 复用该坏
     // 连接而失败（表现就是“残留的部分文件无法删除”）。
-    try {
-      _activeUploadRequest?.abort();
-    } catch (_) {}
+    // 逐个中断所有在途 PUT（并发上传时可能有多个），避免任何一个悬挂。
+    for (final req in List<HttpClientRequest>.from(_activeUploadRequests)) {
+      try {
+        req.abort();
+      } catch (_) {}
+    }
   }
 
   @override
   void resetCancel() {
     super.resetCancel();
-    _activeUploadRequest = null;
+    _activeUploadRequests.clear();
     try {
       _httpClient.close(force: true);
     } catch (_) {}
@@ -234,6 +253,7 @@ class WebDavRemoteClient extends RemoteClient {
     String path, {
     bool forceRefresh = false,
   }) async {
+    WebdavDebugLog.log('[WebDAV] PROPFIND list $path');
     if (isCancelled) resetCancel();
     var normalizedPath = path;
     if (!normalizedPath.startsWith('/')) {
@@ -243,7 +263,7 @@ class WebDavRemoteClient extends RemoteClient {
       normalizedPath = '$normalizedPath/';
     }
 
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     WebdavDebugLog.log('[webdav] PROPFIND $url');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '1');
@@ -370,7 +390,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('MKCOL', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -394,7 +414,7 @@ class WebDavRemoteClient extends RemoteClient {
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -410,6 +430,7 @@ class WebDavRemoteClient extends RemoteClient {
 
   @override
   Future<void> delete(String path, bool isDir) async {
+    WebdavDebugLog.log('[WebDAV] DELETE $path (isDir=$isDir)');
     // WebDAV 删除偶尔会因网络抖动或服务器锁文件失败，增加重试逻辑
     const maxRetries = 3;
     Exception? lastError;
@@ -417,7 +438,7 @@ class WebDavRemoteClient extends RemoteClient {
       HttpClientRequest? request;
       HttpClientResponse? response;
       try {
-        final url = Uri.parse(_baseUrl + Uri.encodeFull(path));
+        final url = Uri.parse(_baseUrl + _encodeUrlPath(path));
         request = await _httpClient.openUrl('DELETE', url);
         final auth = _authHeader();
         if (auth.isNotEmpty) {
@@ -457,6 +478,25 @@ class WebDavRemoteClient extends RemoteClient {
           rethrow;
         }
         // 其他错误（网络抖动、服务器锁文件等）延迟后重试
+        if (msg.contains('423')) {
+          for (int lockTry = 0; lockTry < 6; lockTry++) {
+            await Future.delayed(const Duration(milliseconds: 1500));
+            try {
+              final retryReq = await _httpClient.openUrl('DELETE', Uri.parse(_baseUrl + _encodeUrlPath(path)));
+              final retryAuth = _authHeader();
+              if (retryAuth.isNotEmpty) {
+                retryReq.headers.set('Authorization', retryAuth);
+              }
+              final retryResp = await retryReq.close().timeout(const Duration(seconds: 10));
+              final retryCode = retryResp.statusCode;
+              await retryResp.drain();
+              if (retryCode == 200 || retryCode == 204 || retryCode == 404) {
+                return;
+              }
+              if (retryCode != 423) break;
+            } catch (_) {}
+          }
+        }
         if (attempt < maxRetries - 1) {
           await Future.delayed(Duration(milliseconds: 500 * (attempt + 1)));
         }
@@ -470,18 +510,54 @@ class WebDavRemoteClient extends RemoteClient {
 
   @override
   Future<void> rename(String oldPath, String newPath) async {
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(oldPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(oldPath));
     final request = await _httpClient.openUrl('MOVE', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
       request.headers.set('Authorization', auth);
     }
-    request.headers.set('Destination', _baseUrl + Uri.encodeFull(newPath));
+    request.headers.set('Destination', _baseUrl + _encodeUrlPath(newPath));
     final response = await request.close();
     if (response.statusCode >= 400) {
       throw Exception('WebDAV rename error: ${response.statusCode}');
     }
     await response.drain();
+  }
+
+  @override
+  void cancelActiveServerOp() {
+    try {
+      _activeServerOpReq?.abort();
+    } catch (_) {}
+    _activeServerOpReq = null;
+  }
+
+  @override
+  Future<void> cleanupAbortedRemotePath(String remotePath, {int? expectedSize}) =>
+      _cleanupAbortedUpload(remotePath, expectedSize: expectedSize ?? 0);
+
+  @override
+  Future<void> copy(String oldPath, String newPath) async {
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(oldPath));
+    final request = await _httpClient.openUrl('COPY', url);
+    _activeServerOpReq = request;
+    try {
+      final auth = _authHeader();
+      if (auth.isNotEmpty) {
+        request.headers.set('Authorization', auth);
+      }
+      request.headers.set('Destination', _baseUrl + _encodeUrlPath(newPath));
+      request.headers.set('Overwrite', 'T');
+      final response = await request.close();
+      if (response.statusCode >= 400) {
+        throw Exception('WebDAV copy error: ${response.statusCode}');
+      }
+      await response.drain();
+    } finally {
+      if (identical(_activeServerOpReq, request)) {
+        _activeServerOpReq = null;
+      }
+    }
   }
 
   /// 发送 GET 请求，遇到 301/302/307/308 时**手动**跟随重定向，并在跳转后
@@ -558,7 +634,7 @@ class WebDavRemoteClient extends RemoteClient {
     int? fileSize,
   }) async {
     final resp = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
       range: rangeHeader,
     );
     final headers = <String, String>{};
@@ -587,8 +663,32 @@ class WebDavRemoteClient extends RemoteClient {
     Function(double progress) onProgress, {
     int? expectedSize,
   }) async {
+    // 逐连接「多线程传输」：尝试单文件分段并行下载。getFileSize 走 PROPFIND
+    // （302 模式下由 OpenList 自身应答，可靠拿大小）。分片大小校验失败或任一
+    // 段异常时回退下面的单连接流式下载，绝不产出残缺文件。
+    if (multiThreadEnabled) {
+      try {
+        final segSize = expectedSize ?? await getFileSize(remotePath);
+        if (segSize > 0) {
+          final ok = await downloadFileSegmented(
+            remotePath,
+            localPath,
+            segSize,
+            onProgress,
+            tag: 'webdav',
+          );
+          if (ok) return;
+        }
+      } catch (e) {
+        // 用户取消导致的异常一律不回退，直接抛出，避免"点了取消后台仍续传"。
+        if (isCancelled) rethrow;
+        // 分段不可用（服务端忽略 Range / 302 直链不支持分段）→ 回退单连接。
+        WebdavDebugLog.log('[WebDAV] segmented download failed, fallback to single stream: $e');
+      }
+    }
+
     final response = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
     );
     if (response.statusCode >= 400) {
       throw Exception('WebDAV download error: ${response.statusCode}');
@@ -644,8 +744,9 @@ class WebDavRemoteClient extends RemoteClient {
     int startByte,
     int length,
   ) async {
+    WebdavDebugLog.log('[Stream] downloadRange $remotePath offset=$startByte len=$length');
     final response = await _followRedirectGet(
-      _baseUrl + Uri.encodeFull(remotePath),
+      _baseUrl + _encodeUrlPath(remotePath),
       range: 'bytes=$startByte-${startByte + length - 1}',
     );
     // 206 = Partial Content（range 请求成功）；200 = 服务器忽略 Range 返回完整内容
@@ -674,35 +775,101 @@ class WebDavRemoteClient extends RemoteClient {
     }
   }
 
-  Future<void> _cleanupAbortedUpload(String remotePath) async {
+  static const String _pendingCleanupPrefsKey = 'webdav_pending_cleanup_v1';
+
+  Future<void> _enqueuePendingCleanup(String normalizedPath) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey) ?? <String>[];
+      final entry = '$_baseUrl|$normalizedPath';
+      if (!list.contains(entry)) {
+        list.add(entry);
+        await prefs.setStringList(_pendingCleanupPrefsKey, list);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _removePendingCleanup(String normalizedPath) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey);
+      if (list == null || list.isEmpty) return;
+      final entry = '$_baseUrl|$normalizedPath';
+      if (list.remove(entry)) {
+        await prefs.setStringList(_pendingCleanupPrefsKey, list);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _flushPendingCleanups() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_pendingCleanupPrefsKey);
+      if (list == null || list.isEmpty) return;
+      final prefix = '$_baseUrl|';
+      final matching = list.where((e) => e.startsWith(prefix)).toList();
+      for (final entry in matching) {
+        final remotePath = entry.substring(prefix.length);
+        final ok = await _tryDeleteOnce(remotePath);
+        if (ok) {
+          await _removePendingCleanup(remotePath);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _tryDeleteOnce(String normalizedPath) async {
+    final targetUrl = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
+    final auth = _authHeader();
+    HttpClient? cleanupClient;
+    try {
+      cleanupClient = _createHttpClient();
+      final req = await cleanupClient.openUrl('DELETE', targetUrl);
+      if (auth.isNotEmpty) {
+        req.headers.set('Authorization', auth);
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final code = resp.statusCode;
+      WebdavDebugLog.log('[OP] Cleanup DELETE $normalizedPath -> HTTP $code');
+      await resp.drain();
+      return code == 200 || code == 204 || code == 404;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        cleanupClient?.close(force: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _cleanupAbortedUpload(String remotePath, {int expectedSize = 0}) async {
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final targetUrl = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
-    final auth = _authHeader();
-    final delays = <int>[150, 800, 2000, 4000, 6000];
+    WebdavDebugLog.log('[OP] Cleanup START: $normalizedPath (expectedSize=$expectedSize)');
+    await _enqueuePendingCleanup(normalizedPath);
+
+    final delays = <int>[200, 1000, 2500, 4500, 7000, 10000];
+    if (expectedSize > 100 * 1024 * 1024) {
+      final extraSeconds = ((expectedSize / (15 * 1024 * 1024)).ceil() + 30).clamp(30, 300);
+      final extraRounds = (extraSeconds / 5).ceil();
+      for (int i = 0; i < extraRounds; i++) {
+        delays.add(5000);
+      }
+    }
+
+    bool cleaned = false;
     for (final delayMs in delays) {
       await Future.delayed(Duration(milliseconds: delayMs));
-      HttpClient? cleanupClient;
-      try {
-        cleanupClient = _createHttpClient();
-        final req = await cleanupClient.openUrl('DELETE', targetUrl);
-        if (auth.isNotEmpty) {
-          req.headers.set('Authorization', auth);
-        }
-        final resp = await req.close().timeout(const Duration(seconds: 10));
-        final code = resp.statusCode;
-        await resp.drain();
-        if (code == 200 || code == 204 || code == 404) {
-          break;
-        }
-      } catch (_) {
-      } finally {
-        try {
-          cleanupClient?.close(force: true);
-        } catch (_) {}
+      final ok = await _tryDeleteOnce(normalizedPath);
+      if (ok) {
+        cleaned = true;
+        break;
       }
+    }
+    if (cleaned) {
+      await _removePendingCleanup(normalizedPath);
     }
     NetworkConnectionsService.onAbortedUploadCleaned?.call();
   }
@@ -722,10 +889,9 @@ class WebDavRemoteClient extends RemoteClient {
 
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
-
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
-    _activeUploadRequest = request;
+    _activeUploadRequests.add(request);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
       request.headers.set('Authorization', auth);
@@ -740,7 +906,7 @@ class WebDavRemoteClient extends RemoteClient {
     // 用 4MB 大块读取替代 openRead() 默认的 64KB 分块。
     // 更大的块减少 request.add() 调用次数和 TCP 小包数量，提升上传吞吐。
     // flush 间隔也从 512KB 增大到 4MB，与读取块对齐，减少 flush 阻塞打断发送循环。
-    const blockSize = 4 * 1024 * 1024; // 4MB
+    const blockSize = 4 * 1024 * 1024;
     final raf = await localFile.open();
     final readBuffer = Uint8List(blockSize);
 
@@ -782,6 +948,23 @@ class WebDavRemoteClient extends RemoteClient {
       if (response.statusCode >= 400) {
         throw Exception('WebDAV upload error: ${response.statusCode}');
       }
+      if (totalSize > 0) {
+        // OpenList 302 模式下 PUT 返回后服务端仍在异步转存到网盘，PROPFIND 查
+        // 大小偶发滞后（返回 0 或旧值）。短暂重试几次再判定，避免并发上传时
+        // 误判 size mismatch 而连累整批（用户反馈「传一半就取消」的根因之一）。
+        var remoteSize = await getFileSize(normalizedPath);
+        for (int attempt = 0;
+            attempt < 3 && remoteSize >= 0 && remoteSize != totalSize;
+            attempt++) {
+          await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+          remoteSize = await getFileSize(normalizedPath);
+        }
+        WebdavDebugLog.log('[OP] PUT size check $normalizedPath: local=$totalSize, remote=$remoteSize');
+        if (remoteSize >= 0 && remoteSize != totalSize) {
+          unawaited(_cleanupAbortedUpload(normalizedPath));
+          throw Exception('WebDAV upload size mismatch: expected $totalSize, got $remoteSize');
+        }
+      }
       onProgress(1.0);
     } catch (e) {
       if (isCancelled) {
@@ -798,7 +981,7 @@ class WebDavRemoteClient extends RemoteClient {
       rethrow;
     } finally {
       await raf.close();
-      _activeUploadRequest = null;
+      _activeUploadRequests.remove(request);
     }
   }
 
@@ -826,7 +1009,7 @@ class WebDavRemoteClient extends RemoteClient {
     //   · 无重定向（普通 WebDAV / OpenList 本机代理）→ 走下面的直连 URL；
     //   · 有重定向（OpenList 302 模式）→ 返回 null 走本地代理（原因见下方分支注释）。
     try {
-      final startUrl = Uri.parse(_baseUrl + Uri.encodeFull(remotePath));
+      final startUrl = Uri.parse(_baseUrl + _encodeUrlPath(remotePath));
       final auth = _authHeader();
       final target = await _resolveStreamTarget(
         startUrl,
@@ -872,7 +1055,7 @@ class WebDavRemoteClient extends RemoteClient {
     // WebDAV supports HTTP streaming: construct URL with Basic Auth embedded
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
-    final url = '$_baseUrl${Uri.encodeFull(normalizedPath)}';
+    final url = '$_baseUrl${_encodeUrlPath(normalizedPath)}';
     final auth2 = _authHeader();
     if (auth2.isEmpty) {
       WebdavDebugLog.log(
@@ -887,9 +1070,15 @@ class WebDavRemoteClient extends RemoteClient {
         .replaceFirst('https://', '')
         .split('/')
         .first;
-    // media_kit / libmpv supports HTTP Basic Auth via URL credentials
+    // media_kit / libmpv supports HTTP Basic Auth via URL credentials.
+    // 2026-12-15：账号/密码必须做 percent 编码。VLC 等外部播放器用严格的
+    // RFC 3986 解析 URL，密码里若含 @ : # / % 等字符，未编码会在第一个分隔符
+    // 处被截断 → 认证失败 → 音频流播不了（系统内置播放器解析宽松故正常）。
+    // libmpv / 系统播放器都会对 userinfo 做 percent-decode，故内置播放零回归。
+    final encodedUsername = Uri.encodeComponent(username);
+    final encodedPassword = Uri.encodeComponent(password);
     final streamUrl =
-        '$protocol://$username:$password@$cleanHost:$port${Uri.encodeFull(normalizedPath)}';
+        '$protocol://$encodedUsername:$encodedPassword@$cleanHost:$port${_encodeUrlPath(normalizedPath)}';
     WebdavDebugLog.log(
       'getStreamUrl -> WebDAV 直连(带认证) ${WebdavDebugLog.mask(streamUrl)}',
     );
@@ -999,7 +1188,7 @@ class WebDavRemoteClient extends RemoteClient {
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
     try {
-      final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+      final url = Uri.parse(_baseUrl + _encodeUrlPath(normalizedPath));
       final request = await _httpClient.openUrl('PROPFIND', url);
       request.headers.set('Depth', '0');
       final auth = _authHeader();
@@ -1020,7 +1209,6 @@ class WebDavRemoteClient extends RemoteClient {
           .where((el) => el.name.local.toLowerCase() == 'getcontentlength')
           .map((el) => el.innerText.trim())
           .firstWhere((t) => t.isNotEmpty, orElse: () => '');
-      await response.drain();
       if (sizeText.isNotEmpty) {
         return int.tryParse(sizeText) ?? -1;
       }

@@ -11,6 +11,7 @@ import '../../services/network_connections_service.dart';
 import '../../services/remote/smart_fallback_client.dart';
 import 'liquid_bottom_bar.dart';
 import 'quick_categories_grid.dart';
+import 'bottom_tab_extra_entries.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 
 /// 首页 IndexedStack 中「设置」tab 的序号（0 分类 / 1 浏览 / 2 传输 / 3 设置）。
@@ -126,9 +127,18 @@ class ZenFileBottomNavBar extends StatelessWidget {
       if (PreferencesService.getBottomTabSlotEnabled(3)) slot3,
       if (PreferencesService.getBottomTabSlotEnabled(4)) slot4,
     ];
+    // 「启用分类页」关闭（分类页设置顶部总开关）：过滤所有指向内置分类页
+    // （IndexedStack tab 0）的槽位 —— 默认第 1 槽（分类）与被自定义成
+    // 「分类页」内置页的槽位都不再渲染。select 订阅保证开关切换即时刷新。
+    final bool categoryEnabled =
+        context.select<FileManagerProvider, bool>((p) => p.enableCategoryPage);
+    if (!categoryEnabled) {
+      tabData.removeWhere((t) => !(t[3] as bool) && (t[2] as int) == 0);
+    }
     // 兜底：极端情况下 5 个槽位全被关闭时保留第 1 槽，
     // 避免 itemCount=0 触发 LiquidBottomBar 的 assert 崩溃。
-    if (tabData.isEmpty) tabData.add(slot0);
+    // 分类页关闭时第 1 槽是分类入口，兜底改保浏览槽。
+    if (tabData.isEmpty) tabData.add(categoryEnabled ? slot0 : slot1);
 
     // ── 液态玻璃底栏 ──────────────────────────────────────────────────
     //
@@ -144,12 +154,42 @@ class ZenFileBottomNavBar extends StatelessWidget {
     //
     // 命中区仍是 itemCount 个等分的**静止**区域（不随指示器移动），避免「胶囊滑到哪才能点哪」。
     // 上滑唤起收藏夹的 GestureDetector 在宿主（首页）外层，命中范围不受影响。
+    final activeRemoteConnId = context.select<FileManagerProvider, String?>(
+      (p) => p.activeTab.isRemote ? p.activeTab.remoteConnection?.id : null,
+    );
+    final bool hasMatchingRemoteSlot =
+        activeRemoteConnId != null &&
+        tabData.any(
+          (t) =>
+              (t[3] as bool) &&
+              t.length > 5 &&
+              (t[5] as NetworkConnectionModel).id == activeRemoteConnId,
+        );
+
     int selectedSlot = -1;
     for (var i = 0; i < tabData.length; i++) {
       final tab = tabData[i];
-      final isSelected = (tab[3] as bool)
-          ? activeBottomSlot == (tab[4] as int)
-          : activeBottomSlot == -1 && currentIndex == (tab[2] as int);
+      final bool isCustom = tab[3] as bool;
+      final String? slotConnId =
+          tab.length > 5 ? (tab[5] as NetworkConnectionModel).id : null;
+      bool isSelected;
+      if (isCustom) {
+        if (slotConnId != null) {
+          isSelected =
+              activeBottomSlot == -1 &&
+              currentIndex == 1 &&
+              activeRemoteConnId == slotConnId;
+        } else {
+          isSelected = activeBottomSlot == (tab[4] as int);
+        }
+      } else {
+        final int builtinIdx = tab[2] as int;
+        if (builtinIdx == 1 && hasMatchingRemoteSlot) {
+          isSelected = false;
+        } else {
+          isSelected = activeBottomSlot == -1 && currentIndex == builtinIdx;
+        }
+      }
       if (isSelected) {
         selectedSlot = i;
         break;
@@ -282,6 +322,15 @@ class ZenFileBottomNavBar extends StatelessWidget {
             if (conn.hasDualHost) conn,
           ];
         }
+      }
+      return [defaultIcon, defaultLabel, defaultIndex, false, slot];
+    }
+    // 工具箱 / 连接子功能占槽位：图标与标题取统一注册表；isCustomEntry=true
+    // → 点击走 onOpenSlotEntry，由宿主推入对应页面。
+    if (type == 'extra') {
+      final entry = findBottomTabExtraEntry(context, key ?? '');
+      if (entry != null) {
+        return [entry.icon, entry.label, -1, true, slot];
       }
       return [defaultIcon, defaultLabel, defaultIndex, false, slot];
     }

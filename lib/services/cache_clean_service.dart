@@ -29,7 +29,13 @@ import 'package:path/path.dart' as p;
 class CacheCleanService {
   CacheCleanService._();
 
-  /// ZenFile 根目录：应用所有缓存 / 临时数据的统一存放点。
+  /// ZenFile 根目录：应用所有公共缓存 / 临时数据的统一存放点。
+  ///
+  /// ⚠️ 2026-12-25 起远程缩略图 / zip 缩略图 / 临时下载目录已迁到**应用私有
+  /// cache 目录**（`getApplicationCacheDirectory()`），不再落在公共存储。
+  /// 公共存储这里只剩「崩溃取证日志 / WebDAV 调试日志 / 临时解密目录」等
+  /// 诊断与运行时数据。应用私有 cache 由系统在存储不足时自动回收，且
+  /// 用户点「清理缓存」时 [wipe] 会一并清空（见 [wipeAppCache]）。
   static const String basePath = '/storage/emulated/0/ZenFile';
 
   /// 清理时**永不删除**的条目（按名字匹配 [basePath] 的**直接子项**）。
@@ -43,7 +49,7 @@ class CacheCleanService {
   };
 
   /// 清理后需要重建的运行目录（缺了会让调用方异常）。
-  static const List<String> runtimeDirs = ['cache', '.remote_cache', '.nomedia'];
+  static const List<String> runtimeDirs = ['cache', '.remote_cache'];
 
   /// 该条目是否必须保留。
   static bool shouldPreserve(String name) => preservedNames.contains(name);
@@ -52,18 +58,31 @@ class CacheCleanService {
   ///
   /// [basePathOverride] 是**测试注入点**：真机路径在宿主上必然不存在，不注入就
   /// 等于没测到清理逻辑本身。
-  static Future<int> wipe({String? basePathOverride}) {
+  /// [appCachePath] 为应用私有 cache 目录（`getApplicationCacheDirectory()`）：
+  /// 远程缩略图 / zip 缩略图 / 临时下载文件都在这里，用户主动「清理缓存」时
+  /// 一并清空。为 null 时跳过（旧调用方未传参的兼容路径）。
+  static Future<int> wipe({String? basePathOverride, String? appCachePath}) {
     final path = basePathOverride ?? basePath;
-    // 只捕获一个 String（可跨 isolate 传递）；不要在闭包里捕获 Directory，
+    // 只捕获 String（可跨 isolate 传递）；不要在闭包里捕获 Directory，
     // 那会因无法序列化而让清理静默失败（历史上真发生过）。
-    return Isolate.run(() => wipeSync(path));
+    return Isolate.run(() {
+      var total = wipeSync(path);
+      if (appCachePath != null && appCachePath.isNotEmpty) {
+        total += wipeSync(appCachePath, isAppCache: true);
+      }
+      return total;
+    });
   }
 
   /// 同步清理 [base]：删除除 [preservedNames] 外的所有条目，并重建 [runtimeDirs]。
   ///
   /// 返回删除的条目数。**任何异常都不外抛** —— 清理失败只该是「没清干净」，
   /// 不该变成新的崩溃源。目录不存在时直接返回 0（不创建）。
-  static int wipeSync(String base) {
+  ///
+  /// [isAppCache] 为 true 时按「应用私有 cache」语义清理：
+  ///  · 不应用 [preservedNames] 保留清单（cache 目录里全是可清的）；
+  ///  · 不重建 [runtimeDirs]（这些是公共存储的运行目录，与私有 cache 无关）。
+  static int wipeSync(String base, {bool isAppCache = false}) {
     final baseDir = Directory(base);
     if (!baseDir.existsSync()) return 0;
 
@@ -72,9 +91,12 @@ class CacheCleanService {
     void wipeDirectory(Directory dir) {
       try {
         for (final entity in dir.listSync()) {
-          // 只对**顶层**子项套保留清单；被保留目录内部的旧文件仍按各自的
-          // 生命周期管理（如 crash/ 由原生侧按份数裁剪）。
-          if (dir.path == baseDir.path && shouldPreserve(p.basename(entity.path))) {
+          // 只对**公共存储根目录**的顶层子项套保留清单；应用私有 cache
+          // 目录全量清理。被保留目录内部的旧文件仍按各自的生命周期管理
+          // （如 crash/ 由原生侧按份数裁剪）。
+          if (!isAppCache &&
+              dir.path == baseDir.path &&
+              shouldPreserve(p.basename(entity.path))) {
             continue;
           }
           if (entity is File) {
@@ -96,16 +118,14 @@ class CacheCleanService {
     wipeDirectory(baseDir);
 
     // 清理后重建必要的运行目录，避免调用方因目录缺失而异常。
-    for (final sub in runtimeDirs) {
-      try {
-        Directory(p.join(base, sub)).createSync(recursive: true);
-      } catch (_) {}
+    // （仅公共存储路径需要重建；应用私有 cache 目录由各服务首次使用时自建。）
+    if (!isAppCache) {
+      for (final sub in runtimeDirs) {
+        try {
+          Directory(p.join(base, sub)).createSync(recursive: true);
+        } catch (_) {}
+      }
     }
-    // 重建 .nomedia 标记文件，确保清理后远程缩略图缓存仍不被媒体库索引。
-    try {
-      final marker = File(p.join(base, '.nomedia', '.nomedia'));
-      if (!marker.existsSync()) marker.createSync();
-    } catch (_) {}
 
     return deleted;
   }

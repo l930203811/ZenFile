@@ -28,10 +28,11 @@ import 'services/startup_gate.dart';
 import 'services/webdav_debug_log.dart';
 import 'services/thumb_byte_cache.dart';
 import 'services/ui_stall_watchdog.dart';
-import 'services/tap_latency_probe.dart';
+// import 'services/tap_latency_probe.dart'; // 2026-12-17 探针停用（[tap] 日志关闭），保留代码待取证时恢复
 import 'services/input_trace_messenger.dart';
 import 'services/mpv_audio_output_service.dart';
 import 'services/cache_clean_service.dart';
+import 'package:path_provider/path_provider.dart';
 import 'services/bugly_report_service.dart';
 import 'services/crash_forensics_service.dart';
 import 'ui/widgets/crash_report_dialog.dart';
@@ -118,7 +119,9 @@ void main() {
 
       // 点击延迟取证探针（2026-11-27）：区分「点击被吞」与「点击迟到」。
       // 只监听指针事件与帧耗时，开销可忽略；日志走 logAlways，正式版也能取到。
-      TapLatencyProbe.start();
+      // 2026-12-17 关闭：SMB 卡顿问题已闭环，[tap]/[mem] 持续落盘 webdav_debug.log
+      // 属纯噪音；需要取证时手动恢复本调用即可（探针代码保留）。
+      // TapLatencyProbe.start();
 
       // 捕获 Flutter 框架错误，防止 release 模式闪退
       FlutterError.onError = (FlutterErrorDetails details) {
@@ -239,7 +242,11 @@ void main() {
             // fork 版 audio_service 在 androidNotificationClickStartsActivity: true 时
             // 会自动生成有效的 contentIntent，不会传入 null。
             androidNotificationClickStartsActivity: true,
-            notificationColor: Color(0xFF6200EE),
+            // ⚠️ 不能给亮色/高饱和色：部分国产 ROM 会把 MediaStyle 通知整张卡片
+            // 按 setColor 着色（无内嵌封面时没有封面主色可兜底），旧值 0xFF6200EE
+            // 被渲染成白/淡紫底 + 白字，深色模式下看不清。改用深中性灰，
+            // 有封面时系统仍取封面主色，行为不变。
+            notificationColor: Color(0xFF242424),
           ),
         );
         isAudioServiceInitialized = true;
@@ -956,7 +963,9 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     }
     _lastMemoryReliefAt = now;
     final summary = _relieveMemoryPressure('system-low-memory');
-    WebdavDebugLog.logAlways('[mem] $summary');
+    // 2026-12-17 logAlways → log：内存释放动作保留，落盘改为受诊断开关控制
+    //（此前无条件写 [mem] 行，SMB 问题闭环后不再需要常开取证）。
+    WebdavDebugLog.log('[mem] $summary');
   }
 
   @override
@@ -964,12 +973,16 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     // 看门狗只在前台计时：退到后台停心跳、回前台重置基准，否则整段后台
     // 冻结时间会被误记成「UI 卡顿」（日志里曾出现 15,938,050ms 的假卡顿）。
     UiStallWatchdog.setForeground(state == AppLifecycleState.resumed);
-    // 切后台时把缓冲区里的日志**同步**落盘：进程可能在后台被系统回收，
+    // 真正退到后台时把缓冲区里的日志**同步**落盘：进程可能在后台被系统回收，
     // 300ms 的异步节流窗口会丢掉最后几行（而这几行往往正是现场）。
+    // issue #131：inactive（下拉通知栏/控制中心、系统弹窗等仅失焦）不走同步写盘，
+    // 改为异步 flush —— 此时进程并未后台，同步 flushSync 会在 I/O 饱和时阻塞
+    // 主线程触发 Input dispatching timed out ANR。仅 paused/detached 保留同步落盘。
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       WebdavDebugLog.flushSync();
+    } else if (state == AppLifecycleState.inactive) {
+      unawaited(WebdavDebugLog.flush());
     }
     if (state == AppLifecycleState.resumed) {
       // 系统可能在应用切到后台/恢复时重置系统 UI 样式，恢复时重新应用缓存的样式
@@ -1475,10 +1488,16 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     );
   }
 
-  /// 真实探测 MANAGE_EXTERNAL_STORAGE 是否真正可用。
-  /// 系统权限状态在「清除数据 / 清除缓存」后可能与实际访问能力不一致
-  /// （isGranted 返回 true，但枚举存储会抛异常），因此用一次真实的目录枚举来验证，
-  /// 避免误判为已授权而导致 loadDirectory / 媒体扫描在无权限时闪退。
+  /// 真实探测 MANAGE_EXTERNAL_STORAGE 是否真正可用（枚举 + 写删探针）。
+  ///
+  /// 系统权限状态在多种场景下可能与实际访问能力不一致，不能只信单一 API：
+  /// * 「清除数据 / 清除缓存」后 isGranted 可能误报 true（幽灵授权），但枚举存储抛异常；
+  /// * 小米 HyperOS「手机分身空间」下 permission_handler 的
+  ///   `Environment.isExternalStorageManager()` 误报 false（issue #128），
+  ///   而系统设置里已授予「所有文件访问权限」，MT/NP 等管理器均能正常读写。
+  ///
+  /// 因此用一次真实的目录枚举 + 一次探针文件的写/删来验证读写权限真正生效，
+  /// 既防「误报已授权」，也防「误报未授权」把用户永久卡在权限引导页。
   Future<bool> _verifyManageStorageAccess() async {
     try {
       final dir = Directory('/storage/emulated/0');
@@ -1486,10 +1505,24 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           .list(followLinks: false, recursive: false)
           .first
           .timeout(const Duration(seconds: 3));
-      return true;
     } catch (_) {
       return false;
     }
+    // 写删探针：进一步确认写权限生效（某些 ROM 允许列目录但不允许写公共存储）。
+    // 放在 ZenFile 公共目录下，避免污染根目录；失败仅记录，不否决枚举成功结果
+    // （读权限已确认，写权限异常交由具体业务路径报错，避免更严格的误判）。
+    try {
+      final probe = File(
+        '${CacheCleanService.basePath}/.perm_probe_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await probe.writeAsString('ok').timeout(const Duration(seconds: 3));
+      if (probe.existsSync()) {
+        await probe.delete().timeout(const Duration(seconds: 3));
+      }
+    } catch (_) {
+      // 写探针失败不否决枚举结论，仅作增强验证
+    }
+    return true;
   }
 
   Future<void> _checkStoragePermission() async {
@@ -1527,15 +1560,28 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           }
         } catch (_) {}
 
-        // Fallback：部分 ROM（如 MIUI）把「所有文件管理」与传统存储权限合并管理，
-        // Permission.manageExternalStorage.isGranted 返回 false，
-        // 但实际已能访问全部文件。用真实目录枚举再次确认，避免误判为
-        // 仅媒体权限而卡在授权循环。
-        if (!manageStorageGranted && standardStorageGranted) {
+        // Fallback（issue #128）：permission_handler 的 isGranted 在小米 HyperOS
+        // 「手机分身空间」等独立用户/特殊 ROM 下会误报 false（系统设置里已授予
+        // 「所有文件访问权限」，但 Environment.isExternalStorageManager() 返回值
+        // 与实际授权不一致），而 Android 11+ 上 Permission.storage.isGranted 恒为
+        // false —— 原先以 `standardStorageGranted` 为门控导致探测永远不执行，
+        // 用户被永久卡在「需要存储权限」引导页。
+        // 因此只要 isGranted 报未授权（rawManageGranted == false），就无条件跑一次
+        // 真实读写探测。此时本来就进不了首页（要显示权限引导页），探测开销不会
+        // 影响正常已授权用户的冷启动速度。
+        if (!manageStorageGranted) {
           manageStorageGranted = await _verifyManageStorageAccess();
           debugPrint(
-            '[ZenFile] MIUI-like storage fallback probe: granted=$manageStorageGranted',
+            '[ZenFile] real storage access fallback probe '
+            '(isGranted=$rawManageGranted, storage=$standardStorageGranted): '
+            'granted=$manageStorageGranted',
           );
+          if (manageStorageGranted) {
+            // 真实读写已生效：补齐 setupDone 标志，避免下方
+            // `hasPermission = manageStorageGranted && setupDone` 仍把用户挡在引导页
+            // （分身空间首次通过系统设置授权时不会走 request 的成功分支）。
+            await PreferencesService.setPermissionSetupDone(true);
+          }
         }
 
         mediaOnlyPermission =
@@ -1909,13 +1955,15 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
           }
         } catch (_) {}
 
-        // Fallback：部分 ROM（如 MIUI）把完整存储访问与传统 storage/audio 权限合并管理，
-        // request() 后 manageExternalStorage 仍返回 false，但实际已能访问全部文件。
-        // 用真实目录枚举再次确认，避免误判为仅媒体权限而卡在授权循环。
-        if (!manageStorageGranted && (standardStorageGranted || audioGranted)) {
+        // Fallback（issue #128）：与 _checkStoragePermission 一致——分身空间/HyperOS
+        // 下 request() 后 manageExternalStorage 仍可能误报 false，且 Android 11+
+        // 的 standardStorageGranted 恒为 false。不能再用传统存储/音频权限做门控，
+        // 只要 manageExternalStorage 报未授权就无条件用真实读写探测兜底。
+        if (!manageStorageGranted && !manageStorageGrantedRaw) {
           manageStorageGranted = await _verifyManageStorageAccess();
           debugPrint(
-            '[ZenFile] MIUI-like storage fallback probe after request: granted=$manageStorageGranted',
+            '[ZenFile] real storage access fallback probe after request: '
+            'granted=$manageStorageGranted',
           );
         }
 
@@ -1989,7 +2037,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     unawaited(_checkPendingRemoteShortcut());
     final info = await ShareIntentService.getPendingUris();
     if (info == null || !mounted) return;
-    await _dispatchShareIntent(info.uris);
+    await _dispatchShareIntent(info.uris, action: info.action);
   }
 
   Future<void> _checkPendingRemoteShortcut() async {
@@ -2018,7 +2066,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
   /// 原生 onNewIntent 主动推送的分享请求（ZenFile 仍在后台、Activity 实例存活时）。
   void _onShareIntentPush(ShareIntentInfo info) {
     if (!mounted) return;
-    unawaited(_dispatchShareIntent(info.uris));
+    unawaited(_dispatchShareIntent(info.uris, action: info.action));
   }
 
   /// 分发外部分享的文件：消费掉原生 pending 状态后，把**原始 URI**投到
@@ -2031,7 +2079,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
   ///    popUntil；且处理期间首页被换成加载页，HomeScreen 被卸载，切 tab /
   ///    定位通道一起失效 —— 表现为「分享进来只停在分类页」。现在交给首页
   ///    自己处理，权限闸门 / 应用锁期间闸门会一直挂着，首页出现即被消费。
-  Future<void> _dispatchShareIntent(List<String> uris) async {
+  Future<void> _dispatchShareIntent(List<String> uris, {String? action}) async {
     if (uris.isEmpty) return;
     // 权限未就绪：不消费 pending，等 resumed / 权限完成后的补查再处理。
     if (_hasPermission != true) {
@@ -2040,7 +2088,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     }
 
     await ShareIntentService.consume();
-    ShareIntentGate.publish(uris.first);
+    ShareIntentGate.publish(uris.first, action: action);
   }
 
   /// 闸门状态 → [_isResolvingIntent]（仅用于「处理外部分享期间不要插更新弹窗」）。
@@ -2118,6 +2166,8 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       FileManagerProvider,
       ({
         String accent,
+        int seedValue,
+        int themeRevision,
         String font,
         bool systemFontReady,
         bool cjkFallbackReady,
@@ -2128,6 +2178,11 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
     >(
       selector: (_, fm) => (
         accent: fm.accentColorOption,
+        // 自定义主题色再次取色时 accent 仍是 'custom'，仅 notifyListeners()
+        // 不会让 Selector 重建（选中字段全相等）⇒ 主题缓存键不变 ⇒ 切换主题色
+        // 不生效，必须切一次 AMOLED 才刷新。把种子色值本身纳入选中字段。
+        seedValue: PreferencesService.getSeedColor(fm.accentColorOption).value,
+        themeRevision: fm.themeRevision,
         font: fm.fontFamilyOption,
         systemFontReady: fm.systemFontReady,
         cjkFallbackReady: fm.cjkFallbackReady,
@@ -2137,9 +2192,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
       ),
       builder: (context, sel, _) {
         final currentAccentOption = sel.accent;
-        final baseSeedColor = PreferencesService.getSeedColor(
-          currentAccentOption,
-        );
+        final baseSeedColor = Color(sel.seedValue);
 
         return DynamicColorBuilder(
           builder: (mui.ColorScheme? dynamicLight, mui.ColorScheme? dynamicDark) {
@@ -2158,7 +2211,7 @@ class _ZenFileAppState extends State<ZenFileApp> with WidgetsBindingObserver {
             // ==/hashCode（逐字段比较），同样的动态取色算出来的 hashCode 相同，
             // 不会每次都判为「变了」。
             final themeKey =
-                '${sel.font}|${sel.systemFontReady}|${sel.cjkFallbackReady}|${sel.amoled}|${baseSeedColor.toString()}'
+                '${sel.accent}|${sel.themeRevision}|${sel.font}|${sel.systemFontReady}|${sel.cjkFallbackReady}|${sel.amoled}|${baseSeedColor.toString()}'
                 '|${activeLightScheme?.hashCode ?? -1}'
                 '|${activeDarkScheme?.hashCode ?? -1}';
             if (_themeCacheKey != themeKey) {
@@ -2563,7 +2616,8 @@ void _cancelAutoCleanTimer() {
 ///
 /// 行为：清空 [CacheCleanService.basePath] 下**除诊断数据与用户数据外**的内容
 /// —— 保留清单见 [CacheCleanService.preservedNames]（`Backups` / `crash` /
-/// `Receive` / `webdav_debug.log`）。
+/// `Receive` / `webdav_debug.log`）。同时清空应用私有 cache 目录（远程缩略图 /
+/// zip 缩略图 / 临时下载文件），与公共存储清理一并触发。
 ///
 /// ⚠️ 曾经的实现是「除 `Backups` 外全删」，把崩溃报告目录与诊断日志一起删了，
 /// 直接造成「崩溃后拿不到报告 + 每次启动都重复提示异常退出」的事故（2026-09-25，
@@ -2572,7 +2626,7 @@ void _cancelAutoCleanTimer() {
 ///
 /// 间隔（默认 0 = 不自动清理）只控制「多久触发一次全量清理」，触发后一律整目录
 /// 清空（而非按 mtime 筛选），因此与间隔设定无关、必然生效。
-void _autoCleanRemoteCache() {
+void _autoCleanRemoteCache() async {
   try {
     final autoCleanMinutes =
         PreferencesService.getRemoteCacheAutoCleanMinutes();
@@ -2581,12 +2635,20 @@ void _autoCleanRemoteCache() {
     final baseDir = Directory(CacheCleanService.basePath);
     if (!baseDir.existsSync()) return;
 
+    // 取应用私有 cache 路径（远程缩略图 / 临时下载都在这里）。
+    // 失败时降级为只清公共存储，不影响主流程。
+    String? appCachePath;
+    try {
+      final appCacheDir = await getApplicationCacheDirectory();
+      appCachePath = appCacheDir.path;
+    } catch (_) {}
+
     // 清理交给唯一实现；只传 String 进 isolate，避免跨 isolate 序列化失败
     // （历史上在闭包里捕获 Directory 导致清理静默失败）。
     // 结果落一行诊断日志：这次到底删了多少条，事后只有这里有据可查 ——
     // 2026-09-25 的「报告凭空消失」正是因为清理**一声不响**地删掉了 crash/。
     unawaited(
-      CacheCleanService.wipe().then(
+      CacheCleanService.wipe(appCachePath: appCachePath).then(
         (n) => WebdavDebugLog.log('[cache] auto clean removed=$n entries'),
       ),
     );

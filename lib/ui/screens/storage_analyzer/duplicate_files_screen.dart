@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../core/utils.dart';
+import '../../../services/duplicate_scan_config.dart';
 import '../../../services/duplicate_scan_service.dart';
+import '../../../services/preferences_service.dart';
+import '../internal_file_picker_screen.dart';
 import 'package:zenfile/l10n/generated/app_localizations.dart';
 import '../../widgets/circled_back_button.dart';
 
@@ -32,6 +35,9 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
   int _candidateFiles = 0;
 
   DupScanResult? _result;
+
+  /// 自定义扫描配置（持久化，切换后自动重扫）。
+  DupScanConfig _config = PreferencesService.getDupScanConfig();
 
   /// 已勾选待清理的文件路径。初始 = 每组除「最新那份」外的全部副本，
   /// 之后完全由用户决定（任意条目都可勾/取消，包括最新那份）。
@@ -67,7 +73,9 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
     });
 
     final result = await DuplicateScanService.scan(
-      rootPath: widget.rootPath,
+      config: _config,
+      // 空间页首次传入卷路径时，若用户尚未自定义目录，则按卷路径扫。
+      rootPath: _config.roots.isEmpty ? widget.rootPath : null,
       onProgress: (scanned, candidates) {
         if (!mounted) return;
         // 进度节流：每 150ms 才刷一次，避免上万次 setState 把 UI 淹掉。
@@ -86,11 +94,13 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
       _scanning = false;
       _result = result;
       _scannedFiles = result.scanned;
-      // 默认勾选：每组除「最新那份」（files.first）以外的所有副本。
-      // 这只是初始状态，用户可以随意改选（含把最新那份也勾上）。
-      for (final group in result.groups) {
-        for (var i = 1; i < group.files.length; i++) {
-          _selected.add(group.files[i].path);
+      // 默认勾选：按保留策略，组内 files.first 是推荐保留的那份；
+      // manual 策略下不预勾选，由用户逐项决定。
+      if (_config.keepStrategy != DupKeepStrategy.manual) {
+        for (final group in result.groups) {
+          for (var i = 1; i < group.files.length; i++) {
+            _selected.add(group.files[i].path);
+          }
         }
       }
     });
@@ -225,6 +235,11 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: l10n.dup_settings_title,
+            onPressed: _scanning || _cleaning ? null : _showSettingsSheet,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: l10n.dup_scan_button,
             onPressed: _scanning || _cleaning ? null : _startScan,
@@ -317,11 +332,46 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  l10n.dup_auto_hint,
+                  _config.keepStrategy == DupKeepStrategy.manual
+                      ? l10n.dup_keep_manual
+                      : l10n.dup_auto_hint,
                   style: TextStyle(
                     fontSize: 12,
                     color:
                         theme.textTheme.bodySmall?.color?.withValues(alpha: 0.6),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: _showSettingsSheet,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.tune_rounded,
+                            size: 16, color: theme.colorScheme.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _configSummary(l10n),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: theme.textTheme.bodySmall?.color
+                                  ?.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 16),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -517,7 +567,9 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
                         ),
                         // 「保留」只是**默认推荐**：用户一旦勾选它（要删掉它），
                         // 标签就必须消失，否则和删除线自相矛盾。
-                        if (isKeeper && !checked) ...[
+                        if (isKeeper &&
+                            !checked &&
+                            _config.keepStrategy != DupKeepStrategy.manual) ...[
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -569,6 +621,267 @@ class _DuplicateFilesScreenState extends State<DuplicateFilesScreen> {
         ),
       ),
     );
+  }
+
+  /// 当前扫描配置的一行摘要（范围 / 最小体积 / 判定 / 保留策略）。
+  String _configSummary(L10n l10n) {
+    final scope = _config.roots.isEmpty
+        ? l10n.dup_scope_all
+        : l10n.dup_scope_custom(_config.roots.length);
+    final mode = _config.matchMode == DupMatchMode.quick
+        ? l10n.dup_match_quick
+        : l10n.dup_match_strict;
+    final keep = switch (_config.keepStrategy) {
+      DupKeepStrategy.newest => l10n.dup_keep_newest,
+      DupKeepStrategy.oldest => l10n.dup_keep_oldest,
+      DupKeepStrategy.manual => l10n.dup_keep_manual,
+    };
+    return '$scope · ≥${FileUtils.formatBytes(_config.minFileSize, 0)} · $mode · $keep';
+  }
+
+  /// 自定义扫描设置底部弹窗。保存后立即重新扫描。
+  Future<void> _showSettingsSheet() async {
+    final theme = Theme.of(context);
+    final l10n = L10n.of(context);
+    final extCtrl = TextEditingController(text: _config.includeExtensions.join(', '));
+    final excludeCtrl = TextEditingController(text: _config.excludeKeywords);
+    var draft = _config;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AnimatedPadding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          duration: const Duration(milliseconds: 120),
+          child: SafeArea(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.dup_settings_title,
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(l10n.dup_scope,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ChoiceChip(
+                          label: Text(l10n.dup_scope_all),
+                          selected: draft.roots.isEmpty,
+                          onSelected: (_) => setSheet(() => draft = DupScanConfig(
+                                roots: const [],
+                                minFileSize: draft.minFileSize,
+                                includeExtensions: draft.includeExtensions,
+                                excludeKeywords: draft.excludeKeywords,
+                                matchMode: draft.matchMode,
+                                keepStrategy: draft.keepStrategy,
+                              )),
+                        ),
+                        ChoiceChip(
+                          label: Text(l10n.dup_scope_custom(draft.roots.length)),
+                          selected: draft.roots.isNotEmpty,
+                          onSelected: (_) async {
+                            final picked = await InternalFilePickerScreen.show(
+                              ctx,
+                              rootPath: '/storage/emulated/0',
+                              pickDirectory: true,
+                            );
+                            if (picked == null || picked.isEmpty || !ctx.mounted) return;
+                            setSheet(() => draft = DupScanConfig(
+                                  roots: picked,
+                                  minFileSize: draft.minFileSize,
+                                  includeExtensions: draft.includeExtensions,
+                                  excludeKeywords: draft.excludeKeywords,
+                                  matchMode: draft.matchMode,
+                                  keepStrategy: draft.keepStrategy,
+                                ));
+                          },
+                        ),
+                        if (draft.roots.isNotEmpty)
+                          ActionChip(
+                            avatar: const Icon(Icons.folder_open_rounded, size: 16),
+                            label: Text(l10n.dup_scope_pick),
+                            onPressed: () async {
+                              final picked = await InternalFilePickerScreen.show(
+                                ctx,
+                                rootPath: '/storage/emulated/0',
+                                pickDirectory: true,
+                              );
+                              if (picked == null || picked.isEmpty || !ctx.mounted) return;
+                              setSheet(() => draft = DupScanConfig(
+                                    roots: picked,
+                                    minFileSize: draft.minFileSize,
+                                    includeExtensions: draft.includeExtensions,
+                                    excludeKeywords: draft.excludeKeywords,
+                                    matchMode: draft.matchMode,
+                                    keepStrategy: draft.keepStrategy,
+                                  ));
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(l10n.dup_min_size,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final size in const <int>[0, 1024, 64 * 1024, 1024 * 1024, 10 * 1024 * 1024])
+                          ChoiceChip(
+                            label: Text(FileUtils.formatBytes(size, 0)),
+                            selected: draft.minFileSize == size,
+                            onSelected: (_) => setSheet(() => draft = DupScanConfig(
+                                  roots: draft.roots,
+                                  minFileSize: size,
+                                  includeExtensions: draft.includeExtensions,
+                                  excludeKeywords: draft.excludeKeywords,
+                                  matchMode: draft.matchMode,
+                                  keepStrategy: draft.keepStrategy,
+                                )),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(l10n.dup_ext_filter,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: extCtrl,
+                      decoration: InputDecoration(
+                        hintText: l10n.dup_ext_hint,
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(l10n.dup_exclude_keywords,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: excludeCtrl,
+                      decoration: InputDecoration(
+                        hintText: l10n.dup_exclude_hint,
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(l10n.dup_match_mode,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    for (final mode in DupMatchMode.values)
+                      RadioListTile<DupMatchMode>(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(mode == DupMatchMode.strict
+                            ? l10n.dup_match_strict
+                            : l10n.dup_match_quick),
+                        value: mode,
+                        groupValue: draft.matchMode,
+                        onChanged: (v) => setSheet(() => draft = DupScanConfig(
+                              roots: draft.roots,
+                              minFileSize: draft.minFileSize,
+                              includeExtensions: draft.includeExtensions,
+                              excludeKeywords: draft.excludeKeywords,
+                              matchMode: v ?? draft.matchMode,
+                              keepStrategy: draft.keepStrategy,
+                            )),
+                      ),
+                    Text(l10n.dup_keep_strategy,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    for (final strategy in DupKeepStrategy.values)
+                      RadioListTile<DupKeepStrategy>(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(switch (strategy) {
+                          DupKeepStrategy.newest => l10n.dup_keep_newest,
+                          DupKeepStrategy.oldest => l10n.dup_keep_oldest,
+                          DupKeepStrategy.manual => l10n.dup_keep_manual,
+                        }),
+                        value: strategy,
+                        groupValue: draft.keepStrategy,
+                        onChanged: (v) => setSheet(() => draft = DupScanConfig(
+                              roots: draft.roots,
+                              minFileSize: draft.minFileSize,
+                              includeExtensions: draft.includeExtensions,
+                              excludeKeywords: draft.excludeKeywords,
+                              matchMode: draft.matchMode,
+                              keepStrategy: v ?? draft.keepStrategy,
+                            )),
+                      ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.check_rounded),
+                        label: Text(l10n.ui_confirm),
+                        onPressed: () async {
+                          final exts = extCtrl.text
+                              .split(RegExp(r'[,，;；\s]+'))
+                              .map((s) => s.trim().toLowerCase())
+                              .where((s) => s.isNotEmpty)
+                              .map((s) => s.startsWith('.') ? s : '.$s')
+                              .toList();
+                          _config = DupScanConfig(
+                            roots: draft.roots,
+                            minFileSize: draft.minFileSize,
+                            includeExtensions: exts,
+                            excludeKeywords: excludeCtrl.text.trim(),
+                            matchMode: draft.matchMode,
+                            keepStrategy: draft.keepStrategy,
+                          );
+                          await PreferencesService.saveDupScanConfig(_config);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(l10n.dup_settings_saved)),
+                            );
+                            unawaited(_startScan());
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    extCtrl.dispose();
+    excludeCtrl.dispose();
   }
 
   Widget _buildBottomBar(ThemeData theme, L10n l10n, bool hasSelection) {

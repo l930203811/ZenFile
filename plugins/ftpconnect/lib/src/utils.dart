@@ -9,28 +9,32 @@ class Utils {
 
   /// Parse the Passive Mode Port from the Servers [sResponse]
   /// port format (|||xxxxx|)
+  ///
+  /// ZenFile 补丁（2026-12-20）：用正则直接抓 `|||port|`，同时兼容标准
+  /// `229 Entering Extended Passive Mode (|||6446|)` 与无括号变体。
   static int parsePortEPSV(String sResponse) {
-    int iParOpen = sResponse.indexOf('(');
-    int iParClose = sResponse.indexOf(')');
-
-    if (iParClose > -1 && iParOpen > -1) {
-      sResponse = sResponse.substring(iParOpen + 4, iParClose - 1);
+    final match = RegExp(r'\|\|\|(\d+)\|').firstMatch(sResponse);
+    if (match == null) {
+      throw FormatException('Invalid EPSV response: $sResponse');
     }
-    return int.parse(sResponse);
+    return int.parse(match.group(1)!);
   }
 
   /// Parse the Passive Mode Port from the Servers [sResponse]
   /// format 227 Entering Passive Mode (192,168,8,36,8,75).
+  ///
+  /// ZenFile 补丁（2026-12-20）：兼容无括号格式。老服务器（IIS / Serv-U /
+  /// 路由器内置）常回 `227 Entering Passive Mode 192,168,1,5,19,137`，
+  /// 原实现强依赖括号，无括号时 substring(0, -1) 直接抛 RangeError → 列目录失败。
   static int parsePortPASV(String sResponse) {
-    int iParOpen = sResponse.indexOf('(');
-    int iParClose = sResponse.indexOf(')');
-
-    String sParameters = sResponse.substring(iParOpen + 1, iParClose);
-    List<String> lstParameters = sParameters.split(',');
-
-    int iPort1 = int.parse(lstParameters[lstParameters.length - 2]);
-    int iPort2 = int.parse(lstParameters[lstParameters.length - 1]);
-
+    final match = RegExp(
+      r'(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})',
+    ).firstMatch(sResponse);
+    if (match == null) {
+      throw FormatException('Invalid PASV response: $sResponse');
+    }
+    final iPort1 = int.parse(match.group(5)!);
+    final iPort2 = int.parse(match.group(6)!);
     return (iPort1 * 256) + iPort2;
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -34,7 +35,7 @@ class NetworkConnectionWizardScreen extends StatefulWidget {
 }
 
 class _NetworkConnectionWizardScreenState
-    extends State<NetworkConnectionWizardScreen> {
+    extends State<NetworkConnectionWizardScreen> with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _currentStep = 0;
 
@@ -77,13 +78,169 @@ class _NetworkConnectionWizardScreenState
   final _proxyPasswordController = TextEditingController();
   bool _obscureProxyPassword = true;
 
+  Future<void> _verifySocks5ProxyOnly({
+    required String proxyHost,
+    required int proxyPort,
+    String? username,
+    String? password,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final socket = await Socket.connect(proxyHost, proxyPort, timeout: timeout);
+    try {
+      final hasAuth = (username != null && username.isNotEmpty) ||
+          (password != null && password.isNotEmpty);
+      if (hasAuth) {
+        socket.add([0x05, 0x02, 0x00, 0x02]);
+      } else {
+        socket.add([0x05, 0x01, 0x00]);
+      }
+      await socket.flush();
+
+      final iterator = StreamIterator<List<int>>(socket);
+      final buffer = <int>[];
+      Future<List<int>> readExact(int count) async {
+        while (buffer.length < count) {
+          final hasNext = await iterator.moveNext().timeout(timeout);
+          if (!hasNext) throw Exception('SOCKS5 proxy closed connection');
+          buffer.addAll(iterator.current);
+        }
+        final out = buffer.sublist(0, count);
+        buffer.removeRange(0, count);
+        return out;
+      }
+
+      final greet = await readExact(2);
+      if (greet[0] != 0x05) {
+        throw Exception('Not a SOCKS5 server');
+      }
+      if (greet[1] == 0xFF) {
+        throw Exception('SOCKS5 auth method rejected');
+      }
+      if (greet[1] == 0x02) {
+        final uBytes = (username ?? '').codeUnits;
+        final pBytes = (password ?? '').codeUnits;
+        socket.add([
+          0x01,
+          uBytes.length,
+          ...uBytes,
+          pBytes.length,
+          ...pBytes,
+        ]);
+        await socket.flush();
+        final authResp = await readExact(2);
+        if (authResp[1] != 0x00) {
+          throw Exception('SOCKS5 authentication failed');
+        }
+      }
+      await iterator.cancel();
+    } finally {
+      try {
+        socket.destroy();
+      } catch (_) {}
+    }
+  }
+
   bool get _proxyEnabled => _proxyType == 'socks5';
+
+  bool _applySagerNetUri(String rawInput) {
+    final match = RegExp(r'(socks5h?|socks)://[^\s]+', caseSensitive: false).firstMatch(rawInput.trim());
+    if (match == null) return false;
+    final uri = Uri.tryParse(match.group(0)!);
+    if (uri == null || uri.host.isEmpty) return false;
+
+    String user = '';
+    String pass = '';
+    if (uri.userInfo.isNotEmpty) {
+      final idx = uri.userInfo.indexOf(':');
+      if (idx >= 0) {
+        user = Uri.decodeComponent(uri.userInfo.substring(0, idx));
+        pass = Uri.decodeComponent(uri.userInfo.substring(idx + 1));
+      } else {
+        user = Uri.decodeComponent(uri.userInfo);
+      }
+    }
+    final port = uri.hasPort && uri.port > 0 ? uri.port : 1080;
+    final tag = uri.fragment.isNotEmpty
+        ? Uri.decodeComponent(uri.fragment.replaceAll('+', ' '))
+        : '${uri.host}:$port';
+
+    setState(() {
+      _proxyType = 'socks5';
+      _fallbackUseProxy = true;
+      _proxyHostController.text = uri.host;
+      _proxyPortController.text = port.toString();
+      _proxyUsernameController.text = user;
+      _proxyPasswordController.text = pass;
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(L10n.of(context).socks5_imported(tag)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+    return true;
+  }
+
+  Future<void> _importSagerNetLink() async {
+    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    final clipText = clip?.text ?? '';
+    if (clipText.isNotEmpty && _applySagerNetUri(clipText)) {
+      return;
+    }
+    if (!mounted) return;
+    final controller = TextEditingController(text: clipText.trim());
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(L10n.of(context).import_sagernet_link_title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'socks5://user:pass@127.0.0.1:1080#Name',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (submitted != null && submitted.trim().isNotEmpty) {
+      final ok = _applySagerNetUri(submitted);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(L10n.of(context).sagernet_link_invalid),
+          ),
+        );
+      }
+    }
+  }
+  // 逐连接并发传输开关（替代原全局「单文件顺序传输」）：
+  // false（默认）= 顺序传输，true = 多文件并发。仅对支持并发的协议生效。
+  bool _concurrentTransfer = false;
+  // 逐连接单文件多线程分段下载：false（默认）= 单连接；true = 分段并行。
+  // SFTP/SMB 内建并行，WebDAV/FTP 支持时走分段，SAF 不适用。
+  bool _multiThreadTransfer = false;
   bool _dualHostEnabled = false;
   final _fallbackHostController = TextEditingController();
   final _fallbackPortController = TextEditingController();
   bool _fallbackUseProxy = true;
   bool _showRouteIndicator = true;
   bool _showVpnIndicator = true;
+  bool _blockVideoThumbOnTunnel = true;
   int _routePingIntervalSec = 5;
   static const List<int> _pingIntervals = [
     1,
@@ -140,6 +297,11 @@ class _NetworkConnectionWizardScreenState
   @override
   void initState() {
     super.initState();
+    // 软键盘遮挡修复（华为畅享 20e 等 EMUI 机型）：键盘弹出动画期间
+    // viewInsets 尚未生效，Flutter 对 TextField 的默认 ensureVisible 滚动
+    // 发生在窗口 resize 之前，导致滚动位置计算错误、输入框仍被键盘盖住。
+    // 这里监听视口变化，待 resize 稳定后对当前焦点输入框补一次滚动。
+    WidgetsBinding.instance.addObserver(this);
     final existing = widget.existingConnection;
     if (existing != null) {
       _selectedType = existing.type;
@@ -167,6 +329,9 @@ class _NetworkConnectionWizardScreenState
       _fallbackUseProxy = existing.fallbackUseProxy;
       _showRouteIndicator = existing.showRouteIndicator;
       _showVpnIndicator = existing.showVpnIndicator;
+      _blockVideoThumbOnTunnel = existing.blockVideoThumbOnTunnel;
+      _concurrentTransfer = existing.concurrentTransfer;
+      _multiThreadTransfer = existing.multiThreadTransfer;
       _routePingIntervalSec =
           _pingIntervals.contains(existing.routePingIntervalSec)
           ? existing.routePingIntervalSec
@@ -194,6 +359,7 @@ class _NetworkConnectionWizardScreenState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _nameController.dispose();
     _hostController.dispose();
@@ -209,6 +375,30 @@ class _NetworkConnectionWizardScreenState
     _fallbackHostController.dispose();
     _fallbackPortController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // 键盘弹出/收起会触发 metrics 变化。等两帧让 Scaffold 的
+    // resizeToAvoidBottomInset 与 PageView/ListView 布局稳定后，
+    // 再把当前焦点输入框滚入可视区（alignment 0.15：尽量靠顶，
+    // 避免键盘再次弹出时二次遮挡）。EMUI 等机型上首次 metrics
+    // 可能仍带过渡值，故延时一帧后再确认一次。
+    super.didChangeMetrics();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        if (ctx == null) return;
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.15,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    });
   }
 
   void _nextStep() {
@@ -715,6 +905,24 @@ class _NetworkConnectionWizardScreenState
       String? secondaryRawErr;
       final swSecondary = Stopwatch()..start();
       try {
+        if (useFallbackProxy) {
+          final pHost = _proxyHostController.text.trim();
+          final pPort = int.tryParse(_proxyPortController.text.trim()) ?? 0;
+          if (pHost.isEmpty || pPort <= 0) {
+            throw Exception('SOCKS5_PROXY_INVALID');
+          }
+          await _verifySocks5ProxyOnly(
+            proxyHost: pHost,
+            proxyPort: pPort,
+            username: _proxyUsernameController.text.trim().isEmpty
+                ? null
+                : _proxyUsernameController.text.trim(),
+            password: _proxyPasswordController.text.isEmpty
+                ? null
+                : _proxyPasswordController.text,
+            timeout: const Duration(seconds: 4),
+          );
+        }
         final secondaryClient = NetworkConnectionsService.buildRemoteClient(
           secondaryConn,
         );
@@ -728,9 +936,16 @@ class _NetworkConnectionWizardScreenState
       } catch (e) {
         swSecondary.stop();
         secondaryRawErr = e.toString();
-        final shortErr = secondaryRawErr.contains('TimeoutException')
-            ? 'Timeout (12s)'
-            : localizeRemoteError(secondaryRawErr, l10n);
+        final String shortErr;
+        if (secondaryRawErr.contains('SOCKS5_AUTH_FAILED')) {
+          shortErr = l10n.socks5_auth_failed;
+        } else if (secondaryRawErr.contains('SOCKS5_PROXY_INVALID')) {
+          shortErr = l10n.socks5_proxy_invalid;
+        } else if (secondaryRawErr.contains('TimeoutException')) {
+          shortErr = 'Timeout (12s)';
+        } else {
+          shortErr = localizeRemoteError(secondaryRawErr, l10n);
+        }
         dualSecondaryStatusText = 'FAIL: $shortErr';
       }
       final proxyTag = useFallbackProxy ? ' [SOCKS5]' : '';
@@ -1026,6 +1241,7 @@ class _NetworkConnectionWizardScreenState
       fallbackUseProxy: _fallbackUseProxy,
       showRouteIndicator: _showRouteIndicator,
       showVpnIndicator: _showVpnIndicator,
+      blockVideoThumbOnTunnel: _blockVideoThumbOnTunnel,
       routePingIntervalSec: _routePingIntervalSec,
       proxyType: _proxyEnabled ? 'socks5' : null,
       proxyHost: _proxyEnabled && _proxyHostController.text.trim().isNotEmpty
@@ -1041,14 +1257,16 @@ class _NetworkConnectionWizardScreenState
       proxyPassword: _proxyEnabled && _proxyPasswordController.text.isNotEmpty
           ? _proxyPasswordController.text
           : null,
+      concurrentTransfer: _concurrentTransfer,
+      multiThreadTransfer: _multiThreadTransfer,
     );
 
-    if (widget.existingConnection != null) {
-      await NetworkConnectionsService.deleteConnection(
-        widget.existingConnection!.id,
-      );
-    }
-    await NetworkConnectionsService.saveConnection(connection);
+    // 编辑已有连接时显式传原 id 锚定槽位，确保原地覆盖、保持原排序。
+    // 此前「先 deleteConnection 再 saveConnection」会把编辑后的连接追加到末尾。
+    await NetworkConnectionsService.saveConnection(
+      connection,
+      originalId: widget.existingConnection?.id,
+    );
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1270,9 +1488,14 @@ class _NetworkConnectionWizardScreenState
       sshKeyPath: existing.sshKeyPath,
       sshKeyPassword: existing.sshKeyPassword,
       authMethod: existing.authMethod,
+      concurrentTransfer: existing.concurrentTransfer,
+      multiThreadTransfer: existing.multiThreadTransfer,
     );
-    await NetworkConnectionsService.deleteConnection(existing.id);
-    await NetworkConnectionsService.saveConnection(connection);
+    // 原地覆盖保存，显式传原 id 锚定槽位，保持原排序。
+    await NetworkConnectionsService.saveConnection(
+      connection,
+      originalId: existing.id,
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1661,11 +1884,10 @@ class _NetworkConnectionWizardScreenState
             _buildSshKeySection(theme),
           ],
 
-          // 逐连接 SOCKS5 代理（issue #83）
+          // 「更多」：低频高级选项（并发传输 / 双路由 / 代理）统一收纳，
+          // 折叠标题显示当前状态摘要，避免用户连不上时找不到关键配置。
           const SizedBox(height: 20),
-          _buildDualHostSection(theme),
-          const SizedBox(height: 16),
-          _buildProxySection(theme),
+          _buildMoreSection(theme),
 
           const SizedBox(height: 8),
         ],
@@ -2767,6 +2989,78 @@ class _NetworkConnectionWizardScreenState
     });
   }
 
+  /// 「更多」折叠区：收纳低频高级选项（逐连接并发传输 / 双路由 / 代理）。
+  /// 折叠标题显示已启用项摘要，避免用户连不上时想不到展开这里找关键配置。
+  Widget _buildMoreSection(ThemeData theme) {
+    final l10n = L10n.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: false,
+        // 图标不做主色高亮：折叠与展开态均跟随正文前景色，
+        // 避免被误认为是强调入口。
+        leading: Icon(Icons.tune_rounded, color: theme.colorScheme.onSurfaceVariant),
+        collapsedIconColor: theme.colorScheme.onSurfaceVariant,
+        iconColor: theme.colorScheme.onSurfaceVariant,
+        collapsedTextColor: theme.colorScheme.onSurface,
+        textColor: theme.colorScheme.onSurface,
+        title: Text(
+          l10n.ui_more,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        children: [
+          // 逐连接并发传输开关（替代原全局「单文件顺序传输」）
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _concurrentTransfer,
+            onChanged: (v) => setState(() => _concurrentTransfer = v),
+            title: Text(
+              l10n.transfer_mode_title,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              l10n.transfer_mode_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          // 逐连接单文件多线程分段下载开关。
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _multiThreadTransfer,
+            onChanged: (v) => setState(() => _multiThreadTransfer = v),
+            title: Text(
+              l10n.multi_thread_title,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              l10n.multi_thread_desc,
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildDualHostSection(theme),
+          const SizedBox(height: 16),
+          _buildProxySection(theme),
+        ],
+      ),
+    );
+  }
+
   /// 双路由（远程访问）配置区（issue #83）：主 = 本地 LAN 直连，备 = 远程
   /// 地址 + 可选 SOCKS5。开启后由 SmartFallbackRemoteClient 自动 failover。
   Widget _buildDualHostSection(ThemeData theme) {
@@ -2852,6 +3146,24 @@ class _NetworkConnectionWizardScreenState
                 ),
               ),
             ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: OutlinedButton.icon(
+                  onPressed: _importSagerNetLink,
+                  icon: const Icon(Icons.content_paste_go, size: 16),
+                  label: Text(
+                    L10n.of(context).paste_sagernet_link,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                ),
+              ),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -2886,6 +3198,26 @@ class _NetworkConnectionWizardScreenState
               ),
               subtitle: Text(
                 L10n.of(context).dual_host_vpn_indicator_desc,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _blockVideoThumbOnTunnel,
+              onChanged: (v) => setState(() => _blockVideoThumbOnTunnel = v),
+              title: const Text(
+                '\u0417\u0430\u043f\u0440\u0435\u0442\u0438\u0442\u044c \u0432\u0438\u0434\u0435\u043e-\u043f\u0440\u0435\u0432\u044c\u044e \u0432 \u0442\u0443\u043d\u043d\u0435\u043b\u0435 (SOCKS5)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '\u041d\u0435 \u0441\u043a\u0430\u0447\u0438\u0432\u0430\u0442\u044c \u043e\u0431\u043b\u043e\u0436\u043a\u0438 \u0432\u0438\u0434\u0435\u043e \u0447\u0435\u0440\u0435\u0437 \u0440\u0435\u0437\u0435\u0440\u0432\u043d\u044b\u0439 \u0442\u0443\u043d\u043d\u0435\u043b\u044c',
                 style: TextStyle(
                   fontSize: 11,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),

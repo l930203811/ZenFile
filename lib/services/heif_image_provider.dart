@@ -36,6 +36,18 @@ class HeifDecoder {
   static final Map<String, HeifDecodeResult> _cache = {};
   static const int _kCacheLimit = 12;
 
+  /// 缓存总字节上限（32 MB）。
+  ///
+  /// 全屏查看的单张 HEIF 无损 PNG 可达数 MB，仅按条数限制（12 条）会累积
+  /// 几十 MB 常驻 Dart 堆，配合大图解码容易触发堆压力。
+  static const int _kCacheBytesLimit = 32 * 1024 * 1024;
+
+  /// 单次解码结果允许的最大字节数（16 MB）。
+  ///
+  /// 原生桥已把回传字节限制在 8 MB 内（issue #132：MethodChannel 一次性编码
+  /// 几十 MB 会触发 `OutOfMemoryError` 直接杀进程），这里再兜一层。
+  static const int _kMaxReturnBytes = 16 * 1024 * 1024;
+
   static Future<HeifDecodeResult?> decode(
     String path,
     int targetSide, {
@@ -61,6 +73,9 @@ class HeifDecoder {
       if (reply is! Map) return null;
       final bytes = reply['bytes'];
       if (bytes is! Uint8List || bytes.isEmpty) return null;
+      // 防御：原生侧对回传字节有硬上限（issue #132 的 native OOM），
+      // 这里再挡一层，超大字节直接丢弃，避免撑爆 Dart 堆。
+      if (bytes.length > _kMaxReturnBytes) return null;
       final w = reply['width'];
       final h = reply['height'];
       final result = HeifDecodeResult(
@@ -69,16 +84,29 @@ class HeifDecoder {
         h is int ? h : 0,
       );
       // 满时淘汰最旧一条而非全清：来回滚动时全清会导致反复跨通道重解码。
-      if (_cache.length >= _kCacheLimit) {
-        _cache.remove(_cache.keys.first);
-      }
+      // 但要同时按**总字节**淘汰：全屏查看的单张 PNG 可达数 MB，
+      // 只按条数限制（12 条）可能累积几十 MB 撑爆 Dart 堆。
       _cache[key] = result;
+      _evictCache();
       return result;
     } catch (_) {
       // 通道不存在（桌面端 / 旧版原生壳）、解码失败：一律降级，不抛给 UI。
       return null;
     }
   }
+
+  /// 缓存淘汰：先按条数上限，再按总字节上限（先淘汰最旧）。
+  static void _evictCache() {
+    while (_cache.length > _kCacheLimit || _cacheBytes > _kCacheBytesLimit) {
+      final oldest = _cache.keys.first;
+      _cache.remove(oldest);
+      if (_cache.isEmpty) break;
+    }
+  }
+
+  /// 缓存当前占用的字节数。
+  static int get _cacheBytes =>
+      _cache.values.fold<int>(0, (sum, e) => sum + e.bytes.length);
 
   /// 已解码过的 HEIF 的原始尺寸；未解码过返回 null。
   /// 「适应高度」模式靠它拿尺寸，避免为了读尺寸再整幅解码。

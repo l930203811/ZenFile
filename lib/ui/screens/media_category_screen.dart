@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:typed_data';
 import 'dart:io';
-import 'package:auto_size_text/auto_size_text.dart';
+import 'dart:ui' as ui;
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,12 +30,16 @@ import '../../models/media_type.dart';
 import 'image_viewer_screen.dart';
 import 'video_player/video_player_screen.dart';
 import 'audio_player/audio_player_screen.dart';
+import 'audio_player/audio_artwork_widget.dart';
 import '../../core/icon_fonts/broken_icons.dart';
-import '../widgets/action_bar_button.dart';
 import '../widgets/fast_scroll_thumb.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/selection_action_bar.dart';
+import '../widgets/multi_select_action_bar.dart';
+import '../widgets/liquid_bottom_bar.dart' show kLiquidNavTopGap;
+import '../widgets/multi_select_action_dialog.dart';
+import '../widgets/swipe_select_item_wrapper.dart';
 import '../widgets/batch_rename_dialog.dart';
 import '../widgets/create_archive_dialog.dart';
 import '../widgets/archive_type_icon.dart';
@@ -54,6 +60,27 @@ import '../screens/vault_session_unlock_dialog.dart';
 import '../screens/crypt_mount_edit_screen.dart';
 import '../widgets/crypt_progress_dialog.dart';
 
+/// 分类页缩略图统一比例：宽高 4:3（横向），网格瓦片与列表缩略图一致。
+/// 之前网格用 0.8（4:5 竖向）、列表用 40×40 正方形，均不一致；按用户要求
+/// 统一为 4:3，避免正方形裁掉画面两侧。
+const double kCategoryThumbAspectRatio = 4 / 3;
+
+/// 列表视图 4:3 缩略图尺寸（宽 48 × 高 36）。
+const double kCategoryListThumbWidth = 48;
+const double kCategoryListThumbHeight = 36;
+
+/// 分类页文件名最大行数：跟随「文件名显示行数」档位（1 / 3 / 自动完整 8 行）。
+/// 列表视图最多 8 行（对标 MT 管理器），网格视图限 3 行避免图标被挤没。
+/// 用 select 只订阅 int 档位，避免 provider 其他 notifyListeners
+/// 都让滚动中的整个列表重建。
+int categoryNameLines(BuildContext context, {int fallback = 1}) {
+  final lines = context.select<FileManagerProvider, int>(
+    (p) => p.fileNameMaxLines,
+  );
+  if (fallback == 2) return lines.clamp(2, 3);
+  return lines;
+}
+
 /// 媒体分类页右上角「查看与排序」菜单动作
 enum _ViewMenuAction {
   sortNewest,
@@ -63,6 +90,9 @@ enum _ViewMenuAction {
   sortOldestGrouped,
   sortSizeLargest,
   sortSizeSmallest,
+  // 名称排序（中文按拼音首字母 A-Z / Z-A）
+  sortNameAsc,
+  sortNameDesc,
   viewList,
   viewGrid,
   toggleShowRemoteFiles,
@@ -122,6 +152,16 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
 
   /// 当前可见列表的有序键（各列表构建器 build 时写入，供长按范围填充定位索引）。
   List<String> _visibleOrderKeys = const [];
+
+  /// _visibleOrderKeys 对应的源列表引用。分组 / 排序 / 滚动重建时源列表常常
+  /// 是同一个引用，缓存命中时无需再把数万条逐项 map 成 key 列表。
+  Object? _visibleOrderSource;
+
+  void _rememberVisibleOrder(List<dynamic> items) {
+    if (identical(_visibleOrderSource, items)) return;
+    _visibleOrderSource = items;
+    _visibleOrderKeys = items.map(_keyOfItem).toList();
+  }
 
   bool get _isSelectionMode =>
       _selectedFilePaths.isNotEmpty || _selectedAssetIds.isNotEmpty;
@@ -213,37 +253,51 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 与浏览页 file_manager_provider 的置顶行为保持一致。
   List<T> _applyPinnedOrder<T>(List<T> source, String Function(T) pathOf) {
     if (source.isEmpty) return source;
-    final pinned = <T>[];
-    final rest = <T>[];
-    for (final item in source) {
+    // 懒分配：绝大多数用户没有置顶项，避免每次 build 都白建两个临时 List。
+    List<T>? pinned;
+    List<T>? rest;
+    var firstPinnedIndex = -1;
+    for (var i = 0; i < source.length; i++) {
+      final item = source[i];
       if (PinService.isPinned(pathOf(item))) {
+        if (pinned == null) {
+          pinned = <T>[];
+          firstPinnedIndex = i;
+        }
         pinned.add(item);
-      } else {
-        rest.add(item);
+      } else if (pinned != null) {
+        (rest ??= <T>[]).add(item);
       }
     }
-    if (pinned.isEmpty) return source;
-    return <T>[...pinned, ...rest];
+    if (pinned == null) return source;
+    // 第一个置顶项之前的非置顶项保持原顺序，接在置顶项之后。
+    return <T>[
+      ...pinned,
+      if (firstPinnedIndex > 0) ...source.sublist(0, firstPinnedIndex),
+      ...?rest,
+    ];
   }
 
   /// 根据当前 [_scopeFilter] 过滤媒体列表。
   /// 当 [_showRemoteFiles] 关闭时，强制仅返回本地文件。
   /// 过滤结果统一经 [_applyPinnedOrder] 使置顶项排在前面。
   List<T> _filterByScope<T>(List<T> source, String Function(T) pathOf) {
-    final List<T> result;
-    if (!_showRemoteFiles) {
-      result = source
-          .where((item) => !MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
-    } else if (_scopeFilter == _ScopeFilter.remote) {
-      result = source
-          .where((item) => MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
-    } else {
-      result = source
-          .where((item) => !MediaProvider.isRemotePath(pathOf(item)))
-          .toList();
+    if (source.isEmpty) return source;
+    final wantRemote = _showRemoteFiles && _scopeFilter == _ScopeFilter.remote;
+    // 单次遍历：全部匹配时保持原 List 引用（不生成新 List），
+    // 让 _groupByMonth 的 identity 缓存可以命中；此前每次 build 都
+    // `.where().toList()`，导致分组视图每次重建都 O(n) 重算。
+    List<T>? filtered;
+    for (var i = 0; i < source.length; i++) {
+      final item = source[i];
+      final matched = MediaProvider.isRemotePath(pathOf(item)) == wantRemote;
+      if (matched) {
+        filtered?.add(item);
+      } else {
+        filtered ??= source.sublist(0, i);
+      }
     }
+    final result = filtered ?? source;
     return _applyPinnedOrder(result, pathOf);
   }
 
@@ -256,11 +310,26 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
   }
 
+  /// 等待媒体索引完成当前重扫。类别设置页添加远程目录会触发
+  /// `MediaProvider.addCustomCategoryPath` → `loadMedia(forceRefresh: true)`，
+  /// 若用户紧接着返回点「立即备份」，此时 `_collectCategoryFiles()` 读到的
+  /// 本地媒体列表可能尚在重建 → `pairs` 为空 → 误报「未添加自定义远程路径」。
+  /// 最多等待 15s，避免极端情况下无限挂起。
+  Future<void> _waitForMediaReady(MediaProvider provider) async {
+    if (!provider.isLoading) return;
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (provider.isLoading && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+    }
+  }
+
   /// 打开类别界面时自动执行一次本地→远程备份（无需手动点击）。
   /// 若未开启自动备份，则仅在首次进入时记录文件数量基线。
   Future<void> _maybeAutoSync() async {
     if (!mounted) return;
     final provider = Provider.of<MediaProvider>(context, listen: false);
+    await _waitForMediaReady(provider);
     final customPaths = provider.customCategoryPaths[_categoryLabel] ?? [];
     final remotePaths = customPaths
         .where((p) => p.startsWith('remote://'))
@@ -274,6 +343,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 手动「立即备份」：执行一次本地→远程备份。未添加远程路径时提示用户。
   Future<void> _runSyncNow() async {
     final provider = Provider.of<MediaProvider>(context, listen: false);
+    await _waitForMediaReady(provider);
     final customPaths = provider.customCategoryPaths[_categoryLabel] ?? [];
     final remotePaths = customPaths
         .where((p) => p.startsWith('remote://'))
@@ -288,9 +358,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     }
     final pairs = await _buildSyncPairs(remotePaths);
     if (pairs.isEmpty) {
+      // 远程路径已配置但本地无该类别文件：不再误报「未添加自定义远程路径」。
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L10n.of(context).ui_no_remote_path)),
+          SnackBar(content: Text(L10n.of(context).ui_no_matching_files)),
         );
       }
       return;
@@ -839,14 +910,64 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     return null;
   }
 
-  /// 长按选择（范围填充版）：
+  /// 长按（MT 式交互重构后，2026-12-19）：
+  /// - 多选态长按「已选中」项 → 居中多选动作弹窗（动作作用于全部选中项）；
+  /// - 其余（含多选态长按未选中项）→ 单文件三点菜单（与 ⋮ 按钮同一菜单，
+  ///   居中样式）。
+  void _handleItemLongPress({
+    String? name,
+    String? filePath,
+    String? assetId,
+  }) {
+    if (_isSelectionMode) {
+      final selected = (filePath != null && filePath.isNotEmpty)
+          ? _selectedFilePaths.contains(filePath)
+          : (assetId != null && assetId.isNotEmpty
+              ? _selectedAssetIds.contains(assetId)
+              : false);
+      if (selected) {
+        _showMultiSelectActionDialog();
+        return;
+      }
+    }
+    _showSingleItemOptions(
+      name: name ??
+          ((filePath != null && filePath.isNotEmpty)
+              ? path_helper.basename(filePath)
+              : ''),
+      filePath: filePath,
+      assetId: assetId,
+    );
+  }
+
+  /// 左右滑选择（范围填充版）—— MT 管理器式多选入口（2026-12-19，
+  /// 原「长按选择」语义由横向滑动接管，长按改为弹三点菜单/多选弹窗）：
+  /// - 已勾选项：再次左右滑 → 取消该项勾选（与轻点勾选开关一致）；
   /// - 非多选状态：选中该项并记录为锚点（与 _toggleSelection 单选行为一致）；
   /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前显示顺序，含两端）
   ///   加入选中；锚点失效时以列表中第一个已选中项为新锚点。
   /// 单击（_toggleSelection）不触发填充，只做普通勾选/取消勾选。
-  void _longPressSelect(String? filePath, String? assetId) {
+  void _swipeSelect(String? filePath, String? assetId) {
     final curKey = _keyOfSelection(filePath, assetId);
     if (curKey == null) return;
+    final isSelected = curKey.startsWith('asset:')
+        ? _selectedAssetIds.contains(curKey.substring(6))
+        : _selectedFilePaths.contains(curKey);
+    if (isSelected) {
+      // 已勾选条目再次左右滑：取消该项勾选。
+      setState(() {
+        if (curKey.startsWith('asset:')) {
+          _selectedAssetIds.remove(curKey.substring(6));
+        } else {
+          _selectedFilePaths.remove(curKey);
+        }
+        if (!_isSelectionMode || _rangeAnchorKey == curKey) {
+          _rangeAnchorKey = null;
+        }
+      });
+      ShellNavigator.setChildSelectionMode(_isSelectionMode);
+      return;
+    }
     if (!_isSelectionMode || _visibleOrderKeys.isEmpty) {
       _rangeAnchorKey = curKey;
       _toggleSelection(filePath, assetId);
@@ -1056,6 +1177,79 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   String _monthKeyOf(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
+  /// 反选：按当前可见顺序 keys 翻转选中状态（与浏览页 invertSelection 同语义，
+  /// 只翻当前分类里可见的条目，媒体资产按 asset: 前缀区分）。
+  void _invertSelection() {
+    setState(() {
+      for (final k in _visibleOrderKeys) {
+        if (k.startsWith('asset:')) {
+          final id = k.substring(6);
+          if (_selectedAssetIds.contains(id)) {
+            _selectedAssetIds.remove(id);
+          } else {
+            _selectedAssetIds.add(id);
+          }
+        } else {
+          if (_selectedFilePaths.contains(k)) {
+            _selectedFilePaths.remove(k);
+          } else {
+            _selectedFilePaths.add(k);
+          }
+        }
+      }
+    });
+    ShellNavigator.setChildSelectionMode(_isSelectionMode);
+  }
+
+  /// 多选动作弹窗（与浏览页同一居中样式，[MultiSelectActionDialog]）：
+  /// 标题显示选中计数；「设为首页」「加密」为浏览页特有（分类页选择集合
+  /// 不在 provider.selectedPaths 里，加密/设首页链路拿不到正确目标）故隐藏；
+  /// 选中含压缩包时追加「解压」。动作经 [_executeSelectionAction] 分发到
+  /// 本页处理器（支持 remote:// 路径与媒体资产）。
+  void _showMultiSelectActionDialog() {
+    final fm = context.read<FileManagerProvider>();
+    final count = _selectedFilePaths.length + _selectedAssetIds.length;
+    MultiSelectActionDialog.show(
+      context,
+      fm,
+      title: L10n.of(context).selectedcount(count),
+      hideActions: const {'set_as_home', 'encrypt'},
+      extraActions: _selectedFilePaths.any(FileUtils.isArchive)
+          ? const ['extract']
+          : const [],
+      onAction: _executeSelectionAction,
+    );
+  }
+
+  /// 多选弹窗动作分发：把浏览页动作键映射到本页既有处理器。
+  Future<void> _executeSelectionAction(String action) async {
+    switch (action) {
+      case 'copy':
+        await _handleCopyCut(false);
+        break;
+      case 'cut':
+        await _handleCopyCut(true);
+        break;
+      case 'delete':
+        await _handleDelete();
+        break;
+      case 'rename':
+        await _handleBatchRename();
+        break;
+      case 'extract':
+      case 'archive':
+      case 'share':
+      case 'favorite':
+      case 'pin_to_top':
+      case 'open_with':
+        await _onSelectionActionSelected(action);
+        break;
+      case 'properties':
+        await _showPropertiesDialog();
+        break;
+    }
+  }
+
   void _clearSelection() {
     setState(() {
       _selectedFilePaths.clear();
@@ -1069,6 +1263,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   void dispose() {
     // 离开本页时复位壳层选择态，避免返回首页后 4-tab 被一直隐藏。
     ShellNavigator.setChildSelectionMode(false);
+    _fallbackRefreshTimer?.cancel();
+    _fallbackRefreshTimer = null;
     _categoryScrollController.dispose();
     super.dispose();
   }
@@ -1184,6 +1380,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
 
     if (confirm == true && mounted) {
       final mediaProvider = context.read<MediaProvider>();
+      final fm = context.read<FileManagerProvider>();
       final filePaths = _selectedFilePaths
           .where((p) => !p.startsWith('remote://'))
           .toList();
@@ -1211,24 +1408,29 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       if (remotePaths.isNotEmpty) {
         await FileManagerProvider.deleteRemotePaths(remotePaths);
       }
-      if (filePaths.isNotEmpty || assetIds.isNotEmpty) {
-        await mediaProvider.deleteMediaItems(
-          filePaths: filePaths,
-          assetIds: assetIds,
-          toTrash: toTrash,
-        );
-      }
-      // 本地删除后即时裁剪列表（无需全量重扫），远程删除后强制重扫自定义远程路径
+      // 本地文件走与浏览页同一套删除机制（受限路径多通道兜底、回收站带
+      // root、目录递归），并收集失败路径做「删除失败」反馈——不再走
+      // deleteMediaItems 的裸 File.delete（异常静默吞掉，删不掉也不提示）。
+      var failedLocal = <String>[];
       if (filePaths.isNotEmpty) {
-        mediaProvider.pruneDeletedMediaPaths(filePaths);
+        failedLocal = await fm.deleteLocalPaths(filePaths, toTrash: toTrash);
       }
       if (remotePaths.isNotEmpty) {
         await mediaProvider.loadMedia(forceRefresh: true);
       }
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(L10n.of(context).count2(count))));
+        final deletedCount = count - failedLocal.length;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              failedLocal.isEmpty
+                  ? L10n.of(context).count2(count)
+                  : failedLocal.length == count
+                  ? L10n.of(context).delete_failed
+                  : L10n.of(context).count2(deletedCount),
+            ),
+          ),
+        );
         _clearSelection();
       }
     }
@@ -1488,8 +1690,17 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final bool isEncrypted =
         filePath != null && await CryptOperations.isEncryptedFile(filePath);
     if (!mounted) return;
+    // 顶部标题：与浏览页 FileActionSheet 一致显示文件名；没有真实路径
+    // （如仅拿到 asset 标题）时退回调用方传入的展示名，避免标题空白。
+    final rawTitle = (filePath != null && filePath.isNotEmpty)
+        ? path_helper.basename(filePath)
+        : name;
+    final sheetTitle = rawTitle.trim().isNotEmpty ? rawTitle : null;
+    // 与浏览页文件/文件夹三点菜单一致：居中 Dialog 样式（2026-12-19 统一）。
     return ActionGridSheet.show(
       context,
+      centered: true,
+      title: sheetTitle,
       items: <ActionItem>[
         if (filePath != null && FileUtils.isArchive(filePath))
           ActionItem(
@@ -1987,10 +2198,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   }) async {
     final fm = context.read<FileManagerProvider>();
     String? target = filePath;
-    bool isDir = false;
-    if (target != null) {
-      isDir = Directory(target).existsSync();
-    } else if (assetId != null) {
+    if (target == null && assetId != null) {
       final provider = context.read<MediaProvider>();
       final allAssets = [
         ...provider.images,
@@ -2003,12 +2211,40 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         target = f?.path;
       }
     }
-    if (target != null && mounted) {
-      fm.addFavorite(target, name, isDir);
+    if (target == null || !mounted) return;
+    // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」；
+    // 先弹窗确认再保存，与浏览页三点菜单行为一致。
+    final result = await FileActionDialogs.showFavoriteEditor(
+      context,
+      existingGroups: fm.getFavoriteGroups(),
+      initialPath: target,
+      initialName: name,
+      title: L10n.of(context).ui_add_favorite,
+    );
+    if (result == null || !mounted) return; // 用户取消
+    if (fm.isFavorite(result.path) && result.path != target) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(L10n.of(context).msg_favorited(name))),
+        SnackBar(
+          content: Text(L10n.of(context).msg_favorite_exists),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
+      return;
     }
+    // 路径可被编辑，按最终路径重新判断是否目录。
+    final isDirFinal = Directory(result.path).existsSync();
+    fm.addFavorite(
+      result.path,
+      result.name,
+      isDirFinal,
+      group: (result.group ?? '').isEmpty ? null : result.group,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(L10n.of(context).msg_favorited(result.name)),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -2144,6 +2380,18 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             category: _categoryLabel,
                           );
                           break;
+                        case _ViewMenuAction.sortNameAsc:
+                          provider.setSortOrder(
+                            MediaSortOrder.nameAsc,
+                            category: _categoryLabel,
+                          );
+                          break;
+                        case _ViewMenuAction.sortNameDesc:
+                          provider.setSortOrder(
+                            MediaSortOrder.nameDesc,
+                            category: _categoryLabel,
+                          );
+                          break;
                         case _ViewMenuAction.viewList:
                           setState(() => _isGridView = false);
                           await PreferencesService.saveMediaCategoryGridView(
@@ -2221,6 +2469,20 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                             provider.getSortOrderForCategory(_categoryLabel) ==
                             MediaSortOrder.sizeSmallest,
                         child: Text(L10n.of(context).ui_size_small),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: _ViewMenuAction.sortNameAsc,
+                        checked:
+                            provider.getSortOrderForCategory(_categoryLabel) ==
+                            MediaSortOrder.nameAsc,
+                        child: Text(L10n.of(context).ui_name_asc),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: _ViewMenuAction.sortNameDesc,
+                        checked:
+                            provider.getSortOrderForCategory(_categoryLabel) ==
+                            MediaSortOrder.nameDesc,
+                        child: Text(L10n.of(context).za),
                       ),
                       const PopupMenuDivider(),
                       CheckedPopupMenuItem(
@@ -2404,9 +2666,14 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       entries.sort((a, b) {
                         final cmp = b.value.length.compareTo(a.value.length);
                         if (cmp != 0) return cmp;
-                        return path_helper
-                            .basename(a.key)
-                            .compareTo(path_helper.basename(b.key));
+                        // 同数量按名称拼音首字母序（中文不再按码点乱序）
+                        final ka = FileUtils.pinyinSortKey(
+                          path_helper.basename(a.key),
+                        ).toLowerCase();
+                        final kb = FileUtils.pinyinSortKey(
+                          path_helper.basename(b.key),
+                        ).toLowerCase();
+                        return FileUtils.compareNaturalKeys(ka, kb);
                       });
                       // 文件夹视图同样叠加快滚滑块（与文件视图行为一致）
                       return Stack(
@@ -2425,7 +2692,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                                   crossAxisCount: 2,
                                   crossAxisSpacing: 12,
                                   mainAxisSpacing: 12,
-                                  childAspectRatio: 0.95,
+                                  childAspectRatio: kCategoryThumbAspectRatio,
                                 ),
                             itemCount: entries.length,
                             itemBuilder: (context, index) {
@@ -2745,7 +3012,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           ],
         ),
         bottomNavigationBar: _isSelectionMode
-            ? _buildBottomActionBar(theme)
+            ? _buildSelectionBar()
             : _buildScanBanner(theme),
       ),
     );
@@ -2801,138 +3068,32 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     );
   }
 
-  /// 多选底栏：与「最近」页 / 浏览页共用同一个 [ActionBarButton] 按钮组件
-  /// （隐藏文字标签逻辑统一由 [FileManagerProvider.hideActionText] 驱动，
-  /// 切换设置时实时生效），仅操作集合（复制/剪切/重命名/全选/删除 + 更多）
-  /// 复用本页自身的选择状态（_selectedFilePaths / _selectedAssetIds）与各 handler。
-  Widget _buildBottomActionBar(ThemeData theme) {
-    final l10n = L10n.of(context);
-    final fm = context.watch<FileManagerProvider>();
-    final selectedCount = _selectedFilePaths.length + _selectedAssetIds.length;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 选中计数条
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.06),
-                border: Border(
-                  bottom: BorderSide(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                  ),
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  l10n.selectedcount(selectedCount),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: ActionBarButton(
-                    icon: Broken.document_copy,
-                    label: l10n.ui_copy,
-                    hideLabel: fm.hideActionText,
-                    onTap: () => _handleCopyCut(false),
-                  ),
-                ),
-                Expanded(
-                  child: ActionBarButton(
-                    icon: Broken.scissor,
-                    label: l10n.ui_cut,
-                    hideLabel: fm.hideActionText,
-                    onTap: () => _handleCopyCut(true),
-                  ),
-                ),
-                Expanded(
-                  child: ActionBarButton(
-                    icon: Broken.edit,
-                    label: l10n.msgc8ce4b36,
-                    hideLabel: fm.hideActionText,
-                    onTap: _handleBatchRename,
-                  ),
-                ),
-                Expanded(
-                  child: ActionBarButton(
-                    icon: Broken.tick_square,
-                    label: l10n.ui_select_all,
-                    hideLabel: fm.hideActionText,
-                    onTap: () => _selectAll(context.read<MediaProvider>()),
-                  ),
-                ),
-                Expanded(
-                  child: ActionBarButton(
-                    icon: Broken.trash,
-                    label: l10n.ui_delete,
-                    color: Colors.redAccent,
-                    hideLabel: fm.hideActionText,
-                    onTap: _handleDelete,
-                  ),
-                ),
-                Expanded(
-                  child: PopupMenuButton<String>(
-                    icon: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Broken.more,
-                          size: 24,
-                          color: theme.colorScheme.primary,
-                        ),
-                        if (!fm.hideActionText) ...[
-                          const SizedBox(height: 4),
-                          AutoSizeText(
-                            l10n.ui_more,
-                            minFontSize: 8,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    position: PopupMenuPosition.under,
-                    elevation: 8,
-                    onSelected: (action) => _onSelectionActionSelected(action),
-                    itemBuilder: (ctx) => _buildSelectionMoreItems(),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
+  /// 多选底栏：与浏览页同一 [MultiSelectActionBar]（纯图标：全选/反选/
+  /// 退出多选/更多，LiquidGlass 胶囊样式）。复制/剪切/删除/重命名等动作
+  /// 收进「更多」弹窗，与浏览页多选操作逻辑一致。
+  ///
+  /// 定位与浏览页同一条公式（2026-12-19）：垫「底栏注入高度 −
+  /// kLiquidNavTopGap」的空白，底沿精确贴在 4-tab 胶囊顶部零间距紧贴；
+  /// 分类页的 4-tab 只要不关导航栏就始终显示（无论常驻开关），故
+  /// attached 只看 bottomNavBarEnabled。
+  Widget _buildSelectionBar() {
+    final fm = context.read<FileManagerProvider>();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MultiSelectActionBar(
+          provider: fm,
+          attached: fm.bottomNavBarEnabled,
+          onSelectAll: () => _selectAll(context.read<MediaProvider>()),
+          onInvertSelection: _invertSelection,
+          onExitSelection: _clearSelection,
+          onMore: _showMultiSelectActionDialog,
         ),
-      ),
+        SizedBox(
+          height: (MediaQuery.paddingOf(context).bottom - kLiquidNavTopGap)
+              .clamp(0.0, double.infinity),
+        ),
+      ],
     );
   }
 
@@ -2956,128 +3117,6 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       }
     }
     return result;
-  }
-
-  List<PopupMenuEntry<String>> _buildSelectionMoreItems() {
-    final l10n = L10n.of(context);
-    final selected = <String>[..._selectedFilePaths];
-    final hasArchive = selected.any((p) => FileUtils.isArchive(p));
-    final allPinned =
-        selected.isNotEmpty && selected.every((p) => PinService.isPinned(p));
-    final hasClipboard = context.read<FileManagerProvider>().hasClipboard;
-
-    return [
-      if (hasArchive)
-        PopupMenuItem(
-          value: 'extract',
-          child: Row(
-            children: [
-              const Icon(Broken.box, size: 20),
-              const SizedBox(width: 12),
-              Text(
-                l10n.ui_extract,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-        ),
-      PopupMenuItem(
-        value: 'archive',
-        child: Row(
-          children: [
-            const Icon(Broken.box_add, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              l10n.ui_compress,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      if (hasClipboard)
-        PopupMenuItem(
-          value: 'paste',
-          child: Row(
-            children: [
-              const Icon(Broken.clipboard, size: 20),
-              const SizedBox(width: 12),
-              Text(
-                l10n.msg419be096,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-        ),
-      PopupMenuItem(
-        value: 'share',
-        child: Row(
-          children: [
-            const Icon(Icons.share_outlined, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              l10n.ui_share,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: 'favorite',
-        child: Row(
-          children: [
-            const Icon(Broken.folder_favorite, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              l10n.ui_favorite,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: 'pin_to_top',
-        child: Row(
-          children: [
-            Icon(
-              allPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-              size: 20,
-              color: allPinned ? Colors.orange : null,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              allPinned ? l10n.ui_unpin : l10n.ui_pin_to_top,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: 'open_with',
-        child: Row(
-          children: [
-            const Icon(Broken.export, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              l10n.msg2a4cfb07,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: 'properties',
-        child: Row(
-          children: [
-            const Icon(Broken.info_circle, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              l10n.ui_properties,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-    ];
   }
 
   Future<void> _onSelectionActionSelected(String action) async {
@@ -3127,6 +3166,52 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     } else if (action == 'favorite') {
       final paths = await _resolveSelectedFilePaths();
       if (paths.isEmpty) return;
+      // 单选与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」；
+      // 多选没有单一名称/路径可编辑，保持「选择分组」批量加收藏。
+      if (paths.length == 1) {
+        final path = paths.first;
+        final result = await FileActionDialogs.showFavoriteEditor(
+          context,
+          existingGroups: fm.getFavoriteGroups(),
+          initialPath: path,
+          initialName: path_helper.basename(path),
+          title: l10n.ui_add_favorite,
+        );
+        if (result == null) return;
+        if (fm.isFavorite(result.path) && result.path != path) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(l10n.msg_favorite_exists),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
+        }
+        final isRemote = result.path.startsWith('remote://');
+        fm.addFavorite(
+          result.path,
+          result.name,
+          isRemote ? true : Directory(result.path).existsSync(),
+          isRemote: isRemote,
+          connectionId: isRemote
+              ? FileManagerProvider.connectionForRemotePath(result.path)?.id
+              : null,
+          group: (result.group ?? '').isEmpty ? null : result.group,
+        );
+        _clearSelection();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.msg_favorited(result.name)),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
       final group = await FileActionDialogs.showFavoriteGroupPicker(
         context,
         existingGroups: fm.getFavoriteGroups(),
@@ -3248,10 +3333,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       return MediaProvider.getCachedRemoteFileSize(p);
     }
     // 命中系统索引缓存（含 0 字节文件）→ 零 I/O。
-    final cached = Provider.of<MediaProvider>(
-      context,
-      listen: false,
-    ).nonMediaSizes[p];
+    // 直接用 MediaProvider.instance 取 Map，避免每个条目都做一次
+    // InheritedWidget 查找（旧实现每项一次 Provider.of）。
+    final cached = MediaProvider.instance?.nonMediaSizes[p];
     if (cached != null) return cached;
     final fallback = _fallbackSizes[p];
     if (fallback != null) return fallback;
@@ -3266,10 +3350,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (MediaProvider.isRemotePath(p)) {
       return MediaProvider.getCachedRemoteFileModified(p) ?? DateTime.now();
     }
-    final cached = Provider.of<MediaProvider>(
-      context,
-      listen: false,
-    ).nonMediaDates[p];
+    final cached = MediaProvider.instance?.nonMediaDates[p];
     if (cached != null && cached > 0) {
       return DateTime.fromMillisecondsSinceEpoch(cached);
     }
@@ -3284,14 +3365,22 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   final Map<String, int> _fallbackSizes = <String, int>{};
   final Map<String, DateTime> _fallbackDates = <String, DateTime>{};
   final Set<String> _fallbackStatPending = <String>{};
-  bool _fallbackRefreshScheduled = false;
 
-  /// 多个异步 stat 同时完成时合并成一帧刷新，避免逐个 setState 造成新的掉帧。
+  // 并发上限：大存储设备上未索引的自定义文档/安装包可能有几千个，
+  // 旧实现每个条目都立刻发起一次 entity.stat()，形成无上限并发 I/O +
+  // 每个完成都触发一次 setState 的风暴。改为固定并发队列 + 合并刷新。
+  static const int _kFallbackStatConcurrency = 8;
+  final Queue<FileSystemEntity> _fallbackStatQueue = Queue<FileSystemEntity>();
+  int _fallbackStatActive = 0;
+
+  Timer? _fallbackRefreshTimer;
+
+  /// stat 完成后的刷新节流：120ms 内的多次完成合并成一次 setState。
   void _scheduleFallbackRefresh() {
-    if (_fallbackRefreshScheduled || !mounted) return;
-    _fallbackRefreshScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fallbackRefreshScheduled = false;
+    if (!mounted) return;
+    if (_fallbackRefreshTimer != null) return;
+    _fallbackRefreshTimer = Timer(const Duration(milliseconds: 120), () {
+      _fallbackRefreshTimer = null;
       if (mounted) setState(() {});
     });
   }
@@ -3301,31 +3390,47 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     if (_fallbackStatPending.contains(p)) return;
     if (_fallbackSizes.containsKey(p) && _fallbackDates.containsKey(p)) return;
     _fallbackStatPending.add(p);
-    () async {
-      try {
-        final stat = await entity.stat();
-        if (!mounted) return;
-        _fallbackSizes[p] = stat.size;
-        _fallbackDates[p] = stat.modified;
-      } catch (_) {
-        // 读不到就记住 0 / 纪元值，避免滚动时反复重试造成新的 I/O 风暴。
-        if (!mounted) return;
-        _fallbackSizes[p] = 0;
-        _fallbackDates[p] = DateTime.fromMillisecondsSinceEpoch(0);
-      } finally {
-        _fallbackStatPending.remove(p);
-      }
-      // 简单上限，避免长期浏览海量文件时 Map 无限增长；清掉旧条目但保留当前项。
-      if (_fallbackSizes.length > 2000) {
-        final size = _fallbackSizes[p];
-        final date = _fallbackDates[p];
-        _fallbackSizes.clear();
-        _fallbackDates.clear();
-        if (size != null) _fallbackSizes[p] = size;
-        if (date != null) _fallbackDates[p] = date;
-      }
-      _scheduleFallbackRefresh();
-    }();
+    _fallbackStatQueue.addLast(entity);
+    _pumpFallbackStatQueue();
+  }
+
+  void _pumpFallbackStatQueue() {
+    while (_fallbackStatActive < _kFallbackStatConcurrency &&
+        _fallbackStatQueue.isNotEmpty) {
+      final entity = _fallbackStatQueue.removeFirst();
+      _fallbackStatActive++;
+      _runFallbackStat(entity);
+    }
+  }
+
+  Future<void> _runFallbackStat(FileSystemEntity entity) async {
+    final p = entity.path;
+    try {
+      final stat = await entity.stat();
+      if (!mounted) return;
+      _fallbackSizes[p] = stat.size;
+      _fallbackDates[p] = stat.modified;
+    } catch (_) {
+      // 读不到就记住 0 / 纪元值，避免滚动时反复重试造成新的 I/O 风暴。
+      if (!mounted) return;
+      _fallbackSizes[p] = 0;
+      _fallbackDates[p] = DateTime.fromMillisecondsSinceEpoch(0);
+    } finally {
+      _fallbackStatPending.remove(p);
+      _fallbackStatActive--;
+    }
+    if (!mounted) return;
+    // 简单上限，避免长期浏览海量文件时 Map 无限增长；清掉旧条目但保留当前项。
+    if (_fallbackSizes.length > 2000) {
+      final size = _fallbackSizes[p];
+      final date = _fallbackDates[p];
+      _fallbackSizes.clear();
+      _fallbackDates.clear();
+      if (size != null) _fallbackSizes[p] = size;
+      if (date != null) _fallbackDates[p] = date;
+    }
+    _scheduleFallbackRefresh();
+    _pumpFallbackStatQueue();
   }
 
   // _groupByMonth 结果缓存：分组是 O(n)（含逐项日期解析），
@@ -3339,18 +3444,24 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     List<T> items,
     DateTime Function(T) getDate,
   ) {
-    final locale = L10n.of(context).localeName;
+    final l10n = L10n.of(context);
+    final locale = l10n.localeName;
     if (identical(_groupCacheSource, items) &&
         _groupCacheLocale == locale &&
         _groupCacheResult is Map<String, List<T>>) {
       return _groupCacheResult as Map<String, List<T>>;
     }
     final groups = <String, List<T>>{};
+    // 月份分组标题只与 (年, 月) 有关：循环外取一次 l10n，并按年月缓存格式化
+    // 结果，避免数万条逐项做 InheritedWidget 查找 + 两次日期格式化。
+    final monthHeaderCache = <int, String>{};
     for (final item in items) {
       final date = getDate(item);
-      final monthKey = L10n.of(
-        context,
-      ).ui_month_group_header(date.year, date.month);
+      final ym = date.year * 12 + date.month;
+      final monthKey = monthHeaderCache[ym] ??= l10n.ui_month_group_header(
+        date.year,
+        date.month,
+      );
       groups.putIfAbsent(monthKey, () => []).add(item);
     }
     _groupCacheSource = items;
@@ -3460,6 +3571,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   crossAxisCount: 3,
                   crossAxisSpacing: 6,
                   mainAxisSpacing: 6,
+                  // 4:3 横向瓦片：与列表缩略图比例一致，正方形会裁掉画面两侧。
+                  childAspectRatio: kCategoryThumbAspectRatio,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = entry.value[index];
@@ -3505,6 +3618,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     required List<dynamic> images,
     required bool isSelectionMode,
     required VoidCallback onToggle,
+    VoidCallback? onLongPress,
   }) {
     if (!path.startsWith('remote://')) {
       // 本地图片：沿用原先直接 File 读取
@@ -3526,7 +3640,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             );
           }
         },
-        onLongPress: onToggle,
+        onLongPress: onLongPress ?? onToggle,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: FileUtils.isSvg(path)
@@ -3572,7 +3686,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           );
         }
       },
-      onLongPress: onToggle,
+      onLongPress: onLongPress ?? onToggle,
     );
   }
 
@@ -3603,7 +3717,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       fit: StackFit.expand,
       children: [
         if (isAsset && showThumb)
-          _CachedImageTile(
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () => _swipeSelect(null, item.id),
+            child: _CachedImageTile(
             asset: item,
             onTap: () async {
               if (_isSelectionMode) {
@@ -3629,17 +3745,27 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               }
             },
-            onLongPress: () => _longPressSelect(null, item.id),
+            onLongPress: () =>
+                _handleItemLongPress(name: title, assetId: item.id),
+            ),
           )
         else if (!isAsset && showThumb)
-          _RemoteAwareImageTile(
-            path: path,
-            images: images,
-            isSelectionMode: _isSelectionMode,
-            onToggle: () => _toggleSelection(path, null),
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () => _swipeSelect(path, null),
+            child: _RemoteAwareImageTile(
+              path: path,
+              images: images,
+              isSelectionMode: _isSelectionMode,
+              onToggle: () => _toggleSelection(path, null),
+              onLongPress: () =>
+                  _handleItemLongPress(name: title, filePath: path),
+            ),
           )
         else
-          GestureDetector(
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () =>
+                _swipeSelect(isAsset ? null : path, isAsset ? item.id : null),
+            child: GestureDetector(
             onTap: () async {
               if (_isSelectionMode) {
                 if (isAsset) {
@@ -3683,8 +3809,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               }
             },
             onLongPress: () => isAsset
-                ? _longPressSelect(null, item.id)
-                : _longPressSelect(path, null),
+                ? _handleItemLongPress(name: title, assetId: item.id)
+                : _handleItemLongPress(name: title, filePath: path),
             child: Container(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
               child: Center(
@@ -3696,6 +3822,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 ),
               ),
             ),
+          ),
           ),
         if (showDate)
           Positioned(
@@ -3787,7 +3914,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = images.map(_keyOfItem).toList();
+    _rememberVisibleOrder(images);
     if (images.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -3845,6 +3972,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: images.length,
         itemBuilder: (context, index) {
@@ -3924,7 +4052,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
         ? (item.title ?? 'Image_$id')
         : path_helper.basename(path);
 
-    return ListTile(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () =>
+          _swipeSelect(isAsset ? null : path, isAsset ? id : null),
+      child: ListTile(
       key: ValueKey(id),
       onTap: () async {
         if (_isSelectionMode) {
@@ -3964,15 +4095,18 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           }
         }
       },
-      onLongPress: () =>
-          _longPressSelect(isAsset ? null : path, isAsset ? id : null),
+      onLongPress: () => _handleItemLongPress(
+        name: title,
+        filePath: isAsset ? null : path,
+        assetId: isAsset ? id : null,
+      ),
       leading: Stack(
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
-              width: 40,
-              height: 40,
+              width: kCategoryListThumbWidth,
+              height: kCategoryListThumbHeight,
               child: isAsset
                   ? _CachedImageTile(
                       asset: item,
@@ -4045,7 +4179,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       title: Row(
         children: [
           Expanded(
-            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              title,
+              maxLines: categoryNameLines(context),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -4077,6 +4215,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               },
             ),
+      ),
     );
   }
 
@@ -4122,7 +4261,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       fit: StackFit.expand,
       children: [
         if (isAsset && showThumb)
-          _CachedVideoTile(
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () => _swipeSelect(null, item.id),
+            child: _CachedVideoTile(
             asset: item,
             onTap: () async {
               if (_isSelectionMode) {
@@ -4150,33 +4291,41 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               }
             },
-            onLongPress: () => _longPressSelect(null, item.id),
+            onLongPress: () =>
+                _handleItemLongPress(name: title, assetId: item.id),
+            ),
           )
         else if (isRemote && showThumb)
-          _RemoteVideoTile(
-            remotePath: path,
-            onTap: () {
-              if (_isSelectionMode) {
-                _toggleSelection(path, null);
-              } else {
-                Navigator.push(
-                  context,
-                  _slideRoute(
-                    VideoPlayerScreen(
-                      videoPath: path,
-                      playlist: videoList,
-                      initialIndex: videoList.indexOf(item),
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () => _swipeSelect(path, null),
+            child: _RemoteVideoTile(
+              remotePath: path,
+              onTap: () {
+                if (_isSelectionMode) {
+                  _toggleSelection(path, null);
+                } else {
+                  Navigator.push(
+                    context,
+                    _slideRoute(
+                      VideoPlayerScreen(
+                        videoPath: path,
+                        playlist: videoList,
+                        initialIndex: videoList.indexOf(item),
+                      ),
                     ),
-                  ),
-                ).then((_) {
-                  if (mounted) setState(() {});
-                });
-              }
-            },
-            onLongPress: () => _longPressSelect(path, null),
+                  ).then((_) {
+                    if (mounted) setState(() {});
+                  });
+                }
+              },
+              onLongPress: () =>
+                  _handleItemLongPress(name: title, filePath: path),
+            ),
           )
         else
-          GestureDetector(
+          SwipeSelectItemWrapper(
+            onSwipeSelect: () => _swipeSelect(path, null),
+            child: GestureDetector(
             onTap: () async {
               if (_isSelectionMode) {
                 _toggleSelection(path, null);
@@ -4200,7 +4349,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 });
               }
             },
-            onLongPress: () => _longPressSelect(path, null),
+            onLongPress: () =>
+                _handleItemLongPress(name: title, filePath: path),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: _LocalVideoTile(
@@ -4209,6 +4359,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 theme: theme,
               ),
             ),
+          ),
           ),
         if (showDate)
           Positioned(
@@ -4300,7 +4451,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = videos.map(_keyOfItem).toList();
+    _rememberVisibleOrder(videos);
     if (videos.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<dynamic>(
@@ -4358,6 +4509,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: videos.length,
         itemBuilder: (context, index) {
@@ -4445,7 +4597,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final isRemote = path.startsWith('remote://');
     final showThumb = showMediaPreviews && (!isRemote || showRemoteThumb);
 
-    return ListTile(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () =>
+          _swipeSelect(isAsset ? null : path, isAsset ? id : null),
+      child: ListTile(
       key: ValueKey(id),
       onTap: () async {
         if (_isSelectionMode) {
@@ -4493,18 +4648,21 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           }
         }
       },
-      onLongPress: () =>
-          _longPressSelect(isAsset ? null : path, isAsset ? id : null),
+      onLongPress: () => _handleItemLongPress(
+        name: title,
+        filePath: isAsset ? null : path,
+        assetId: isAsset ? id : null,
+      ),
       leading: Stack(
         children: [
           // 缩略图受开关控制：本地开关关闭时不显示任何缩略图；
           // 本地开关开启时，远程文件还需远程开关开启
           if (isAsset && showThumb)
-            _VideoListThumbnail(asset: item, size: 40)
+            _VideoListThumbnail(asset: item)
           else if (isRemote && showThumb)
-            _VideoListThumbnail(remotePath: path, size: 40)
+            _VideoListThumbnail(remotePath: path)
           else if (!isRemote && showThumb)
-            _VideoListThumbnail(filePath: path, size: 40)
+            _VideoListThumbnail(filePath: path)
           else
             FileTypeIcon(
               icon: Broken.video,
@@ -4542,7 +4700,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             ),
         ],
       ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        title,
+        maxLines: categoryNameLines(context),
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: showDate
           ? Text(
               dateStr,
@@ -4571,6 +4733,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                 }
               },
             ),
+      ),
     );
   }
 
@@ -4588,7 +4751,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final showMediaPreviews = context.select<FileManagerProvider, bool>(
       (p) => p.showMediaPreviews,
     );
-    return ListTile(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: ListTile(
       key: ValueKey(path),
       onTap: () async {
         if (_isSelectionMode) {
@@ -4635,25 +4800,23 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           });
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: audio.title, filePath: path),
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               color: theme.colorScheme.primaryContainer,
             ),
             child: showMediaPreviews
-                ? QueryArtworkWidget(
-                    id: audio.id,
-                    type: ArtworkType.AUDIO,
-                    artworkBorder: BorderRadius.circular(10),
-                    artworkFit: BoxFit.cover,
-                    artworkWidth: 40,
-                    artworkHeight: 40,
-                    nullArtworkWidget: Icon(
+                ? _AudioListArtwork(
+                    audioId: audio.id,
+                    audioPath: audio.data,
+                    fill: false,
+                    placeholder: Icon(
                       Broken.music,
                       size: 22,
                       color: theme.colorScheme.onPrimaryContainer,
@@ -4746,7 +4909,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         audio.title,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
       ),
@@ -4770,6 +4933,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               onPressed: () =>
                   _showSingleItemOptions(name: audio.title, filePath: path),
             ),
+      ),
     );
   }
 
@@ -4781,7 +4945,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = audios.map(_keyOfItem).toList();
+    _rememberVisibleOrder(audios);
     if (audios.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<SongModel>(
@@ -4838,6 +5002,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: audios.length,
         itemBuilder: (context, index) {
@@ -4910,8 +5075,14 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final artist = _isUnknownArtist(audio.artist)
         ? L10n.of(context).msg5e32276d
         : audio.artist!;
+    // 与分类页列表 / 浏览页一致：本地媒体缩略图开关控制内嵌封面显示。
+    final showMediaPreviews = context.select<FileManagerProvider, bool>(
+      (p) => p.showMediaPreviews,
+    );
 
-    return GestureDetector(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: GestureDetector(
       key: ValueKey(path),
       onTap: () async {
         if (_isSelectionMode) {
@@ -4957,38 +5128,97 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           });
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: audio.title, filePath: path),
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // 底层：无封面时的占位背景 + 音乐图标。
+          // 瓦片为 4:3 横向（较矮），底部「格式 / 文件名 / 艺术家」三行文字
+          // 占用固定高度约 46px；用 LayoutBuilder 把图标严格限制在文字区之上
+          // 的封面区内居中，避免按百分比定位时图标底边压到格式标签造成重叠。
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Broken.music, size: 32, color: theme.colorScheme.primary),
-                const SizedBox(height: 4),
-                Text(
-                  FileUtils.getAudioTypeLabel(path),
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.primary,
-                    letterSpacing: 0.3,
-                    height: 1.0,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // padding 6 + 格式9 + 间距3 + 标题11 + 间距3 + 艺术家10 ≈ 46
+                const textZoneHeight = 46.0;
+                final artHeight = (constraints.maxHeight - textZoneHeight)
+                    .clamp(0.0, double.infinity)
+                    .toDouble();
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: artHeight,
+                    child: Center(
+                      child: Icon(
+                        Broken.music,
+                        size: 28,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
+                );
+              },
+            ),
+          ),
+          // 封面铺满整张卡片（与图片/视频网格同款布局，细长瓦片下不会溢出），
+          // 与分类页列表同源：id 优先，取不到按文件路径解析内嵌封面。
+          if (showMediaPreviews)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: _AudioListArtwork(
+                  audioId: audio.id,
+                  audioPath: path,
+                  fill: true,
+                  placeholder: const SizedBox.shrink(),
                 ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
+              ),
+            ),
+          // 文字信息浮在卡片底部，渐变遮罩保证可读性；标题固定单行避免挤出边界。
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(10),
+                  bottomRight: Radius.circular(10),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    theme.colorScheme.surface.withValues(alpha: 0.92),
+                  ],
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    FileUtils.getAudioTypeLabel(path),
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.primary,
+                      letterSpacing: 0.3,
+                      height: 1.0,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
                     title,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -4996,11 +5226,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
+                  const SizedBox(height: 3),
+                  Text(
                     artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -5010,13 +5237,13 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (showDate)
             Positioned(
-              bottom: 4,
+              top: 4,
               left: 4,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -5069,6 +5296,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             ),
         ],
       ),
+      ),
     );
   }
 
@@ -5088,7 +5316,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final icon = _docIcon(ext);
     final color = _docColor(ext);
 
-    return ListTile(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: ListTile(
       key: ValueKey(path),
       onTap: () {
         if (_isSelectionMode) {
@@ -5097,12 +5327,13 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: name, filePath: path),
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
@@ -5151,7 +5382,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         name,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
@@ -5171,6 +5402,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               onPressed: () =>
                   _showSingleItemOptions(name: name, filePath: path),
             ),
+      ),
     );
   }
 
@@ -5182,7 +5414,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = documents.map(_keyOfItem).toList();
+    _rememberVisibleOrder(documents);
     if (documents.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(
@@ -5233,6 +5465,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: documents.length,
         itemBuilder: (context, index) {
@@ -5301,7 +5534,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final color = _docColor(ext);
     final dateStr = FileUtils.formatDate(modified);
 
-    return GestureDetector(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: GestureDetector(
       key: ValueKey(path),
       onTap: () {
         if (_isSelectionMode) {
@@ -5310,7 +5545,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: name, filePath: path),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -5344,7 +5580,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     name,
-                    maxLines: 2,
+                    maxLines: categoryNameLines(context, fallback: 2),
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -5419,6 +5655,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
             ),
         ],
       ),
+      ),
     );
   }
 
@@ -5435,7 +5672,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final iconColor = FileUtils.getColorForFile(name, context);
     final isApk = FileUtils.canExtractApkIcon(name);
 
-    return ListTile(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: ListTile(
       key: ValueKey(path),
       onTap: () {
         if (_isSelectionMode) {
@@ -5444,12 +5683,13 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: name, filePath: path),
       leading: Stack(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: kCategoryListThumbWidth,
+            height: kCategoryListThumbHeight,
             decoration: BoxDecoration(
               color: iconColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
@@ -5525,7 +5765,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       ),
       title: Text(
         name,
-        maxLines: 1,
+        maxLines: categoryNameLines(context),
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w500),
       ),
@@ -5565,6 +5805,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               onPressed: () =>
                   _showSingleItemOptions(name: name, filePath: path),
             ),
+      ),
     );
   }
 
@@ -5576,7 +5817,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     bool isGridView,
   ) {
     // 记录当前显示顺序（长按范围填充按此索引定位）
-    _visibleOrderKeys = files.map(_keyOfItem).toList();
+    _rememberVisibleOrder(files);
     if (files.isEmpty) return _buildEmptyState(theme);
     if (isGrouped) {
       return _buildGroupedView<FileSystemEntity>(
@@ -5627,6 +5868,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           crossAxisCount: 3,
           crossAxisSpacing: 6,
           mainAxisSpacing: 6,
+          childAspectRatio: kCategoryThumbAspectRatio, // 长方形瓦片，避免正方形裁切挤压
         ),
         itemCount: files.length,
         itemBuilder: (context, index) {
@@ -5692,7 +5934,9 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
     final isApk = FileUtils.canExtractApkIcon(name);
     final dateStr = FileUtils.formatDate(modified);
 
-    return GestureDetector(
+    return SwipeSelectItemWrapper(
+      onSwipeSelect: () => _swipeSelect(path, null),
+      child: GestureDetector(
       key: ValueKey(path),
       onTap: () {
         if (_isSelectionMode) {
@@ -5701,7 +5945,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
           context.read<FileManagerProvider>().openFile(context, path);
         }
       },
-      onLongPress: () => _longPressSelect(path, null),
+      onLongPress: () =>
+          _handleItemLongPress(name: name, filePath: path),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -5754,7 +5999,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     name,
-                    maxLines: 2,
+                    maxLines: categoryNameLines(context, fallback: 2),
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -5828,6 +6073,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -6308,7 +6554,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                   'title': activeItem.title,
                   'artist': activeItem.artist ?? '',
                 };
-              } else if (lastPlayed != null) {
+              } else if (lastPlayed != null &&
+                  FileUtils.isAudio(lastPlayed['path'] ?? '')) {
+                // 兜底：历史版本可能已把视频路径写进 lastPlayedAudio，
+                // 这里按扩展名挡掉，避免旧记录继续串显在音频卡片上。
                 info = lastPlayed;
               } else {
                 return const SizedBox.shrink();
@@ -6430,7 +6679,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                                   // 且压高了卡片（用户反馈 2026-11-15）。
                                   Text(
                                     title,
-                                    maxLines: 1,
+                                    maxLines: categoryNameLines(context),
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 14,
@@ -6541,15 +6790,15 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
                       // 顶部蓝色「继续播放」小标题已移除：与副标题重复且压高卡片
                       // （与音频卡片同款调整，用户反馈 2026-11-15）。
                       Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
+                          title,
+                          maxLines: categoryNameLines(context),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
-                      ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
@@ -6815,7 +7064,7 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
-                    // 缩略图占位（固定 40x40，与列表图标一致）
+                    // 缩略图占位（4:3，与列表缩略图一致）
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: ShaderMask(
@@ -6823,7 +7072,10 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
                           colors: [baseColor, highlightColor, baseColor],
                           stops: [0.0, _controller.value, 1.0],
                         ).createShader(rect),
-                        child: const SizedBox(width: 40, height: 40),
+                        child: const SizedBox(
+                          width: kCategoryListThumbWidth,
+                          height: kCategoryListThumbHeight,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -6876,6 +7128,7 @@ class _CategoryShimmerLoadingState extends State<_CategoryShimmerLoading>
             crossAxisCount: 3,
             crossAxisSpacing: 6,
             mainAxisSpacing: 6,
+            childAspectRatio: kCategoryThumbAspectRatio,
           ),
           itemCount: 24,
           itemBuilder: (context, index) {
@@ -7278,13 +7531,16 @@ class _VideoListThumbnail extends StatefulWidget {
   final AssetEntity? asset;
   final String? remotePath;
   final String? filePath;
-  final double size;
+  /// 4:3 缩略图宽高（列表视图不再使用正方形 40×40）。
+  final double width;
+  final double height;
 
   const _VideoListThumbnail({
     this.asset,
     this.remotePath,
     this.filePath,
-    this.size = 40,
+    this.width = kCategoryListThumbWidth,
+    this.height = kCategoryListThumbHeight,
   });
 
   @override
@@ -7371,8 +7627,8 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
-        width: widget.size,
-        height: widget.size,
+        width: widget.width,
+        height: widget.height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -7450,6 +7706,36 @@ class _VideoListThumbnailState extends State<_VideoListThumbnail> {
   }
 }
 
+/// 缩略图是否近似全黑（MediaStore 常返回视频开头黑帧）。
+/// 缩到 32×32 后抽样亮度，超过 4% 像素明显亮于黑场就视为有效画面。
+Future<bool> _isNearlyBlack(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: 32,
+      targetHeight: 32,
+    );
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData(
+      format: ui.ImageByteFormat.rawRgba,
+    );
+    frame.image.dispose();
+    codec.dispose();
+    if (data == null) return false;
+    final rgba = data.buffer.asUint8List();
+    var bright = 0;
+    final total = rgba.length ~/ 4;
+    for (var i = 0; i + 2 < rgba.length; i += 4) {
+      final lum = (rgba[i] * 299 + rgba[i + 1] * 587 + rgba[i + 2] * 114) ~/ 1000;
+      if (lum > 28) bright++;
+    }
+    if (total == 0) return false;
+    return bright * 100 < total * 4;
+  } catch (_) {
+    return false;
+  }
+}
+
 class _CachedVideoTile extends StatefulWidget {
   final AssetEntity asset;
   final VoidCallback onTap;
@@ -7476,19 +7762,32 @@ class _CachedVideoTileState extends State<_CachedVideoTile> {
   }
 
   Future<void> _loadThumbnail() async {
-    if (ThumbnailCache.hasCached(widget.asset.id)) {
-      if (mounted) {
-        setState(() {
-          _thumbnail = ThumbnailCache.getCached(widget.asset.id);
-          _loaded = true;
-        });
-      }
-      return;
+    final cached = ThumbnailCache.hasCached(widget.asset.id)
+        ? ThumbnailCache.getCached(widget.asset.id)
+        : await ThumbnailCache.get(widget.asset);
+    var result = cached;
+
+    // MediaStore 视频缩略图常取开头黑帧：抽样检测为近黑时，改走原生通道
+    // （内嵌封面优先 + 多时间点取帧，见 MainActivity.decodeVideoFrame）。
+    if (cached != null && cached.isNotEmpty && await _isNearlyBlack(cached)) {
+      try {
+        final file = await widget.asset.file;
+        if (file != null && file.path.isNotEmpty) {
+          final native = await MediaThumbnailService.generateVideoThumbnail(
+            file.path,
+          );
+          if (native != null &&
+              native.isNotEmpty &&
+              !await _isNearlyBlack(native)) {
+            result = native;
+          }
+        }
+      } catch (_) {}
     }
-    final data = await ThumbnailCache.get(widget.asset);
+
     if (mounted) {
       setState(() {
-        _thumbnail = data;
+        _thumbnail = result;
         _loaded = true;
       });
     }
@@ -7750,7 +8049,7 @@ class _LocalVideoTileState extends State<_LocalVideoTile> {
           Text(
             widget.title,
             style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
-            maxLines: 2,
+            maxLines: categoryNameLines(context, fallback: 2),
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
@@ -7921,7 +8220,7 @@ class _FolderGridItemState extends State<FolderGridItem> {
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
-                      maxLines: 1,
+                      maxLines: categoryNameLines(context),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
@@ -8145,7 +8444,7 @@ class _MediaFolderTile extends StatelessWidget {
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                             ),
-                            maxLines: 1,
+                            maxLines: categoryNameLines(context),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -8251,4 +8550,73 @@ String _videoImageLabel(String src, {required bool video}) {
   return video
       ? FileUtils.getVideoTypeLabel('x.$ext')
       : FileUtils.getImageTypeLabel('x.$ext');
+}
+
+
+/// 音频分类列表的封面瓦片。
+///
+/// 与播放页 / 后台通知共用 [AudioArtworkCache]：先走 MediaStore id，
+/// 拿不到（空数组 / null）再按真实文件路径读内嵌封面。
+/// 此前直接用 QueryArtworkWidget 只认 id：Android 17 上 queryArtwork 返回
+/// 空数组、且媒体库未收录的文件根本没有可用 id ⇒ 列表封面全部丢失，
+/// 而后台因有 path 兜底仍正常（issue #110 追复）。
+class _AudioListArtwork extends StatefulWidget {
+  final int audioId;
+  final String audioPath;
+  final Widget placeholder;
+  // true=网格视图铺满卡片；false=列表视图 48×36 缩略图。
+  final bool fill;
+
+  const _AudioListArtwork({
+    required this.audioId,
+    required this.audioPath,
+    required this.placeholder,
+    required this.fill,
+  });
+
+  @override
+  State<_AudioListArtwork> createState() => _AudioListArtworkState();
+}
+
+class _AudioListArtworkState extends State<_AudioListArtwork> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AudioListArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.audioId != widget.audioId ||
+        oldWidget.audioPath != widget.audioPath) {
+      _bytes = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    Uint8List? data = await AudioArtworkCache.getArtwork(widget.audioId);
+    if ((data == null || data.isEmpty) && widget.audioPath.isNotEmpty) {
+      data = await AudioArtworkCache.getArtworkByPath(widget.audioPath);
+    }
+    if (!mounted || (data == null || data.isEmpty)) return;
+    setState(() => _bytes = data);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    if (bytes == null || bytes.isEmpty) return widget.placeholder;
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      width: widget.fill ? null : kCategoryListThumbWidth,
+      height: widget.fill ? null : kCategoryListThumbHeight,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => widget.placeholder,
+    );
+  }
 }

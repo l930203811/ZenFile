@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
+import '../../core/path_alias.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../models/file_filter_type.dart';
 import '../../models/file_item_model.dart';
@@ -14,7 +15,10 @@ import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
 import '../widgets/folder_grid_item.dart';
 import '../widgets/drag_drop_handler.dart';
+import '../widgets/browse_item_menu.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../widgets/pinch_zoom_scaler.dart';
+import '../widgets/split_window_toggle.dart';
 import 'app_clone_manager_screen.dart';
 import '../../services/crypt/crypt.dart';
 import 'crypt_mount_edit_screen.dart';
@@ -23,6 +27,7 @@ import '../widgets/drag_drop_action_dialog.dart';
 import '../widgets/create_archive_dialog.dart';
 import '../widgets/batch_rename_dialog.dart';
 import '../widgets/selection_action_bar.dart';
+import '../widgets/multi_select_action_bar.dart';
 import '../widgets/bulk_crypt_actions.dart';
 import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/file_name_validation.dart';
@@ -30,6 +35,7 @@ import '../../core/utils.dart';
 import 'internal_file_picker_screen.dart';
 import '../widgets/restricted_folder_banner.dart';
 import '../widgets/directory_tab_bar.dart';
+import '../widgets/path_breadcrumb_bar.dart';
 import '../../services/folder_share_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/build_trigger_counter.dart';
@@ -113,13 +119,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   final ScrollController _scrollController = ScrollController();
   final ScrollController _breadcrumbController = ScrollController();
   final ScrollController _tabScrollController = ScrollController();
-  final TextEditingController _pathEditController = TextEditingController();
-  final FocusNode _pathFocusNode = FocusNode();
-  final GlobalKey<EditableTextState> _pathTextFieldKey =
-      GlobalKey<EditableTextState>();
   // 单窗口剪切板胶囊悬浮边界：指向文件列表内容区（见 build 中 Expanded 的 key）。
   final GlobalKey _clipboardBoundaryKey = GlobalKey();
-  bool _isEditingPath = false;
   // 浏览操作栏是否可见（列表滚动方向驱动自动折叠/展开）
   bool _browseBarVisible = true;
   // 上一次构建时的「分屏」状态。单窗口↔双窗口切换时把操作栏重置为展开：
@@ -147,8 +148,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     _scrollController.dispose();
     _breadcrumbController.dispose();
     _tabScrollController.dispose();
-    _pathEditController.dispose();
-    _pathFocusNode.dispose();
     super.dispose();
   }
 
@@ -164,33 +163,99 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     });
   }
 
-  /// 进入路径编辑模式：用当前路径填充输入框并请求焦点
-  void _startPathEditing(FileManagerProvider provider) {
-    setState(() {
-      _isEditingPath = true;
-      _pathEditController.text = provider.currentPath;
-      _pathEditController.selection = TextSelection.fromPosition(
-        TextPosition(offset: _pathEditController.text.length),
-      );
-    });
+  /// 打开「跳转」弹窗：预填当前路径并**自动全选**，用户可直接输入覆盖
+  /// 或粘贴新路径；点「确定」立即跳转，点「取消」放弃。
+  ///
+  /// 面包屑本体保持原样（不进入 inline 编辑态），因此这里用独立弹窗承载
+  /// 输入；`provider.setPathEditing(true)` 仅为让 home_screen 的返回键
+  /// 在弹窗打开期间不触发切标签/返回上一级（见 home_screen 的 PopScope）。
+  Future<void> _showJumpDialog(FileManagerProvider provider) async {
+    final l10n = L10n.of(context);
+    final controller = TextEditingController(text: provider.currentPath);
+    // 打开即全选：用户可直接输入覆盖，不需要先手动清空。
+    controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: controller.text.length,
+    );
+
     provider.setPathEditing(true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pathFocusNode.requestFocus();
-    });
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        // autofocus 拿到焦点后 Flutter 会把选区落到光标处（末尾），
+        // 覆盖掉预设的全选。这里在首帧之后再全选一次，保证「打开即全选」。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!controller.text.isEmpty) {
+            controller.selection = TextSelection(
+              baseOffset: 0,
+              extentOffset: controller.text.length,
+            );
+          }
+        });
+        return AlertDialog(
+          title: Text(l10n.go_to_path),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(fontSize: 14),
+            decoration: InputDecoration(
+              hintText: l10n.enter_path_hint,
+              isDense: true,
+            ),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.ui_cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: Text(l10n.ui_confirm),
+            ),
+          ],
+        );
+      },
+    );
+    provider.setPathEditing(false);
+    controller.dispose();
+
+    if (!mounted) return;
+    final path = (result ?? '').trim();
+    if (path.isEmpty) return;
+    _navigateToPath(provider, path);
   }
 
-  /// 提交路径跳转：读取输入框路径并导航。
+  /// 跳转到指定路径。
+  ///
   /// 若路径指向具体文件（如从文件属性复制的完整地址，含文件名），
   /// 则跳转到其所在目录并滚动定位 + 高亮该文件（复用「查看文件所在位置」的
   /// showFileInLocation 机制，与分类页行为一致）。
-  void _submitPathNavigation(FileManagerProvider provider) {
-    final path = _pathEditController.text.trim();
-    if (path.isEmpty) return;
-    _pathFocusNode.unfocus();
-    setState(() {
-      _isEditingPath = false;
-    });
-    provider.setPathEditing(false);
+  ///
+  /// 路径别名映射：第三方应用复制出来的路径常带别名前缀（/data/user/0、
+  /// /data/data、/sdcard 等），直接交给 Dart IO 会被 FUSE 拒绝而弹「受限」。
+  /// 这里先映射为标准路径（如 /storage/emulated/0/Android/data/<包名>/...，
+  /// 走浏览页已有的受限目录通道）再跳转，并以 SnackBar 告知映射结果。
+  void _navigateToPath(FileManagerProvider provider, String rawPath) {
+    var path = stripFileUriPrefix(rawPath);
+
+    // 别名映射：仅当路径带已知别名前缀时触发（普通路径原样放行）。
+    final mapped = mapAliasToStandard(path);
+    if (mapped != null && mapped != path) {
+      if (mounted) {
+        // 内部私有目录（/data/data、/data/user/<n>）与 Android/data 不是同一份
+        // 存储：映射只是尝试外部视图，外部没有对应路径时任何第三方应用都读
+        // 不到 —— 文案里说清楚，避免用户以为映射失败是权限开关问题。
+        final msg = isOtherAppInternalDir(rawPath)
+            ? L10n.of(context).path_alias_internal_mapped
+            : L10n.of(context).path_alias_mapped;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('$msg\n$mapped'),
+          duration: const Duration(seconds: 4),
+        ));
+      }
+      path = mapped;
+    }
     // 仅本地路径做「文件级跳转」判断：远程路径（remote://）与不存在的路径
     // 保持原有目录导航行为（loadDirectory 自行处理报错）。
     var isFile = false;
@@ -208,17 +273,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     }
   }
 
-  /// 编辑态长按路径栏：全选整个路径地址并弹出系统级操作菜单（复制 / 剪切 / 删除 / 粘贴）。
-  /// 系统菜单由 Flutter 的 TextSelectionControls 提供，已随 MaterialLocalizations 自动多语言。
-  void _selectAllPath() {
-    FocusScope.of(context).requestFocus(_pathFocusNode);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pathTextFieldKey.currentState?.selectAll(
-        SelectionChangedCause.longPress,
-      );
-    });
-  }
-
   /// 构建当前路径面包屑导航（层叠式）
   ///
   /// 用 Row + 负边距实现层叠，避免旧实现里手动计算 Stack Positioned 宽度时
@@ -227,7 +281,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     BuildContext context,
     FileManagerProvider provider,
   ) {
-    final theme = Theme.of(context);
     final currentPath = provider.currentPath;
     // 面包屑标签与对应「可导航路径」成对出现。
     // 远程/远程加密目录必须用 `remote://{connId}|{path}` 形式：若按 '/' 切分，
@@ -255,119 +308,17 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     final labels = bc.labels;
     final targets = bc.targets;
 
-    // 自动滚动到末尾
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_breadcrumbController.hasClients) {
-        _breadcrumbController.animateTo(
-          _breadcrumbController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-
-    // overlap 必须与 _buildBreadcrumbItem 中的 arrowWidth 一致（8.0），
-    // 这样左项的右箭头凸出恰好填入右项的左凹陷，无缝隙也无覆盖。
-    const overlap = 8.0;
-
     return Listener(
       // 面包屑水平滑动不触发 home 的页面左右切换：按下瞬间置位，home 据此跳过本次手势追踪
       onPointerDown: (_) => provider.setBreadcrumbInteracting(true),
       onPointerUp: (_) => provider.setBreadcrumbInteracting(false),
       onPointerCancel: (_) => provider.setBreadcrumbInteracting(false),
-      child: SingleChildScrollView(
-        controller: _breadcrumbController,
-        scrollDirection: Axis.horizontal,
-        child: Padding(
-          // 为最右项的右箭头凸出留出空间，避免被 ScrollView 裁剪。
-          padding: const EdgeInsets.only(right: overlap),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: List.generate(labels.length, (index) {
-              final isFirst = index == 0;
-              final isLast = index == labels.length - 1;
-              final targetPath = targets[index];
-              // 负边距的合法等价物：Container 的负 margin 触发 `margin.isNonNegative`
-              // 断言（debug 红屏；Android release 被剥离所以从未暴露）。_OverlapLeft
-              // 让子项按自然宽度布局与绘制、本盒只占 child.width - shift，Row 中后续
-              // 兄弟整体左移，实现与负 margin 完全一致的视觉重叠与命中区域。
-              return _OverlapLeft(
-                shift: isFirst ? 0 : overlap,
-                child: GestureDetector(
-                  onTap: () {
-                    if (targetPath != currentPath)
-                      provider.loadDirectory(targetPath);
-                  },
-                  child: _buildBreadcrumbItem(
-                    context,
-                    theme,
-                    label: labels[index],
-                    isFirst: isFirst,
-                    isActive: isLast,
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 构建锥形箭头面包屑项（层叠式，所有非首项左侧凹陷、右侧凸出）
-  /// 使用 CustomPaint 的 foregroundPainter 沿 V 形路径描边，
-  /// 确保斜边（箭头凹陷/凸出）也有完整边框，而非被 ClipPath 裁掉。
-  Widget _buildBreadcrumbItem(
-    BuildContext context,
-    ThemeData theme, {
-    required String label,
-    required bool isFirst,
-    required bool isActive,
-  }) {
-    final bgColor = isActive
-        ? theme.colorScheme.primary.withValues(alpha: 0.15)
-        : theme.colorScheme.surfaceVariant.withValues(alpha: 0.5);
-    final textColor = isActive
-        ? theme.colorScheme.primary
-        : theme.colorScheme.onSurface.withValues(alpha: 0.75);
-    final fontWeight = isActive ? FontWeight.bold : FontWeight.w500;
-    const arrowWidth = 8.0;
-    final borderColor = isActive
-        ? theme.colorScheme.primary.withValues(alpha: 0.4)
-        : theme.colorScheme.onSurface.withValues(alpha: 0.12);
-    final clipper = _BreadcrumbClipper(
-      hasLeftIndent: !isFirst,
-      hasRightArrow: true,
-      arrowWidth: arrowWidth,
-    );
-    return CustomPaint(
-      foregroundPainter: _BreadcrumbBorderPainter(
-        clipper: clipper,
-        color: borderColor,
-        width: 1.0,
-      ),
-      child: ClipPath(
-        clipper: clipper,
-        child: Container(
-          height: 22,
-          padding: EdgeInsets.only(
-            left: isFirst ? 6 : arrowWidth + 3,
-            right: arrowWidth + 3,
-          ),
-          decoration: BoxDecoration(color: bgColor),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: fontWeight,
-              color: textColor,
-            ),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
-        ),
+      child: PathBreadcrumbBar(
+        labels: labels,
+        targets: targets,
+        currentPath: currentPath,
+        scrollController: _breadcrumbController,
+        onTap: provider.loadDirectory,
       ),
     );
   }
@@ -431,71 +382,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // 路径栏：浏览态显示面包屑，编辑态显示输入框。
-                  // 浏览态长按路径栏 → 进入编辑态；编辑态长按路径栏 → 全选路径并弹出系统级菜单（复制/剪切/删除/粘贴）。
-                  // 编辑态下单击 → 取消全选（由 TextField 原生处理）。
+                  // 路径栏：浏览态显示面包屑。
+                  // 长按路径栏 → 弹出「跳转」弹窗（预填当前路径并自动全选，
+                  // 点确定即跳转）；面包屑本体保持原样，不再切换为 inline 输入框，
+                  // 右侧也不再保留箭头跳转按钮。
                   Expanded(
                     child: GestureDetector(
-                      onLongPress: () {
-                        if (_isEditingPath) {
-                          _selectAllPath();
-                        } else {
-                          _startPathEditing(provider);
-                        }
-                      },
-                      child: _isEditingPath
-                          ? TextField(
-                              key: _pathTextFieldKey,
-                              focusNode: _pathFocusNode,
-                              controller: _pathEditController,
-                              enableInteractiveSelection: true,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 2,
-                                ),
-                                border: InputBorder.none,
-                                hintText: L10n.of(context).go_to_path,
-                              ),
-                              textInputAction: TextInputAction.go,
-                              autocorrect: false,
-                              onSubmitted: (_) =>
-                                  _submitPathNavigation(provider),
-                            )
-                          : _buildPathBreadcrumb(context, provider),
+                      onLongPress: () => _showJumpDialog(provider),
+                      child: _buildPathBreadcrumb(context, provider),
                     ),
                   ),
-                  // 编辑态跳转按钮：提交路径并导航
-                  if (_isEditingPath)
-                    GestureDetector(
-                      onTap: () => _submitPathNavigation(provider),
-                      child: Container(
-                        height: 22,
-                        width: 22,
-                        margin: const EdgeInsets.only(left: 8),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.10,
-                          ),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.25,
-                            ),
-                            width: 1,
-                          ),
-                        ),
-                        child: Icon(
-                          Broken.arrow_right_3,
-                          size: 14,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -779,7 +675,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 Icon(Broken.folder_favorite, size: 20),
                                 SizedBox(width: 12),
                                 Text(
-                                  L10n.of(context).ui_new_favorite,
+                                  L10n.of(context).ui_bookmark_this_page,
                                   style: TextStyle(fontWeight: FontWeight.w600),
                                 ),
                               ],
@@ -934,8 +830,20 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       _goUp(provider);
     }
 
+    final Widget tile;
     if (isGrid) {
-      return FolderGridItem(
+      tile = FolderGridItem(
+        folder: folder,
+        isSelected: false,
+        iconScale: provider.iconScale,
+        itemPaddingMultiplier: provider.itemPaddingMultiplier,
+        onTap: onTap,
+        onLongPress: null,
+        onIconTap: null,
+        onAction: (_) {},
+      );
+    } else {
+      tile = FolderItem(
         folder: folder,
         isSelected: false,
         iconScale: provider.iconScale,
@@ -946,15 +854,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         onAction: (_) {},
       );
     }
-    return FolderItem(
-      folder: folder,
-      isSelected: false,
-      iconScale: provider.iconScale,
-      itemPaddingMultiplier: provider.itemPaddingMultiplier,
-      onTap: onTap,
-      onLongPress: null,
-      onIconTap: null,
-      onAction: (_) {},
+    // MT 式拖拽走位：拖到 `...` 悬停即返回父目录，松手才把文件落到当前目录；
+    // 仅作落点/导航区，父目录项本身不参与拖拽与多选。
+    return DragDropHandler(
+      key: ValueKey('parent_nav_${folder.path}'),
+      path: folder.path,
+      isDirectory: true,
+      parentNavPath: folder.path,
+      enabled: provider.enableDragDrop,
+      child: tile,
     );
   }
 
@@ -1004,7 +912,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         await provider.extractArchiveDirectly(context, path);
         break;
       case 'copy':
-        provider.copyFile(path);
+        await handleCopyWithDestination(
+          context,
+          provider,
+          paths: [path],
+          defaultCopy: () async => provider.copyFile(path),
+        );
         // ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L10n.of(context).msg4fb42e6e)));
         break;
       case 'cut':
@@ -1032,6 +945,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             title: L10n.of(context).msgc8ce4b36,
             hint: L10n.of(context).msgf139c5cf,
             actionText: L10n.of(context).msgc8ce4b36,
+            sourcePath: path,
           );
           if (newName != null && newName.isNotEmpty) {
             try {
@@ -1100,34 +1014,56 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         await FolderShareService.sharePaths(context, paths);
         break;
       case 'favorite':
-        final name = p.posix.basename(path);
         final isRemote = provider.currIsRemote;
         final connectionId = provider.activeTab.remoteConnection?.id;
+        // 远程根目录 basename 为 "/" 或空：预填已保存的远程客户端名称
+        //（用户反馈：根目录收藏名称显示为内部路径 "/"，多服务器无法区分）。
+        final conn = provider.activeTab.remoteConnection;
+        final baseName = p.posix.basename(path);
+        final name = isRemote && (baseName.isEmpty || baseName == '/')
+            ? ((conn?.name.isNotEmpty ?? false) ? conn!.name : baseName)
+            : baseName;
         final isDir = isRemote ? true : await Directory(path).exists();
-        final groupResult = await FileActionDialogs.showFavoriteGroupPicker(
+        // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
+        final result = await FileActionDialogs.showFavoriteEditor(
           context,
           existingGroups: provider.getFavoriteGroups(),
+          initialPath: path,
+          initialName: name,
+          title: L10n.of(context).ui_add_favorite,
         );
-        if (!context.mounted) return;
-        if (groupResult == null) break; // 用户取消
-        final group = groupResult.isEmpty ? null : groupResult;
-        provider.addFavorite(
-          path,
-          name,
+        if (!context.mounted) break;
+        if (result == null) break; // 用户取消
+        if (provider.isFavorite(result.path) && result.path != path) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorite_exists),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          break;
+        }
+        // addFavorite 返回 false = 同服务器同路径已有收藏（远程根目录
+        // 多服务器场景，isFavorite 的 path-only 预检查不出来），必须提示，
+        // 不能静默丢弃。
+        final added = provider.addFavorite(
+          result.path,
+          result.name,
           isDir,
           isRemote: isRemote,
           connectionId: connectionId,
-          group: group,
+          group: (result.group ?? '').isEmpty ? null : result.group,
         );
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(L10n.of(context).msg_favorited(name)),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
+        if (!context.mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(added
+                ? L10n.of(context).msg_favorited(result.name)
+                : L10n.of(context).msg_favorite_exists),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
         break;
       case 'open_with':
         provider.showOpenWithSheet(context, path);
@@ -1514,28 +1450,52 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case 'favorite':
         final currentPath = provider.currentPath;
-        final name = p.posix.basename(currentPath);
         final isRemote = provider.currIsRemote;
+        // 根目录 basename 为空或 "/"（path 包对 basename('/') 返回 '/' 本身）：
+        // 远程根优先预填已保存的远程客户端名称，避免编辑器名称栏显示内部路径 "/"；
+        // 本地根回退完整路径当名称。
+        final connName = provider.activeTab.remoteConnection?.name;
+        final baseName = p.posix.basename(currentPath);
+        final name = baseName.isNotEmpty && baseName != '/'
+            ? baseName
+            : (isRemote && connName != null && connName.isNotEmpty
+                  ? connName
+                  : currentPath);
         final connectionId = provider.activeTab.remoteConnection?.id;
-        final groupResult = await FileActionDialogs.showFavoriteGroupPicker(
+        // 与「编辑收藏」同一编辑器（路径/名称/分组），标题「添加收藏」。
+        final result = await FileActionDialogs.showFavoriteEditor(
           context,
           existingGroups: provider.getFavoriteGroups(),
+          initialPath: currentPath,
+          initialName: name,
+          title: L10n.of(context).ui_add_favorite,
         );
-        if (!context.mounted) return;
-        if (groupResult == null) break; // 用户取消
-        final group = groupResult.isEmpty ? null : groupResult;
-        provider.addFavorite(
-          currentPath,
-          name,
+        if (!context.mounted) break;
+        if (result == null) break; // 用户取消
+        if (provider.isFavorite(result.path) && result.path != currentPath) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(L10n.of(context).msg_favorite_exists),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          break;
+        }
+        // addFavorite 返回 false = 已有重复收藏，提示而非静默丢弃
+        final added = provider.addFavorite(
+          result.path,
+          result.name,
           true,
           isRemote: isRemote,
           connectionId: connectionId,
-          group: group,
+          group: (result.group ?? '').isEmpty ? null : result.group,
         );
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(L10n.of(context).msg_favorited(name)),
+              content: Text(added
+                  ? L10n.of(context).msg_favorited(result.name)
+                  : L10n.of(context).msg_favorite_exists),
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 2),
             ),
@@ -2035,16 +1995,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             // 在本地根目录时触发 onNavigateTab(0) → ShellNavigator.popAll()，
             // 一次性清空壳内栈。详见 isActive 字段注释。
             if (!widget.isActive) return;
-            // 编辑路径态下，返回键优先退出编辑而非导航。
-            // 注意：此处只清除本地编辑态，共享标记 provider.isPathEditing 交由 home_screen 的
-            // PopScope 统一处理，避免嵌套 PopScope 调用顺序导致返回键仍切到分类页。
-            if (_isEditingPath) {
-              setState(() {
-                _isEditingPath = false;
-              });
-              _pathFocusNode.unfocus();
-              return;
-            }
             if (isSelectionMode) {
               provider.clearSelection();
             } else {
@@ -2111,38 +2061,87 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     onWillAccept: (data) {
                       if (data == null || data.paths.isEmpty) return false;
                       final sourceParent = p.posix.dirname(data.paths.first);
-                      if (sourceParent == provider.currentPath) return false;
+                      // 落点优先取悬停传感器声明的目录（父目录 `...` / 子目录），
+                      // 未悬停条目时回退到当前目录。这样悬停导航后列表重建、
+                      // 条目级 DragTarget 被 dispose，drop 仍能由本稳定 target 执行。
+                      final target = data.dropDestination ?? provider.currentPath;
+                      if (sourceParent == target) return false;
                       if (data.paths.any(
                         (x) =>
-                            provider.currentPath == x ||
-                            provider.currentPath.startsWith(
-                              x + p.posix.separator,
-                            ),
+                            target == x ||
+                            target.startsWith(x + p.posix.separator),
                       ))
                         return false;
                       return true;
                     },
-                    onAccept: (data) {
+                    onAccept: (data) async {
+                      if (!data.hasMoved) return;
+                      final target = data.dropDestination ?? provider.currentPath;
+                      // 悬停导航可能尚未完成（计时器未到）就已松手：先把当前 tab
+                      // 落到目标目录，保证「松手即移动到所见目录」稳定生效。
+                      if (provider.currentPath != target) {
+                        await provider.loadDirectory(
+                          target,
+                          recordHistory: false,
+                        );
+                        if (!context.mounted) return;
+                      }
                       if (provider.showDragDropDialog) {
                         DragDropActionDialog.show(
                           context: context,
                           sourcePaths: data.paths,
-                          initialTargetPath: provider.currentPath,
+                          initialTargetPath: target,
+                          isRemote: data.isRemote,
+                          remoteItems: data.remoteItems,
+                          connection: data.connection,
                         );
                       } else {
-                        // 本地拖放到本地目录 — 通过剪贴板+paste路径获得字节级进度
-                        provider.setClipboard(data.paths, isCut: true);
-                        provider.pasteFile(context, clearAfterPaste: true);
+                        // 2026-12-19：无需确认时，同盘直接移动、跨盘直接复制。
+                        // 远程参与时一律按跨盘复制处理，避免误删源端文件。
+                        final sameVolume = !data.isRemote &&
+                            !provider.activeTab.isRemote &&
+                            data.paths.every(
+                              (src) => FileUtils.isSameStorageVolume(
+                                src,
+                                target,
+                                volumeRoots: provider.storageVolumes
+                                    .map((v) => v.path),
+                              ),
+                            );
+                        if (data.isRemote &&
+                            data.remoteItems != null &&
+                            data.connection != null) {
+                          provider.setRemoteClipboard(
+                            data.remoteItems!,
+                            isCut: sameVolume,
+                            connection: data.connection!,
+                          );
+                        } else {
+                          provider.setClipboard(
+                            data.paths,
+                            isCut: sameVolume,
+                          );
+                        }
+                        await provider.pasteFile(
+                          context,
+                          clearAfterPaste: true,
+                        );
                       }
+                      provider.clearSelection();
                     },
                     builder: (context, candidateData, rejectedData) {
                       return GestureDetector(
                         behavior: HitTestBehavior.translucent,
+                        // 双指捏合缩放（2026-12-24）：单 / 双窗口两个布局分支
+                        // 各自显式指定缩放落点（dual 参数），写入对应独立比例；
+                        // 原始 Listener 实现，不影响滚动 / 切页 / 长按拖拽。
                         child: provider.enableSplitScreen
                             // 双窗口：两个 pane 各自的滚动通知会冒泡到这里，统一驱动操作栏折叠/展开，
                             // 与单窗口行为一致。此前完全没有监听 → 双窗口滚动不改变折叠态，
                             // 切入双窗口前若是折叠态，操作栏就永远不出现（高度被压成 0）。
-                            ? NotificationListener<ScrollNotification>(
+                            ? PinchZoomScaler(
+                                dual: true,
+                                child: NotificationListener<ScrollNotification>(
                                 onNotification: (n) {
                                   if (n is ScrollUpdateNotification &&
                                       n.dragDetails != null) {
@@ -2157,24 +2156,52 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 // ⚠️ 两个窗口必须紧贴：这里只能是两个 Expanded，中间不能
                                 // 插任何定宽盒子（会把窗口推开一条缝）、也不能再叠东西
                                 // 压在状态条上。「互换左右窗口」的入口已迁到底部操作栏。
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: PaneBrowser(
-                                        tabIndex: provider.paneTabIndex(0),
-                                        paneIndex: 0,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: PaneBrowser(
-                                        tabIndex: provider.paneTabIndex(1),
-                                        paneIndex: 1,
-                                      ),
-                                    ),
-                                  ],
+                                // 双窗口布局方向：左右分屏 / 上下分屏
+                                // （上半区/下半区），窗口顶栏手势可切换。
+                                // 顶栏拖拽的跟手预览在 PaneBrowser 内部实现：
+                                // 只有被按住的那个窗口位移，松手缓动回弹。
+                                child: provider.splitVertical
+                                    ? Column(
+                                          children: [
+                                            Expanded(
+                                              child: PaneBrowser(
+                                                tabIndex:
+                                                    provider.paneTabIndex(0),
+                                                paneIndex: 0,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: PaneBrowser(
+                                                tabIndex:
+                                                    provider.paneTabIndex(1),
+                                                paneIndex: 1,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : Row(
+                                          children: [
+                                            Expanded(
+                                              child: PaneBrowser(
+                                                tabIndex:
+                                                    provider.paneTabIndex(0),
+                                                paneIndex: 0,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: PaneBrowser(
+                                                tabIndex:
+                                                    provider.paneTabIndex(1),
+                                                paneIndex: 1,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                 ),
                               )
-                            : (provider.isLoading &&
+                            : PinchZoomScaler(
+                                dual: false,
+                                child: (provider.isLoading &&
                                   provider.currentFiles.isEmpty &&
                                   !provider.isPasting)
                             ? const Center(child: CircularProgressIndicator())
@@ -2199,12 +2226,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                           milliseconds: 200,
                                         ),
                                         curve: Curves.easeInOut,
-                                        height:
-                                            (progressMin ||
-                                                provider.hasClipboard ||
-                                                provider.showFolderFileCount)
-                                            ? 28.0
-                                            : 0.0,
+                                        // 单/双窗口切换按钮常驻 ⇒ 高度恒为 28
+                                        // （与双窗口各窗顶栏一致）。
+                                        height: 28.0,
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                         ),
@@ -2301,9 +2325,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                         ),
                                                       ),
                                                     ),
-                                                  // 中间：文件/文件夹计数（开启计数即显示，多选时也保留，避免顶部区域高度变化导致列表跳动）
-                                                  if (provider
-                                                      .showFolderFileCount) ...[
+                                                  // 中间：文件/文件夹计数（常驻显示，计数开关已移除，多选时也保留）
+                                                  // 布局：文件夹数靠左，文件数居中，切换按钮靠右。
+                                                  ...[
                                                     const SizedBox(width: 10),
                                                     Icon(
                                                       Broken.folder,
@@ -2392,7 +2416,26 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                         ),
                                                       ),
                                                     ),
+                                                    // 文件数居中：与切换按钮之间
+                                                    // 再均分一个 Spacer。
+                                                    const Spacer(),
                                                   ],
+                                                  // 右上角：单/双窗口切换
+                                                  // （单窗模式显「2」=切到双窗）。
+                                                  const Spacer(),
+                                                  const SizedBox(width: 8),
+                                                  SplitWindowToggle(
+                                                    isDual: false,
+                                                    color:
+                                                        theme.colorScheme.primary,
+                                                    background:
+                                                        theme.colorScheme.surface,
+                                                    tooltip: L10n.of(
+                                                      context,
+                                                    ).ui_dual_window,
+                                                    onTap: () => provider
+                                                        .toggleSplitScreen(),
+                                                  ),
                                                 ],
                                               ),
                                             ),
@@ -2655,18 +2698,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     );
                                                                 if (item
                                                                     .isDirectory) {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         true,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2676,6 +2748,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FolderGridItem(
                                                                       folder:
                                                                           item,
@@ -2703,7 +2779,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2716,18 +2792,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     ),
                                                                   );
                                                                 } else {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         false,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2737,6 +2842,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FileGridItem(
                                                                       file:
                                                                           item,
@@ -2768,7 +2877,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2817,18 +2926,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     );
                                                                 if (item
                                                                     .isDirectory) {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         true,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2838,6 +2976,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FolderItem(
                                                                       folder:
                                                                           item,
@@ -2865,7 +3007,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2878,18 +3020,47 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                     ),
                                                                   );
                                                                 } else {
-                                                                  final itemLongPress = () {
+                                                                  // 左右滑触发多选（MT 管理器式）：非多选态选中本项；
+                                                                  // 多选态把锚点与当前项之间的全部条目加入选中。
+                                                                  final itemSwipeSelect = () {
                                                                     provider.longPressSelect(
                                                                       item.path,
                                                                     );
+                                                                  };
+                                                                  // 长按不动弹出的单文件三点菜单（与 ⋮ 按钮同一菜单）。
+                                                                  final itemMenu = () {
+                                                                    if (item
+                                                                        .isDirectory) {
+                                                                      BrowseItemMenu
+                                                                          .showFolderMenu(
+                                                                        context,
+                                                                        folder:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    } else {
+                                                                      BrowseItemMenu
+                                                                          .showFileMenu(
+                                                                        context,
+                                                                        file:
+                                                                            item,
+                                                                        onAction:
+                                                                            (action) =>
+                                                                                _handleAction(context, action, item.path),
+                                                                      );
+                                                                    }
                                                                   };
                                                                   return DragDropHandler(
                                                                     path: item
                                                                         .path,
                                                                     isDirectory:
                                                                         false,
-                                                                    onLongPress:
-                                                                        itemLongPress,
+                                                                    onSwipeSelect:
+                                                                        itemSwipeSelect,
+                                                                    onItemMenu:
+                                                                        itemMenu,
                                                                     isRemote: item
                                                                         .isRemote,
                                                                     remoteItems:
@@ -2899,6 +3070,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                             item.remoteSource!,
                                                                           ]
                                                                         : null,
+                                                                    connection:
+                                                                        item.isRemote
+                                                                            ? provider.activeTab.remoteConnection
+                                                                            : null,
                                                                     child: FileItem(
                                                                       file:
                                                                           item,
@@ -2932,7 +3107,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                           provider
                                                                               .enableDragDrop
                                                                           ? null
-                                                                          : itemLongPress,
+                                                                          : itemMenu,
                                                                       onIconTap: () =>
                                                                           provider.toggleSelection(
                                                                             item.path,
@@ -2971,6 +3146,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   ),
                                 ],
                               ),
+                      // 单窗口分支 PinchZoomScaler(dual:false) 与条件分组括号闭合
+                      ),
                       );
                     },
                   ),
@@ -2994,18 +3171,25 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isSelectionMode)
-                  SelectionActionBar(provider: provider)
+                  MultiSelectActionBar(
+                    provider: provider,
+                    // 多选态 4-tab 保持可见（HomeScreen 不再整条隐藏）：只要
+                    // 导航栏开启且常驻，多选栏就与它拼成整块（只圆上角、不画
+                    // 底边描边），与普通操作栏完全一致。
+                    attached: widget.navBarAttached ||
+                        (provider.bottomNavBarEnabled &&
+                            provider.persistentTabBar),
+                  )
                 else if (provider.showFloatingAddButton)
                   _buildCollapsibleBrowseActionBar(context, provider),
                 SizedBox(
-                  // 选择模式下外层底栏已整条让位（只剩手势条高度），且
-                  // SelectionActionBar 自带 SafeArea —— 这里不能再垫，否则会
-                  // 被顶高一截。
-                  height: isSelectionMode
-                      ? 0.0
-                      : (MediaQuery.paddingOf(context).bottom -
-                                kLiquidNavTopGap)
-                            .clamp(0.0, double.infinity),
+                  // 普通态与多选态共用**同一条**空白公式（2026-12-19）：
+                  // `padding.bottom − kLiquidNavTopGap` 恰好把栏底沿顶到 4-tab
+                  // 胶囊顶部，两条栏零间距紧贴。多选栏不再自带 SafeArea，
+                  // 位置由这里统一校准，与普通操作栏像素级一致。
+                  height: (MediaQuery.paddingOf(context).bottom -
+                            kLiquidNavTopGap)
+                        .clamp(0.0, double.infinity),
                 ),
               ],
             ),
@@ -3128,95 +3312,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   }
 }
 
-/// 面包屑裁剪器：左侧可凹陷（上一级箭头插入处），右侧可凸出箭头（插入下一级）
-class _BreadcrumbClipper extends CustomClipper<Path> {
-  final bool hasLeftIndent;
-  final bool hasRightArrow;
-  final double arrowWidth;
-
-  _BreadcrumbClipper({
-    required this.hasLeftIndent,
-    required this.hasRightArrow,
-    required this.arrowWidth,
-  });
-
-  @override
-  Path getClip(Size size) {
-    final path = Path();
-    // 左侧凹陷：尖端向内（arrowWidth, mid），形成一个 V 形凹槽
-    if (hasLeftIndent) {
-      path.moveTo(0, 0);
-      path.lineTo(arrowWidth, size.height / 2);
-      path.lineTo(0, size.height);
-    } else {
-      path.moveTo(0, 0);
-      path.lineTo(0, size.height);
-    }
-    // 底部
-    if (hasRightArrow) {
-      path.lineTo(size.width - arrowWidth, size.height);
-    } else {
-      path.lineTo(size.width, size.height);
-    }
-    // 右侧凸出箭头：尖端向外（size.width, mid）
-    if (hasRightArrow) {
-      path.lineTo(size.width, size.height / 2);
-      path.lineTo(size.width - arrowWidth, 0);
-    } else {
-      path.lineTo(size.width, 0);
-    }
-    // 顶部
-    if (hasLeftIndent) {
-      path.lineTo(arrowWidth, 0);
-    } else {
-      path.lineTo(0, 0);
-    }
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(covariant _BreadcrumbClipper oldDelegate) {
-    return hasLeftIndent != oldDelegate.hasLeftIndent ||
-        hasRightArrow != oldDelegate.hasRightArrow ||
-        arrowWidth != oldDelegate.arrowWidth;
-  }
-}
-
-/// 沿 V 形路径描边绘制边框，确保斜边（箭头凹陷/凸出）也有完整边框。
-/// 置于 CustomPaint 的 foregroundPainter 中，绘制在 ClipPath 上方，
-/// 不被裁剪。
-class _BreadcrumbBorderPainter extends CustomPainter {
-  final _BreadcrumbClipper clipper;
-  final Color color;
-  final double width;
-
-  _BreadcrumbBorderPainter({
-    required this.clipper,
-    required this.color,
-    required this.width,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(clipper.getClip(size), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BreadcrumbBorderPainter oldDelegate) {
-    return color != oldDelegate.color ||
-        width != oldDelegate.width ||
-        clipper.hasLeftIndent != oldDelegate.clipper.hasLeftIndent ||
-        clipper.hasRightArrow != oldDelegate.clipper.hasRightArrow ||
-        clipper.arrowWidth != oldDelegate.clipper.arrowWidth;
-  }
-}
-
 class _AnimatedTitleButton extends StatefulWidget {
   final VoidCallback onTap;
   const _AnimatedTitleButton({required this.onTap});
@@ -3304,68 +3399,5 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
         ),
       ),
     );
-  }
-}
-
-/// 负边距的合法等价物（面包屑重叠专用）。
-///
-/// `Container` 的负 margin 会触发 `margin.isNonNegative` 断言 —— debug 下面包屑
-/// 直接红屏（Android release 断言被剥离，行为与本组件一致，所以从未暴露）。
-/// 本组件让子项按自然宽度布局与绘制，但本盒只占 `child.width - shift` 的宽度，
-/// Row 中后续兄弟因此整体左移 [shift]，实现与负 margin 完全一致的视觉重叠、
-/// 布局总宽与命中区域（子项绘制溢出本盒右侧 8px，由后绘制的右邻项覆盖）。
-class _OverlapLeft extends SingleChildRenderObjectWidget {
-  const _OverlapLeft({required this.shift, required super.child});
-
-  /// 本盒相对子项自然宽度收缩的横向量。
-  final double shift;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderOverlapLeft(shift);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderOverlapLeft renderObject,
-  ) {
-    renderObject.shift = shift;
-  }
-}
-
-class _RenderOverlapLeft extends RenderProxyBox {
-  _RenderOverlapLeft(this.shift);
-
-  double shift;
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    // 横向无界（水平 ScrollView 内）时按原约束布局，子项取自然宽度；
-    // 有界时允许子项比本盒 allot 宽 [shift]，保证自然宽度不受挤压。
-    final inner = constraints.maxWidth == double.infinity
-        ? constraints
-        : BoxConstraints(
-            minWidth: constraints.minWidth + shift,
-            maxWidth: constraints.maxWidth + shift,
-          );
-    child.layout(inner, parentUsesSize: true);
-    size = constraints.constrain(
-      Size(child.size.width - shift, child.size.height),
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    // 关键：与负 margin 的绘制语义严格对齐。负 margin（Padding 左内边距为
-    // -shift）会把子项画在盒原点左侧 (-shift, 0)，即每一项都向左凸出 shift；
-    // 缺了这一步，首项与次项只会齐平（0 重叠），表现为面包屑多出一条 8px 缝。
-    if (child != null) {
-      context.paintChild(child!, offset + Offset(-shift, 0));
-    }
   }
 }

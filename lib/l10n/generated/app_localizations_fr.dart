@@ -33,7 +33,7 @@ class L10nFr extends L10n {
   String get msg05d3c93c => 'Éléments déplacés avec succès';
 
   @override
-  String get msgb7e3a1c2 => '成功复制项目';
+  String get msgb7e3a1c2 => 'Éléments copiés avec succès';
 
   @override
   String e1(Object e) {
@@ -616,7 +616,7 @@ class L10nFr extends L10n {
   String get msgb7c87215 => 'Effets sonores et Égaliseur';
 
   @override
-  String get msgfc449780 => 'Informations sur le fichier audio';
+  String get msgfc449780 => 'Propriétés';
 
   @override
   String get msgb4fbc92c => 'Sauvegarde et restauration';
@@ -771,6 +771,9 @@ class L10nFr extends L10n {
   String get ui_new_favorite => 'Ajouter aux favoris';
 
   @override
+  String get ui_bookmark_this_page => 'Ajouter cette page aux favoris';
+
+  @override
   String get ui_favorite => 'Favori';
 
   @override
@@ -798,6 +801,9 @@ class L10nFr extends L10n {
 
   @override
   String get ui_edit_favorite => 'Modifier le favori';
+
+  @override
+  String get ui_add_favorite => 'Ajouter un favori';
 
   @override
   String get ui_select_group => 'Sélectionner un groupe';
@@ -1109,7 +1115,7 @@ class L10nFr extends L10n {
   String get msgea9ecb93 => 'Taille totale';
 
   @override
-  String get msg5556baa3 => 'Appui long pour ouvrir avec...';
+  String get msg5556baa3 => 'Appui long pour ouvrir avec';
 
   @override
   String get msg631cd220 => 'Confirmer la suppression';
@@ -1120,10 +1126,10 @@ class L10nFr extends L10n {
   }
 
   @override
-  String get msgcd8264f1 => 'Afficher l\'emplacement';
+  String get msgcd8264f1 => 'Localiser';
 
   @override
-  String get msg2a4cfb07 => 'Ouvrir avec...';
+  String get msg2a4cfb07 => 'Ouvrir avec';
 
   @override
   String get msg8bf52387 => 'Fichier introuvable ou ne peut pas être partagé.';
@@ -1187,7 +1193,7 @@ class L10nFr extends L10n {
 
   @override
   String get windows1 =>
-      'Afficher la barre d\'adresse modifiable de style Explorateur Windows en haut de la liste de fichiers';
+      'Afficher une barre de fil d\'Ariane du chemin actuel en haut de la liste de fichiers ; toucher un segment pour y accéder';
 
   @override
   String get msg74e86197 =>
@@ -1217,7 +1223,7 @@ class L10nFr extends L10n {
 
   @override
   String get msgae1854a2 =>
-      'Choisir le balayage à un ou deux doigts pour changer de page';
+      'Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir';
 
   @override
   String get msg11b1ec65 =>
@@ -1291,11 +1297,11 @@ class L10nFr extends L10n {
 
   @override
   String get msgad54815d =>
-      'Appui long et glisser les dossiers ou fichiers pour les déplacer vers d\'autres dossiers';
+      'Appui long et glisser des fichiers : déplacer sur le même stockage, copier entre stockages';
 
   @override
   String get msg5dff8f2d =>
-      'Afficher un popup d\'options lors du glisser-déposer de fichiers (copier, déplacer, compresser)';
+      'Afficher une fenêtre d\'options Copier/Déplacer lors du dépôt de fichiers';
 
   @override
   String get msg4b0a7063 =>
@@ -1391,7 +1397,7 @@ class L10nFr extends L10n {
   String get msg226fc6ae => 'Page de catégorie';
 
   @override
-  String get msgd48a082d => 'Balayer pour changer de page';
+  String get msgd48a082d => 'Balayage à deux doigts pour changer de page';
 
   @override
   String get msgaac01f32 => 'Balayage à un doigt';
@@ -1452,6 +1458,23 @@ class L10nFr extends L10n {
   @override
   String get msgac7687d9 =>
       'Parcourir le répertoire de fichiers cache du serveur distant';
+
+  @override
+  String get msg_remote_thumb_cache => 'Vignettes de médias distants';
+
+  @override
+  String get msg_zip_thumb_cache => 'Vignettes des entrées d\'archive';
+
+  @override
+  String get msg_temp_download_cache => 'Téléchargements temporaires';
+
+  @override
+  String get msg_public_cache_dir =>
+      'Répertoire de diagnostic du stockage public';
+
+  @override
+  String get msg_cache_dir_private_hint =>
+      'Le cache privé de l\'application est automatiquement récupéré par le système lorsque l\'espace de stockage est faible. Touchez « Effacer maintenant » pour vider tous les caches et les régénérer.';
 
   @override
   String get msg225f6249 =>
@@ -1586,7 +1609,7 @@ class L10nFr extends L10n {
 
   @override
   String get msg4439669d =>
-      'Choisir le balayage à un ou deux doigts pour changer de page';
+      'Balayer à deux doigts vers la gauche ou la droite pour changer de page Catégories/Navigation ou ouvrir le tiroir';
 
   @override
   String get msg46978666 =>
@@ -3020,6 +3043,10 @@ class L10nFr extends L10n {
       'Saisissez une phrase secrète pour chiffrer les données sensibles de la sauvegarde (mots de passe des connexions distantes, du coffre, etc.). Laissez vide pour exclure les données sensibles ; elles devront être reconfigurées après la restauration.';
 
   @override
+  String get ui_backup_passphrase_optional_hint =>
+      'Facultatif — laisser vide pour une sauvegarde non chiffrée';
+
+  @override
   String get ui_backup_encrypt_option =>
       'Chiffrer cette sauvegarde (définir une phrase secrète, requise à la restauration)';
 
@@ -3153,6 +3180,9 @@ class L10nFr extends L10n {
 
   @override
   String get ui_select_all => 'Tout sélectionner';
+
+  @override
+  String get ui_invert_selection => 'Inverser la sélection';
 
   @override
   String get ui_cancel => 'Annuler';
@@ -4829,6 +4859,25 @@ class L10nFr extends L10n {
       'Recherche automatique en ligne si aucune parole locale n’est trouvée, en privilégiant l’affichage mot à mot';
 
   @override
+  String get ui_lyric_priority => 'Priorité d\'affichage des paroles';
+
+  @override
+  String get ui_lyric_priority_desc =>
+      'Ordre de lecture lorsque des paroles intégrées et un fichier .lrc local existent';
+
+  @override
+  String get ui_lyric_priority_embedded => 'Paroles intégrées en priorité';
+
+  @override
+  String get ui_lyric_priority_local => 'Fichier .lrc local en priorité';
+
+  @override
+  String get ui_search_history => 'Historique de recherche';
+
+  @override
+  String get ui_clear_search_history => 'Effacer';
+
+  @override
   String get ui_lyrics_auto_downloaded =>
       'Paroles téléchargées automatiquement';
 
@@ -6078,7 +6127,7 @@ class L10nFr extends L10n {
   }
 
   @override
-  String get ui_app_open_location => 'Ouvrir l\'emplacement';
+  String get ui_app_open_location => 'Localiser';
 
   @override
   String get img_dimensions => 'Dimensions';
@@ -6513,6 +6562,20 @@ class L10nFr extends L10n {
 
   @override
   String get quick_transfer_nearby_devices => 'Appareils à proximité';
+
+  @override
+  String get quick_transfer_pair_show => 'Afficher le code d\'appariement';
+
+  @override
+  String get quick_transfer_pair_scan => 'Scanner le code d\'appariement';
+
+  @override
+  String get quick_transfer_pair_hint =>
+      'Demandez à l\'autre appareil de scanner ce code pour vous apparier automatiquement';
+
+  @override
+  String get quick_transfer_pair_invalid =>
+      'Code d\'appariement invalide ou expiré. Veuillez en générer un nouveau.';
 
   @override
   String get quick_transfer_scanning => 'Recherche d\'appareils à proximité…';
@@ -7380,11 +7443,27 @@ class L10nFr extends L10n {
   String get dual_host_test_fallback => 'Secours';
 
   @override
-  String get transfer_mode_title => 'Transfert séquentiel';
+  String get transfer_mode_title => 'Transfert simultané de fichiers';
 
   @override
   String get transfer_mode_desc =>
-      'Une fois activé, les fichiers sont envoyés un par un et chacun est immédiatement enregistré sur le serveur ; en cas de coupure, les fichiers terminés sont conservés (idéal en données mobiles / tunnel VPN). Désactivé = envois simultanés pour une vitesse maximale';
+      'Une fois activé, plusieurs fichiers sont envoyés simultanément pour une vitesse maximale ; une fois désactivé, ils sont envoyés un par un et chacun est immédiatement enregistré, afin que les fichiers terminés surviennent à une coupure (idéal en données mobiles / tunnel VPN)';
+
+  @override
+  String get more_transfer_short => 'Simultané';
+
+  @override
+  String get more_summary_none => 'Aucun';
+
+  @override
+  String get multi_thread_title => 'Transfert multi-thread';
+
+  @override
+  String get multi_thread_desc =>
+      'Divise un seul gros fichier en segments et le télécharge via des connexions parallèles ; plus rapide en cas de latence élevée ou de limitation par connexion. WebDAV/FTP reviennent à une seule connexion si le découpage n’est pas pris en charge.';
+
+  @override
+  String get multi_thread_short => 'Multi-thread';
 
   @override
   String get remote_download_progress => 'Téléchargement vers le cache local';
@@ -7413,7 +7492,7 @@ class L10nFr extends L10n {
 
   @override
   String get dual_host_route_indicator_desc =>
-      'Maison verte = LAN direct, tunnel bleu = SOCKS5, synchronisation jaune = sondage';
+      'L\'indicateur d\'état de connexion s\'affiche dans la barre de navigation sur l\'icône de la connexion double créée : maison verte (LAN), tunnel bleu (SOCKS5), recherche jaune (aucune connexion).';
 
   @override
   String get dual_host_vpn_indicator =>
@@ -8786,6 +8865,9 @@ class L10nFr extends L10n {
   String get ui_image_fit_mode => 'Mode d\'affichage';
 
   @override
+  String get ui_image_seamless => 'Défilement continu';
+
+  @override
   String get ui_text_editor_new_file => 'Nouveau fichier texte';
 
   @override
@@ -8842,6 +8924,12 @@ class L10nFr extends L10n {
   String get cut_to_other_window => 'Couper vers l\'autre fenêtre';
 
   @override
+  String get copy_to_clipboard => 'Copier vers le presse-papiers';
+
+  @override
+  String get copy_to_other_window => 'Copier vers l\'autre fenêtre';
+
+  @override
   String get auto_open_created_folder =>
       'Ouvrir automatiquement les dossiers créés';
 
@@ -8893,6 +8981,13 @@ class L10nFr extends L10n {
   @override
   String get netdisk_unsupported =>
       'Opération non prise en charge pour ce disque réseau';
+
+  @override
+  String get share_quick_transfer => 'QR de partage rapide';
+
+  @override
+  String get share_quick_transfer_hint =>
+      'Envoie les fichiers d’origine tels quels ; affiche un QR code à scanner par le destinataire. Idéal pour les gros fichiers/dossiers';
 
   @override
   String get share_normal_share => 'Partage normal';
@@ -9128,6 +9223,16 @@ class L10nFr extends L10n {
   @override
   String get lyric_offset_desc =>
       'Décale le timing de toutes les lignes : négatif = plus tôt, positif = plus tard';
+
+  @override
+  String get lyric_offset_swipe_hint =>
+      'Vous pouvez aussi glisser sur la zone des paroles du lecteur : vers la droite pour avancer, vers la gauche pour retarder, puis toucher « Réinitialiser »';
+
+  @override
+  String get lyric_offset_earlier => 'Avancer';
+
+  @override
+  String get lyric_offset_later => 'Retarder';
 
   @override
   String get lyric_offset_scope_current => 'Morceau actuel';
@@ -9575,5 +9680,463 @@ class L10nFr extends L10n {
   @override
   String docSheetPreviewTruncated(int shown) {
     return 'Cette feuille est volumineuse ; seules les $shown premières lignes sont affichées. Utilisez le bouton en haut à droite pour l\'ouvrir dans une application externe';
+  }
+
+  @override
+  String ui_storage_total_free(Object free, Object total) {
+    return '$total au total, $free libres';
+  }
+
+  @override
+  String get path_alias_mapped => 'Ouvert via le chemin standard mappé';
+
+  @override
+  String get path_alias_internal_mapped =>
+      'Ce chemin se trouve dans le stockage interne privé d\'une autre application ; la vue du répertoire externe mappé a été ouverte (illisible si elle n\'y existe pas)';
+
+  @override
+  String get ui_category_page_enable => 'Activer la page de catégories';
+
+  @override
+  String get ui_category_page_enable_desc =>
+      'Désactivé, l\'application démarre sur la page de navigation et la page de catégories n\'apparaît pas dans la barre inférieure';
+
+  @override
+  String get ui_time_date_off => 'Désactivé (masquer la date et l\'heure)';
+
+  @override
+  String get cancelling_operation => 'Annulation de l\'opération…';
+
+  @override
+  String socks5_imported(String tag) {
+    return 'SOCKS5 importé : $tag';
+  }
+
+  @override
+  String get import_sagernet_link_title => 'Importer un lien SagerNet / SOCKS5';
+
+  @override
+  String get sagernet_link_invalid =>
+      'Format de lien invalide. Attendu : socks5://user:pass@host:port';
+
+  @override
+  String get paste_sagernet_link => 'Coller le lien SagerNet (socks5://...)';
+
+  @override
+  String get socks5_auth_failed =>
+      'SOCKS5 : nom d\'utilisateur ou mot de passe incorrect';
+
+  @override
+  String get socks5_proxy_invalid => 'SOCKS5 : hôte ou port du proxy invalide';
+
+  @override
+  String get remote_err_access_denied =>
+      'Accès refusé : le serveur a refusé l\'accès à ce répertoire (droits de partage insuffisants).';
+
+  @override
+  String get editor_toc => 'Sommaire';
+
+  @override
+  String get editor_toc_empty => 'Aucun chapitre détecté';
+
+  @override
+  String get editor_prev_match => 'Correspondance précédente';
+
+  @override
+  String get editor_next_match => 'Correspondance suivante';
+
+  @override
+  String get qt_mode_p2p => 'Wi-Fi Direct';
+
+  @override
+  String get qt_mode_lan => 'Réseau local';
+
+  @override
+  String get qt_lan_discovered_devices => 'Appareils détectés';
+
+  @override
+  String get qt_scan_p2p_hint =>
+      'Code d\'appairage Wi-Fi Direct détecté : passage à la page Wi-Fi Direct, veuillez scanner à nouveau';
+
+  @override
+  String get qt_lan_manual_connect => 'Connexion manuelle';
+
+  @override
+  String get qt_lan_manual_hint =>
+      'Saisissez l\'IP de l\'appareil, avec port en option (8989 par défaut)';
+
+  @override
+  String get qt_lan_favorites => 'Favoris';
+
+  @override
+  String get qt_lan_scanning_hint =>
+      'Les appareils sur le même Wi-Fi apparaissent automatiquement ; pour les autres réseaux, scannez le QR code ou saisissez l\'IP';
+
+  @override
+  String get qt_auto_save => 'Enregistrement auto';
+
+  @override
+  String get qt_auto_save_desc =>
+      'Recevoir les fichiers sans confirmation manuelle';
+
+  @override
+  String get qt_lan_favorite_hint => 'Appui long pour supprimer un favori';
+
+  @override
+  String get qt_lan_connect_failed =>
+      'Échec de connexion. Vérifiez l\'IP et l\'accessibilité du réseau';
+
+  @override
+  String get qt_pair_code_title => 'Mon code d\'appairage';
+
+  @override
+  String get qt_pair_code_input_hint =>
+      'Saisissez le code d\'appairage à 6 chiffres';
+
+  @override
+  String get qt_pair_code_connect => 'Appairer et connecter';
+
+  @override
+  String get qt_pair_code_not_found =>
+      'Aucun appareil correspondant trouvé. Vérifiez que l\'autre appareil est sur l\'onglet Réseau local et sur le même réseau';
+
+  @override
+  String get qt_pair_code_expires_hint =>
+      'Valable 5 minutes, actualisé automatiquement à l\'expiration';
+
+  @override
+  String get audioSourceTitle => 'Sources audio';
+
+  @override
+  String get audioSourceSubtitle =>
+      'Importer des sources JS pour rechercher, lire et télécharger';
+
+  @override
+  String get audioSourceTabSources => 'Sources';
+
+  @override
+  String get audioSourceTabSearch => 'Rechercher des chansons en ligne';
+
+  @override
+  String get audioSourceImportFile => 'Importer .js';
+
+  @override
+  String get audioSourceImportPaste => 'Coller le script';
+
+  @override
+  String get audioSourceLoadExample => 'Charger l’exemple';
+
+  @override
+  String get audioSourceGuide => 'Guide du script';
+
+  @override
+  String get audioSourceGuideBody =>
+      'Importez des scripts JS suivant le modèle d’événements des sources personnalisées de LX Music : nom via @name, sources via lx.send(EVENT_NAMES.inited, sources), gestion de search / musicUrl / lyric / pic via lx.on(EVENT_NAMES.request, ...) et HTTP via lx.request. ZenFile n’inclut aucun catalogue en ligne — la légalité et l’exactitude des sources relèvent de votre responsabilité.';
+
+  @override
+  String get audioSourceNoScripts =>
+      'Aucun script de source. Importez un .js ou chargez l’exemple';
+
+  @override
+  String get audioSourceSelectSource => 'Choisir une source';
+
+  @override
+  String get audioSourceSearchHint => 'Saisir des mots-clés';
+
+  @override
+  String get audioSourceSearchButton => 'Rechercher';
+
+  @override
+  String get audioSourceNoResults => 'Aucun résultat';
+
+  @override
+  String get audioSourceDownload => 'Télécharger';
+
+  @override
+  String get audioSourceDownloading => 'Téléchargement';
+
+  @override
+  String get audioSourceDownloadDone => 'Enregistré dans';
+
+  @override
+  String get audioSourcePasteTitle => 'Coller le script source';
+
+  @override
+  String get audioSourcePasteHint => 'Coller le script JS complet';
+
+  @override
+  String get audioSourceImportUrl => 'Importer depuis URL';
+
+  @override
+  String get audioSourceImportUrlTitle => 'Importer une source depuis une URL';
+
+  @override
+  String get audioSourceImportUrlHint =>
+      'Saisir l’URL http(s) du script source';
+
+  @override
+  String get audioSourceNeedSource =>
+      'Conserver au moins une source sélectionnée';
+
+  @override
+  String get audioSourceNoSearchSupport =>
+      'Les sources sélectionnées ne prennent pas en charge la recherche (URL de lecture uniquement). Sélectionnez des sources compatibles avec la recherche.';
+
+  @override
+  String get audioSourceChipSearchTip =>
+      'Prend en charge la recherche et l’URL de lecture';
+
+  @override
+  String get audioSourceChipUrlOnlyTip => 'URL de lecture uniquement';
+
+  @override
+  String get audioSourcePreview => 'Écoute en ligne';
+
+  @override
+  String get audioSourceDownloadDir => 'Emplacement de téléchargement';
+
+  @override
+  String get audioSourceDownloadDirPick =>
+      'Choisir le répertoire de téléchargement';
+
+  @override
+  String get audioSourceDownloadDirReset => 'Rétablir la valeur par défaut';
+
+  @override
+  String get audioSourceSearchEmpty =>
+      'Aucun plugin de source audio ajouté. Ajoutez d\'abord des sources sur la page du plugin.';
+
+  @override
+  String get audioSourceGoAdd => 'Ajouter une source';
+
+  @override
+  String get sevenz_size_warning =>
+      'La création d\'archives 7z met en mémoire les données compressées et consomme beaucoup de RAM ; optimisé pour les fichiers de moins de 600 Mo. Utilisez ZIP ou TAR pour les fichiers plus volumineux.';
+
+  @override
+  String get ui_queue_local => 'Musique locale';
+
+  @override
+  String get ui_queue_online => 'Aperçu en ligne';
+
+  @override
+  String get ui_queue_new => 'Nouvelle file';
+
+  @override
+  String get ui_queue_delete => 'Supprimer la file';
+
+  @override
+  String get ui_queue_rename => 'Renommer la file';
+
+  @override
+  String get ui_queue_empty => 'File vide';
+
+  @override
+  String get ui_queue_name_hint => 'Nom de la file';
+
+  @override
+  String ui_queue_delete_confirm(Object name) {
+    return 'Supprimer la file « $name » ?';
+  }
+
+  @override
+  String get ui_queue_import_songs => 'Importer depuis les files existantes';
+
+  @override
+  String get ui_queue_add_to => 'Ajouter à la file';
+
+  @override
+  String get ui_queue_added => 'Ajouté à la file';
+
+  @override
+  String ui_queue_selected_count(Object count) {
+    return '$count sélectionnée(s)';
+  }
+
+  @override
+  String get ui_file_name_lines => 'Lignes d’affichage du nom';
+
+  @override
+  String get ui_file_name_lines_1 => '1 ligne (compact)';
+
+  @override
+  String get ui_file_name_lines_3 => '3 lignes';
+
+  @override
+  String get ui_file_name_lines_auto => 'Complet auto (jusqu’à 8 lignes)';
+
+  @override
+  String get dup_settings_title => 'Paramètres d’analyse';
+
+  @override
+  String get dup_scope => 'Portée';
+
+  @override
+  String get dup_scope_all => 'Tout le stockage interne';
+
+  @override
+  String dup_scope_custom(Object count) {
+    return 'Dossiers personnalisés ($count)';
+  }
+
+  @override
+  String get dup_scope_pick => 'Choisir les dossiers';
+
+  @override
+  String get dup_min_size => 'Taille minimale';
+
+  @override
+  String get dup_ext_filter => 'Filtre de type';
+
+  @override
+  String get dup_ext_hint => 'ex. .mp4,.mkv,.jpg (vide = tous)';
+
+  @override
+  String get dup_exclude_keywords => 'Mots-clés à exclure';
+
+  @override
+  String get dup_exclude_hint =>
+      'ex. Android,DCIM/.thumb (séparés par des virgules)';
+
+  @override
+  String get dup_match_mode => 'Méthode de comparaison';
+
+  @override
+  String get dup_match_strict => 'Contenu identique (SHA-256)';
+
+  @override
+  String get dup_match_quick => 'Même nom et taille (rapide)';
+
+  @override
+  String get dup_keep_strategy => 'Conserver par défaut';
+
+  @override
+  String get dup_keep_newest => 'Le plus récent';
+
+  @override
+  String get dup_keep_oldest => 'Le plus ancien';
+
+  @override
+  String get dup_keep_manual => 'Sélection manuelle';
+
+  @override
+  String get dup_settings_saved => 'Paramètres enregistrés, nouvelle analyse…';
+
+  @override
+  String get analyzer_title => 'Analyseur de fichiers';
+
+  @override
+  String get analyzer_desc =>
+      'Analyse et nettoie gros fichiers, doublons, fichiers vides et paquets superflus';
+
+  @override
+  String get analyzer_open_button => 'Lancer l’analyse';
+
+  @override
+  String get analyzer_start_scan => 'Lancer l’analyse';
+
+  @override
+  String get analyzer_scope => 'Dossiers analysés';
+
+  @override
+  String get analyzer_scope_all => 'Tout le stockage interne';
+
+  @override
+  String analyzer_scope_custom(Object count) {
+    return 'Dossiers personnalisés ($count)';
+  }
+
+  @override
+  String get analyzer_scope_pick => 'Choisir les dossiers';
+
+  @override
+  String get analyzer_scanning => 'Analyse des fichiers…';
+
+  @override
+  String get analyzer_empty => 'Aucun fichier dans cette catégorie';
+
+  @override
+  String analyzer_found(Object count, Object size) {
+    return '$count éléments, $size au total';
+  }
+
+  @override
+  String get analyzer_deselect_all => 'Tout désélectionner';
+
+  @override
+  String get analyzer_delete => 'Nettoyer la sélection';
+
+  @override
+  String analyzer_delete_confirm(Object count, Object size) {
+    return 'Supprimer $count fichiers et libérer $size ? Annulable si la corbeille est activée.';
+  }
+
+  @override
+  String analyzer_done(Object count, Object size) {
+    return '$count éléments nettoyés, $size libérés';
+  }
+
+  @override
+  String get analyzer_sort_size_desc => 'Taille décroissante';
+
+  @override
+  String get analyzer_sort_size_asc => 'Taille croissante';
+
+  @override
+  String get analyzer_sort_name => 'Nom';
+
+  @override
+  String get analyzer_sort_date => 'Date de modification';
+
+  @override
+  String get analyzer_dim_large => 'Gros fichiers';
+
+  @override
+  String get analyzer_dim_large_threshold => 'Seuil des gros fichiers';
+
+  @override
+  String get analyzer_dim_duplicate => 'Doublons';
+
+  @override
+  String get analyzer_dim_empty_file => 'Fichiers vides';
+
+  @override
+  String get analyzer_dim_empty_folder => 'Dossiers vides';
+
+  @override
+  String get analyzer_dim_apk => 'Installateurs';
+
+  @override
+  String get analyzer_dim_archive => 'Archives';
+
+  @override
+  String get analyzer_dim_temp => 'Fichiers temporaires';
+
+  @override
+  String get analyzer_dim_similar_image => 'Images similaires';
+
+  @override
+  String get analyzer_dim_similar_video => 'Vidéos similaires';
+
+  @override
+  String analyzer_similar_group(Object count) {
+    return 'Groupe similaire ($count)';
+  }
+
+  @override
+  String get analyzer_similar_hint =>
+      'Similaire ne signifie pas identique ; vérifiez avant de supprimer';
+
+  @override
+  String get analyzer_rescan => 'Réanalyser';
+
+  @override
+  String analyzer_scanned_files(Object count) {
+    return '$count fichiers analysés';
+  }
+
+  @override
+  String analyzer_delete_folder_confirm(Object count) {
+    return 'Supprimer $count dossiers vides ?';
   }
 }

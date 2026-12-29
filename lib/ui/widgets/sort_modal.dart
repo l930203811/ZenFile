@@ -15,7 +15,6 @@ class SortModal {
     // 低分辨率 / 低 dpi 机型（如部分华为）可用高度很小，内容必须压缩间距，
     // 否则即使能滚也容易从底部系统手势区起手，表现为「拉不到底」。
     final compact = size.height < 760;
-    bool isAppearanceExpanded = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -119,65 +118,9 @@ class SortModal {
                         ],
                       ),
                       SizedBox(height: longGap),
-                      Theme(
-                        data: theme.copyWith(dividerColor: Colors.transparent),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: theme.dividerColor.withValues(alpha: 0.1)),
-                          ),
-                          child: ExpansionTile(
-                            initiallyExpanded: isAppearanceExpanded,
-                            onExpansionChanged: (exp) {
-                              isAppearanceExpanded = exp;
-                            },
-                            leading: Icon(Broken.setting_2, color: theme.colorScheme.primary),
-                            title: Text(L10n.of(context).msg0a4ebb8d, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                            childrenPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(L10n.of(context).msg88062f93, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                                  Text('${(provider.iconScale * 100).round()}%', style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
-                                ],
-                              ),
-                              Slider(
-                                value: provider.iconScale,
-                                min: 0.7,
-                                max: 1.5,
-                                divisions: 8,
-                                activeColor: theme.colorScheme.primary,
-                                onChanged: (val) {
-                                  provider.setIconScale(val);
-                                  setStateModal(() {});
-                                },
-                              ),
-                              SizedBox(height: shortGap),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(L10n.of(context).msga7c781f5, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                                  Text('${(provider.itemPaddingMultiplier * 100).round()}%', style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
-                                ],
-                              ),
-                              Slider(
-                                value: provider.itemPaddingMultiplier,
-                                min: -0.5,
-                                max: 2.0,
-                                divisions: 25,
-                                activeColor: theme.colorScheme.primary,
-                                onChanged: (val) {
-                                  provider.setItemPaddingMultiplier(val);
-                                  setStateModal(() {});
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: shortGap),
+                      // 「大小和间距选项」已移除（2026-12-24）：图标大小与
+                      // 条目间距改由浏览页双指捏合缩放直接调整（单 / 双窗口
+                      // 各自独立比例），弹窗内不再提供滑块。
                       Text(L10n.of(context).ui_filter_by_category, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                       SizedBox(height: shortGap),
                       Wrap(

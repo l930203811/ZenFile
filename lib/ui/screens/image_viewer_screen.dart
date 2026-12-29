@@ -154,6 +154,23 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   double _rotation = 0.0;
   // 图片显示模式：0=适应宽度(contained) 1=适应高度 2=原始大小（顶部切换，持久化）
   int _fitMode = 0;
+  // —— 无缝浏览模式（issue #109：漫画/长图连续滚动）——
+  // 同列表图片纵向拼接、上下连续滑动；开启时整块替换 PhotoViewGallery 翻页视图。
+  bool _seamlessMode = false;
+  final ScrollController _seamlessController = ScrollController();
+  // 条目高 = 屏宽 × (h/w)。未解析到真实宽高比的条目按 1.0（正方形）估算，
+  // 头部解析完成后 setState 校正 —— 漫画多为竖版，估算误差可接受。
+  final Map<int, double> _seamlessAspect = {};
+  final Set<int> _seamlessAspectResolving = {};
+  // 无缝模式捏合缩放状态：
+  // · _seamlessPointers / _seamlessMultiTouch —— ≥2 指按下时临时关掉列表竖向
+  //   滚动；否则第二指按慢一点，列表的竖向拖拽先接管竞技场，缩放再也起不来。
+  // · _seamlessZoomed —— 是否处于放大态（只在外层手势结束时更新，绝不在
+  //   onInteractionUpdate 里 setState，否则每帧重建 ListView 会打断缩放手势）。
+  int _seamlessPointers = 0;
+  bool _seamlessMultiTouch = false;
+  bool _seamlessZoomed = false;
+  double _seamlessLastScale = 1.0;
   // 当前图片原始尺寸（按高度适配模式计算缩放用），切换图片时重置
   Size? _imageSize;
   // 各页 scaleState 控制器：photo_view 在「非缩放态」下会随 scaleBoundaries
@@ -178,6 +195,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   @override
   void initState() {
     super.initState();
+    // 图片查看器是沉浸态页面：壳内导航（「导航栏常驻其他页面」开启）进入时，
+    // 始终收起首页的底部 4-tab，避免导航栏与查看器自己的顶栏/操作栏叠在一起。
+    // 与视频 / 音频播放器一致；dispose 复位。
+    ShellNavigator.setChildImmersive(true);
     _findSiblings();
     _pageController = PageController(initialPage: _currentIndex);
     _preloadAdjacent(_currentIndex);
@@ -187,6 +208,23 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     // photo_view 的 childSize —— 未解析尺寸时两种模式都会退化成 contained。
     if (_fitMode == 1 || _fitMode == 2) {
       _resolveCurrentImageSize();
+    }
+    // 恢复持久化的无缝浏览模式（与缩放模式同为「查看方式」偏好）。
+    _seamlessMode = PreferencesService.getImageSeamlessMode();
+    if (_seamlessMode) {
+      // 列表首帧挂上 controller 后定位到当前图 + 预取邻近条目。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_seamlessMode) return;
+        final screenW = MediaQuery.sizeOf(context).width;
+        if (_seamlessController.hasClients) {
+          _seamlessController.jumpTo(_seamlessOffsetFor(_currentIndex, screenW));
+        }
+        _seamlessController.addListener(_onSeamlessScroll);
+        for (var i = _currentIndex - 2; i <= _currentIndex + 2; i++) {
+          _ensureSeamlessItemLoaded(i);
+          _resolveSeamlessAspect(i);
+        }
+      });
     }
   }
 
@@ -557,7 +595,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   /// 切换沉浸式查看：显隐顶部元信息条 / 底部操作按钮，并把「是否显示导航栏」
   /// 上报给壳层 —— 沉浸查看时底部 4-tab 一并收起，唤出操作按钮时再显示。
   /// 下滑关闭是否可用：放大状态（PhotoView 占用手势）或正在滑出时禁用。
-  bool get _swipeCloseEnabled => !_isZoomed && !_swipeClosing;
+  // 无缝模式是纵向滚动列表，下滑关闭手势与其冲突，直接禁用。
+  bool get _swipeCloseEnabled => !_isZoomed && !_swipeClosing && !_seamlessMode;
 
   void _onSwipeDownStart(DragStartDetails _) {
     if (!_swipeCloseEnabled) return;
@@ -597,7 +636,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     setState(() {
       _showUI = !_showUI;
     });
-    ShellNavigator.setChildImmersive(!_showUI);
+    // 首页导航栏保持收起：查看器有自己的顶栏/底部操作栏，唤出 UI 时也不应
+    // 把常驻导航栏带出来（原先这里会随 _showUI 切回 false，导致导航栏常驻）。
   }
 
   @override
@@ -605,6 +645,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     // 离开查看器务必复位壳层沉浸态，否则回到首页后底栏会一直藏着。
     ShellNavigator.setChildImmersive(false);
     _pageController.dispose();
+    _seamlessController.dispose();
     for (final c in _pageScaleStateControllers.values) {
       c.dispose();
     }
@@ -765,6 +806,303 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         stream.removeListener(listener);
       }
     } catch (_) {}
+  }
+
+  // ===================== 无缝浏览模式（issue #109） =====================
+
+  /// 总页数（与 build 里 totalCount 同一优先级，翻页/无缝两视图共用）。
+  int get _totalItemCount =>
+      widget.siblingItems?.length ??
+      widget.siblingAssets?.length ??
+      _imageList.length;
+
+  /// 无缝条目高度：屏宽 × 宽高比(h/w)，未解析按 1.0 估算。
+  double _seamlessItemHeight(int index, double screenW) =>
+      screenW * (_seamlessAspect[index] ?? 1.0);
+
+  /// 目标页的滚动偏移：其前面所有条目高度之和（未解析项按估算值计入）。
+  double _seamlessOffsetFor(int target, double screenW) {
+    var off = 0.0;
+    for (var i = 0; i < target && i < _totalItemCount; i++) {
+      off += _seamlessItemHeight(i, screenW);
+    }
+    return off;
+  }
+
+  /// 滚动偏移反推当前页索引：以「视口顶边落在哪个条目内」计。
+  int _seamlessIndexFor(double offset, double screenW) {
+    var acc = 0.0;
+    final n = _totalItemCount;
+    for (var i = 0; i < n; i++) {
+      final h = _seamlessItemHeight(i, screenW);
+      if (offset < acc + h) return i;
+      acc += h;
+    }
+    return n - 1;
+  }
+
+  /// 无缝条目的本地 File（镜像翻页 builder 的取文件逻辑）。
+  /// 远程/相册条目可能尚未就位 —— 由 [_ensureSeamlessItemLoaded] 按需加载。
+  File? _seamlessFileFor(int index) {
+    if (widget.siblingItems != null && index < widget.siblingItems!.length) {
+      final item = widget.siblingItems![index];
+      if (item is AssetEntity) return _fileCache[index];
+      if (item is FileSystemEntity) {
+        final path = item.path;
+        if (path.startsWith('remote://')) return _remoteCache[index];
+        return File(path);
+      }
+    }
+    if (widget.siblingAssets != null &&
+        index < widget.siblingAssets!.length) {
+      return _fileCache[index];
+    }
+    final path = _pathAtIndex(index);
+    if (path == null) return null;
+    // remote://（siblingPaths-only 的远程浏览入口，与翻页 builder 的 else
+    // 分支一致）：从下载缓存取 —— 此前漏了这条，下载完成后仍返回 null，
+    // 无缝列表永远停在加载占位（黑屏 + 转圈，2026-12-15 用户反馈）。
+    if (path.startsWith('remote://')) return _remoteCache[index];
+    if (path.startsWith('http')) return null;
+    return File(path);
+  }
+
+  /// 条目未就位时触发对应加载（远程下载 / 相册原图导出）。
+  void _ensureSeamlessItemLoaded(int index) {
+    if (index < 0 || index >= _totalItemCount) return;
+    final path = _pathAtIndex(index);
+    if (path != null && path.startsWith('remote://')) {
+      _loadRemoteFile(index);
+    }
+    if (widget.siblingItems != null || widget.siblingAssets != null) {
+      _loadAssetFile(index);
+    }
+  }
+
+  /// 解析条目真实宽高比（只读头部、不解码像素），成功后校正列表高度。
+  /// SVG / AVIF / 流式解密图没有可靠的头尺寸 → 保持 1.0 估算，不影响浏览。
+  Future<void> _resolveSeamlessAspect(int index) async {
+    if (index < 0 ||
+        index >= _totalItemCount ||
+        _seamlessAspect.containsKey(index) ||
+        _seamlessAspectResolving.contains(index)) {
+      return;
+    }
+    final f = _seamlessFileFor(index);
+    if (f == null || !f.existsSync()) return;
+    _seamlessAspectResolving.add(index);
+    try {
+      double? aspect;
+      if (isHeifFile(f)) {
+        // HEIF 走原生桥取尺寸（64px 缩略图级开销，规避 engine 整幅解码
+        // 的 SIGABRT 风险，与 _resolveCurrentImageSize 同策略）。
+        final r = await HeifDecoder.decode(f.path, 64);
+        if (r != null && r.width > 0 && r.height > 0) {
+          aspect = r.height / r.width;
+        }
+      } else if (isJxlFile(f)) {
+        final header = await _readHeaderBytes(f, 1024 * 1024);
+        final info = JxlInfo.parse(header);
+        if (info.width > 0 && info.height > 0) {
+          aspect = info.height / info.width;
+        }
+      } else {
+        final header = await _readHeaderBytes(f, 1024 * 1024);
+        final info = await _editService.readInfo(header);
+        if (info.width > 0 && info.height > 0) {
+          aspect = info.height / info.width;
+        }
+      }
+      if (aspect != null && mounted) {
+        setState(() => _seamlessAspect[index] = aspect!);
+      }
+    } catch (_) {
+      // 头部解析失败：保持 1.0 估算，不影响浏览。
+    } finally {
+      _seamlessAspectResolving.remove(index);
+    }
+  }
+
+  /// 无缝列表滚动监听：反推当前页 + 邻近预取（远程下载/相册导出/宽高比解析）。
+  void _onSeamlessScroll() {
+    if (!_seamlessMode || !_seamlessController.hasClients) return;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final idx = _seamlessIndexFor(_seamlessController.offset, screenW);
+    for (var i = idx - 2; i <= idx + 2; i++) {
+      _ensureSeamlessItemLoaded(i);
+      _resolveSeamlessAspect(i);
+    }
+    if (idx != _currentIndex) {
+      setState(() {
+        _currentIndex = idx;
+        _rotation = 0.0;
+        _imageSize = null;
+      });
+      if (_fitMode == 1 || _fitMode == 2) _resolveCurrentImageSize();
+      _refreshMeta();
+    }
+  }
+
+  /// 进入 / 退出无缝浏览（右上角菜单第四项，与三种缩放模式互斥）。
+  void _toggleSeamlessMode() {
+    setState(() {
+      _seamlessMode = !_seamlessMode;
+      // 切换浏览方式必复位缩放态：否则带着「放大中」的标记切回去，
+      // 列表滚动会一直被 NeverScrollableScrollPhysics 冻住。
+      _seamlessZoomed = false;
+      _seamlessMultiTouch = false;
+      _seamlessPointers = 0;
+      _seamlessLastScale = 1.0;
+    });
+    // 持久化：与三种缩放模式一致，退出查看器再进入保持上次的浏览方式。
+    PreferencesService.saveImageSeamlessMode(_seamlessMode);
+    if (_seamlessMode) {
+      _seamlessController.addListener(_onSeamlessScroll);
+      // 进入：等列表这一帧挂上 controller 后跳到当前图位置（偏移按已知
+      // 宽高比 + 估算值累计，随后随解析结果校正）；同时预取当前附近条目。
+      final screenW = MediaQuery.sizeOf(context).width;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_seamlessMode) return;
+        if (_seamlessController.hasClients) {
+          _seamlessController.jumpTo(
+            _seamlessOffsetFor(_currentIndex, screenW),
+          );
+        }
+        for (var i = _currentIndex - 2; i <= _currentIndex + 2; i++) {
+          _ensureSeamlessItemLoaded(i);
+          _resolveSeamlessAspect(i);
+        }
+      });
+    } else {
+      _seamlessController.removeListener(_onSeamlessScroll);
+      // 退出：翻页视图对准退出时正在看的这张。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(_currentIndex);
+        }
+      });
+    }
+  }
+
+  /// 无缝条目：宽=屏宽、高=屏宽×宽高比，图片按宽度铺满；加载中给转圈占位。
+  Widget _buildSeamlessItem(int index, double screenW) {
+    Widget content;
+
+    final path = _pathAtIndex(index);
+    if (path != null && path.startsWith('http://')) {
+      // 保险箱流式解密：HEIF 名走原生桥安全解码，其余直接 NetworkImage。
+      content = _isHeifName(_titleOf(index))
+          ? _HeifStreamImage(url: path, targetSide: (screenW * 2).round())
+          : Image(
+              image: NetworkImage(path),
+              fit: BoxFit.fitWidth,
+              loadingBuilder: (ctx, child, loading) =>
+                  loading == null ? child : _seamlessPlaceholder(),
+            );
+    } else {
+      _ensureSeamlessItemLoaded(index);
+      _resolveSeamlessAspect(index);
+      final f = _seamlessFileFor(index);
+      // 用非空局部变量承接有效文件：`valid` 布尔量无法帮 Dart 的流分析
+      // 推导出 f 非空（赋值发生在 try/catch 内，提升会被打断）。
+      File? img;
+      if (f != null) {
+        try {
+          if (f.existsSync() && f.lengthSync() > 16) img = f;
+        } catch (_) {
+          img = null;
+        }
+      }
+      if (img == null) {
+        content = _seamlessPlaceholder();
+      } else if (FileUtils.isSvg(img.path)) {
+        content = SvgPicture.file(img, fit: BoxFit.contain);
+      } else if (img.path.toLowerCase().endsWith('.avif')) {
+        content = Image(image: FileAvifImage(img), fit: BoxFit.contain);
+      } else {
+        content = Image(
+          image: _seamlessProvider(img),
+          fit: BoxFit.fitWidth,
+          loadingBuilder: (ctx, child, loading) =>
+              loading == null ? child : _seamlessPlaceholder(),
+        );
+      }
+    }
+
+    // 捏合缩放（复用 PDF 阅读器同一套手势方案）：
+    // 缩放恒用双指（scaleEnabled），放大后单指平移已放大的图（panEnabled）。
+    // 倍率只在手势结束时落到 state，避免重建打断进行中的缩放手势。
+    final itemHeight = _seamlessItemHeight(index, screenW);
+    return SizedBox(
+      width: screenW,
+      height: itemHeight,
+      child: InteractiveViewer(
+        minScale: 1.0,
+        maxScale: 5.0,
+        scaleEnabled: true,
+        panEnabled: _seamlessZoomed,
+        onInteractionUpdate: (details) {
+          // 仅记录倍率，不触发重建
+          _seamlessLastScale = details.scale;
+        },
+        onInteractionEnd: (_) {
+          final zoomed = _seamlessLastScale > 1.02;
+          _seamlessLastScale = 1.0;
+          if (zoomed != _seamlessZoomed && mounted) {
+            setState(() => _seamlessZoomed = zoomed);
+          }
+        },
+        child: content,
+      ),
+    );
+  }
+
+  Widget _seamlessPlaceholder() => const Center(
+        child: CircularProgressIndicator(color: Colors.white70),
+      );
+
+  /// 无缝条目解码 provider：只按**屏宽**约束降采样（纵向长列表不需要屏高
+  /// 上限），单张内存占用远低于翻页模式的等边上限。
+  ImageProvider _seamlessProvider(File f) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final double want =
+        MediaQuery.sizeOf(context).width * (dpr > 2.0 ? 2.0 : dpr);
+    final int side = want.clamp(720.0, _kMaxDecodeSide.toDouble()).round();
+    return imageProviderForFile(f, cacheWidth: side, lossless: true);
+  }
+
+  /// 无缝浏览列表：纵向连续滚动，图片间无间隙、无翻页动画。
+  Widget _buildSeamlessList() {
+    final screenW = MediaQuery.sizeOf(context).width;
+    return Listener(
+      // 双指捏合优先：≥2 指按下立刻关掉列表滚动，指针全部抬起后恢复。
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        _seamlessPointers++;
+        if (_seamlessPointers >= 2 && !_seamlessMultiTouch) {
+          setState(() => _seamlessMultiTouch = true);
+        }
+      },
+      onPointerUp: (_) => _releaseSeamlessPointer(),
+      onPointerCancel: (_) => _releaseSeamlessPointer(),
+      child: ListView.builder(
+        controller: _seamlessController,
+        physics: (_seamlessZoomed || _seamlessMultiTouch)
+            ? const NeverScrollableScrollPhysics()
+            : const BouncingScrollPhysics(),
+        itemCount: _totalItemCount,
+        itemBuilder: (context, index) => _buildSeamlessItem(index, screenW),
+      ),
+    );
+  }
+
+  /// 指针抬起/取消：多指状态回落到单指后恢复列表滚动。
+  void _releaseSeamlessPointer() {
+    if (_seamlessPointers > 0) _seamlessPointers--;
+    if (_seamlessPointers < 2 && _seamlessMultiTouch) {
+      setState(() => _seamlessMultiTouch = false);
+    }
   }
 
   /// 全屏查看时的解码尺寸上限（长边像素）。
@@ -977,8 +1315,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final primary = theme.colorScheme.primary;
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1002,79 +1338,82 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 ),
               ),
               const Divider(height: 1),
-              if (filePath != null && FileUtils.isArchive(filePath)) ...[
-                ListTile(
-                  leading: Icon(Broken.archive, color: primary, size: 22),
-                  title: Text(l10n.ui_extract),
-                  onTap: () {
+              // 每行 3 个按钮的网格布局（原为纵向列表）；分享按钮移除——
+              // 底部操作栏已有分享，重复入口造成面板臃肿。
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 3,
+                childAspectRatio: 1.05,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                children: [
+                  if (filePath != null && FileUtils.isArchive(filePath))
+                    _optionCell(Broken.archive, l10n.ui_extract, () {
+                      Navigator.pop(ctx);
+                      _extractArchive();
+                    }),
+                  _optionCell(
+                    Broken.document_copy,
+                    l10n.ui_copy,
+                    () {
+                      Navigator.pop(ctx);
+                      _copyToClipboard();
+                    },
+                  ),
+                  _optionCell(Broken.scissor, l10n.ui_cut, () {
                     Navigator.pop(ctx);
-                    _extractArchive();
-                  },
-                ),
-              ],
-              ListTile(
-                leading: Icon(Broken.document_copy, color: primary, size: 22),
-                title: Text(l10n.ui_copy),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _copyToClipboard();
-                },
-              ),
-              ListTile(
-                leading: Icon(Broken.scissor, color: primary, size: 22),
-                title: Text(l10n.ui_cut),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _cutToClipboard();
-                },
-              ),
-              if (filePath != null) ...[
-                ListTile(
-                  leading: Icon(Broken.folder_open, color: primary, size: 22),
-                  title: Text(l10n.msgcd8264f1),
-                  onTap: () {
+                    _cutToClipboard();
+                  }),
+                  if (filePath != null) ...[
+                    _optionCell(Broken.folder_open, l10n.msgcd8264f1, () {
+                      Navigator.pop(ctx);
+                      _showInLocation();
+                    }),
+                    _optionCell(Broken.edit, l10n.msgc8ce4b36, () {
+                      Navigator.pop(ctx);
+                      _renameFile();
+                    }),
+                    _optionCell(Broken.eye, l10n.msg2a4cfb07, () {
+                      Navigator.pop(ctx);
+                      _openWith();
+                    }),
+                  ],
+                  _optionCell(Broken.info_circle, l10n.ui_properties, () {
                     Navigator.pop(ctx);
-                    _showInLocation();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Broken.edit, color: primary, size: 22),
-                  title: Text(l10n.msgc8ce4b36),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _renameFile();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Broken.eye, color: primary, size: 22),
-                  title: Text(l10n.msg2a4cfb07),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _openWith();
-                  },
-                ),
-              ],
-              ListTile(
-                leading: Icon(Broken.info_circle, color: primary, size: 22),
-                title: Text(l10n.ui_properties),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showImageInfo();
-                },
+                    _showImageInfo();
+                  }),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.share_outlined, size: 22),
-                title: Text(l10n.ui_share),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _shareCurrentImage();
-                },
-              ),
-              const SizedBox(height: 8),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// 「更多」面板的单个网格按钮：图标在上、文字在下。
+  Widget _optionCell(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary, size: 22),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 
@@ -1500,6 +1839,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                       ),
                       color: const Color(0xFF1E1E2E),
                       onSelected: (m) {
+                        if (m == 3) {
+                          // 无缝浏览：与三种缩放模式互斥（整块替换翻页视图）。
+                          _toggleSeamlessMode();
+                          return;
+                        }
+                        if (_seamlessMode) {
+                          // 从无缝列表里选了缩放模式：先退出无缝再应用。
+                          _toggleSeamlessMode();
+                        }
                         setState(() => _fitMode = m);
                         PreferencesService.saveImageFitMode(m);
                         // 模式 1 需要「屏高/图高」，模式 2 需要真实尺寸推导
@@ -1547,6 +1895,31 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                             ),
                           ),
                         ),
+                        // 无缝浏览（issue #109）：开启后右侧打勾标识。
+                        PopupMenuItem(
+                          value: 3,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  L10n.of(context).ui_image_seamless,
+                                  style: TextStyle(
+                                    color: _seamlessMode
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Colors.white,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              if (_seamlessMode)
+                                Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1588,7 +1961,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   onVerticalDragEnd: _swipeCloseEnabled
                       ? _onSwipeDownEnd
                       : null,
-                  child: PhotoViewGallery.builder(
+                  // 无缝模式：整列表纵向拼接滚动（替代 PhotoViewGallery 翻页）。
+                  child: _seamlessMode
+                      ? _buildSeamlessList()
+                      : PhotoViewGallery.builder(
                     scrollPhysics: _isZoomed
                         ? const NeverScrollableScrollPhysics()
                         : const BouncingScrollPhysics(),
