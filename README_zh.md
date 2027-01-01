@@ -121,11 +121,13 @@ ZenFile 站在以下优秀开源项目的肩膀上（排名不分先后）：
 - Syncfusion — PDF / 文档渲染
 - [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage) — 凭据安全存储
 - [audioMotion-analyzer](https://github.com/hvianna/audioMotion-analyzer) — 音频频谱可视化算法参考（AGPL-3.0）
+- [洛雪音乐](https://github.com/lyswhut/lx-music-desktop) — 音源脚本模型与搜索交互参考
+- [LocalSend](https://github.com/localsend/localsend) — 快传「局域网」设备发现与配对机制参考
 - 腾讯 Bugly — 崩溃统计
 
 ### 建议与反馈
 
-感谢所有为 ZenFile 提出宝贵建议与问题反馈的用户 —— 应用内：𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮、越界、YC影尘、猕猴桃、大手拉小手、小熊猫[自重率0%]、SAS、Dr. Homi J. Bhabha、sky、Aps、Oxlne、Jankst、斯卡里茨的守护者、吧唧你一口、哈哈哈哈、z—z；GitHub：[KamrulShahed](https://github.com/KamrulShahed)、[0xlne](https://github.com/0xlne)、[SASlobby93](https://github.com/SASlobby93)、[aand1015](https://github.com/aand1015)、[LorianL98](https://github.com/LorianL98)、[qwertti123](https://github.com/qwertti123)、[zhnfe](https://github.com/zhnfe)、[ninosandzak](https://github.com/ninosandzak)、[Rorschach1010](https://github.com/Rorschach1010)、[Luke040189](https://github.com/Luke040189)、[iouriglebmobile-sys](https://github.com/iouriglebmobile-sys)、[ONonameO](https://github.com/ONonameO)、[8997582v-coder](https://github.com/8997582v-coder)、[AhmedHassan8080](https://github.com/AhmedHassan8080)、[tempisd1234-svg](https://github.com/tempisd1234-svg)。
+感谢所有为 ZenFile 提出宝贵建议与问题反馈的用户 —— 应用内：𝗖𝗵𝗲𝗻𝗴𝗵𝘂𝗮、越界、YC影尘、猕猴桃、大手拉小手、小熊猫[自重率0%]、SAS、Dr. Homi J. Bhabha、sky、Aps、Oxlne、Jankst、斯卡里茨的守护者、哈哈哈哈、z—z；GitHub：[KamrulShahed](https://github.com/KamrulShahed)、[0xlne](https://github.com/0xlne)、[SASlobby93](https://github.com/SASlobby93)、[aand1015](https://github.com/aand1015)、[LorianL98](https://github.com/LorianL98)、[qwertti123](https://github.com/qwertti123)、[zhnfe](https://github.com/zhnfe)、[ninosandzak](https://github.com/ninosandzak)、[Rorschach1010](https://github.com/Rorschach1010)、[Luke040189](https://github.com/Luke040189)、[iouriglebmobile-sys](https://github.com/iouriglebmobile-sys)、[ONonameO](https://github.com/ONonameO)、[8997582v-coder](https://github.com/8997582v-coder)、[AhmedHassan8080](https://github.com/AhmedHassan8080)、[tempisd1234-svg](https://github.com/tempisd1234-svg)。
 
 每一条反馈都让 ZenFile 变得更好 —— 欢迎继续通过 [Issues](https://github.com/l930203811/ZenFile/issues) 提出建议！
 

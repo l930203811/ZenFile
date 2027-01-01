@@ -39,8 +39,8 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
   List<FileItemModel> _recentFiles = [];
   bool _isLoading = true;
 
-  /// MT 式左右滑范围填充的锚点路径（与浏览页 provider._rangeAnchorPath 同语义，
-  /// 但本页列表来自 _recentFiles 而非 provider.currentFiles，故自持锚点）。
+  /// 上次范围滑动的条目路径（本页列表来自 _recentFiles，仅用于取消勾选时清理；
+  /// 范围填充已改为就近已选条目）。
   String? _rangeAnchorPath;
 
   /// 全量扫描是否仍在后台 isolate 中进行（列表底部显示「加载中」小尾巴）。
@@ -308,7 +308,8 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
   /// 左右滑多选（MT 式范围填充，与浏览页 provider.longPressSelect 同语义）：
   /// - 已勾选项再次横滑 → 取消勾选；
   /// - 非多选态 → 选中并记录锚点；
-  /// - 多选态 → 选中锚点与当前项之间的全部条目；锚点失效时以首个已选中项为锚点。
+  /// - 多选态 → 以距当前项最近的已选中项为锚点，仅填充它与当前项之间的条目，
+  ///   不跨空隙合并早前独立选区；等距时取靠前一侧。
   void _swipeSelect(String path) {
     final provider = context.read<FileManagerProvider>();
     final selected = provider.selectedPaths;
@@ -334,17 +335,16 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
       setState(() {});
       return;
     }
+    // 就近锚点：只与距当前项最近的一段已选区相连，避免跨空隙合并早前选区。
     var anchorIdx = -1;
-    final anchor = _rangeAnchorPath;
-    if (anchor != null && selected.contains(anchor)) {
-      anchorIdx = _recentFiles.indexWhere((f) => f.path == anchor);
-    }
-    if (anchorIdx < 0) {
-      for (var i = 0; i < _recentFiles.length; i++) {
-        if (selected.contains(_recentFiles[i].path)) {
-          anchorIdx = i;
-          break;
-        }
+    var bestDist = 1 << 30;
+    for (var i = 0; i < _recentFiles.length; i++) {
+      if (!selected.contains(_recentFiles[i].path)) continue;
+      final dist = (i - idx).abs();
+      // 索引递增遍历，等距时保留先遇到的靠前一侧，不更新
+      if (dist < bestDist) {
+        bestDist = dist;
+        anchorIdx = i;
       }
     }
     if (anchorIdx < 0) {

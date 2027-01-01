@@ -10108,14 +10108,17 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 长按范围选择的锚点（上次长按的文件路径）。
+  /// 上次范围滑动的条目路径（仅用于取消勾选时清理；范围填充已改为就近已选条目）。
   String? _rangeAnchorPath;
 
-  /// 长按选择（范围填充版）：
+  /// 长按选择（就近范围填充版）：
   /// - 已选中项：再次左右滑 / 调用本方法 → 取消该项选中；
   /// - 非多选状态：选中该项并记录为锚点（与 toggleSelection 单选行为一致）；
-  /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前列表显示顺序，含两端）
-  ///   加入选中；锚点失效时以当前列表中第一个已选中项为锚点。
+  /// - 多选状态：以**当前列表中距本项最近的已选中项**为锚点，仅填充它与本项
+  ///   之间的条目（含两端），不会跨过中间未选空隙把早前独立的选区一并卷入。
+  ///   例：已选 1、2、3 与 7，从 9 横滑 → 锚点为 7，只补 8、9（123 保持不变，
+  ///   共 6 项），而不是把 1..9 全部选中；等距时取靠前一侧，保证连续向右扩展
+  ///   始终沿着已有选区末段推进。
   /// 单击（toggleSelection）不触发填充，只做普通勾选/取消勾选。
   void longPressSelect(String path) {
     final list = currentFiles;
@@ -10141,20 +10144,16 @@ class FileManagerProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // 就近锚点：只与距当前项最近的一段已选区相连，避免跨空隙合并早前选区。
     int anchorIdx = -1;
-    final anchor = _rangeAnchorPath;
-    // 主锚点仅在其条目仍处于选中状态时有效。
-    if (anchor != null && selectedPaths.contains(anchor)) {
-      anchorIdx = list.indexWhere((f) => f.path == anchor);
-    }
-    if (anchorIdx < 0) {
-      // 锚点失效（列表被刷新/排序变更/锚点已取消选中）：
-      // 以当前列表中第一个已选中项作为新锚点
-      for (int i = 0; i < list.length; i++) {
-        if (selectedPaths.contains(list[i].path)) {
-          anchorIdx = i;
-          break;
-        }
+    int bestDist = 1 << 30;
+    for (int i = 0; i < list.length; i++) {
+      if (!selectedPaths.contains(list[i].path)) continue;
+      final dist = (i - idx).abs();
+      // 索引递增遍历，等距时保留先遇到的靠前一侧，不更新
+      if (dist < bestDist) {
+        bestDist = dist;
+        anchorIdx = i;
       }
     }
     if (anchorIdx < 0) {

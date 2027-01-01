@@ -1427,8 +1427,8 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   // 中间：椭圆全局搜索输入框（点击仍进入全局搜索页）。
                   // Row 垂直方向是松约束，必须显式给 SizedBox 定高，不能只靠外层
-                  // vertical padding（内容撑开仅约 34dp）；40dp 全胶囊在 48dp 顶栏内
-                  // 上下各留 4dp，比左右 IconButton(48dp 点击区、24dp 图标) 视觉协调。
+                  // vertical padding（内容撑开仅约 34dp）；36dp 全胶囊在 48dp 顶栏内
+                  // 上下各留 6dp，比左右 IconButton(48dp 点击区、24dp 图标) 视觉协调。
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1440,11 +1440,11 @@ class _HomeScreenState extends State<HomeScreen>
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.06,
                             ),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(18),
                             child: SizedBox(
-                              height: 40,
+                              height: 36,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: () {
                                   Navigator.push(
                                     context,

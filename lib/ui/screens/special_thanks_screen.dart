@@ -54,7 +54,6 @@ class SpecialThanksScreen extends StatelessWidget {
     'ninosandzak',
     'Rorschach1010',
     'Luke040189',
-    '吧唧你一口',
     'iouriglebmobile-sys',
     // 报告压缩包解压/压缩过程中取消导致黑屏（v3.9.4 修复）。
     '哈哈哈哈',
@@ -87,6 +86,8 @@ class SpecialThanksScreen extends StatelessWidget {
     'Syncfusion — PDF / Office 文档渲染',
     'flutter_secure_storage — 凭据安全存储',
     'audioMotion-analyzer — 音频频谱可视化算法参考 (AGPL-3.0)',
+    '洛雪音乐 (github.com/lyswhut/lx-music-desktop) — 音源脚本模型与搜索交互参考',
+    'LocalSend (github.com/localsend/localsend) — 快传「局域网」设备发现与配对机制参考',
     '腾讯 Bugly — 崩溃统计',
   ];
 

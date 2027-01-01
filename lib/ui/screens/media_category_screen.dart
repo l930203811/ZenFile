@@ -147,7 +147,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   Set<String> _selectedFilePaths = {};
   Set<String> _selectedAssetIds = {};
 
-  /// 长按范围选择的锚点键（_keyOfItem 格式）。
+  /// 上次范围滑动的条目键（_keyOfItem 格式；仅用于取消勾选时清理，范围填充已改为就近已选条目）。
   String? _rangeAnchorKey;
 
   /// 当前可见列表的有序键（各列表构建器 build 时写入，供长按范围填充定位索引）。
@@ -944,8 +944,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
   /// 原「长按选择」语义由横向滑动接管，长按改为弹三点菜单/多选弹窗）：
   /// - 已勾选项：再次左右滑 → 取消该项勾选（与轻点勾选开关一致）；
   /// - 非多选状态：选中该项并记录为锚点（与 _toggleSelection 单选行为一致）；
-  /// - 多选状态：自动把锚点与当前项之间的全部条目（按当前显示顺序，含两端）
-  ///   加入选中；锚点失效时以列表中第一个已选中项为新锚点。
+  /// - 多选状态：以当前显示顺序中距本项最近的已选中项为锚点，仅填充它与本项
+  ///   之间的条目（含两端），不跨空隙合并早前独立选区；等距时取靠前一侧。
   /// 单击（_toggleSelection）不触发填充，只做普通勾选/取消勾选。
   void _swipeSelect(String? filePath, String? assetId) {
     final curKey = _keyOfSelection(filePath, assetId);
@@ -980,29 +980,20 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen> {
       _toggleSelection(filePath, assetId);
       return;
     }
+    // 就近锚点：只与距当前项最近的一段已选区相连，避免跨空隙合并早前选区。
     int anchorIdx = -1;
-    final anchor = _rangeAnchorKey;
-    if (anchor != null) {
-      final i = _visibleOrderKeys.indexOf(anchor);
-      // 主锚点仅在其条目仍处于选中状态时有效（否则以第一个已选中项为准）
-      if (i >= 0) {
-        final k = _visibleOrderKeys[i];
-        final isSel = k.startsWith('asset:')
-            ? _selectedAssetIds.contains(k.substring(6))
-            : _selectedFilePaths.contains(k);
-        if (isSel) anchorIdx = i;
-      }
-    }
-    if (anchorIdx < 0) {
-      for (int i = 0; i < _visibleOrderKeys.length; i++) {
-        final k = _visibleOrderKeys[i];
-        final isSel = k.startsWith('asset:')
-            ? _selectedAssetIds.contains(k.substring(6))
-            : _selectedFilePaths.contains(k);
-        if (isSel) {
-          anchorIdx = i;
-          break;
-        }
+    int bestDist = 1 << 30;
+    for (int i = 0; i < _visibleOrderKeys.length; i++) {
+      final k = _visibleOrderKeys[i];
+      final isSel = k.startsWith('asset:')
+          ? _selectedAssetIds.contains(k.substring(6))
+          : _selectedFilePaths.contains(k);
+      if (!isSel) continue;
+      final dist = (i - curIdx).abs();
+      // 索引递增遍历，等距时保留先遇到的靠前一侧，不更新
+      if (dist < bestDist) {
+        bestDist = dist;
+        anchorIdx = i;
       }
     }
     if (anchorIdx < 0) {
