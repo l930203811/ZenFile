@@ -873,7 +873,13 @@ class _HomeScreenState extends State<HomeScreen>
           extendBody: true,
           drawer: ZenFileDrawer(
             toggleTheme: widget.toggleTheme,
+            themeMode: widget.themeMode,
             onNavigateTab: (index) => _switchTab(index),
+            // 抽屉顶部卡片「设置」：先收起抽屉，再切到设置页。
+            onOpenSettings: () {
+              _scaffoldKey.currentState?.closeDrawer();
+              _switchTab(_settingsTabIndex);
+            },
             // 0.75 宽度：容纳「共 X GB，剩余 Y GB」容量副标题不被截断。
             width: _screenW * 0.75,
             // 左抽屉「收藏夹」一项：先收起抽屉，等关闭动画走完再弹底部面板。
@@ -1383,8 +1389,8 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// 顶部图标行：左抽屉 / 全局搜索 / 常用功能 5 项(刷新/排序/主题/单双窗口) / 设置。
-  /// 全部只显示图标（紧凑按钮），文案以 tooltip 呈现。
+  /// 顶部图标行：左抽屉 / 中间椭圆全局搜索框 / 右侧「查看和排序选项」。
+  /// 主题与设置已迁移至抽屉顶部卡片右上角（见 ZenFileDrawer._buildDrawerHeader）。
   ///
   /// [atTop] 标明本栏当前挂在顶栏还是底栏槽位（导航栏位置可切换）：
   /// · 顶栏 → 只吃状态栏高度；底栏高度由各页自己留白；
@@ -1407,9 +1413,7 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             SizedBox(
               height: 48,
-              // 2026-10-30：三段式布局 —— 抽屉贴左屏幕边缘、设置贴右屏幕
-              // 边缘，中间功能按钮在 Expanded 内均匀分布（原 spaceEvenly
-              // 整行均分导致两侧留白过大）。
+              // 三段式布局：抽屉贴左缘、椭圆全局搜索框占中间、查看和排序选项贴右缘。
               child: Row(
                 children: [
                   // 抽屉入口：三横线图标（Broken.menu）。与顶栏其它按钮同一套
@@ -1421,94 +1425,92 @@ class _HomeScreenState extends State<HomeScreen>
                       onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                     ),
                   ),
-                  // 中间功能按钮组：均匀分布
+                  // 中间：椭圆全局搜索输入框（点击仍进入全局搜索页）。
                   Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        // 全局搜索：图标样式，点击进入全局搜索页
-                        IconButton(
-                          icon: Icon(
-                            Broken.search_normal,
-                            color: theme.colorScheme.primary,
-                          ),
-                          tooltip: L10n.of(context).ui_global_search_hint,
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const GlobalSearchScreen(),
-                              ),
-                            );
-                          },
-                        ),
-                        // 常用功能：排序
-                        IconButton(
-                          icon: Icon(
-                            Broken.filter_edit,
-                            color: theme.colorScheme.primary,
-                          ),
-                          tooltip: L10n.of(context).msg97301f64,
-                          onPressed: () {
-                            _switchTab(1);
-                            Future.delayed(
-                              const Duration(milliseconds: 300),
-                              () {
-                                final provider = context
-                                    .read<FileManagerProvider>();
-                                SortModal.show(context, provider);
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 7,
+                      ),
+                      child: LiquidPressable(
+                        pressScale: 1.01,
+                        child: Tooltip(
+                          message: L10n.of(context).ui_global_search_hint,
+                          child: Material(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.06,
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const GlobalSearchScreen(),
+                                  ),
+                                );
                               },
-                            );
-                          },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Broken.search_normal,
+                                      size: 18,
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.55),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        L10n.of(context).ui_global_search_hint,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        // 常用功能：切换主题（三态：跟随系统 → 浅色 → 深色 → 循环）
-                        // 图标展示**当前**模式：跟随系统=monitor、浅色=sun、深色=moon，
-                        // 点按由 main.dart 循环切到下一态。
-                        IconButton(
-                          icon: Icon(switch (widget.themeMode) {
-                            ThemeMode.system => Broken.monitor,
-                            ThemeMode.light => Broken.sun_1,
-                            ThemeMode.dark => Broken.moon,
-                          }, color: theme.colorScheme.primary),
-                          tooltip: switch (widget.themeMode) {
-                            ThemeMode.system => L10n.of(
-                              context,
-                            ).ui_follow_system,
-                            ThemeMode.light => L10n.of(context).msg8755e992,
-                            ThemeMode.dark => L10n.of(context).ui_dark_mode,
-                          },
-                          onPressed: widget.toggleTheme,
-                        ),
-                        // 常用功能：单/双窗口（语义为「显示切换目标」：单窗模式 → 图标
-                        // 数字 2 + 长按提示「双窗口」；双窗模式 → 数字 1 + 提示「单窗口」）
-                        //
-                        // ⚠️ 必须用 Broken 图标字体：顶栏其它按钮（抽屉 / 搜索 / 刷新 /
-                        // 排序 / 主题 / 设置）全是这套「断线描边」风格，换成 Material 的
-                        // outlined 图标笔触偏实、圆角也不一样，一眼能看出是外来户。
-                        // 单/双窗统一用 Broken.stop 圆角方框（无中间竖线），仅靠数字区分。
-                        //
-                        // ⚠️ 这里必须用 Selector 单独订阅 enableSplitScreen（2026-12-03 修复）：
-                        // 本方法由 ListenableBuilder 的 builder 闭包调用，HomeScreen 自己的
-                        // build 只 select 了 4 个布局布尔量（见 build()），不含分屏状态。
-                        // 单/双窗口切换按钮已迁移至浏览页窗口顶部状态栏右上角
-                        // （见 split_window_toggle.dart），顶栏不再保留入口。
-                      ],
+                      ),
                     ),
                   ),
-                  // 设置（贴右屏幕边缘）：顶栏最右一格（原收藏夹的位置）。
-                  // 收藏夹已移出顶栏，改由左抽屉「收藏夹」一项 + 上滑手势唤起
-                  // （导航栏开启时滑底栏，导航栏关闭时滑浏览页底部操作栏）。
+                  // 右侧：「查看和排序选项」贴右缘（原设置按钮位置）。
                   LiquidPressable(
                     pressScale: 1.12,
                     child: IconButton(
                       icon: Icon(
-                        Broken.setting_2,
+                        Broken.filter_edit,
                         color: theme.colorScheme.primary,
                       ),
-                      tooltip: L10n.of(context).ui_personalize_settings,
-                      onPressed: () => _switchTab(_settingsTabIndex),
+                      tooltip: L10n.of(context).msg97301f64,
+                      onPressed: () {
+                        _switchTab(1);
+                        Future.delayed(
+                          const Duration(milliseconds: 300),
+                          () {
+                            final provider = context
+                                .read<FileManagerProvider>();
+                            SortModal.show(context, provider);
+                          },
+                        );
+                      },
                     ),
                   ),
+                  // 主题与设置已迁移至抽屉顶部卡片右上角；
+                  // 单/双窗口切换在浏览页窗口顶部状态栏右上角（split_window_toggle.dart）；
+                  // 收藏夹由左抽屉「收藏夹」一项 + 上滑手势唤起。
                 ],
               ),
             ),

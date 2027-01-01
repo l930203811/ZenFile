@@ -33,18 +33,24 @@ import '../navigation/shell_navigator.dart';
 
 class ZenFileDrawer extends StatefulWidget {
   final VoidCallback toggleTheme;
+  final ThemeMode themeMode;
   final Function(int)? onNavigateTab;
   final double? width;
 
   /// 「收藏夹」一项：由 HomeScreen 实现（收起抽屉后弹出底部收藏夹面板）。
   final VoidCallback? onOpenFavorites;
 
+  /// 抽屉顶部卡片「设置」按钮：由 HomeScreen 实现（收起抽屉并切到设置页）。
+  final VoidCallback? onOpenSettings;
+
   const ZenFileDrawer({
     super.key,
     required this.toggleTheme,
+    required this.themeMode,
     this.onNavigateTab,
     this.width,
     this.onOpenFavorites,
+    this.onOpenSettings,
   });
 
   @override
@@ -397,20 +403,7 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
               ),
             ),
 
-            // Footer Version Info
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12.0),
-              child: FutureBuilder<String>(
-                future: getAppVersion(),
-                builder: (context, snapshot) {
-                  final version = snapshot.data ?? '';
-                  return Text(
-                    version.isEmpty ? 'ZenFile' : 'ZenFile v$version',
-                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.4), fontWeight: FontWeight.w600),
-                  );
-                },
-              ),
-            ),
+            // 底部版本文本已移除（版本号改在顶部卡片内显示）。
           ],
         ),
       ),
@@ -493,16 +486,6 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Broken.folder, color: Colors.white, size: 20),
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -513,14 +496,58 @@ class _ZenFileDrawerState extends State<ZenFileDrawer> {
                   style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 0.3),
                 ),
                 const SizedBox(height: 0.5),
-                Text(
-                  L10n.of(context).msgeef7e30c,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w500),
+                // 版本号取代原「精品媒体套件」副标题；底部版本文本已移除。
+                FutureBuilder<String>(
+                  future: getAppVersion(),
+                  builder: (context, snapshot) {
+                    final version = snapshot.data ?? '';
+                    return Text(
+                      version.isEmpty ? '' : 'v$version',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w500),
+                    );
+                  },
                 ),
               ],
             ),
+          ),
+          // 顶栏右侧「主题」「设置」迁移至抽屉顶部卡片右上角（与顶栏同源图标/tooltip）。
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LiquidPressable(
+                pressScale: 1.12,
+                child: IconButton(
+                  icon: Icon(switch (widget.themeMode) {
+                    ThemeMode.system => Broken.monitor,
+                    ThemeMode.light => Broken.sun_1,
+                    ThemeMode.dark => Broken.moon,
+                  }, color: Colors.white, size: 20),
+                  tooltip: switch (widget.themeMode) {
+                    ThemeMode.system => L10n.of(context).ui_follow_system,
+                    ThemeMode.light => L10n.of(context).msg8755e992,
+                    ThemeMode.dark => L10n.of(context).ui_dark_mode,
+                  },
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  padding: EdgeInsets.zero,
+                  onPressed: widget.toggleTheme,
+                ),
+              ),
+              const SizedBox(width: 2),
+              LiquidPressable(
+                pressScale: 1.12,
+                child: IconButton(
+                  icon: const Icon(Broken.setting_2, color: Colors.white, size: 20),
+                  tooltip: L10n.of(context).ui_personalize_settings,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  padding: EdgeInsets.zero,
+                  onPressed: widget.onOpenSettings,
+                ),
+              ),
+            ],
           ),
         ],
       ),
