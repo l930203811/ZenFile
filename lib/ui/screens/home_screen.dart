@@ -1426,12 +1426,11 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                   // 中间：椭圆全局搜索输入框（点击仍进入全局搜索页）。
+                  // 高度与左右 IconButton（48dp）完全一致：Row 垂直方向是松约束，
+                  // 必须显式给 SizedBox(height: 48) 撑满，不能只靠外层 vertical padding。
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 7,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: LiquidPressable(
                         pressScale: 1.01,
                         child: Tooltip(
@@ -1440,44 +1439,49 @@ class _HomeScreenState extends State<HomeScreen>
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.06,
                             ),
-                            borderRadius: BorderRadius.circular(20),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(20),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const GlobalSearchScreen(),
-                                  ),
-                                );
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Broken.search_normal,
-                                      size: 18,
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(24),
+                            child: SizedBox(
+                              height: 48,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(24),
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const GlobalSearchScreen(),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        L10n.of(context).ui_global_search_hint,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.5),
+                                  );
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Broken.search_normal,
+                                        size: 18,
+                                        color: theme.colorScheme.onSurface
+                                            .withValues(alpha: 0.55),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          L10n.of(
+                                            context,
+                                          ).ui_global_search_hint,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: theme.colorScheme.onSurface
+                                                .withValues(alpha: 0.5),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
